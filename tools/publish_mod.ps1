@@ -9,10 +9,14 @@
 #    export preset), with pack_mod.ps1, which bakes what the server reads first: item bodies and
 #    characters, from the scenes that ship. Players get baked files; nothing is converted when
 #    they join.
-# 2. Names the item by the SHA-256 of that pack: the identity servers announce and clients check.
-# 3. Installs it into the local workshop (what subscribing will do once there is a real workshop):
-#    <workshop>\<mod>\<sha256>.zip, by default the game's user folder, user://workshop.
-# 4. Records the hash in server_mods\<mod>\client_item.cfg (commit it with the mod), and copies it
+# 2. Cooks the item (step 6b, M299: godot\addons\cinderbox_maps\cook_item.gd): the project's
+#    simulation files and sheets, which the server reads, and the pack, for what is not cooked yet;
+#    read back by the item reader before it is written.
+# 3. Names the item by the SHA-256 of the cooked file: the identity servers announce and clients
+#    check.
+# 4. Installs it into the local workshop (what subscribing will do once there is a real workshop):
+#    <workshop>\<mod>\<sha256>.cbitem, by default the game's user folder, user://workshop.
+# 5. Records the hash in server_mods\<mod>\client_item.cfg (commit it with the mod), and copies it
 #    to bin\items\<mod>.item in this project's existing builds, so a server knows it at once.
 #
 # The game server never sends items: players need the exact item the server names.
@@ -65,15 +69,23 @@ $packArgs = @{ Project = $project; Output = $temp }
 if ($Godot) { $packArgs.Godot = $Godot }
 & (Join-Path $PSScriptRoot "pack_mod.ps1") @packArgs | Out-Host
 
-$sha = (Get-FileHash -Algorithm SHA256 $temp).Hash.ToLowerInvariant()
+if (-not $Godot) {
+	$Godot = Join-Path $env:LOCALAPPDATA "cinderbox-build\tools\godot\Godot_v4.7.2-stable_win64_console.exe"
+}
+$cooked = Join-Path ([System.IO.Path]::GetTempPath()) "cinderbox-item-$Mod.cbitem"
+& $Godot --headless --path (Join-Path $root "godot") --script "res://addons/cinderbox_maps/cook_item.gd" -- $project $Mod $temp $cooked | Out-Host
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $cooked)) { throw "the item could not be cooked (see above)" }
+Remove-Item -Force $temp
+
+$sha = (Get-FileHash -Algorithm SHA256 $cooked).Hash.ToLowerInvariant()
 $itemDir = Join-Path $Workshop $Mod
 New-Item -ItemType Directory -Force $itemDir | Out-Null
-$item = Join-Path $itemDir "$sha.zip"
-Move-Item -Force $temp $item
+$item = Join-Path $itemDir "$sha.cbitem"
+Move-Item -Force $cooked $item
 
 $manifest = Join-Path $home_ "client_item.cfg"
 $what = if ($Character) { "the $Mod character" } else { "the $Mod mod's look" }
-$text = "# The workshop item players need for $what (written by tools\publish_mod.ps1).`nsha256=$sha`n"
+$text = "# The workshop item players need for $what (written by tools\publish_mod.ps1): a cooked item,`n# <workshop>\$Mod\<sha256>.cbitem.`nsha256=$sha`n"
 [System.IO.File]::WriteAllText($manifest, $text)
 
 $builds = Join-Path (Join-Path $env:LOCALAPPDATA "cinderbox-build") (Split-Path -Leaf $root)

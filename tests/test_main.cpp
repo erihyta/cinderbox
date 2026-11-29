@@ -29,6 +29,7 @@
 #include "rollback.h"
 #include "hybrid_session.h"
 #include "item_format.h"
+#include "item_cook.h"
 #include "item_sample.h"
 #include "scenario.h"
 #include "sheet_bake.h"
@@ -5198,6 +5199,9 @@ void TestItemFormat()
 		{ "a sound of ADPCM", [&]( Item& i ) { chunkOf( i, ChunkKind::Sound ).bytes[20] = 0x11; }, {}, "PCM" },
 		{ "a sound of 61 s", [&]( Item& i ) { chunkOf( i, ChunkKind::Sound ).bytes = SampleWav( 61000 ); }, {}, "longer than 60 s" },
 		{ "an ozz that is not one", [&]( Item& i ) { chunkOf( i, ChunkKind::Ozz ).bytes.assign( 64, 7 ); }, {}, "not an ozz" },
+		{ "a pack that is not a zip", [&]( Item& i ) { chunkOf( i, ChunkKind::Pack ).bytes.assign( 64, 7 ); }, {}, "not a zip" },
+		{ "a zip that ends wrong", [&]( Item& i ) { chunkOf( i, ChunkKind::Pack ).bytes.push_back( 0 ); }, {}, "no end record" },
+		{ "a pack by another name", [&]( Item& i ) { chunkOf( i, ChunkKind::Pack ).name = "more.zip"; }, {}, "its name" },
 		{ "budgets that lie", {}, [&]( std::vector<uint8_t>& b ) {
 			 // (The manifest's last 20 bytes are the budgets: triangles first.)
 			 const uint32_t manifest = uint32_t( b[8] ) | uint32_t( b[9] ) << 8 | uint32_t( b[10] ) << 16 | uint32_t( b[11] ) << 24;
@@ -5230,6 +5234,79 @@ void TestItemFormat()
 	}
 	std::printf( "    %d of %zu mistakes refused, each with why\n", caught, mistakes.size() );
 	CHECK( caught == int( mistakes.size() ) );
+}
+
+// M299: every client project of the checkout cooked as Publish cooks it (CookFolder: the files the
+// simulation reads and the sheets, by their paths), read back by the reader; what is cooked is what
+// the mods' packs have carried of them, nothing of the editor's (starters, placeholders, scenes).
+void TestItemCook()
+{
+	using namespace cb::item;
+	namespace fs = std::filesystem;
+	const fs::path root = CB_SOURCE_DIR;
+	int projects = 0;
+	size_t chunks = 0, sheets = 0, ozz = 0, bytes = 0;
+	std::set<std::string> names;
+	bool editorFiles = false;
+	for ( const char* where : { "server_mods", "characters" } )
+	{
+		for ( const auto& entry : fs::directory_iterator( root / where ) )
+		{
+			const fs::path project = entry.path() / "client";
+			if ( fs::exists( project / "project.godot" ) == false )
+			{
+				continue;
+			}
+			const std::string mod = entry.path().filename().string();
+			Item cooked;
+			std::vector<uint8_t> file;
+			std::string why;
+			Item read;
+			const bool ok = CookFolder( project.string(), mod, cooked, why ) && Cook( cooked, file, why, &read );
+			if ( ok == false )
+			{
+				std::printf( "    %s: %s\n", mod.c_str(), why.c_str() );
+			}
+			CHECK( ok && read.mod == mod && read.chunks.size() == cooked.chunks.size() );
+			projects += 1;
+			chunks += read.chunks.size();
+			bytes += file.size();
+			for ( const Chunk& c : read.chunks )
+			{
+				sheets += c.kind == ChunkKind::Sheet ? 1 : 0;
+				ozz += c.kind == ChunkKind::Ozz ? 1 : 0;
+				names.insert( mod + ":" + c.name );
+				editorFiles = editorFiles || c.name.find( "starters/" ) != std::string::npos || c.name.find( "placeholder/" ) != std::string::npos ||
+							  c.name.find( ".godot" ) != std::string::npos || c.name.find( ".tscn" ) != std::string::npos;
+			}
+		}
+	}
+	std::printf( "    %d projects cooked: %zu chunks (%zu sheets, %zu ozz archives), %zu KB\n", projects, chunks, sheets, ozz, bytes / 1024 );
+	CHECK( projects >= 20 && sheets >= 30 && ozz >= 20 && editorFiles == false );
+	// What the server reads, where it looks for it.
+	for ( const char* want : { "gun:items/gun.pistol.cfg", "gun:anim/gun.pistol_hold/anim.cfg", "gun:anim/gun.pistol_hold/skeleton.ozz",
+							   "brawl:res://prefabs/fist.cbsheet", "critter:characters/critter/hitboxes.cfg",
+							   "critter:characters/critter/skeleton.ozz" } )
+	{
+		if ( names.count( want ) == 0 )
+		{
+			std::printf( "    not cooked: %s\n", want );
+		}
+		CHECK( names.count( want ) == 1 );
+	}
+	// No project: said. A pack added: the item's last chunk, a zip; one that is not a zip: refused.
+	Item none;
+	std::string why;
+	CHECK( CookFolder( ( root / "no_such_project" ).string(), "none", none, why ) == false && why.find( "no project" ) != std::string::npos );
+	Item melee;
+	std::vector<uint8_t> file;
+	CHECK( CookFolder( ( root / "server_mods" / "melee" / "client" ).string(), "melee", melee, why ) );
+	AddPack( melee, EmptyZip() );
+	Item read;
+	CHECK( Cook( melee, file, why, &read ) && read.chunks.back().kind == ChunkKind::Pack && read.chunks.back().name == "pack.zip" );
+	AddPack( melee, { 'n', 'o', 't', ' ', 'a', ' ', 'z', 'i', 'p' } );
+	CHECK( Cook( melee, file, why ) == false && file.empty() && why.find( "would be refused" ) != std::string::npos );
+	std::printf( "    a second pack: %s\n", why.c_str() );
 }
 
 void TestItemMutations()
@@ -15314,6 +15391,7 @@ int main( int argc, char** argv )
 		{ "predicted_events_heard", TestPredictedEventsHeard },
 		{ "item_format", TestItemFormat },
 		{ "item_mutations", TestItemMutations },
+		{ "item_cook", TestItemCook },
 		{ "motion_steps", TestMotionSteps },
 		{ "motion_order", TestMotionOrder },
 		{ "motion_regular", TestMotionRegular },

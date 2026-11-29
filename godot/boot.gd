@@ -5,7 +5,8 @@ extends Node
 ## with ZIP format) that replace or add files under the moddable folders below:
 ##   - workshop items: the look of a server mod (the pistol's HUD, effects, sounds). A server
 ##     announces which items it needs; game.gd finds them in the workshop and loads them on join.
-##     Servers never send them.
+##     Servers never send them. Since step 6b's M299 an item is a cooked item (.cbitem, read by the
+##     item reader first) whose pack, what is not cooked yet, is the one mounted (workshop.gd).
 ##   - the player's own mods: installed by hand, loaded here at startup and again after a server's
 ##     items, so they can restyle what an item ships.
 ## Neither may contain code of any kind, and neither can change gameplay: the simulation lives in

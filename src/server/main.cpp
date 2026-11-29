@@ -44,8 +44,8 @@
 // mannequin, the game's own character).
 //   - A workshop character (NAME has an item manifest) is announced like a mod's item, and the server
 //     reads its skeleton, clips and hitboxes from the same file players have:
-//     <workshop>/NAME/<sha256>.zip (default workshop: the game's user folder, where
-//     tools/publish_mod.ps1 installs items).
+//     <workshop>/NAME/<sha256>.cbitem, a cooked item (default workshop: the game's user folder,
+//     where tools/publish_mod.ps1 installs items).
 //   - A character that ships with the game is read from characters/NAME/ next to this executable
 //     (the build copies godot/characters/NAME/ there); players have it in their base game.
 //   - none: the procedural placeholder rig.
@@ -66,7 +66,9 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -90,6 +92,37 @@ void Usage()
 				 "                 [--character NAME [--workshop DIR]] [--preset NAME] [--starter-pack NAME] [--quiet]\n"
 				 "                 [--fake-players N [--fake-seed N] [--fake-radius M] [--fake-rtt MS] [--fake-fight]] [--bench SEC]\n" );
 }
+
+// The workshop items this server reads (cooked items, M299), each read and checked once: by its
+// hash, so a mod published again is another.
+class WorkshopItems
+{
+public:
+	explicit WorkshopItems( std::string dir )
+		: m_dir( std::move( dir ) )
+	{
+	}
+	std::shared_ptr<const cb::item::Item> Get( const cb::ModItem& item, std::string& error )
+	{
+		std::lock_guard<std::mutex> lock( m_mutex );
+		auto found = m_items.find( item.sha256 );
+		if ( found != m_items.end() )
+		{
+			return found->second;
+		}
+		std::shared_ptr<const cb::item::Item> read = cb::LoadWorkshopItem( m_dir, item, error );
+		if ( read != nullptr )
+		{
+			m_items[item.sha256] = read;
+		}
+		return read;
+	}
+
+private:
+	std::string m_dir;
+	std::mutex m_mutex;
+	std::map<std::string, std::shared_ptr<const cb::item::Item>> m_items;
+};
 
 // <dir>/<mod>.item: "sha256=<64 hex digits>" (written by tools/publish_mod.ps1).
 bool ReadItem( const std::string& dir, const std::string& mod, cb::ModItem& out )
@@ -150,13 +183,15 @@ std::vector<std::string> SplitList( const std::string& list )
 bool DumpNames( const char* path, const std::string& lookSource )
 {
 	cb::mods::Declarations declarations;
+	// (Each mod's client project cooked in memory, as Publish cooks it: read as a server reads items.)
+	auto cooked = [lookSource]( const std::string& mod ) {
+		std::string ignored;
+		std::shared_ptr<const cb::item::Item> item = cb::CookFolderItem( ( std::filesystem::path( lookSource ) / mod / "client" ).string(), mod, ignored );
+		return item != nullptr ? item : std::make_shared<const cb::item::Item>();
+	};
 	if ( lookSource.empty() == false )
 	{
-		declarations.SetLookItems( [lookSource]( const std::string& mod ) {
-			std::vector<cb::LookItem> items;
-			cb::ListLookItemsFolder( ( std::filesystem::path( lookSource ) / mod / "client" ).string(), items );
-			return items;
-		} );
+		declarations.SetLookItems( [cooked]( const std::string& mod ) { return cb::ListLookItems( *cooked( mod ) ); } );
 	}
 	std::string text = "cinderbox_names\t1\n";
 	for ( const cb::mods::ModInfo& info : cb::mods::CompiledMods() )
@@ -169,9 +204,7 @@ bool DumpNames( const char* path, const std::string& lookSource )
 			// And what its look's sheets declare (M286), as the server will.
 			if ( lookSource.empty() == false )
 			{
-				cb::Sheets sheets;
-				cb::ListSheetsFolder( ( std::filesystem::path( lookSource ) / mod->Name() / "client" ).string(), sheets );
-				declarations.DeclareSheets( sheets );
+				declarations.DeclareSheets( cb::ListSheets( *cooked( mod->Name() ) ) );
 			}
 			text += std::string( "mod\t" ) + info.name + "\n";
 		}
@@ -697,7 +730,8 @@ int main( int argc, char** argv )
 		std::printf( "character: %s, shipped with the game (%s, %zu hitboxes)\n", characterName.c_str(),
 					 options.character->animations->Description().c_str(), options.character->hitboxes.boxes.size() );
 	}
-	else if ( characterName != "none" && characterName.empty() == false )
+	auto workshop = std::make_shared<WorkshopItems>( workshopDir );
+	if ( characterName != "none" && characterName.empty() == false && options.character == nullptr )
 	{
 		cb::ModItem item;
 		if ( ReadItem( itemsDir, characterName, item ) == false )
@@ -706,9 +740,9 @@ int main( int argc, char** argv )
 						 characterName.c_str(), itemsDir.c_str(), characterName.c_str() );
 			return 1;
 		}
-		std::string zip = ( std::filesystem::path( workshopDir ) / characterName / ( item.sha256 + ".zip" ) ).string();
 		std::string error, warnings;
-		options.character = cb::LoadCharacterItem( zip, item, error, warnings );
+		std::shared_ptr<const cb::item::Item> cooked = workshop->Get( item, error );
+		options.character = cooked != nullptr ? cb::LoadCharacterItem( *cooked, characterName, error, warnings ) : nullptr;
 		if ( options.character == nullptr )
 		{
 			std::printf( "%s\n", error.c_str() );
@@ -722,84 +756,75 @@ int main( int argc, char** argv )
 					 options.character->animations->Description().c_str(), options.character->hitboxes.boxes.size() );
 		options.items.push_back( item );
 	}
-	// Animation packs come from their mod's workshop item, like a workshop character.
-	options.loadAnimPack = [itemsDir, workshopDir]( const std::string& mod, const std::string& pack, std::string& error,
-													std::string& warnings ) -> std::shared_ptr<const cb::anim::AnimSet> {
+	// Everything else the server reads of the mods' looks comes from their workshop items too: a
+	// mod's item, read (null and `error` when it has none, or it cannot be read).
+	auto itemOf = [itemsDir, workshop]( const std::string& mod, std::string& error ) -> std::shared_ptr<const cb::item::Item> {
 		cb::ModItem item;
 		if ( ReadItem( itemsDir, mod, item ) == false )
 		{
 			error = "no item manifest for mod " + mod;
 			return nullptr;
 		}
-		std::string zip = ( std::filesystem::path( workshopDir ) / mod / ( item.sha256 + ".zip" ) ).string();
-		return cb::LoadAnimPackItem( zip, item, pack, error, warnings );
+		return workshop->Get( item, error );
+	};
+	// Animation packs (anim/<pack>/).
+	options.loadAnimPack = [itemOf]( const std::string& mod, const std::string& pack, std::string& error,
+									 std::string& warnings ) -> std::shared_ptr<const cb::anim::AnimSet> {
+		std::shared_ptr<const cb::item::Item> item = itemOf( mod, error );
+		return item != nullptr ? cb::LoadAnimPackItem( *item, pack, error, warnings ) : nullptr;
 	};
 	// A character item's manifest (a map's CbCharacterBody names one).
 	options.characterItem = [itemsDir]( const std::string& name, cb::ModItem& item ) { return ReadItem( itemsDir, name, item ); };
 	// Characters a mod declares: characters/<name>/, baked from a CbCharacter scene of its look.
-	options.loadCharacter = [itemsDir, workshopDir]( const std::string& mod, const std::string& name, std::string& error,
-													 std::string& warnings ) -> std::shared_ptr<const cb::CharacterAsset> {
-		cb::ModItem item;
-		if ( ReadItem( itemsDir, mod, item ) == false )
-		{
-			error = "no item manifest for mod " + mod;
-			return nullptr;
-		}
-		std::string zip = ( std::filesystem::path( workshopDir ) / mod / ( item.sha256 + ".zip" ) ).string();
-		return cb::LoadModCharacterItem( zip, item, name, error, warnings );
+	options.loadCharacter = [itemOf]( const std::string& mod, const std::string& name, std::string& error,
+									  std::string& warnings ) -> std::shared_ptr<const cb::CharacterAsset> {
+		std::shared_ptr<const cb::item::Item> item = itemOf( mod, error );
+		return item != nullptr ? cb::LoadCharacterItem( *item, name, error, warnings ) : nullptr;
 	};
 	// Motions: motions/<set>.cfg, the parts its sheets' motions name (M294); the server compiles the
 	// motions from them and the sheets.
-	options.loadMotions = [itemsDir, workshopDir]( const std::string& mod, const std::string& set, std::string& text, std::string& error ) {
-		cb::ModItem item;
-		if ( ReadItem( itemsDir, mod, item ) == false )
-		{
-			error = "no item manifest for mod " + mod;
-			return false;
-		}
-		std::string zip = ( std::filesystem::path( workshopDir ) / mod / ( item.sha256 + ".zip" ) ).string();
-		return cb::LoadMotionsItem( zip, item, set, text, error );
+	options.loadMotions = [itemOf]( const std::string& mod, const std::string& set, std::string& text, std::string& error ) {
+		std::shared_ptr<const cb::item::Item> item = itemOf( mod, error );
+		return item != nullptr && cb::LoadMotionsItem( *item, set, text, error );
 	};
 	// And the items themselves, for a mod that takes them from its look.
-	options.lookItems = [itemsDir, workshopDir]( const std::string& mod ) {
-		std::vector<cb::LookItem> items;
-		cb::ModItem item;
+	options.lookItems = [itemsDir, itemOf]( const std::string& mod ) {
+		cb::ModItem manifest;
 		std::string error;
-		if ( ReadItem( itemsDir, mod, item ) )
+		if ( ReadItem( itemsDir, mod, manifest ) == false )
 		{
-			std::string zip = ( std::filesystem::path( workshopDir ) / mod / ( item.sha256 + ".zip" ) ).string();
-			if ( cb::ListLookItemsItem( zip, item, items, error ) == false )
-			{
-				std::printf( "mod %s: its look's items could not be read: %s\n", mod.c_str(), error.c_str() );
-			}
+			return std::vector<cb::LookItem>{};
 		}
-		return items;
+		std::shared_ptr<const cb::item::Item> item = itemOf( mod, error );
+		if ( item == nullptr )
+		{
+			std::printf( "mod %s: its look's items could not be read: %s\n", mod.c_str(), error.c_str() );
+			return std::vector<cb::LookItem>{};
+		}
+		return cb::ListLookItems( *item );
 	};
 	// And its look's sheets, for the names they declare (M286).
-	options.lookSheets = [itemsDir, workshopDir]( const std::string& mod ) {
-		cb::Sheets sheets;
-		cb::ModItem item;
+	options.lookSheets = [itemsDir, itemOf]( const std::string& mod ) {
+		cb::ModItem manifest;
 		std::string error;
-		if ( ReadItem( itemsDir, mod, item ) )
+		if ( ReadItem( itemsDir, mod, manifest ) == false )
 		{
-			std::string zip = ( std::filesystem::path( workshopDir ) / mod / ( item.sha256 + ".zip" ) ).string();
-			if ( cb::ListSheetsItem( zip, item, sheets, error ) == false )
-			{
-				std::printf( "mod %s: its look's sheets could not be read: %s\n", mod.c_str(), error.c_str() );
-			}
+			return cb::Sheets{};
 		}
-		return sheets;
+		std::shared_ptr<const cb::item::Item> item = itemOf( mod, error );
+		if ( item == nullptr )
+		{
+			std::printf( "mod %s: its look's sheets could not be read: %s\n", mod.c_str(), error.c_str() );
+			return cb::Sheets{};
+		}
+		return cb::ListSheets( *item );
 	};
 	// Item bodies too: items/<kind>.cfg, baked from the item's scene.
-	options.loadItemShape = [itemsDir, workshopDir]( const std::string& mod, const std::string& kind, cb::ItemShape& shape,
-													 std::string& error, std::map<std::string, float>& properties ) {
-		cb::ModItem item;
-		if ( ReadItem( itemsDir, mod, item ) == false )
-		{
-			return false;
-		}
-		std::string zip = ( std::filesystem::path( workshopDir ) / mod / ( item.sha256 + ".zip" ) ).string();
-		return cb::LoadItemShapeItem( zip, item, kind, shape, error, &properties );
+	options.loadItemShape = [itemOf]( const std::string& mod, const std::string& kind, cb::ItemShape& shape, std::string& error,
+									  std::map<std::string, float>& properties ) {
+		std::string ignored; // (a mod without an item has no bodies to read: not a problem)
+		std::shared_ptr<const cb::item::Item> item = itemOf( mod, ignored );
+		return item != nullptr && cb::LoadItemShapeItem( *item, kind, shape, error, &properties );
 	};
 	if ( server.Start( options ) == false )
 	{
@@ -872,17 +897,16 @@ int main( int argc, char** argv )
 				{
 					continue;
 				}
-				auto zipOf = [&]( const cb::ModItem& item ) {
-					return ( std::filesystem::path( workshopDir ) / item.mod / ( item.sha256 + ".zip" ) ).string();
-				};
-				std::map<std::string, std::string> was, is;
 				std::string error;
-				if ( cb::ItemServerParts( zipOf( have ), have, was, error ) == false || cb::ItemServerParts( zipOf( published ), published, is, error ) == false )
+				std::shared_ptr<const cb::item::Item> before = workshop->Get( have, error );
+				std::shared_ptr<const cb::item::Item> after = before != nullptr ? workshop->Get( published, error ) : nullptr;
+				if ( after == nullptr )
 				{
 					std::printf( "%s was published again, but not taken: %s\n", have.mod.c_str(), error.c_str() );
 					refused[have.mod] = published.sha256;
 					continue;
 				}
+				const std::map<std::string, std::string> was = cb::ItemServerParts( *before ), is = cb::ItemServerParts( *after );
 				if ( was != is )
 				{
 					std::string what;

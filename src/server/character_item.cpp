@@ -1,14 +1,14 @@
 #include "character_item.h"
 
+#include "item_cook.h"
 #include "map.h"
 #include "sha256.h"
 
-#include "miniz.h"
-
 #include <cstdlib>
-#include <filesystem>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 
 namespace cb
@@ -61,125 +61,166 @@ std::shared_ptr<const CharacterAsset> LoadCharacter( const anim::FileReader& rea
 	return character;
 }
 
+// A chunk's bytes by its name (simulation files and ozz archives): null when the item has none.
+const cb::item::Chunk* FindChunk( const cb::item::Item& item, const std::string& name )
+{
+	for ( const cb::item::Chunk& chunk : item.chunks )
+	{
+		if ( ( chunk.kind == cb::item::ChunkKind::SimCfg || chunk.kind == cb::item::ChunkKind::Ozz ) && chunk.name == name )
+		{
+			return &chunk;
+		}
+	}
+	return nullptr;
+}
+
+// The files under `folder` (with its /), for anim::AnimSet::Load and the character's hitboxes.
+anim::FileReader FolderOf( const cb::item::Item& item, const std::string& folder )
+{
+	return [&item, folder]( const std::string& file, std::string& out ) {
+		const cb::item::Chunk* chunk = FindChunk( item, folder + file );
+		if ( chunk == nullptr )
+		{
+			return false;
+		}
+		out.assign( chunk->bytes.begin(), chunk->bytes.end() );
+		return true;
+	};
+}
+
+std::string Text( const cb::item::Chunk& chunk )
+{
+	return std::string( chunk.bytes.begin(), chunk.bytes.end() );
+}
+
+bool Ends( const std::string& s, const char* tail )
+{
+	const size_t n = std::strlen( tail );
+	return s.size() >= n && s.compare( s.size() - n, n, tail ) == 0;
+}
+
+// One items/<kind>.cfg as a LookItem (its body is read where the body is needed: ParseItemShape).
+LookItem ParseLookItem( const std::string& kind, const std::string& text )
+{
+	LookItem item;
+	item.kind = kind;
+	std::istringstream lines( text );
+	std::string line;
+	while ( std::getline( lines, line ) )
+	{
+		std::istringstream words( line );
+		std::string key, name;
+		if ( !( words >> key ) || key[0] == '#' )
+		{
+			continue;
+		}
+		if ( key == "property" )
+		{
+			float value = 0.0f;
+			if ( words >> name >> value )
+			{
+				item.properties[name] = value;
+			}
+		}
+		else if ( key == "pack" )
+		{
+			words >> item.pack;
+		}
+		else if ( key == "holster" )
+		{
+			words >> item.holster;
+		}
+		else if ( key == "motions" )
+		{
+			item.motions = true;
+		}
+		else if ( key == "usekey" )
+		{
+			words >> item.useKey;
+		}
+		else if ( key == "field" )
+		{
+			LookItem::Field field;
+			if ( words >> field.name >> field.type >> field.value )
+			{
+				std::string shared;
+				field.shared = ( words >> shared ) && shared == "shared";
+				item.fields.push_back( field );
+			}
+		}
+	}
+	return item;
+}
+
 } // namespace
 
-std::shared_ptr<const CharacterAsset> LoadCharacterItem( const std::string& zipPath, const ModItem& item, std::string& error,
-													std::string& warnings )
+std::string WorkshopItemPath( const std::string& workshopDir, const ModItem& item )
 {
-	return LoadModCharacterItem( zipPath, item, item.mod, error, warnings );
+	return ( std::filesystem::path( workshopDir ) / item.mod / ( item.sha256 + ".cbitem" ) ).string();
 }
 
-std::shared_ptr<const CharacterAsset> LoadModCharacterItem( const std::string& zipPath, const ModItem& item, const std::string& name,
-														   std::string& error, std::string& warnings )
+std::shared_ptr<const cb::item::Item> LoadWorkshopItem( const std::string& workshopDir, const ModItem& item, std::string& error )
 {
-	std::ifstream in( zipPath, std::ios::binary );
+	const std::string path = WorkshopItemPath( workshopDir, item );
+	std::ifstream in( path, std::ios::binary );
 	if ( in.good() == false )
 	{
-		error = "no workshop item at " + zipPath;
+		error = "no workshop item at " + path;
 		return nullptr;
 	}
-	std::ostringstream all;
-	all << in.rdbuf();
-	const std::string bytes = all.str();
-	std::string sha = Sha256Hex( bytes.data(), bytes.size() );
+	std::error_code ec;
+	if ( std::filesystem::file_size( path, ec ) > cb::item::kMaxItemBytes )
+	{
+		error = path + " is larger than an item may be";
+		return nullptr;
+	}
+	const std::vector<uint8_t> bytes( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
+	const std::string sha = Sha256Hex( bytes.data(), bytes.size() );
 	if ( sha != item.sha256 )
 	{
-		error = zipPath + " is not the item the manifest names (sha256 " + sha + ", expected " + item.sha256 + ")";
+		error = path + " is not the item the manifest names (sha256 " + sha + ", expected " + item.sha256 + ")";
 		return nullptr;
 	}
-
-	mz_zip_archive zip = {};
-	if ( mz_zip_reader_init_mem( &zip, bytes.data(), bytes.size(), 0 ) == MZ_FALSE )
+	auto read = std::make_shared<cb::item::Item>();
+	std::string why;
+	if ( cb::item::Read( bytes.data(), bytes.size(), *read, why ) == false )
 	{
-		error = zipPath + " is not a zip";
+		error = path + " was refused: " + why;
 		return nullptr;
 	}
+	return read;
+}
+
+std::shared_ptr<const cb::item::Item> CookFolderItem( const std::string& dir, const std::string& mod, std::string& error )
+{
+	cb::item::Item cooked;
+	std::vector<uint8_t> bytes;
+	auto read = std::make_shared<cb::item::Item>();
+	if ( cb::item::CookFolder( dir, mod, cooked, error ) == false || cb::item::Cook( cooked, bytes, error, read.get() ) == false )
+	{
+		error = dir + ": " + error;
+		return nullptr;
+	}
+	return read;
+}
+
+std::shared_ptr<const CharacterAsset> LoadCharacterItem( const cb::item::Item& item, const std::string& name, std::string& error,
+														std::string& warnings )
+{
 	const std::string folder = "characters/" + name + "/";
-	anim::FileReader read = [&]( const std::string& file, std::string& out ) {
-		std::string path = folder + file;
-		int index = mz_zip_reader_locate_file( &zip, path.c_str(), nullptr, 0 );
-		if ( index < 0 )
-		{
-			return false;
-		}
-		size_t size = 0;
-		void* data = mz_zip_reader_extract_to_heap( &zip, mz_uint( index ), &size, 0 );
-		if ( data == nullptr )
-		{
-			return false;
-		}
-		out.assign( static_cast<const char*>( data ), size );
-		mz_free( data );
-		return true;
-	};
-
-	auto character = LoadCharacter( read, name, folder, error, warnings );
-	mz_zip_reader_end( &zip );
-	return character;
-}
-
-std::shared_ptr<const CharacterAsset> LoadModCharacterFolder( const std::string& dir, const std::string& name, std::string& error,
-															 std::string& warnings )
-{
-	return LoadCharacter( anim::DiskReader( dir + "/characters/" + name ), name, dir + "/characters/" + name + "/", error, warnings );
-}
-
-std::shared_ptr<const anim::AnimSet> LoadAnimPackItem( const std::string& zipPath, const ModItem& item, const std::string& pack,
-													   std::string& error, std::string& warnings )
-{
-	std::ifstream in( zipPath, std::ios::binary );
-	if ( in.good() == false )
-	{
-		error = "no workshop item at " + zipPath;
-		return nullptr;
-	}
-	std::ostringstream all;
-	all << in.rdbuf();
-	const std::string bytes = all.str();
-	if ( Sha256Hex( bytes.data(), bytes.size() ) != item.sha256 )
-	{
-		error = zipPath + " is not the item the manifest names";
-		return nullptr;
-	}
-	mz_zip_archive zip = {};
-	if ( mz_zip_reader_init_mem( &zip, bytes.data(), bytes.size(), 0 ) == MZ_FALSE )
-	{
-		error = zipPath + " is not a zip";
-		return nullptr;
-	}
-	const std::string folder = "anim/" + pack + "/";
-	anim::FileReader read = [&]( const std::string& name, std::string& out ) {
-		std::string path = folder + name;
-		int index = mz_zip_reader_locate_file( &zip, path.c_str(), nullptr, 0 );
-		if ( index < 0 )
-		{
-			return false;
-		}
-		size_t size = 0;
-		void* data = mz_zip_reader_extract_to_heap( &zip, mz_uint( index ), &size, 0 );
-		if ( data == nullptr )
-		{
-			return false;
-		}
-		out.assign( static_cast<const char*>( data ), size );
-		mz_free( data );
-		return true;
-	};
-	std::shared_ptr<const anim::AnimSet> set = anim::AnimSet::Load( read, pack, error, warnings );
-	mz_zip_reader_end( &zip );
-	return set;
-}
-
-std::shared_ptr<const anim::AnimSet> LoadAnimPackFolder( const std::string& dir, const std::string& pack, std::string& error,
-														 std::string& warnings )
-{
-	return anim::AnimSet::Load( anim::DiskReader( dir + "/anim/" + pack ), pack, error, warnings );
+	return LoadCharacter( FolderOf( item, folder ), name, folder, error, warnings );
 }
 
 std::shared_ptr<const CharacterAsset> LoadCharacterFolder( const std::string& dir, const std::string& name, std::string& error,
 														   std::string& warnings )
 {
 	return LoadCharacter( anim::DiskReader( dir ), name, dir + "/", error, warnings );
+}
+
+std::shared_ptr<const anim::AnimSet> LoadAnimPackItem( const cb::item::Item& item, const std::string& pack, std::string& error,
+													   std::string& warnings )
+{
+	return anim::AnimSet::Load( FolderOf( item, "anim/" + pack + "/" ), pack, error, warnings );
 }
 
 bool ParseItemShape( const std::string& text, ItemShape& out, std::string& error, ItemProperties* properties )
@@ -478,363 +519,66 @@ bool ParseItemShape( const std::string& text, ItemShape& out, std::string& error
 	return true;
 }
 
-bool LoadItemShapeItem( const std::string& zipPath, const ModItem& item, const std::string& kind, ItemShape& out, std::string& error,
-						ItemProperties* properties )
+bool LoadItemShapeItem( const cb::item::Item& item, const std::string& kind, ItemShape& out, std::string& error, ItemProperties* properties )
 {
-	std::ifstream in( zipPath, std::ios::binary );
-	if ( in.good() == false )
-	{
-		return false;
-	}
-	std::ostringstream all;
-	all << in.rdbuf();
-	const std::string bytes = all.str();
-	if ( Sha256Hex( bytes.data(), bytes.size() ) != item.sha256 )
-	{
-		error = zipPath + " is not the item the manifest names";
-		return false;
-	}
-	mz_zip_archive zip = {};
-	if ( mz_zip_reader_init_mem( &zip, bytes.data(), bytes.size(), 0 ) == MZ_FALSE )
-	{
-		error = zipPath + " is not a zip";
-		return false;
-	}
-	std::string path = "items/" + kind + ".cfg";
-	int index = mz_zip_reader_locate_file( &zip, path.c_str(), nullptr, 0 );
-	size_t size = 0;
-	void* data = index >= 0 ? mz_zip_reader_extract_to_heap( &zip, mz_uint( index ), &size, 0 ) : nullptr;
-	bool ok = false;
-	if ( data != nullptr )
-	{
-		ok = ParseItemShape( std::string( static_cast<const char*>( data ), size ), out, error, properties );
-		mz_free( data );
-	}
-	mz_zip_reader_end( &zip );
-	return ok;
+	const cb::item::Chunk* chunk = FindChunk( item, "items/" + kind + ".cfg" );
+	return chunk != nullptr && ParseItemShape( Text( *chunk ), out, error, properties );
 }
 
-bool LoadItemShapeFolder( const std::string& dir, const std::string& kind, ItemShape& out, std::string& error, ItemProperties* properties )
+bool LoadMotionsItem( const cb::item::Item& item, const std::string& set, std::string& text, std::string& error )
 {
-	std::ifstream in( dir + "/items/" + kind + ".cfg", std::ios::binary );
-	if ( in.good() == false )
+	const cb::item::Chunk* chunk = FindChunk( item, "motions/" + set + ".cfg" );
+	if ( chunk == nullptr )
 	{
+		error = "the item has no motions/" + set + ".cfg";
 		return false;
 	}
-	std::ostringstream all;
-	all << in.rdbuf();
-	return ParseItemShape( all.str(), out, error, properties );
-}
-
-bool LoadMotionsItem( const std::string& zipPath, const ModItem& item, const std::string& set, std::string& text, std::string& error )
-{
-	std::ifstream in( zipPath, std::ios::binary );
-	if ( in.good() == false )
-	{
-		error = "no workshop item at " + zipPath;
-		return false;
-	}
-	std::ostringstream all;
-	all << in.rdbuf();
-	const std::string bytes = all.str();
-	if ( Sha256Hex( bytes.data(), bytes.size() ) != item.sha256 )
-	{
-		error = zipPath + " is not the item the manifest names";
-		return false;
-	}
-	mz_zip_archive zip = {};
-	if ( mz_zip_reader_init_mem( &zip, bytes.data(), bytes.size(), 0 ) == MZ_FALSE )
-	{
-		error = zipPath + " is not a zip";
-		return false;
-	}
-	std::string path = "motions/" + set + ".cfg";
-	int index = mz_zip_reader_locate_file( &zip, path.c_str(), nullptr, 0 );
-	size_t size = 0;
-	void* data = index >= 0 ? mz_zip_reader_extract_to_heap( &zip, mz_uint( index ), &size, 0 ) : nullptr;
-	if ( data != nullptr )
-	{
-		text.assign( static_cast<const char*>( data ), size );
-		mz_free( data );
-	}
-	else
-	{
-		error = "the item has no " + path;
-	}
-	mz_zip_reader_end( &zip );
-	return data != nullptr;
-}
-
-bool LoadMotionsFolder( const std::string& dir, const std::string& set, std::string& text, std::string& error )
-{
-	std::ifstream in( dir + "/motions/" + set + ".cfg", std::ios::binary );
-	if ( in.good() == false )
-	{
-		error = "no " + dir + "/motions/" + set + ".cfg";
-		return false;
-	}
-	std::ostringstream all;
-	all << in.rdbuf();
-	text = all.str();
+	text = Text( *chunk );
 	return true;
 }
 
-namespace
+std::vector<LookItem> ListLookItems( const cb::item::Item& item )
 {
-
-// One items/<kind>.cfg as a LookItem (its body is read where the body is needed: ParseItemShape).
-LookItem ParseLookItem( const std::string& kind, const std::string& text )
-{
-	LookItem item;
-	item.kind = kind;
-	std::istringstream lines( text );
-	std::string line;
-	while ( std::getline( lines, line ) )
-	{
-		std::istringstream words( line );
-		std::string key, name;
-		if ( !( words >> key ) || key[0] == '#' )
-		{
-			continue;
-		}
-		if ( key == "property" )
-		{
-			float value = 0.0f;
-			if ( words >> name >> value )
-			{
-				item.properties[name] = value;
-			}
-		}
-		else if ( key == "pack" )
-		{
-			words >> item.pack;
-		}
-		else if ( key == "holster" )
-		{
-			words >> item.holster;
-		}
-		else if ( key == "motions" )
-		{
-			item.motions = true;
-		}
-		else if ( key == "usekey" )
-		{
-			words >> item.useKey;
-		}
-		else if ( key == "field" )
-		{
-			LookItem::Field field;
-			if ( words >> field.name >> field.type >> field.value )
-			{
-				std::string shared;
-				field.shared = ( words >> shared ) && shared == "shared";
-				item.fields.push_back( field );
-			}
-		}
-	}
-	return item;
-}
-
-} // namespace
-
-bool ListLookItemsItem( const std::string& zipPath, const ModItem& item, std::vector<LookItem>& out, std::string& error )
-{
-	std::ifstream in( zipPath, std::ios::binary );
-	if ( in.good() == false )
-	{
-		error = "no workshop item at " + zipPath;
-		return false;
-	}
-	std::ostringstream all;
-	all << in.rdbuf();
-	const std::string bytes = all.str();
-	if ( Sha256Hex( bytes.data(), bytes.size() ) != item.sha256 )
-	{
-		error = zipPath + " is not the item the manifest names";
-		return false;
-	}
-	mz_zip_archive zip = {};
-	if ( mz_zip_reader_init_mem( &zip, bytes.data(), bytes.size(), 0 ) == MZ_FALSE )
-	{
-		error = zipPath + " is not a zip";
-		return false;
-	}
 	std::map<std::string, LookItem> found;
-	for ( mz_uint i = 0; i < mz_zip_reader_get_num_files( &zip ); ++i )
+	for ( const cb::item::Chunk& chunk : item.chunks )
 	{
-		char name[512] = {};
-		mz_zip_reader_get_filename( &zip, i, name, sizeof( name ) );
-		std::string path = name;
-		if ( path.rfind( "items/", 0 ) != 0 || path.size() < 11 || path.compare( path.size() - 4, 4, ".cfg" ) != 0 )
+		const std::string& path = chunk.name;
+		if ( chunk.kind == cb::item::ChunkKind::SimCfg && path.rfind( "items/", 0 ) == 0 && path.size() > 10 && Ends( path, ".cfg" ) &&
+			 path.find( '/', 6 ) == std::string::npos )
 		{
-			continue;
+			const std::string kind = path.substr( 6, path.size() - 10 );
+			found[kind] = ParseLookItem( kind, Text( chunk ) );
 		}
-		size_t size = 0;
-		void* data = mz_zip_reader_extract_to_heap( &zip, i, &size, 0 );
-		if ( data == nullptr )
-		{
-			continue;
-		}
-		std::string kind = path.substr( 6, path.size() - 10 );
-		found[kind] = ParseLookItem( kind, std::string( static_cast<const char*>( data ), size ) );
-		mz_free( data );
 	}
-	mz_zip_reader_end( &zip );
-	out.clear();
+	std::vector<LookItem> out;
 	for ( auto& [kind, look] : found )
 	{
 		out.push_back( std::move( look ) );
 	}
-	return true;
+	return out;
 }
 
-bool ListLookItemsFolder( const std::string& dir, std::vector<LookItem>& out )
+Sheets ListSheets( const cb::item::Item& item )
 {
-	out.clear();
-	std::error_code ignored;
-	std::map<std::string, LookItem> found;
-	for ( const auto& entry : std::filesystem::directory_iterator( std::filesystem::path( dir ) / "items", ignored ) )
-	{
-		if ( entry.path().extension() != ".cfg" )
-		{
-			continue;
-		}
-		std::ifstream in( entry.path(), std::ios::binary );
-		std::ostringstream all;
-		all << in.rdbuf();
-		std::string kind = entry.path().stem().string();
-		found[kind] = ParseLookItem( kind, all.str() );
-	}
-	for ( auto& [kind, look] : found )
-	{
-		out.push_back( std::move( look ) );
-	}
-	return ignored ? false : true;
-}
-
-bool ListSheetsItem( const std::string& zipPath, const ModItem& item, Sheets& out, std::string& error )
-{
-	out.clear();
-	std::ifstream in( zipPath, std::ios::binary );
-	if ( in.good() == false )
-	{
-		error = "no workshop item at " + zipPath;
-		return false;
-	}
-	std::ostringstream all;
-	all << in.rdbuf();
-	const std::string bytes = all.str();
-	if ( Sha256Hex( bytes.data(), bytes.size() ) != item.sha256 )
-	{
-		error = zipPath + " is not the item the manifest names";
-		return false;
-	}
-	mz_zip_archive zip = {};
-	if ( mz_zip_reader_init_mem( &zip, bytes.data(), bytes.size(), 0 ) == MZ_FALSE )
-	{
-		error = zipPath + " is not a zip";
-		return false;
-	}
 	std::map<std::string, std::string> found;
-	for ( mz_uint i = 0; i < mz_zip_reader_get_num_files( &zip ); ++i )
+	for ( const cb::item::Chunk& chunk : item.chunks )
 	{
-		char name[512] = {};
-		mz_zip_reader_get_filename( &zip, i, name, sizeof( name ) );
-		const std::string path = name;
-		if ( path.size() < 9 || path.compare( path.size() - 8, 8, ".cbsheet" ) != 0 )
+		if ( chunk.kind == cb::item::ChunkKind::Sheet && chunk.name.rfind( "res://", 0 ) == 0 )
 		{
-			continue;
-		}
-		size_t size = 0;
-		void* data = mz_zip_reader_extract_to_heap( &zip, i, &size, 0 );
-		if ( data != nullptr )
-		{
-			found[path] = std::string( static_cast<const char*>( data ), size );
-			mz_free( data );
+			found[chunk.name.substr( 6 )] = Text( chunk );
 		}
 	}
-	mz_zip_reader_end( &zip );
-	out.assign( found.begin(), found.end() );
-	return true;
+	return Sheets( found.begin(), found.end() );
 }
 
-bool ListSheetsFolder( const std::string& dir, Sheets& out )
+std::map<std::string, std::string> ItemServerParts( const cb::item::Item& item )
 {
-	out.clear();
-	namespace fs = std::filesystem;
-	std::error_code ignored;
-	std::map<std::string, std::string> found;
-	const fs::path root( dir );
-	for ( fs::recursive_directory_iterator it( root, fs::directory_options::skip_permission_denied, ignored ), end; it != end; it.increment( ignored ) )
+	std::map<std::string, std::string> parts;
+	for ( const cb::item::Chunk& chunk : item.chunks )
 	{
-		const std::string name = it->path().filename().string();
-		if ( it->is_directory() && ( name.empty() || name[0] == '.' || name == "bin" || name == "starters" || name == "placeholder" ) )
-		{
-			it.disable_recursion_pending();
-			continue;
-		}
-		if ( it->is_regular_file() && it->path().extension() == ".cbsheet" )
-		{
-			std::ifstream in( it->path(), std::ios::binary );
-			std::ostringstream all;
-			all << in.rdbuf();
-			found[fs::relative( it->path(), root ).generic_string()] = all.str();
-		}
-	}
-	out.assign( found.begin(), found.end() );
-	return true;
-}
-
-bool ItemServerParts( const std::string& zipPath, const ModItem& item, std::map<std::string, std::string>& parts, std::string& error )
-{
-	std::ifstream in( zipPath, std::ios::binary );
-	if ( in.good() == false )
-	{
-		error = "no workshop item at " + zipPath;
-		return false;
-	}
-	std::ostringstream all;
-	all << in.rdbuf();
-	const std::string bytes = all.str();
-	if ( Sha256Hex( bytes.data(), bytes.size() ) != item.sha256 )
-	{
-		error = zipPath + " is not the item the manifest names";
-		return false;
-	}
-	mz_zip_archive zip = {};
-	if ( mz_zip_reader_init_mem( &zip, bytes.data(), bytes.size(), 0 ) == MZ_FALSE )
-	{
-		error = zipPath + " is not a zip";
-		return false;
-	}
-	auto ends = []( const std::string& s, const char* tail ) {
-		size_t n = std::strlen( tail );
-		return s.size() >= n && s.compare( s.size() - n, n, tail ) == 0;
-	};
-	parts.clear();
-	for ( mz_uint i = 0; i < mz_zip_reader_get_num_files( &zip ); ++i )
-	{
-		char name[512] = {};
-		mz_zip_reader_get_filename( &zip, i, name, sizeof( name ) );
-		std::string path = name;
-		bool item_ = path.rfind( "items/", 0 ) == 0 && ends( path, ".cfg" );
-		// (A sheet's declarations are the server's too, M286: the sheet is, whole.)
-		bool sheet_ = ends( path, ".cbsheet" );
-		bool baked = ( path.rfind( "anim/", 0 ) == 0 || path.rfind( "motions/", 0 ) == 0 || path.rfind( "characters/", 0 ) == 0 ) &&
-					 ( ends( path, ".cfg" ) || ends( path, ".ozz" ) );
-		if ( item_ == false && baked == false && sheet_ == false )
-		{
-			continue;
-		}
-		size_t size = 0;
-		void* data = mz_zip_reader_extract_to_heap( &zip, i, &size, 0 );
-		if ( data == nullptr )
-		{
-			continue;
-		}
-		std::string content( static_cast<const char*>( data ), size );
-		mz_free( data );
-		if ( sheet_ )
+		const std::string& path = chunk.name;
+		std::string content = Text( chunk );
+		if ( chunk.kind == cb::item::ChunkKind::Sheet )
 		{
 			// All but its looks (the blocks the viewer runs: react, predict, hud): its declarations, and
 			// since M294 its motions, which the server compiles from it.
@@ -856,7 +600,7 @@ bool ItemServerParts( const std::string& zipPath, const ModItem& item, std::map<
 			}
 			content = kept;
 		}
-		else if ( item_ )
+		else if ( chunk.kind == cb::item::ChunkKind::SimCfg && path.rfind( "items/", 0 ) == 0 )
 		{
 			// Without what only the game reads.
 			std::string kept;
@@ -872,10 +616,13 @@ bool ItemServerParts( const std::string& zipPath, const ModItem& item, std::map<
 			}
 			content = kept;
 		}
-		parts[path] = content;
+		else if ( chunk.kind != cb::item::ChunkKind::SimCfg && chunk.kind != cb::item::ChunkKind::Ozz )
+		{
+			continue; // (the look: the game's alone)
+		}
+		parts[path] = std::move( content );
 	}
-	mz_zip_reader_end( &zip );
-	return true;
+	return parts;
 }
 
 std::string DefaultWorkshopDir()

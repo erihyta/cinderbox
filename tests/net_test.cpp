@@ -13,6 +13,7 @@
 #include "capture.h"
 #include "mirror.h"
 #include "pose.h"
+#include "item_cook.h"
 #include "sha256.h"
 #include "sheet_test.h"
 #include "registry.h"
@@ -41,9 +42,9 @@
 #include <map>
 #include <set>
 #include <memory>
+#include <mutex>
 #include <thread>
 
-#include "miniz.h"
 
 #if defined( _WIN32 )
 #include <windows.h>
@@ -60,6 +61,33 @@ namespace
 {
 
 int g_failures = 0;
+
+// A client project of this checkout (server_mods/<mod>/client, or characters/<mod>/client), cooked
+// in memory as Publish cooks it (M299): the tests read cooked chunks, as a server reads its workshop
+// items. Cooked once a process; an item with nothing in it when there is no such project.
+std::shared_ptr<const item::Item> SourceItem( const std::string& mod, const char* where = "server_mods" )
+{
+	static std::mutex mutex;
+	static std::map<std::string, std::shared_ptr<const item::Item>> cooked;
+	const std::string dir = std::string( CB_SOURCE_DIR ) + "/" + where + "/" + mod + "/client";
+	std::lock_guard<std::mutex> lock( mutex );
+	auto found = cooked.find( dir );
+	if ( found == cooked.end() )
+	{
+		std::string error;
+		std::shared_ptr<const item::Item> one = CookFolderItem( dir, mod, error );
+		found = cooked.emplace( dir, one != nullptr ? one : std::make_shared<const item::Item>() ).first;
+	}
+	return found->second;
+}
+
+// A test's own project folder, cooked the same way (each time: a test may change it).
+std::shared_ptr<const item::Item> CookedDir( const std::string& dir )
+{
+	std::string error;
+	std::shared_ptr<const item::Item> one = CookFolderItem( dir, "test", error );
+	return one != nullptr ? one : std::make_shared<const item::Item>();
+}
 
 // Real-time thresholds (late inputs) only hold when the simulation runs at optimized speed: in a
 // Debug build the server and four simulating clients cannot keep up on one thread. Nor on a machine
@@ -205,23 +233,16 @@ struct Harness
 		options.modOptions = modOptions;
 		// (Tests run every mod; chests stand only where a test asks for them.)
 		options.modOptions.emplace( "chest.count", "0" );
-		options.lookItems = []( const std::string& mod ) {
-			std::vector<LookItem> items;
-			ListLookItemsFolder( std::string( CB_SOURCE_DIR ) + "/server_mods/" + mod + "/client", items );
-			return items;
-		};
+		// (Each mod's client project, cooked: SourceItem.)
+		options.lookItems = []( const std::string& mod ) { return ListLookItems( *SourceItem( mod ) ); };
 		// (And the names their sheets declare, timers among them: M286, M287.)
-		options.lookSheets = []( const std::string& mod ) {
-			Sheets sheets;
-			ListSheetsFolder( std::string( CB_SOURCE_DIR ) + "/server_mods/" + mod + "/client", sheets );
-			return sheets;
-		};
+		options.lookSheets = []( const std::string& mod ) { return ListSheets( *SourceItem( mod ) ); };
 		options.loadItemShape = []( const std::string& mod, const std::string& kind, ItemShape& shape, std::string& error,
 									std::map<std::string, float>& properties ) {
-			return LoadItemShapeFolder( std::string( CB_SOURCE_DIR ) + "/server_mods/" + mod + "/client", kind, shape, error, &properties );
+			return LoadItemShapeItem( *SourceItem( mod ), kind, shape, error, &properties );
 		};
 		options.loadMotions = []( const std::string& mod, const std::string& set, std::string& text, std::string& error ) {
-			return LoadMotionsFolder( std::string( CB_SOURCE_DIR ) + "/server_mods/" + mod + "/client", set, text, error );
+			return LoadMotionsItem( *SourceItem( mod ), set, text, error );
 		};
 		if ( configure )
 		{
@@ -941,8 +962,8 @@ void TestItemsReplaced()
 
 // Deathmatch rounds end to end: kills score, the limit ends the round, everyone is frozen through
 // the intermission, and the next round starts clean. Clients agree with the server throughout.
-// SHA-256 test vectors, and a character item read the way the server reads one: from the zip
-// players have, checked against its hash.
+// SHA-256 test vectors, and a character item read the way the server reads one (M299: a cooked
+// item): the file players have, checked against its hash, then by the item reader.
 void TestCharacterItem()
 {
 	CHECK( Sha256Hex( "", 0 ) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" );
@@ -951,48 +972,50 @@ void TestCharacterItem()
 	CHECK( Sha256Hex( twoBlocks, std::strlen( twoBlocks ) ) == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1" );
 
 	namespace fs = std::filesystem;
-	fs::path dir = fs::temp_directory_path() / "cinderbox_character_test";
+	const fs::path dir = fs::temp_directory_path() / "cinderbox_character_test";
+	const fs::path baked = dir / "project" / "characters" / "example";
+	const std::string workshop = ( dir / "workshop" ).string();
 	fs::remove_all( dir );
-	fs::create_directories( dir / "baked" );
-	CHECK( anim::AnimSet::CreateProcedural()->Save( ( dir / "baked" ).string() ) );
-
-	auto makeZip = [&]( bool withHitboxes ) {
-		mz_zip_archive zip = {};
-		mz_zip_writer_init_heap( &zip, 0, 0 );
-		for ( const auto& entry : fs::directory_iterator( dir / "baked" ) )
-		{
-			std::string bytes;
-			anim::DiskReader( ( dir / "baked" ).string() )( entry.path().filename().string(), bytes );
-			std::string name = "characters/example/" + entry.path().filename().string();
-			mz_zip_writer_add_mem( &zip, name.c_str(), bytes.data(), bytes.size(), mz_uint( MZ_DEFAULT_COMPRESSION ) );
-		}
+	fs::create_directories( baked );
+	CHECK( anim::AnimSet::CreateProcedural()->Save( baked.string() ) );
+	std::ofstream( baked / "character.tscn" ) << "[gd_scene]"; // (the pack's, not cooked)
+	auto put = [&]( const std::vector<uint8_t>& bytes, ModItem& manifest ) {
+		manifest.mod = "example";
+		manifest.sha256 = manifest.sha256.empty() ? Sha256Hex( bytes.data(), bytes.size() ) : manifest.sha256;
+		const fs::path path = WorkshopItemPath( workshop, manifest );
+		fs::create_directories( path.parent_path() );
+		std::ofstream( path, std::ios::binary ).write( reinterpret_cast<const char*>( bytes.data() ), std::streamsize( bytes.size() ) );
+	};
+	// (False when it could not be cooked: a lambda that returns a value cannot CHECK.)
+	auto cook = [&]( bool withHitboxes, std::vector<uint8_t>& bytes, cb::item::Item& cooked ) {
 		if ( withHitboxes )
 		{
-			std::string text = anim::FormatHitboxes( anim::DefaultHitboxes() );
-			mz_zip_writer_add_mem( &zip, "characters/example/hitboxes.cfg", text.data(), text.size(), mz_uint( MZ_DEFAULT_COMPRESSION ) );
+			std::ofstream( baked / "hitboxes.cfg" ) << anim::FormatHitboxes( anim::DefaultHitboxes() );
 		}
-		mz_zip_writer_add_mem( &zip, "characters/example/character.tscn", "[gd_scene]", 10, 0 );
-		void* data = nullptr;
-		size_t size = 0;
-		mz_zip_writer_finalize_heap_archive( &zip, &data, &size );
-		std::string bytes( static_cast<const char*>( data ), size );
-		mz_free( data ); // (the archive is the caller's once finalized: LeakSanitizer, M270)
-		mz_zip_writer_end( &zip );
-		return bytes;
-	};
-	auto install = [&]( const std::string& bytes, ModItem& item ) {
-		item.mod = "example";
-		item.sha256 = Sha256Hex( bytes.data(), bytes.size() );
-		fs::path path = dir / "workshop" / "example" / ( item.sha256 + ".zip" );
-		fs::create_directories( path.parent_path() );
-		std::ofstream( path, std::ios::binary ).write( bytes.data(), std::streamsize( bytes.size() ) );
-		return path.string();
+		else
+		{
+			fs::remove( baked / "hitboxes.cfg" );
+		}
+		std::string why;
+		const bool ok = cb::item::CookFolder( ( dir / "project" ).string(), "example", cooked, why ) && cb::item::Cook( cooked, bytes, why );
+		if ( ok == false )
+		{
+			std::printf( "    not cooked: %s\n", why.c_str() );
+		}
+		return ok;
 	};
 
-	ModItem item;
-	std::string path = install( makeZip( true ), item );
+	std::vector<uint8_t> bytes;
+	cb::item::Item cooked;
+	CHECK( cook( true, bytes, cooked ) );
+	const bool noScene = std::none_of( cooked.chunks.begin(), cooked.chunks.end(), []( const cb::item::Chunk& c ) { return c.name.find( ".tscn" ) != std::string::npos; } );
+	CHECK( cooked.chunks.size() >= 4 && noScene ); // anim.cfg, graph.cfg, hitboxes.cfg, the skeleton and clips
+	ModItem manifest;
+	put( bytes, manifest );
 	std::string error, warnings;
-	auto character = LoadCharacterItem( path, item, error, warnings );
+	std::shared_ptr<const cb::item::Item> read = LoadWorkshopItem( workshop, manifest, error );
+	CHECK( read != nullptr );
+	auto character = read != nullptr ? LoadCharacterItem( *read, "example", error, warnings ) : nullptr;
 	CHECK( character != nullptr );
 	if ( character != nullptr )
 	{
@@ -1001,16 +1024,28 @@ void TestCharacterItem()
 		CHECK( character->animations->Skeleton().num_joints() == anim::AnimSet::CreateProcedural()->Skeleton().num_joints() );
 	}
 
-	// Not the file the manifest names: refused.
-	ModItem wrong = item;
+	// Not the file the manifest names (a file in its place): refused.
+	ModItem wrong = manifest;
 	wrong.sha256[0] = wrong.sha256[0] == '0' ? '1' : '0';
-	CHECK( LoadCharacterItem( path, wrong, error, warnings ) == nullptr );
-	CHECK( error.find( "not the item" ) != std::string::npos );
+	put( bytes, wrong );
+	CHECK( LoadWorkshopItem( workshop, wrong, error ) == nullptr && error.find( "not the item" ) != std::string::npos );
+	// Not there at all.
+	ModItem gone = manifest;
+	gone.sha256 = std::string( 64, 'a' );
+	CHECK( LoadWorkshopItem( workshop, gone, error ) == nullptr && error.find( "no workshop item" ) != std::string::npos );
+	// Its hash, but no cooked item (a pack, as items were until M299): refused by the reader.
+	const std::string zip = "PK\x05\x06" + std::string( 18, '\0' );
+	ModItem old;
+	put( std::vector<uint8_t>( zip.begin(), zip.end() ), old );
+	CHECK( LoadWorkshopItem( workshop, old, error ) == nullptr && error.find( "refused" ) != std::string::npos );
+	std::printf( "    an old pack: %s\n", error.substr( error.find( "refused" ) ).c_str() );
 
 	// No hitboxes: refused.
 	ModItem bare;
-	std::string barePath = install( makeZip( false ), bare );
-	CHECK( LoadCharacterItem( barePath, bare, error, warnings ) == nullptr );
+	CHECK( cook( false, bytes, cooked ) );
+	put( bytes, bare );
+	read = LoadWorkshopItem( workshop, bare, error );
+	CHECK( read != nullptr && LoadCharacterItem( *read, "example", error, warnings ) == nullptr );
 	CHECK( error.find( "hitboxes.cfg" ) != std::string::npos );
 
 	fs::remove_all( dir );
@@ -1367,9 +1402,9 @@ void TestItemShapes()
 	CHECK( ParseItemShape( "shape box\nhalf nan 0.1 0.1\n", shape, error ) == false );
 	// The ones the mods ship.
 	const std::string root = CB_SOURCE_DIR;
-	CHECK( LoadItemShapeFolder( root + "/server_mods/melee/client", "melee.bat", shape, error ) && std::max( shape.half.x, shape.half.z ) > 0.3f ); // long, along how it is carried
-	CHECK( LoadItemShapeFolder( root + "/server_mods/gun/client", "gun.pistol", shape, error ) && shape.mass < 1.0f );
-	CHECK( LoadItemShapeFolder( root + "/server_mods/melee/client", "no.such", shape, error ) == false );
+	CHECK( LoadItemShapeItem( *SourceItem( "melee" ), "melee.bat", shape, error ) && std::max( shape.half.x, shape.half.z ) > 0.3f ); // long, along how it is carried
+	CHECK( LoadItemShapeItem( *SourceItem( "gun" ), "gun.pistol", shape, error ) && shape.mass < 1.0f );
+	CHECK( LoadItemShapeItem( *SourceItem( "melee" ), "no.such", shape, error ) == false );
 	// Properties authored on the body ride along: the bat's hold time is in its scene, not in its mod.
 	ItemProperties properties;
 	CHECK( ParseItemShape( "shape box\nhalf 0.1 0.1 0.1\nproperty pickup.hold_seconds 0.75\nproperty a.b 2\n", shape, error, &properties ) );
@@ -1405,10 +1440,10 @@ void TestItemShapes()
 		CHECK( back.itemShapes.size() == 1 && back.itemShapes[0] == rifle && back.itemShapes[0].grip == 2 && back.itemShapes[0].turn[0] == 0.5f );
 	}
 	// The shipped pistol and bat are held with both hands.
-	CHECK( LoadItemShapeFolder( root + "/server_mods/gun/client", "gun.pistol", shape, error ) && shape.grip == 3 ); // as its animations have the hands
-	CHECK( LoadItemShapeFolder( root + "/server_mods/melee/client", "melee.bat", shape, error ) && shape.grip != 0 );
+	CHECK( LoadItemShapeItem( *SourceItem( "gun" ), "gun.pistol", shape, error ) && shape.grip == 3 ); // as its animations have the hands
+	CHECK( LoadItemShapeItem( *SourceItem( "melee" ), "melee.bat", shape, error ) && shape.grip != 0 );
 	properties.clear();
-	CHECK( LoadItemShapeFolder( root + "/server_mods/melee/client", "melee.bat", shape, error, &properties ) );
+	CHECK( LoadItemShapeItem( *SourceItem( "melee" ), "melee.bat", shape, error, &properties ) );
 	CHECK( properties.count( "pickup.hold_seconds" ) == 1 && properties["pickup.hold_seconds"] == 0.5f );
 }
 
@@ -1573,7 +1608,7 @@ void TestItemPoses()
 		mannequin = LoadCharacterFolder( root + "/godot/characters/mannequin", "mannequin", error, warnings );
 		options.character = mannequin;
 		options.loadAnimPack = [root]( const std::string& mod, const std::string& pack, std::string& error, std::string& warnings ) {
-			return LoadAnimPackFolder( root + "/server_mods/" + mod + "/client", pack, error, warnings );
+			return LoadAnimPackItem( *SourceItem( mod ), pack, error, warnings );
 		};
 	} );
 	const ModSchema& schema = h.server.Schema();
@@ -1701,7 +1736,7 @@ void TestItemLayers()
 		mannequin = LoadCharacterFolder( root + "/godot/characters/mannequin", "mannequin", error, warnings );
 		options.character = mannequin;
 		options.loadAnimPack = [root]( const std::string& mod, const std::string& pack, std::string& error, std::string& warnings ) {
-			return LoadAnimPackFolder( root + "/server_mods/" + mod + "/client", pack, error, warnings );
+			return LoadAnimPackItem( *SourceItem( mod ), pack, error, warnings );
 		};
 	} );
 	const ModSchema& schema = h.server.Schema();
@@ -1786,7 +1821,7 @@ void TestSneak()
 		mannequin = LoadCharacterFolder( root + "/godot/characters/mannequin", "mannequin", error, warnings );
 		options.character = mannequin;
 		options.loadAnimPack = [root]( const std::string& mod, const std::string& pack, std::string& error, std::string& warnings ) {
-			return LoadAnimPackFolder( root + "/server_mods/" + mod + "/client", pack, error, warnings );
+			return LoadAnimPackItem( *SourceItem( mod ), pack, error, warnings );
 		};
 	} );
 	CHECK( mannequin != nullptr );
@@ -1833,7 +1868,7 @@ void TestSneak()
 			fitted.push_back( nullptr );
 			continue;
 		}
-		auto packSet = LoadAnimPackFolder( root + "/server_mods/" + schema.animPacks[i].mod + "/client", schema.animPacks[i].name, error,
+		auto packSet = LoadAnimPackItem( *SourceItem( schema.animPacks[i].mod ), schema.animPacks[i].name, error,
 										   warnings );
 		CHECK( packs[i] != nullptr && packSet != nullptr );
 		if ( packs[i] == nullptr || packSet == nullptr )
@@ -3318,7 +3353,7 @@ void TestSprintSwing()
 		mannequin = LoadCharacterFolder( root + "/godot/characters/mannequin", "mannequin", error, warnings );
 		options.character = mannequin;
 		options.loadAnimPack = [root]( const std::string& mod, const std::string& pack, std::string& error, std::string& warnings ) {
-			return LoadAnimPackFolder( root + "/server_mods/" + mod + "/client", pack, error, warnings );
+			return LoadAnimPackItem( *SourceItem( mod ), pack, error, warnings );
 		};
 	} );
 	CHECK( mannequin != nullptr );
@@ -3937,7 +3972,7 @@ void TestGrenade()
 		std::string error, warnings;
 		options.character = LoadCharacterFolder( root + "/godot/characters/mannequin", "mannequin", error, warnings );
 		options.loadAnimPack = [root]( const std::string& mod, const std::string& pack, std::string& error, std::string& warnings ) {
-			return LoadAnimPackFolder( root + "/server_mods/" + mod + "/client", pack, error, warnings );
+			return LoadAnimPackItem( *SourceItem( mod ), pack, error, warnings );
 		};
 	} );
 	const ModSchema& schema = h.server.Schema();
@@ -4764,7 +4799,7 @@ void TestFrag()
 		std::string error, warnings;
 		options.character = LoadCharacterFolder( root + "/godot/characters/mannequin", "mannequin", error, warnings );
 		options.loadAnimPack = [root]( const std::string& mod, const std::string& pack, std::string& error, std::string& warnings ) {
-			return LoadAnimPackFolder( root + "/server_mods/" + mod + "/client", pack, error, warnings );
+			return LoadAnimPackItem( *SourceItem( mod ), pack, error, warnings );
 		};
 	} );
 	const ModSchema& schema = h.server.Schema();
@@ -5000,7 +5035,7 @@ void TestFragBreaks()
 			std::string error, warnings;
 			options.character = LoadCharacterFolder( root + "/godot/characters/mannequin", "mannequin", error, warnings );
 			options.loadAnimPack = [root]( const std::string& mod, const std::string& pack, std::string& error, std::string& warnings ) {
-				return LoadAnimPackFolder( root + "/server_mods/" + mod + "/client", pack, error, warnings );
+				return LoadAnimPackItem( *SourceItem( mod ), pack, error, warnings );
 			};
 		} );
 		const ActionBits throwKey = UseKey( h.server.Schema(), "frag.grenade" );
@@ -5139,7 +5174,7 @@ void TestCharacters()
 		47910, {}, {}, {},
 		[&]( ServerOptions& options ) {
 			options.loadCharacter = [dir]( const std::string&, const std::string& name, std::string& error, std::string& warnings ) {
-				return LoadModCharacterFolder( dir.string(), name, error, warnings );
+				return LoadCharacterItem( *CookedDir( dir.string() ), name, error, warnings );
 			};
 		},
 		std::move( extra ) );
@@ -5235,13 +5270,13 @@ void TestAnySkeleton()
 		47912, {}, {}, {},
 		[&]( ServerOptions& options ) {
 			std::string error, warnings;
-			options.character = LoadCharacterFolder( root + "/characters/critter/client/characters/critter", "critter", error, warnings );
+			options.character = LoadCharacterItem( *SourceItem( "critter", "characters" ), "critter", error, warnings );
 			CHECK( options.character != nullptr );
 			options.loadCharacter = [dir]( const std::string&, const std::string& name, std::string& error, std::string& warnings ) {
-				return LoadModCharacterFolder( dir.string(), name, error, warnings );
+				return LoadCharacterItem( *CookedDir( dir.string() ), name, error, warnings );
 			};
 			options.loadAnimPack = [root]( const std::string& mod, const std::string& pack, std::string& error, std::string& warnings ) {
-				return LoadAnimPackFolder( root + "/server_mods/" + mod + "/client", pack, error, warnings );
+				return LoadAnimPackItem( *SourceItem( mod ), pack, error, warnings );
 			};
 		},
 		std::move( extra ) );
@@ -5795,7 +5830,7 @@ void RunChaos( bool hybrid )
 				   std::string error, warnings;
 				   options.character = LoadCharacterFolder( root + "/godot/characters/mannequin", "mannequin", error, warnings );
 				   options.loadAnimPack = [root]( const std::string& mod, const std::string& pack, std::string& error, std::string& warnings ) {
-					   return LoadAnimPackFolder( root + "/server_mods/" + mod + "/client", pack, error, warnings );
+					   return LoadAnimPackItem( *SourceItem( mod ), pack, error, warnings );
 				   };
 			   },
 			   std::move( extra ) );
@@ -6195,7 +6230,7 @@ void TestMapBody()
 	const std::string root = CB_SOURCE_DIR;
 	Harness h( 47926, {}, root + "/godot/maps/test_ground.cbmap", {}, [&]( ServerOptions& options ) {
 		options.loadCharacter = [root]( const std::string&, const std::string& name, std::string& error, std::string& warnings ) {
-			return LoadModCharacterFolder( root + "/characters/" + name + "/client", name, error, warnings );
+			return LoadCharacterItem( *SourceItem( name, "characters" ), name, error, warnings );
 		};
 	} );
 	const ModSchema& schema = h.server.Schema();

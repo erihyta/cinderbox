@@ -466,9 +466,9 @@ beforehand, or fetched when they connect.
 | Piece | Where |
 |---|---|
 | The item's source | `server_mods/<mod>/client/`, a Godot project next to the mod's code, with a "Mod" export preset |
-| Publishing | `tools\publish_mod.ps1 -Mod <mod>`: packs it, names it by its SHA-256, installs it into the local workshop, writes `server_mods/<mod>/client_item.cfg` (commit it) |
-| Subscribed items | kept: `user://workshop/<mod>/<sha256>.zip` (`%APPDATA%\Godot\app_userdata\Cinderbox\workshop`, or `--workshop=DIR`) |
-| Cached items | fetched on connect: `user://cache/<mod>/<sha256>.zip` (or `--cache=DIR`); at start, what was not used for 30 days goes, then the least recently used past 2 GB |
+| Publishing | `tools\publish_mod.ps1 -Mod <mod>`: packs it, cooks it (step 6b, M299: a `.cbitem` of the simulation's files and sheets, which the server reads, with the pack inside for the rest), names it by the cooked file's SHA-256, installs it into the local workshop, writes `server_mods/<mod>/client_item.cfg` (commit it) |
+| Subscribed items | kept: `user://workshop/<mod>/<sha256>.cbitem` (`%APPDATA%\Godot\app_userdata\Cinderbox\workshop`, or `--workshop=DIR`) |
+| Cached items | fetched on connect: `user://cache/<mod>/<sha256>.cbitem` (or `--cache=DIR`); at start, what was not used for 30 days goes, then the least recently used past 2 GB. An item's pack, unpacked to be mounted: `user://cache/packs/<mod>/<sha256>.zip` |
 | The workshop store | where missing items come from: for now a folder of the same layout (`--store=DIR`, or Settings > Workshop store). `godot/workshop.gd` is the one place a real store plugs in: Cinderbox's own, not Steam ([ROADMAP.md](../ROADMAP.md#6b-cooked-items)) |
 | What the server announces | the hash from `bin/items/<mod>.item` (the build copies `client_item.cfg` there; `--items DIR` to use another folder) |
 
@@ -481,9 +481,10 @@ Joining a server from the menu:
    file against its hash, then joins.
 4. Items load after the base game and **before your own mods**, which load again last, so you can
    still restyle what an item ships. Their `ui/hud_<mod>.tscn` is laid over the game's HUD.
-   Each is checked first (`boot.gd`, tightened in M262); the check cannot make Godot's parsers safe
-   against a malformed file, so until mod content is cooked items
-   ([ROADMAP.md](../ROADMAP.md#6b-cooked-items)) a server's items must come from people you trust.
+   Each is read by the item reader first (everything checked before anything is used), then its
+   pack (what is not cooked yet) is checked (`boot.gd`, tightened in M262) and mounted. That check
+   cannot make Godot's parsers safe against a malformed file, so until the pack leaves the item
+   ([ROADMAP.md](../ROADMAP.md#6b-cooked-items), M305) a server's items must come from people you trust.
 
 Joining without the menu (`--host`, a link later) fetches from the store the same way; an item the
 store has not got ends the attempt, naming it.
