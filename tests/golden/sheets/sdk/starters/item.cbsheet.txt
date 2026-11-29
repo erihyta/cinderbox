@@ -1,0 +1,16 @@
+rule CbReaction line 12 head 9
+  when: int 0
+  event: text "MODNAME.used"
+  conditions: texts
+    - "is_local"
+  subject: text "^^"
+  place: int 4
+  place_node: text "Muzzle"
+  shake: float 0.05
+  shake_time: float 0.1
+rule CbPrediction line 16 head 0 prediction
+  action: text "use"
+  cue: text "MODNAME.used"
+  conditions: texts
+    - "!combat.dead"
+  cooldown: float 0.2

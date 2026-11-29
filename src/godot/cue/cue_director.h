@@ -14,7 +14,8 @@
 //   set_ticks( tick, confirmed )          where the game is, and up to where the server has
 //                                         answered: a guess it left unanswered is taken back
 //
-// Reactions register themselves when they enter its tree. "While" reactions are checked every frame
+// Reactions (runners, cue_runner.h: a sheet's rules, or a CbReaction node's) are attached by what
+// holds them when it enters its tree. "While" reactions are checked every frame
 // (update(), called from _process unless auto_update is off); cue reactions when a cue comes.
 
 #include "cue_paths.h"
@@ -139,13 +140,17 @@ public:
 	void _process( double delta ) override;
 
 	// For reactions and predictions.
-	void Register( CbReaction* reaction );
+	void Register( Reaction* reaction );
 	// How many reactions and predictions are listening now (a measure of what the scene costs).
 	int64_t get_listener_count() const
 	{
 		return int64_t( m_reactions.size() + m_predictions.size() );
 	}
-	void Unregister( CbReaction* reaction );
+	void Unregister( Reaction* reaction );
+	// A reaction's delay (Reaction::Fire): after `seconds` it acts, if it is still here.
+	void Delay( uint64_t reaction, double seconds, uint64_t at, uint64_t other, const godot::Dictionary& args, uint64_t serial );
+	// Every reaction attached now (the Cue Preview's names).
+	std::vector<Reaction*> Reactions() const;
 	int Predict( const godot::String& action, bool held );
 	void Register( CbPrediction* prediction );
 	void Unregister( CbPrediction* prediction );
@@ -171,7 +176,14 @@ private:
 
 	bool m_autoUpdate = true;
 	godot::ObjectID m_local;
-	std::vector<godot::ObjectID> m_reactions;
+	std::vector<uint64_t> m_reactions;				// in the order they came
+	std::unordered_map<uint64_t, Reaction*> m_live; // by Reaction::Id
+	Reaction* Live( uint64_t id ) const
+	{
+		auto found = m_live.find( id );
+		return found != m_live.end() ? found->second : nullptr;
+	}
+	void Delayed( uint64_t reaction, uint64_t at, uint64_t other, godot::Dictionary args, uint64_t serial );
 	struct StandIn
 	{
 		godot::ObjectID host, holder;
@@ -189,13 +201,12 @@ private:
 	std::vector<godot::ObjectID> m_voices;
 	int64_t m_voicePlays = 0;
 	bool m_dirty = true;
-	std::vector<godot::ObjectID> m_whiles;
-	std::unordered_map<godot::String, std::vector<godot::ObjectID>, StringHash> m_byCue;
+	std::vector<uint64_t> m_whiles;
+	std::unordered_map<godot::String, std::vector<uint64_t>, StringHash> m_byCue;
 
 	// Plays a cue: every reaction listening for it but the ones in `skip`; what the ones that acted
 	// started is added to `started`.
-	void Play( const godot::String& name, const cue::Context& context, const std::vector<godot::ObjectID>* skip,
-			   std::vector<Started>* started );
+	void Play( const godot::String& name, const cue::Context& context, const std::vector<uint64_t>* skip, std::vector<Started>* started );
 	std::vector<godot::ObjectID> m_predictions;
 	// Cues shown on a press, waiting for the server's: the reactions that already played.
 	struct Shown

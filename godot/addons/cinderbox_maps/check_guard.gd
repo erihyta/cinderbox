@@ -173,7 +173,16 @@ func _run() -> void:
 	var barrel := GPUParticles3D.new()
 	barrel.name = "Barrel"
 	reacting.add_child(barrel)
-	_accepted("a reaction and the node it acts on", reacting)
+	# (M303.3: a reaction placed by hand is the editor's; the game's are a sheet's rules.)
+	_refused("a reaction placed by hand, in the game", reacting, "placed by hand")
+	var ruled := Node3D.new()
+	var rules := CbRules.new()
+	rules.name = "Rules"
+	ruled.add_child(rules)
+	var acted_on := GPUParticles3D.new()
+	acted_on.name = "Barrel"
+	ruled.add_child(acted_on)
+	_accepted("a sheet's rules and the node they act on", ruled)
 
 	print("reactions")
 	var director := CbDirector.new()

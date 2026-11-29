@@ -13,7 +13,7 @@ score, rounds). This page is the reference: **everything on it is built**; what 
 a .cbsheet sheet ──the server compiles it──> the motions ──> every simulation runs them (server and clients)
     │   (the editor's bake records the parts of the scene they name: motions/<set>.cfg, M294)
     │   └── names nodes by path: shapes, markers, paths, curves (drawn in the 3D view)
-    └── reactions, predictions, HUD lines ──> the viewer's nodes (CbReaction, CbPrediction, CbFieldBinding)
+    └── reactions, predictions, HUD lines ──> the viewer's: reactions (no nodes, M303.3), CbPrediction, CbFieldBinding
 
 a server mod (C++) ──> damage, score, rounds, shops, who wins: the server's only, a lead late
 ```
@@ -562,9 +562,9 @@ react on item.hit if event.value > 0 and local      # when: on an event (its "if
 
 **Paths** are from the node the `CbRules` node is under (`Barrel`, `Model/Sparks`; `.` is that
 node), and climb no higher than the scene; or from an anchor: `holder/RightHand`, `actor/Hip`,
-`target/Head`, `local@pickup.target` (the entity a field names). Every action becomes one
-`CbReaction` node under the `CbRules` node (never saved with the scene), so the director, the guard
-and the Cue Preview see nothing new.
+`target/Head`, `local@pickup.target` (the entity a field names). Every action becomes one reaction
+the `CbRules` node holds (M303.3: a runner, no node; a `CbReaction` placed by hand runs on the same
+code, and is the editor's), so the director and the Cue Preview see nothing new.
 
 ## Predictions
 

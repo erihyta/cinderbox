@@ -381,6 +381,12 @@ synthetic, and meant to be replaced. `tools/make_sfx.py` regenerates them.
 
 ## Reactions
 
+**In the game, a scene's reactions are its sheet's rules** ([Rules sheets](#rules-sheets), a
+`CbRules` node): each action a runner of its own, no node (M303.3). A `CbReaction` node placed by
+hand is the editor's: to try one in the Cue Preview, or in a check; the game refuses a scene that
+has one ("a reaction placed by hand is the editor's"). Both run on the same code, so what follows
+holds for either.
+
 A `CbReaction` node makes a scene react to the game, with no code, the way a Roblox script uses
 its hierarchy: `^^/RightHand/Item` is "the item in my holder's right hand". It is part of a
 standalone Godot addon (`src/godot/cue`, godot-cpp only): a **`CbDirector`** runs the reactions
@@ -499,7 +505,7 @@ blocks). In short:
 | `react on <event> [if <expression>]`, `react while <expression>` | a reaction starts: when |
 | `cooldown`, `server only` | its settings, first |
 | `as`, `at`, `after`, `chance` | scopes: each holds for the lines indented under it |
-| `sound`, `create`, `play`, `set`, `call`, `shake`, `flash` | its actions: each becomes one `CbReaction` |
+| `sound`, `create`, `play`, `set`, `call`, `shake`, `flash` | its actions: each becomes one reaction (a runner the `CbRules` node holds, no node) |
 | `predict <action> as <cue> [if <expression>]`, then `cooldown`, `held`, `change`, `stance ... on ...` | a [prediction](#predictions): one `CbPrediction` |
 | `hud PATH`, then `show`, `text`, `bind` | a [HUD's lines](#a-huds-sheet) |
 | `motion NAME on ...`, `while ...`, `when ...`, then its lines | a motion the simulation runs, not the viewer: baked with the item or the motion set ([sheets.md](sheets.md)) |
@@ -526,8 +532,9 @@ react on item.reach
 			create tracer for 0.06
 ```
 
-- **Every action is a `CbReaction`** under the `CbRules` node (never saved with the scene), so the
-  director, the guard and the Cue Preview see nothing new.
+- **Every action is a reaction the `CbRules` node holds** (M303.3: a runner, the same a `CbReaction`
+  node has; no node, never saved with the scene), so the director and the Cue Preview see nothing
+  new.
 - **Plain paths** are from the node `CbRules` is under, and climb no higher than the scene; anchored
   ones start with `holder`, `actor`, `target`, `me`, `local` or `world` (`holder/Head`).
 - **Mistakes say their line**: on the node in the editor, and at publish (a name no mod declares:

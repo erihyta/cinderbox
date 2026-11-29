@@ -282,6 +282,10 @@ String CheckSceneState( const Ref<PackedScene>& scene, Walk& walk )
 		// No type: an instance of another scene, or a node of one being changed here.
 		if ( String( type ).is_empty() == false && NodeClassAllowed( type ) == false )
 		{
+			if ( String( type ) == "CbReaction" )
+			{
+				return "a CbReaction node (" + name + "): a reaction placed by hand is the editor's; the game's are a sheet's rules (CbRules)";
+			}
 			return "a " + String( type ) + " node (" + name + ")";
 		}
 		Ref<PackedScene> instance = state->get_node_instance( n );
@@ -330,6 +334,12 @@ std::unordered_map<uint64_t, String>& Judged()
 bool NodeClassAllowed( const StringName& type )
 {
 	String name = type;
+	// A reaction placed by hand is the editor's (M303.3: the Cue Preview's, a check's); a look in the
+	// game has its reactions as a sheet's rules.
+	if ( name == "CbReaction" )
+	{
+		return Engine::get_singleton()->is_editor_hint();
+	}
 	if ( NodeClasses().count( name ) != 0 )
 	{
 		return true;

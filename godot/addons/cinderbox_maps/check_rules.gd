@@ -110,14 +110,17 @@ func _process(_delta: float) -> bool:
 			and bindings[1].property == "tooltip_text" and bindings[1].conditions == PackedStringArray(["combat.health < 50"]))
 		_check("bind: an expression into a part of a property", not bindings[2].hides and bindings[2].field == "combat.health / 100"
 			and bindings[2].property == "modulate:a" and bindings[2].conditions == PackedStringArray(["?combat.health"]))
+		# (A reaction is no node, M303.3: its settings, its plain paths from the rules' node.)
 		var two := {}
-		for child in _rules.get_children(true):
-			if child is CbReaction and child.event == "test.two":
-				two[String(child.target)] = child
-		_check("a setting holds for the actions below it: at point, delay 0.5", two.has("../../Barrel")
-			and two["../../Barrel"].place == CbReaction.PLACE_EVENT_POINT and is_equal_approx(two["../../Barrel"].delay, 0.5))
-		_check("... and not for the ones above: at end, no delay", two.has("../../Timer")
-			and two["../../Timer"].place == CbReaction.PLACE_EVENT_END and two["../../Timer"].delay == 0.0)
+		for reaction in _rules.get_reactions():
+			if reaction["event"] == "test.two":
+				two[String(reaction["target"])] = reaction
+		_check("a setting holds for the actions below it: at point, delay 0.5", two.has("../Barrel")
+			and two["../Barrel"]["place"] == CbReaction.PLACE_EVENT_POINT and is_equal_approx(two["../Barrel"]["delay"], 0.5))
+		_check("... and not for the ones above: at end, no delay", two.has("../Timer")
+			and two["../Timer"]["place"] == CbReaction.PLACE_EVENT_END and two["../Timer"]["delay"] == 0.0)
+		_check("its reactions are no nodes (M303.3): only the prediction and the HUD lines are", _rules.get_children(true).size() == 4
+			and _rules.get_reactions().size() == 5)
 		var predicted: CbPrediction = null
 		for child in _rules.get_children(true):
 			if child is CbPrediction:
