@@ -19,6 +19,7 @@
 
 #include "cue_paths.h"
 
+#include <godot_cpp/classes/audio_stream.hpp>
 #include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/classes/packed_scene.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
@@ -93,6 +94,32 @@ public:
 	godot::Dictionary explain( const godot::String& name, godot::Node* at, godot::Node* other, const godot::Dictionary& args );
 	void update();
 
+	// Stand-ins (M303.2): an entity that is no node of the tree (another player's item, drawn without
+	// one) for which the reactions under a host node act: a kind's host (a node marked "cue_host",
+	// under this director, its rules' nodes under it; its reactions act for no one but its stand-ins),
+	// and the stand-in's holder ("^^"). Its state is set_state's, its kind and template add_entity's.
+	void add_stand_in( godot::Node* self, godot::Node* host, godot::Node* holder );
+	void set_stand_in_holder( godot::Node* self, godot::Node* holder );
+	void remove_stand_in( godot::Node* self );
+	int64_t get_stand_in_count() const
+	{
+		return int64_t( m_standIns.size() );
+	}
+
+	// The voice pool (M303.2): every reaction's sound plays on one of a fixed set of 3D voices under
+	// the director, wherever it was made (none is a node of its own). All busy: the one farthest
+	// from the listener is taken when the new sound is nearer; else the new one is not heard. Returns
+	// the voice (null: not heard).
+	static constexpr int kVoices = 32;
+	godot::Node* PlayVoice( const godot::Ref<godot::AudioStream>& stream, const godot::Vector3& where, double volumeDb, double pitch,
+							const godot::StringName& bus, double maxDistance );
+	// A guess taken back: its sound stops (the voice stays).
+	static bool IsVoice( godot::Node* node );
+	int64_t get_voice_count() const
+	{
+		return int64_t( m_voices.size() );
+	}
+
 	// The guard (cue_guard.h), for scripts that instantiate looks themselves.
 	// Why a scene must not be used ("" when it may): it has a node class that is not listed, a
 	// script, a signal connection, a path that leaves it, an animation that calls an unlisted method.
@@ -145,6 +172,22 @@ private:
 	bool m_autoUpdate = true;
 	godot::ObjectID m_local;
 	std::vector<godot::ObjectID> m_reactions;
+	struct StandIn
+	{
+		godot::ObjectID host, holder;
+	};
+	std::unordered_map<uint64_t, StandIn> m_standIns;					   // by the stand-in
+	std::unordered_map<uint64_t, std::vector<uint64_t>> m_standInsOf; // a host's, in the order they came
+	std::unordered_map<uint64_t, std::vector<uint64_t>> m_heldBy;	   // a holder's
+	std::unordered_map<uint64_t, godot::ObjectID> m_hostOf;			   // a kind's reaction's host (Index)
+	// The host a node is under (one marked "cue_host"), or null.
+	godot::Node* HostOf( godot::Node* node ) const;
+	// `act` for each stand-in of `host` (all of them, or those a cue at `at` or `other` is about:
+	// themselves or their holder), its scope open.
+	template <typename Act>
+	void ForStandIns( godot::Node* host, bool all, const godot::Node* at, const godot::Node* other, const Act& act );
+	std::vector<godot::ObjectID> m_voices;
+	int64_t m_voicePlays = 0;
 	bool m_dirty = true;
 	std::vector<godot::ObjectID> m_whiles;
 	std::unordered_map<godot::String, std::vector<godot::ObjectID>, StringHash> m_byCue;

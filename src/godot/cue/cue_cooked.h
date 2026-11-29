@@ -39,6 +39,13 @@ public:
 	virtual void StopPart( const godot::String& player ) = 0;
 	// Where a part is: in the world, and in the host's own frame.
 	virtual bool PartTransform( const godot::String& path, godot::Transform3D& global, godot::Transform3D& inHost ) const = 0;
+	// Out of the tree (a stand-in, M303.2): the node it is held under and where it is in that
+	// node's frame; null when it is a node of its own.
+	virtual godot::Node* HeldBy( godot::Transform3D& frame ) const
+	{
+		(void)frame;
+		return nullptr;
+	}
 };
 // The node's parts, when it is such a node (null otherwise).
 PartHost* PartHostOf( godot::Node* node );

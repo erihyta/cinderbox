@@ -30,3 +30,16 @@ rule CbReaction line 22 head 20
   scene_parent: text "Model/Muzzle"
   scene: text "res://vfx/jump.tscn"
   scene_lifetime: float 5
+rule CbReaction line 24 head 20
+  when: int 0
+  event: text "thing.flash"
+  place: int 4
+  place_node: text "Model/Muzzle"
+  sound: text "res://assets/sfx/jump.wav"
+rule CbReaction line 29 head 27
+  when: int 0
+  event: text "thing.held"
+  subject: text "^^"
+  target: text "Model"
+  property: text "visible"
+  value: bool false

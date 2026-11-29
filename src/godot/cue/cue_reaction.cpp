@@ -131,7 +131,7 @@ void CbReaction::_notification( int what )
 
 void CbReaction::End()
 {
-	if ( m_on == false )
+	if ( R().on == false )
 	{
 		return;
 	}
@@ -139,7 +139,7 @@ void CbReaction::End()
 	// reaction goes away while on (a world scene reloaded, an item put away).
 	cue::Context context;
 	context.director = m_director;
-	m_on = false;
+	R().on = false;
 	Act( false, context );
 }
 
@@ -161,6 +161,8 @@ bool CbReaction::Parse()
 	m_parsed = true;
 	m_tests.clear();
 	m_valid = true;
+	const String subject = String( m_subject );
+	m_subjectNear = subject.is_empty() || subject == "^" || subject == "^^";
 	for ( const NodePath& path : { m_subject, m_player, m_target, m_sceneParent, m_placeNode } )
 	{
 		m_valid &= cue::CheckPath( path, nullptr );
@@ -344,7 +346,11 @@ String CbReaction::Refusal( const cue::Context& context, double now, bool rolled
 	// on the back) it is silent, so every item can answer the same cue ("item.use") and only the
 	// one in the hand does. (As a CbPrediction in an item's scene already is.)
 	Node* own = cue::EntityOf( const_cast<CbReaction*>( this ), context.director );
-	if ( own != nullptr && own != subject && own->get_parent() != nullptr && cue::EntityOf( own->get_parent(), context.director ) == subject )
+	// (What holds it: a stand-in's is its scope's, M303.2.)
+	Node* ownHolder = own != nullptr && own == cue::CurrentSelf().self ? cue::CurrentSelf().holder
+					  : own != nullptr && own->get_parent() != nullptr ? cue::EntityOf( own->get_parent(), context.director )
+																		: nullptr;
+	if ( own != nullptr && own != subject && ownHolder != nullptr && ownHolder == subject )
 	{
 		Dictionary state = own->get_meta( cue::kStateMeta, Dictionary() );
 		if ( state.has( "in_use" ) && bool( state["in_use"] ) == false )
@@ -357,7 +363,7 @@ String CbReaction::Refusal( const cue::Context& context, double now, bool rolled
 	{
 		return why;
 	}
-	if ( m_cooldown > 0.0 && now - m_lastFired < m_cooldown )
+	if ( m_cooldown > 0.0 && now - R().lastFired < m_cooldown )
 	{
 		return "cooling down";
 	}
@@ -467,7 +473,7 @@ bool CbReaction::Fire( const cue::Context& context, double now, Started* started
 		return false;
 	}
 	// The cooldown (which keeps twenty props landing at once from stacking twenty sounds) starts now.
-	m_lastFired = now;
+	R().lastFired = now;
 	if ( started != nullptr )
 	{
 		started->reaction = ObjectID( get_instance_id() );
@@ -488,6 +494,11 @@ bool CbReaction::Fire( const cue::Context& context, double now, Started* started
 			started->delayed = serial;
 			m_guessedDelays[serial].started.reaction = started->reaction;
 		}
+		// (And who it acts for: a kind's reaction, for its stand-in.)
+		const cue::Self& self = cue::CurrentSelf();
+		args["cb_self"] = self.self != nullptr ? int64_t( self.self->get_instance_id() ) : int64_t( 0 );
+		args["cb_holder"] = self.holder != nullptr ? int64_t( self.holder->get_instance_id() ) : int64_t( 0 );
+		args["cb_host"] = self.host != nullptr ? int64_t( self.host->get_instance_id() ) : int64_t( 0 );
 		get_tree()->create_timer( m_delay )->connect( "timeout", callable_mp( this, &CbReaction::Delayed ).bind( at, other, args, serial ) );
 		return true;
 	}
@@ -528,6 +539,18 @@ void CbReaction::Delayed( uint64_t at, uint64_t other, Dictionary args, uint64_t
 	context.args = args;
 	context.point = args.get( "point", Vector3() );
 	context.end = args.get( "end", context.point );
+	auto look = [&]( const char* key ) { return Object::cast_to<Node>( ObjectDB::get_instance( ObjectID( uint64_t( int64_t( args.get( key, 0 ) ) ) ) ) ); };
+	if ( int64_t( args.get( "cb_self", 0 ) ) != 0 )
+	{
+		Node* self = look( "cb_self" );
+		if ( self == nullptr )
+		{
+			return; // (its stand-in went in the meantime)
+		}
+		cue::SelfScope scope( self, look( "cb_holder" ), look( "cb_host" ) );
+		Act( true, context, started );
+		return;
+	}
 	Act( true, context, started );
 }
 
@@ -557,6 +580,11 @@ void CbReaction::TakeBack( const Started& started )
 			node->queue_free();
 		}
 	}
+	if ( auto* voice = Object::cast_to<Node>( ObjectDB::get_instance( started.voice ) );
+		 voice != nullptr && int64_t( voice->get_meta( "cb_voice", 0 ) ) == started.voicePlay )
+	{
+		voice->call( "stop" ); // (still its sound: the voice stays, for the next)
+	}
 	auto* player = Object::cast_to<AnimationPlayer>( ObjectDB::get_instance( started.player ) );
 	if ( player != nullptr && player->is_playing() && player->get_current_animation() == started.animation )
 	{
@@ -569,13 +597,13 @@ void CbReaction::TakeBack( const Started& started )
 	if ( auto* target = Object::cast_to<Node>( ObjectDB::get_instance( started.target ) ) )
 	{
 		// Unless something else has set it since (its blend still running counts as this one's).
-		bool blending = m_tween.is_valid() && m_tween->is_running();
+		bool blending = R().tween.is_valid() && R().tween->is_running();
 		if ( blending || target->get_indexed( started.property ) == started.set )
 		{
 			if ( blending )
 			{
-				m_tween->kill();
-				m_tween.unref();
+				R().tween->kill();
+				R().tween.unref();
 			}
 			target->set_indexed( started.property, started.was );
 		}
@@ -683,42 +711,42 @@ void CbReaction::Update( const cue::Context& context )
 	Node* subject = Subject( context );
 	bool on = subject != nullptr && Holds( context, subject );
 	// Still on, but what it acts on is another node now (another item in the hand): end there first.
-	if ( on && m_on )
+	if ( on && R().on )
 	{
 		const Aim target = AimAt( m_target, this, context );
 		const Aim player = AimAt( m_player, this, context );
-		bool moved = ( m_haveOriginal && ( target.Empty() || target.Is( m_onTarget, m_onPart ) == false ) ) ||
-					 ( m_onPlayer.is_valid() && ( player.Empty() || player.Is( m_onPlayer, m_onPlayerPart ) == false ) );
+		bool moved = ( R().haveOriginal && ( target.Empty() || target.Is( R().onTarget, R().onPart ) == false ) ) ||
+					 ( R().onPlayer.is_valid() && ( player.Empty() || player.Is( R().onPlayer, R().onPlayerPart ) == false ) );
 		// Its scene too: a prompt above "$local@pickup.target" moves to the next item in reach.
 		if ( m_sceneParent.is_empty() == false )
 		{
-			auto* spawned = Object::cast_to<Node>( ObjectDB::get_instance( m_spawned ) );
+			auto* spawned = Object::cast_to<Node>( ObjectDB::get_instance( R().spawned ) );
 			const Aim parent = AimAt( m_sceneParent, this, context );
 			moved |= ( spawned != nullptr ? spawned->get_parent() : nullptr ) != ( parent.node != nullptr ? parent.node : parent.hostNode );
 		}
 		if ( moved )
 		{
-			m_on = false;
+			R().on = false;
 			Act( false, context );
 		}
 	}
-	if ( on != m_on )
+	if ( on != R().on )
 	{
-		m_on = on;
+		R().on = on;
 		Act( on, context );
 	}
-	else if ( on && m_haveOriginal && m_valueExpression.strip_edges().is_empty() == false )
+	else if ( on && R().haveOriginal && m_valueExpression.strip_edges().is_empty() == false )
 	{
 		// Still on: the property follows its expression (a health bar follows the health).
-		if ( auto* target = Object::cast_to<Node>( ObjectDB::get_instance( m_onTarget ) ) )
+		if ( auto* target = Object::cast_to<Node>( ObjectDB::get_instance( R().onTarget ) ) )
 		{
-			Variant value = Value( context, m_original );
-			if ( value != m_lastSet )
+			Variant value = Value( context, R().original );
+			if ( value != R().lastSet )
 			{
-				m_lastSet = value;
-				if ( PartHost* host = m_onPart.is_empty() ? nullptr : PartHostOf( target ) )
+				R().lastSet = value;
+				if ( PartHost* host = R().onPart.is_empty() ? nullptr : PartHostOf( target ) )
 				{
-					host->SetPart( m_onPart, m_property, value );
+					host->SetPart( R().onPart, m_property, value );
 				}
 				else
 				{
@@ -727,6 +755,26 @@ void CbReaction::Update( const cue::Context& context )
 			}
 		}
 	}
+}
+
+CbReaction::Run& CbReaction::R() const
+{
+	const cue::Self& self = cue::CurrentSelf();
+	return m_runs[self.self != nullptr ? uint64_t( self.self->get_instance_id() ) : 0];
+}
+
+void CbReaction::Forget( uint64_t self )
+{
+	auto run = m_runs.find( self );
+	if ( run == m_runs.end() )
+	{
+		return;
+	}
+	if ( auto* spawned = Object::cast_to<Node>( ObjectDB::get_instance( run->second.spawned ) ) )
+	{
+		spawned->queue_free();
+	}
+	m_runs.erase( run );
 }
 
 void CbReaction::fire()
@@ -739,18 +787,18 @@ void CbReaction::fire()
 
 void CbReaction::set_on( bool on )
 {
-	if ( on == m_on )
+	if ( on == R().on )
 	{
 		return;
 	}
 	cue::Context context;
 	context.director = m_director;
 	context.local = m_director != nullptr ? m_director->get_local() : nullptr;
-	m_on = on;
+	R().on = on;
 	Act( on, context );
 }
 
-Node* CbReaction::PlaySound( Node* parent, bool global, const Vector3& where, double gain )
+Node* CbReaction::PlaySound( Node* parent, bool global, const Vector3& where, double gain, const Transform3D& frame )
 {
 	// The items' cooked sound (M302: a WAV the reader checked); else the game's own, or the pack's.
 	Ref<AudioStream> stream = cooked_looks::Sound( m_sound );
@@ -759,10 +807,25 @@ Node* CbReaction::PlaySound( Node* parent, bool global, const Vector3& where, do
 	{
 		return nullptr;
 	}
+	// Where it is heard: where it was made (a voice does not follow what made it).
+	Vector3 at = where;
+	if ( global == false )
+	{
+		auto* spatial = Object::cast_to<Node3D>( parent );
+		at = spatial != nullptr && spatial->is_inside_tree() ? spatial->get_global_transform().xform( frame.xform( m_offset ) ) : frame.xform( m_offset );
+	}
+	const double volume = m_volumeDb + UtilityFunctions::linear_to_db( gain );
+	const double pitch = std::max( 0.01, m_pitchScale + UtilityFunctions::randf_range( -m_pitchJitter, m_pitchJitter ) );
+	if ( m_director != nullptr )
+	{
+		// The voice pool (M303.2): no node of its own.
+		return m_director->PlayVoice( stream, at, volume, pitch, m_bus, m_maxDistance );
+	}
+	// (No director, a reaction fired alone: a player of its own, as before.)
 	auto* player = memnew( AudioStreamPlayer3D );
 	player->set_stream( stream );
-	player->set_volume_db( float( m_volumeDb + UtilityFunctions::linear_to_db( gain ) ) );
-	player->set_pitch_scale( float( std::max( 0.01, m_pitchScale + UtilityFunctions::randf_range( -m_pitchJitter, m_pitchJitter ) ) ) );
+	player->set_volume_db( float( volume ) );
+	player->set_pitch_scale( float( pitch ) );
 	if ( m_bus.is_empty() == false )
 	{
 		player->set_bus( m_bus );
@@ -772,13 +835,13 @@ Node* CbReaction::PlaySound( Node* parent, bool global, const Vector3& where, do
 		player->set_max_distance( float( m_maxDistance ) );
 	}
 	parent->add_child( player );
-	if ( global )
+	if ( global && player->is_inside_tree() )
 	{
 		player->set_global_position( where );
 	}
 	else
 	{
-		player->set_position( m_offset );
+		player->set_position( frame.xform( m_offset ) );
 	}
 	player->connect( "finished", Callable( player, "queue_free" ) );
 	player->play();
@@ -787,10 +850,10 @@ Node* CbReaction::PlaySound( Node* parent, bool global, const Vector3& where, do
 
 void CbReaction::SetProperty( Node* target, const NodePath& path, const Variant& value )
 {
-	if ( m_tween.is_valid() )
+	if ( R().tween.is_valid() )
 	{
-		m_tween->kill();
-		m_tween.unref();
+		R().tween->kill();
+		R().tween.unref();
 	}
 	// Numbers, vectors and colours can blend; anything else changes at once.
 	Variant::Type type = value.get_type();
@@ -798,8 +861,8 @@ void CbReaction::SetProperty( Node* target, const NodePath& path, const Variant&
 				  type == Variant::COLOR || type == Variant::QUATERNION || type == Variant::BASIS;
 	if ( m_blendTime > 0.0 && blends && target->is_inside_tree() )
 	{
-		m_tween = target->create_tween();
-		m_tween->tween_property( target, NodePath( m_property ), value, m_blendTime );
+		R().tween = target->create_tween();
+		R().tween->tween_property( target, NodePath( m_property ), value, m_blendTime );
 		return;
 	}
 	target->set_indexed( path, value );
@@ -814,18 +877,18 @@ void CbReaction::Act( bool on, const cue::Context& context, Started* started )
 	String animation = on ? m_animation : m_animationOff;
 	// (M303.1) A drawn look's player part: its animations played by the look.
 	Aim playerPart = on ? AimAt( m_player, this, context ) : Aim();
-	if ( on == false && m_onPlayerPart.is_empty() == false )
+	if ( on == false && R().onPlayerPart.is_empty() == false )
 	{
-		playerPart.hostNode = Object::cast_to<Node>( ObjectDB::get_instance( m_onPlayer ) );
+		playerPart.hostNode = Object::cast_to<Node>( ObjectDB::get_instance( R().onPlayer ) );
 		playerPart.host = playerPart.hostNode != nullptr ? PartHostOf( playerPart.hostNode ) : nullptr;
-		playerPart.part = m_onPlayerPart;
+		playerPart.part = R().onPlayerPart;
 	}
 	if ( playerPart.host != nullptr )
 	{
 		if ( on && event == false )
 		{
-			m_onPlayer = playerPart.Id();
-			m_onPlayerPart = playerPart.part;
+			R().onPlayer = playerPart.Id();
+			R().onPlayerPart = playerPart.part;
 		}
 		if ( animation.is_empty() == false )
 		{
@@ -837,20 +900,20 @@ void CbReaction::Act( bool on, const cue::Context& context, Started* started )
 		}
 		if ( on == false )
 		{
-			m_onPlayer = ObjectID();
-			m_onPlayerPart = String();
+			R().onPlayer = ObjectID();
+			R().onPlayerPart = String();
 		}
 	}
 	auto* player = playerPart.host != nullptr ? nullptr
 			   : on					   ? Object::cast_to<AnimationPlayer>( cue::Resolve( m_player, this, context ) )
-									   : Object::cast_to<AnimationPlayer>( ObjectDB::get_instance( m_onPlayer ) );
+									   : Object::cast_to<AnimationPlayer>( ObjectDB::get_instance( R().onPlayer ) );
 	if ( on && event == false && playerPart.host == nullptr )
 	{
-		m_onPlayer = player != nullptr ? ObjectID( player->get_instance_id() ) : ObjectID();
+		R().onPlayer = player != nullptr ? ObjectID( player->get_instance_id() ) : ObjectID();
 	}
 	if ( on == false && playerPart.host == nullptr )
 	{
-		m_onPlayer = ObjectID();
+		R().onPlayer = ObjectID();
 	}
 	if ( player != nullptr && animation.is_empty() == false && player->has_animation( animation ) )
 	{
@@ -870,11 +933,11 @@ void CbReaction::Act( bool on, const cue::Context& context, Started* started )
 
 	// A drawn look's part (M303.1): set, put back and called through the look.
 	Aim targetPart = on ? AimAt( m_target, this, context ) : Aim();
-	if ( on == false && m_onPart.is_empty() == false )
+	if ( on == false && R().onPart.is_empty() == false )
 	{
-		targetPart.hostNode = Object::cast_to<Node>( ObjectDB::get_instance( m_onTarget ) );
+		targetPart.hostNode = Object::cast_to<Node>( ObjectDB::get_instance( R().onTarget ) );
 		targetPart.host = targetPart.hostNode != nullptr ? PartHostOf( targetPart.hostNode ) : nullptr;
-		targetPart.part = m_onPart;
+		targetPart.part = R().onPart;
 	}
 	if ( targetPart.host != nullptr && refused == false )
 	{
@@ -883,19 +946,19 @@ void CbReaction::Act( bool on, const cue::Context& context, Started* started )
 		{
 			if ( on )
 			{
-				if ( event == false && m_haveOriginal == false )
+				if ( event == false && R().haveOriginal == false )
 				{
-					m_original = host->GetPart( targetPart.part, m_property );
-					m_haveOriginal = true;
-					m_onTarget = targetPart.Id();
-					m_onPart = targetPart.part;
+					R().original = host->GetPart( targetPart.part, m_property );
+					R().haveOriginal = true;
+					R().onTarget = targetPart.Id();
+					R().onPart = targetPart.part;
 				}
-				m_lastSet = Value( context, event ? host->GetPart( targetPart.part, m_property ) : m_original );
-				host->SetPart( targetPart.part, m_property, m_lastSet );
+				R().lastSet = Value( context, event ? host->GetPart( targetPart.part, m_property ) : R().original );
+				host->SetPart( targetPart.part, m_property, R().lastSet );
 			}
-			else if ( m_haveOriginal )
+			else if ( R().haveOriginal )
 			{
-				host->SetPart( targetPart.part, m_property, m_original );
+				host->SetPart( targetPart.part, m_property, R().original );
 			}
 		}
 		if ( on && m_method.is_empty() == false )
@@ -905,44 +968,44 @@ void CbReaction::Act( bool on, const cue::Context& context, Started* started )
 	}
 	if ( on == false && targetPart.host != nullptr )
 	{
-		m_haveOriginal = false;
-		m_onTarget = ObjectID();
-		m_onPart = String();
+		R().haveOriginal = false;
+		R().onTarget = ObjectID();
+		R().onPart = String();
 	}
 	// Property: set it; a "while" puts back what was there when it ends (on the node it set).
 	Node* target = targetPart.host != nullptr ? nullptr
 				   : on						  ? cue::Resolve( m_target, this, context )
-											  : Object::cast_to<Node>( ObjectDB::get_instance( m_onTarget ) );
+											  : Object::cast_to<Node>( ObjectDB::get_instance( R().onTarget ) );
 	if ( target != nullptr && m_property.is_empty() == false && refused == false )
 	{
 		NodePath path = NodePath( m_property ).get_as_property_path();
 		if ( on )
 		{
-			if ( event == false && m_haveOriginal == false )
+			if ( event == false && R().haveOriginal == false )
 			{
-				m_original = target->get_indexed( path );
-				m_haveOriginal = true;
-				m_onTarget = ObjectID( target->get_instance_id() );
+				R().original = target->get_indexed( path );
+				R().haveOriginal = true;
+				R().onTarget = ObjectID( target->get_instance_id() );
 			}
-			m_lastSet = Value( context, event ? target->get_indexed( path ) : m_original );
+			R().lastSet = Value( context, event ? target->get_indexed( path ) : R().original );
 			if ( started != nullptr && event )
 			{
 				started->target = ObjectID( target->get_instance_id() );
 				started->property = path;
 				started->was = target->get_indexed( path );
-				started->set = m_lastSet;
+				started->set = R().lastSet;
 			}
-			SetProperty( target, path, m_lastSet );
+			SetProperty( target, path, R().lastSet );
 		}
-		else if ( m_haveOriginal )
+		else if ( R().haveOriginal )
 		{
-			SetProperty( target, path, m_original );
+			SetProperty( target, path, R().original );
 		}
 	}
 	if ( on == false )
 	{
-		m_haveOriginal = false;
-		m_onTarget = ObjectID();
+		R().haveOriginal = false;
+		R().onTarget = ObjectID();
 	}
 	// Method: with its arguments ("restart", "play" ["slash"], "set_visible" [false]).
 	if ( on && target != nullptr && m_method.is_empty() == false && refused == false && target->has_method( m_method ) )
@@ -974,6 +1037,12 @@ void CbReaction::Act( bool on, const cue::Context& context, Started* started )
 	if ( m_sceneParent.is_empty() )
 	{
 		parent = get_parent();
+		// (A kind's reaction, for a stand-in: where the stand-in is.)
+		if ( cue::CurrentSelf().self != nullptr && cue::EntityOf( this, context.director ) == cue::CurrentSelf().self )
+		{
+			parent = cue::CurrentSelf().self;
+			inPart = true;
+		}
 	}
 	else
 	{
@@ -991,6 +1060,10 @@ void CbReaction::Act( bool on, const cue::Context& context, Started* started )
 		if ( aim.host != nullptr )
 		{
 			return aim.host->PartTransform( aim.part, out, inHost );
+		}
+		if ( PartHost* standIn = aim.node != nullptr && aim.node->is_inside_tree() == false ? PartHostOf( aim.node ) : nullptr )
+		{
+			return standIn->PartTransform( String(), out, inHost ); // (a stand-in, M303.2: where it is drawn)
 		}
 		if ( auto* at = Object::cast_to<Node3D>( aim.node ) )
 		{
@@ -1038,6 +1111,17 @@ void CbReaction::Act( bool on, const cue::Context& context, Started* started )
 		case PLACE_PARENT:
 		default:
 			break;
+	}
+	if ( PartHost* host = parent != nullptr && parent->is_inside_tree() == false ? PartHostOf( parent ) : nullptr )
+	{
+		// A stand-in (M303.2) is out of the tree: under what holds it, where the part is.
+		Transform3D frame;
+		if ( Node* by = host->HeldBy( frame ) )
+		{
+			parent = by;
+			partFrame = frame * partFrame;
+			inPart = true;
+		}
 	}
 	if ( global )
 	{
@@ -1113,14 +1197,14 @@ void CbReaction::Act( bool on, const cue::Context& context, Started* started )
 				}
 				else
 				{
-					m_spawned = spawned->get_instance_id();
+					R().spawned = spawned->get_instance_id();
 				}
 			}
 		}
-		else if ( auto* spawned = Object::cast_to<Node>( ObjectDB::get_instance( m_spawned ) ) )
+		else if ( auto* spawned = Object::cast_to<Node>( ObjectDB::get_instance( R().spawned ) ) )
 		{
 			spawned->queue_free();
-			m_spawned = ObjectID();
+			R().spawned = ObjectID();
 		}
 	}
 
@@ -1137,10 +1221,19 @@ void CbReaction::Act( bool on, const cue::Context& context, Started* started )
 		}
 		if ( gain > 0.0 )
 		{
-			Node* sound = PlaySound( parent, global, where.origin, gain );
+			Node* sound = PlaySound( parent, global, where.origin, gain, inPart ? partFrame : Transform3D() );
 			if ( sound != nullptr && started != nullptr )
 			{
-				started->nodes.push_back( ObjectID( sound->get_instance_id() ) );
+				if ( CbDirector::IsVoice( sound ) )
+				{
+					// (Which play of it: a voice is soon another sound's.)
+					started->voice = ObjectID( sound->get_instance_id() );
+					started->voicePlay = int64_t( sound->get_meta( "cb_voice", 0 ) );
+				}
+				else
+				{
+					started->nodes.push_back( ObjectID( sound->get_instance_id() ) );
+				}
 			}
 		}
 	}

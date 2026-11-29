@@ -64,10 +64,34 @@ bool IsEntity( const Node* node )
 	return node != nullptr && bool( node->get_meta( kEntityMeta, false ) );
 }
 
+namespace
+{
+Self g_self;
+} // namespace
+
+const Self& CurrentSelf()
+{
+	return g_self;
+}
+
+SelfScope::SelfScope( Node* self, Node* holder, Node* host ) : m_was( g_self )
+{
+	g_self = { self, holder, host };
+}
+
+SelfScope::~SelfScope()
+{
+	g_self = m_was;
+}
+
 Node* EntityOf( Node* node, const Node* stop )
 {
 	for ( Node* n = node; n != nullptr && n != stop; n = n->get_parent() )
 	{
+		if ( g_self.host != nullptr && n == g_self.host )
+		{
+			return g_self.self; // (a kind's reaction, acting for its stand-in)
+		}
 		if ( IsEntity( n ) )
 		{
 			return n;
@@ -126,7 +150,8 @@ Node* Resolve( const NodePath& path, Node* origin, const Context& context )
 		base = EntityOf( origin, context.director );
 		for ( int i = 1; i < carets && base != nullptr; ++i )
 		{
-			base = EntityOf( base->get_parent(), context.director );
+			// (A stand-in is out of the tree: its holder is the scope's.)
+			base = g_self.self != nullptr && base == g_self.self ? g_self.holder : EntityOf( base->get_parent(), context.director );
 		}
 	}
 	else if ( first == "$at" )
@@ -178,6 +203,14 @@ Node* Resolve( const NodePath& path, Node* origin, const Context& context )
 		found = base->get_node_or_null( NodePath( rest ) );
 	}
 	// Nothing outside the world: a workshop item cannot reach the game's HUD or menus.
+	if ( g_self.host != nullptr && found == g_self.host )
+	{
+		found = g_self.self; // (the host's own place: the stand-in's)
+	}
+	if ( found != nullptr && found == g_self.self )
+	{
+		return found;
+	}
 	if ( found != nullptr && context.director != nullptr && found != context.director && context.director->is_ancestor_of( found ) == false )
 	{
 		return nullptr;

@@ -45,6 +45,8 @@
 namespace cb::gd
 {
 
+class CbDrawnItem;
+
 class CinderboxClient : public godot::Node3D
 {
 	GDCLASS( CinderboxClient, godot::Node3D )
@@ -561,9 +563,37 @@ private:
 	// An item that does more than look, as the nodes our code builds from its cooked look (M302; null:
 	// none cooked, its scene is instantiated).
 	godot::Node3D* CookedItemNodes( const present::Visual& v );
-	void UpdateDrawnItem( uint64_t visual, const present::Visual& v, DrawnItem& item );
+	struct NodelessItem;
+	void UpdateDrawnItem( uint64_t visual, const present::Visual& v, NodelessItem& item );
 	std::map<std::string, std::shared_ptr<const ItemLook>> m_plainItemLooks;
-	std::unordered_map<uint64_t, std::unique_ptr<DrawnItem>> m_drawnItems;
+	// Another player's item drawn without a node (M260): its drawing; one that does more than look
+	// has a stand-in instead (M303.2: an object out of the tree that its kind's reactions act for, its
+	// drawing its own).
+	struct NodelessItem
+	{
+		std::unique_ptr<DrawnItem> plain;
+		godot::ObjectID standIn;
+		godot::ObjectID director;
+		// What it was made for: another holder, socket or kind makes it anew.
+		uint32_t holder = 0;
+		uint8_t socket = 0;
+		uint16_t kind = 0;
+		godot::ObjectID holderNode;
+		NodelessItem() = default;
+		NodelessItem( const NodelessItem& ) = delete;
+		NodelessItem& operator=( const NodelessItem& ) = delete;
+		~NodelessItem();
+		CbDrawnItem* StandIn() const;
+		DrawnItem* Drawing() const;
+	};
+	std::unordered_map<uint64_t, std::unique_ptr<NodelessItem>> m_drawnItems;
+	// Its look: one that only looks, or one cooked whole (M303.2); null: it has a node.
+	std::shared_ptr<const ItemLook> NodelessLook( const present::Visual& v );
+	std::unique_ptr<NodelessItem> MakeNodeless( uint64_t visual, const present::Visual& v );
+	// A kind's host (M303.2): a node under the director its rules' nodes are under, whose reactions
+	// act for the kind's stand-ins.
+	godot::Node* KindHost( const std::string& kind, const ItemLook& look );
+	std::map<std::string, godot::ObjectID> m_kindHosts;
 	void UpdateItem( uint64_t visual, const present::Visual& v, const present::RenderPose& pose, godot::Node3D* node );
 	// A copy lying in the world is its look, its body and its own reactions: what is about a holder
 	// (a reaction whose subject is "^^", a prediction) is taken out while nobody

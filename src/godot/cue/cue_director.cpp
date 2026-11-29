@@ -1,5 +1,9 @@
 #include "cue_director.h"
 
+#include <godot_cpp/classes/audio_stream_player3d.hpp>
+#include <godot_cpp/classes/camera3d.hpp>
+#include <godot_cpp/classes/viewport.hpp>
+
 #include "cue_guard.h"
 #include "cue_prediction.h"
 #include "cue_reaction.h"
@@ -33,6 +37,11 @@ void CbDirector::_bind_methods()
 	ClassDB::bind_method( D_METHOD( "explain", "name", "at", "other", "args" ), &CbDirector::explain, DEFVAL( Variant() ),
 						  DEFVAL( Dictionary() ) );
 	ClassDB::bind_method( D_METHOD( "update" ), &CbDirector::update );
+	ClassDB::bind_method( D_METHOD( "add_stand_in", "self", "host", "holder" ), &CbDirector::add_stand_in );
+	ClassDB::bind_method( D_METHOD( "set_stand_in_holder", "self", "holder" ), &CbDirector::set_stand_in_holder );
+	ClassDB::bind_method( D_METHOD( "remove_stand_in", "self" ), &CbDirector::remove_stand_in );
+	ClassDB::bind_method( D_METHOD( "get_stand_in_count" ), &CbDirector::get_stand_in_count );
+	ClassDB::bind_method( D_METHOD( "get_voice_count" ), &CbDirector::get_voice_count );
 	ClassDB::bind_method( D_METHOD( "set_ticks", "tick", "confirmed" ), &CbDirector::set_ticks );
 	ClassDB::bind_method( D_METHOD( "set_answer_ticks", "value" ), &CbDirector::set_answer_ticks );
 	ClassDB::bind_method( D_METHOD( "get_answer_ticks" ), &CbDirector::get_answer_ticks );
@@ -118,6 +127,207 @@ Node* CbDirector::get_local() const
 	return Object::cast_to<Node>( ObjectDB::get_instance( m_local ) );
 }
 
+void CbDirector::add_stand_in( Node* self, Node* host, Node* holder )
+{
+	if ( self == nullptr || host == nullptr )
+	{
+		return;
+	}
+	remove_stand_in( self );
+	const uint64_t id = self->get_instance_id();
+	m_standIns[id] = { ObjectID( host->get_instance_id() ), ObjectID() };
+	m_standInsOf[host->get_instance_id()].push_back( id );
+	set_stand_in_holder( self, holder );
+}
+
+void CbDirector::set_stand_in_holder( Node* self, Node* holder )
+{
+	auto found = self != nullptr ? m_standIns.find( self->get_instance_id() ) : m_standIns.end();
+	const ObjectID now = holder != nullptr ? ObjectID( holder->get_instance_id() ) : ObjectID();
+	if ( found == m_standIns.end() || found->second.holder == now )
+	{
+		return;
+	}
+	auto drop = [&]( std::unordered_map<uint64_t, std::vector<uint64_t>>& index, uint64_t key, uint64_t id ) {
+		auto list = index.find( key );
+		if ( list != index.end() )
+		{
+			list->second.erase( std::remove( list->second.begin(), list->second.end(), id ), list->second.end() );
+			if ( list->second.empty() )
+			{
+				index.erase( list );
+			}
+		}
+	};
+	drop( m_heldBy, uint64_t( found->second.holder ), found->first );
+	found->second.holder = now;
+	if ( now.is_valid() )
+	{
+		m_heldBy[uint64_t( now )].push_back( found->first );
+	}
+}
+
+void CbDirector::remove_stand_in( Node* self )
+{
+	auto found = self != nullptr ? m_standIns.find( self->get_instance_id() ) : m_standIns.end();
+	if ( found == m_standIns.end() )
+	{
+		return;
+	}
+	set_stand_in_holder( self, nullptr );
+	const uint64_t id = found->first;
+	auto of = m_standInsOf.find( uint64_t( found->second.host ) );
+	if ( of != m_standInsOf.end() )
+	{
+		of->second.erase( std::remove( of->second.begin(), of->second.end(), id ), of->second.end() );
+	}
+	m_standIns.erase( found );
+	// What its runs made goes with it.
+	for ( const auto& [reaction, host] : m_hostOf )
+	{
+		if ( auto* r = Object::cast_to<CbReaction>( ObjectDB::get_instance( ObjectID( reaction ) ) ) )
+		{
+			r->Forget( id );
+		}
+	}
+}
+
+Node* CbDirector::HostOf( Node* node ) const
+{
+	static const StringName kHost( "cue_host" );
+	for ( Node* n = node; n != nullptr && n != this; n = n->get_parent() )
+	{
+		if ( n->has_meta( kHost ) )
+		{
+			return n;
+		}
+	}
+	return nullptr;
+}
+
+template <typename Act>
+void CbDirector::ForStandIns( Node* host, bool all, const Node* at, const Node* other, const Act& act )
+{
+	auto of = m_standInsOf.find( host->get_instance_id() );
+	if ( of == m_standInsOf.end() )
+	{
+		return;
+	}
+	// Which: (a copy: a reaction may end one).
+	std::vector<uint64_t> which;
+	if ( all )
+	{
+		which = of->second;
+	}
+	else
+	{
+		// A cue is about an entity and its holder's ("^", "^^"): only the stand-ins it names, or
+		// whose holder it names, can hear it.
+		for ( const Node* named : { at, other } )
+		{
+			if ( named == nullptr || ( named == other && other == at ) )
+			{
+				continue;
+			}
+			const uint64_t id = named->get_instance_id();
+			if ( auto one = m_standIns.find( id ); one != m_standIns.end() && one->second.host == ObjectID( host->get_instance_id() ) )
+			{
+				which.push_back( id );
+			}
+			if ( auto held = m_heldBy.find( id ); held != m_heldBy.end() )
+			{
+				for ( uint64_t self : held->second )
+				{
+					if ( m_standIns[self].host == ObjectID( host->get_instance_id() ) )
+					{
+						which.push_back( self );
+					}
+				}
+			}
+		}
+	}
+	for ( uint64_t id : which )
+	{
+		auto one = m_standIns.find( id );
+		auto* self = one != m_standIns.end() ? Object::cast_to<Node>( ObjectDB::get_instance( ObjectID( id ) ) ) : nullptr;
+		if ( self == nullptr )
+		{
+			continue;
+		}
+		cue::SelfScope scope( self, Object::cast_to<Node>( ObjectDB::get_instance( one->second.holder ) ), host );
+		act();
+	}
+}
+
+Node* CbDirector::PlayVoice( const Ref<AudioStream>& stream, const Vector3& where, double volumeDb, double pitch, const StringName& bus, double maxDistance )
+{
+	if ( stream.is_null() )
+	{
+		return nullptr;
+	}
+	static const StringName kVoice( "cb_voice" );
+	// Where the listener is: the camera's.
+	Vector3 listener = where;
+	if ( is_inside_tree() && get_viewport() != nullptr && get_viewport()->get_camera_3d() != nullptr )
+	{
+		listener = get_viewport()->get_camera_3d()->get_global_position();
+	}
+	AudioStreamPlayer3D* voice = nullptr;
+	AudioStreamPlayer3D* farthest = nullptr;
+	real_t farthestDistance = -1.0f;
+	for ( ObjectID id : m_voices )
+	{
+		auto* one = Object::cast_to<AudioStreamPlayer3D>( ObjectDB::get_instance( id ) );
+		if ( one == nullptr )
+		{
+			continue;
+		}
+		if ( one->is_playing() == false )
+		{
+			voice = one;
+			break;
+		}
+		const real_t distance = one->get_global_position().distance_to( listener );
+		if ( distance > farthestDistance )
+		{
+			farthestDistance = distance;
+			farthest = one;
+		}
+	}
+	if ( voice == nullptr && m_voices.size() < size_t( kVoices ) )
+	{
+		voice = memnew( AudioStreamPlayer3D );
+		voice->set_name( String( "Voice" ) + String::num_int64( int64_t( m_voices.size() ) ) );
+		voice->set_meta( kVoice, int64_t( 0 ) );
+		add_child( voice, false, INTERNAL_MODE_BACK );
+		m_voices.push_back( ObjectID( voice->get_instance_id() ) );
+	}
+	if ( voice == nullptr )
+	{
+		// (All busy: the farthest makes way for a nearer one.)
+		if ( farthest == nullptr || where.distance_to( listener ) >= farthestDistance )
+		{
+			return nullptr;
+		}
+		voice = farthest;
+		voice->stop();
+	}
+	voice->set_stream( stream );
+	voice->set_volume_db( float( volumeDb ) );
+	voice->set_pitch_scale( float( pitch ) );
+	voice->set_bus( bus.is_empty() ? StringName( "Master" ) : bus );
+	voice->set_max_distance( float( std::max( maxDistance, 0.0 ) ) );
+	voice->set_global_position( where );
+	voice->set_meta( kVoice, ++m_voicePlays ); // (which play: a guess taken back stops its own only)
+	voice->play();
+	return voice;
+}
+
+bool CbDirector::IsVoice( Node* node )
+{
+	return node != nullptr && node->has_meta( "cb_voice" );
+}
+
 void CbDirector::Register( CbReaction* reaction )
 {
 	m_reactions.push_back( ObjectID( reaction->get_instance_id() ) );
@@ -151,12 +361,17 @@ void CbDirector::Index()
 	m_dirty = false;
 	m_whiles.clear();
 	m_byCue.clear();
+	m_hostOf.clear();
 	for ( ObjectID id : m_reactions )
 	{
 		auto* reaction = Object::cast_to<CbReaction>( ObjectDB::get_instance( id ) );
 		if ( reaction == nullptr )
 		{
 			continue;
+		}
+		if ( Node* host = HostOf( reaction ) )
+		{
+			m_hostOf[uint64_t( id )] = ObjectID( host->get_instance_id() ); // (a kind's: M303.2)
 		}
 		if ( reaction->IsWhile() )
 		{
@@ -234,6 +449,17 @@ void CbDirector::Play( const String& name, const cue::Context& context, const st
 			continue;
 		}
 		auto* reaction = Object::cast_to<CbReaction>( ObjectDB::get_instance( id ) );
+		if ( auto hosted = m_hostOf.find( uint64_t( id ) ); reaction != nullptr && hosted != m_hostOf.end() )
+		{
+			// A kind's reaction (M303.2): for each of its stand-ins the cue is about (none of them
+			// the viewer's own: no guess to take back).
+			if ( auto* host = Object::cast_to<Node>( ObjectDB::get_instance( hosted->second ) ) )
+			{
+				ForStandIns( host, reaction->SubjectNearSelf() == false, context.at, context.other,
+							 [&]() { reaction->Fire( context, now, nullptr ); } );
+			}
+			continue;
+		}
 		Started one;
 		if ( reaction != nullptr && reaction->Fire( context, now, started != nullptr ? &one : nullptr ) && started != nullptr )
 		{
@@ -421,6 +647,14 @@ void CbDirector::update()
 	{
 		if ( auto* reaction = Object::cast_to<CbReaction>( ObjectDB::get_instance( id ) ) )
 		{
+			if ( auto hosted = m_hostOf.find( uint64_t( id ) ); hosted != m_hostOf.end() )
+			{
+				if ( auto* host = Object::cast_to<Node>( ObjectDB::get_instance( hosted->second ) ) )
+				{
+					ForStandIns( host, true, nullptr, nullptr, [&]() { reaction->Update( context ); } );
+				}
+				continue;
+			}
 			reaction->Update( context );
 		}
 	}

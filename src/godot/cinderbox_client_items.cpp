@@ -118,17 +118,136 @@ Node3D* CinderboxClient::CookedItemNodes( const present::Visual& v )
 	return drawn;
 }
 
+std::shared_ptr<const ItemLook> CinderboxClient::NodelessLook( const present::Visual& v )
+{
+	if ( std::shared_ptr<const ItemLook> plain = PlainItemLook( v ) )
+	{
+		return plain;
+	}
+	if ( v.itemKind >= m_frame.schema.itemKinds.size() )
+	{
+		return nullptr;
+	}
+	auto scene = m_itemLooks.find( m_frame.schema.itemKinds[v.itemKind] );
+	std::shared_ptr<const ItemLook> look = scene != m_itemLooks.end() ? cooked_looks::Find( scene->second ) : nullptr;
+	return look != nullptr && look->Complete() ? look : nullptr;
+}
+
+CinderboxClient::NodelessItem::~NodelessItem()
+{
+	if ( CbDrawnItem* standIn = StandIn() )
+	{
+		if ( auto* director = Object::cast_to<CbDirector>( ObjectDB::get_instance( this->director ) ) )
+		{
+			director->remove_stand_in( standIn );
+		}
+		memdelete( standIn );
+	}
+}
+
+CbDrawnItem* CinderboxClient::NodelessItem::StandIn() const
+{
+	return Object::cast_to<CbDrawnItem>( ObjectDB::get_instance( standIn ) );
+}
+
+DrawnItem* CinderboxClient::NodelessItem::Drawing() const
+{
+	if ( plain != nullptr )
+	{
+		return plain.get();
+	}
+	CbDrawnItem* standIn = StandIn();
+	return standIn != nullptr ? standIn->Drawing() : nullptr;
+}
+
+Node* CinderboxClient::KindHost( const std::string& kind, const ItemLook& look )
+{
+	if ( auto found = m_kindHosts.find( kind ); found != m_kindHosts.end() )
+	{
+		if ( auto* host = Object::cast_to<Node>( ObjectDB::get_instance( found->second ) ) )
+		{
+			return host;
+		}
+	}
+	// Its rules' nodes, once a kind (not an entity: its reactions act for its stand-ins alone).
+	auto* host = memnew( Node3D );
+	host->set_name( String( "kind_" ) + String::utf8( kind.c_str() ).replace( ".", "_" ) );
+	host->set_meta( "cue_host", true );
+	std::vector<Transform3D> places( look.Tree().size() );
+	for ( size_t i = 0; i < look.Tree().size(); ++i )
+	{
+		const ItemLook::TreePart& part = look.Tree()[i];
+		places[i] = part.parent >= 0 ? places[size_t( part.parent )] * part.local : Transform3D();
+		if ( part.kind == int( cb::item::PartKind::Rules ) )
+		{
+			auto* rules = memnew( CbRules );
+			rules->set_name( part.path.get_file() );
+			rules->set_sheet( part.sheet );
+			rules->set_transform( places[i] );
+			host->add_child( rules );
+		}
+	}
+	Director()->add_child( host );
+	m_kindHosts[kind] = ObjectID( host->get_instance_id() );
+	return host;
+}
+
+std::unique_ptr<CinderboxClient::NodelessItem> CinderboxClient::MakeNodeless( uint64_t visual, const present::Visual& v )
+{
+	auto made = std::make_unique<NodelessItem>();
+	made->holder = v.holder;
+	made->socket = v.socket;
+	made->kind = v.itemKind;
+	std::shared_ptr<const ItemLook> look = NodelessLook( v );
+	if ( look == nullptr )
+	{
+		return made;
+	}
+	if ( look->Plain() )
+	{
+		made->plain = std::make_unique<DrawnItem>( look, get_world_3d()->get_scenario() );
+		return made;
+	}
+	// One that does more than look: a stand-in its kind's reactions act for.
+	const std::string& kind = m_frame.schema.itemKinds[v.itemKind];
+	auto* standIn = memnew( CbDrawnItem );
+	standIn->set_name( EntityName( v ) );
+	standIn->SetupDetached( look, get_world_3d()->get_scenario() );
+	CbDirector* director = Director();
+	director->add_entity( standIn, "item", String::utf8( kind.c_str() ), int64_t( v.netId ) );
+	Node* holder = get_entity_node( int64_t( v.holder ) );
+	director->add_stand_in( standIn, KindHost( kind, *look ), holder );
+	made->holderNode = holder != nullptr ? ObjectID( holder->get_instance_id() ) : ObjectID();
+	made->standIn = ObjectID( standIn->get_instance_id() );
+	made->director = ObjectID( director->get_instance_id() );
+	m_stateHashes.erase( visual );
+	return made;
+}
+
 bool CinderboxClient::DrawsWithoutNode( const present::Visual& v )
 {
 	// In another player's socket (not the viewer's own: its view model and predictions are nodes'),
-	// and its scene only looks.
+	// and its look only looks, or is cooked whole (M303.2: its reactions act for a stand-in).
 	return v.kind == present::VisualKind::Item && v.holder != 0 && v.holder != m_frame.frame.localNetId &&
-		   SocketNode( v.holder, v.socket ) != nullptr && PlainItemLook( v ) != nullptr;
+		   SocketNode( v.holder, v.socket ) != nullptr && NodelessLook( v ) != nullptr;
 }
 
-void CinderboxClient::UpdateDrawnItem( uint64_t visual, const present::Visual& v, DrawnItem& item )
+void CinderboxClient::UpdateDrawnItem( uint64_t visual, const present::Visual& v, NodelessItem& nodeless )
 {
-	Node3D* socket = DrawsWithoutNode( v ) ? SocketNode( v.holder, v.socket ) : nullptr;
+	DrawnItem* drawing = nodeless.Drawing();
+	if ( drawing == nullptr )
+	{
+		m_drawnItems.erase( visual );
+		return;
+	}
+	DrawnItem& item = *drawing;
+	if ( v.holder != nodeless.holder || v.socket != nodeless.socket || v.itemKind != nodeless.kind || v.holder == m_frame.frame.localNetId )
+	{
+		// Another holder, socket or kind (or the viewer's now): made anew next frame, as what it is.
+		m_drawnItems.erase( visual );
+		return;
+	}
+	Node3D* socket = SocketNode( v.holder, v.socket );
 	flecs::entity holder = socket != nullptr ? m_mirror->VisualOf( v.holder ) : flecs::entity();
 	const DrawnBody* body = holder.is_valid() ? BodyOf( holder.id() ) : nullptr;
 	if ( body == nullptr )
@@ -142,6 +261,22 @@ void CinderboxClient::UpdateDrawnItem( uint64_t visual, const present::Visual& v
 	// it as a node of it would be (SceneInSocket).
 	const Transform3D inSocket = v.socket <= kSocketLeftHand ? item.Look().InCarriedFrame() : Transform3D();
 	item.Place( body->Global() * socket->get_transform() * inSocket );
+	if ( CbDrawnItem* standIn = nodeless.StandIn() )
+	{
+		// Where what its reactions make "attached" goes, who holds it (its node, made again with
+		// its character), and its animations moved on.
+		standIn->SetHeldBy( socket, inSocket );
+		Node* holderNode = get_entity_node( int64_t( v.holder ) );
+		if ( ObjectID( holderNode != nullptr ? holderNode->get_instance_id() : 0 ) != nodeless.holderNode )
+		{
+			nodeless.holderNode = holderNode != nullptr ? ObjectID( holderNode->get_instance_id() ) : ObjectID();
+			Director()->set_stand_in_holder( standIn, holderNode );
+		}
+		if ( item.Playing() )
+		{
+			item.Advance( get_process_delta_time() );
+		}
+	}
 	const bool dead = holder.get<present::Visual>().dead;
 	item.SetVisible( dead == false );
 	item.SetShadows( m_eyeKnown == false || m_eye.distance_squared_to( body->Global().origin ) < kShadowDistance * kShadowDistance );

@@ -787,9 +787,9 @@ void CinderboxClient::HandleEvents()
 			case present::EventType::Destroying:
 			{
 				flecs::entity ve( visuals, e.visual );
-				if ( auto drawn = m_drawnItems.find( e.visual ); drawn != m_drawnItems.end() )
+				if ( auto drawn = m_drawnItems.find( e.visual ); drawn != m_drawnItems.end() && drawn->second->Drawing() != nullptr )
 				{
-					drawn->second->SetVisible( false );
+					drawn->second->Drawing()->SetVisible( false );
 				}
 				if ( ve.is_alive() && ve.get<present::Visual>().kind == present::VisualKind::Item )
 				{
@@ -1482,10 +1482,11 @@ void CinderboxClient::UpdateNodes()
 		{
 			if ( DrawsWithoutNode( v ) )
 			{
-				m_drawnItems[id] = std::make_unique<DrawnItem>( PlainItemLook( v ), get_world_3d()->get_scenario() );
+				m_drawnItems[id] = MakeNodeless( id, v );
 			}
 			else
 			{
+				m_stateHashes.erase( id ); // (a stand-in's until now, perhaps: its state goes to the node too)
 				CreateNode( id, v );
 			}
 		}
@@ -2174,7 +2175,9 @@ Node3D* CinderboxClient::get_visual_node( int64_t visual_id ) const
 	auto it = m_nodes.find( uint64_t( visual_id ) );
 	if ( it == m_nodes.end() )
 	{
-		return nullptr;
+		// (Another player's item with reactions: its stand-in, out of the tree, M303.2.)
+		auto drawn = m_drawnItems.find( uint64_t( visual_id ) );
+		return drawn != m_drawnItems.end() ? drawn->second->StandIn() : nullptr;
 	}
 	return Object::cast_to<Node3D>( ObjectDB::get_instance( it->second ) );
 }
