@@ -308,63 +308,28 @@ PackedStringArray CbItemFile::check_drawn_look( Node* root, const Array& steps )
 
 Node* CbItemFile::drawn_item( Node* root )
 {
-	cb::item::Item cooked;
-	cooked.mod = "check";
-	LookCooker cooker( cooked );
-	PackedStringArray leftOut;
-	cooker.Cook( root, "res://check.tscn", leftOut );
-	// (Its sheets too: a rules part names one the item has.)
-	std::function<void( Node* )> sheets = [&]( Node* n ) {
-		if ( auto* rules = Object::cast_to<CbRules>( n ) )
-		{
-			cb::item::Chunk chunk;
-			chunk.kind = cb::item::ChunkKind::Sheet;
-			chunk.name = Utf8( rules->get_sheet() );
-			const std::string text = Utf8( rules->SheetText() );
-			chunk.bytes.assign( text.begin(), text.end() );
-			cooked.chunks.push_back( std::move( chunk ) ); // (after the look: its chunks' places stay)
-		}
-		for ( int i = 0; i < n->get_child_count(); ++i )
-		{
-			sheets( n->get_child( i ) );
-		}
-	};
-	sheets( root );
-	std::vector<uint8_t> bytes;
-	auto read = std::make_shared<cb::item::Item>();
-	std::string why;
-	if ( leftOut.is_empty() == false || cb::item::Cook( cooked, bytes, why, read.get() ) == false )
+	// (What the previews draw: the scene cooked in memory, drawn as the game draws it.)
+	String why;
+	Node* drawn = root != nullptr ? cooked_looks::DrawnFromScene( root, why ) : nullptr;
+	if ( drawn == nullptr )
 	{
-		UtilityFunctions::push_warning( "drawn_item: ", String( "; " ).join( leftOut ), FromUtf8( why ) );
-		return nullptr;
-	}
-	size_t lookChunk = 0;
-	for ( size_t i = 0; i < read->chunks.size(); ++i )
-	{
-		lookChunk = read->chunks[i].kind == cb::item::ChunkKind::Look ? i : lookChunk;
-	}
-	std::shared_ptr<ItemLook> look = ItemLook::FromCooked( read, lookChunk, std::make_shared<CookedResources>() );
-	if ( look == nullptr || look->Complete() == false )
-	{
-		return nullptr;
-	}
-	auto* drawn = memnew( CbDrawnItem );
-	drawn->Setup( look );
-	std::vector<Transform3D> places( look->Tree().size() );
-	for ( size_t i = 0; i < look->Tree().size(); ++i )
-	{
-		const ItemLook::TreePart& part = look->Tree()[i];
-		places[i] = part.parent >= 0 ? places[size_t( part.parent )] * part.local : Transform3D();
-		if ( part.kind == int( cb::item::PartKind::Rules ) )
-		{
-			auto* rules = memnew( CbRules );
-			rules->set_name( part.path.get_file() );
-			rules->set_sheet( part.sheet );
-			rules->set_transform( places[i] );
-			drawn->add_child( rules );
-		}
+		UtilityFunctions::push_warning( "drawn_item: ", why );
 	}
 	return drawn;
+}
+
+Dictionary CbItemFile::describe_drawn( Node* drawn )
+{
+	Dictionary out;
+	auto* item = Object::cast_to<CbDrawnItem>( drawn );
+	if ( item == nullptr || item->Look() == nullptr )
+	{
+		return out;
+	}
+	out["meshes"] = int64_t( item->Look()->Parts().size() );
+	out["parts"] = int64_t( item->Look()->Tree().size() );
+	out["rules"] = item->get_child_count();
+	return out;
 }
 
 Node* CbItemFile::stand_in( Node* root, Node* in )
@@ -716,6 +681,7 @@ void CbItemFile::_bind_methods()
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "check_drawn_look", "root", "steps" ), &CbItemFile::check_drawn_look );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "drawn_item", "root" ), &CbItemFile::drawn_item );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "stand_in", "root", "in" ), &CbItemFile::stand_in );
+	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "describe_drawn", "drawn" ), &CbItemFile::describe_drawn );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "advance", "drawn", "seconds" ), &CbItemFile::advance );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "probe_part", "drawn", "path" ), &CbItemFile::probe_part );
 }

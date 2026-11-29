@@ -1469,7 +1469,11 @@ DrawnItem::DrawnItem( std::shared_ptr<const ItemLook> look, const RID& scenario 
 			d.holder = Object::cast_to<VisualInstance3D>( BuildPart( *m_look->Source(), m_look->SourceChunk(), node.cooked, *m_look->Resources() ) );
 			if ( d.holder != nullptr )
 			{
-				d.instance = rs->instance_create2( d.holder->get_base(), scenario );
+				// Drawn by the holder's own instance, put in our scenario: a second instance of the
+				// same particles would fight it for where they emit (Godot's renderer takes an
+				// emitter's emission place from each instance of it, M303.4).
+				d.instance = d.holder->get_instance();
+				rs->instance_set_scenario( d.instance, scenario );
 			}
 		}
 		if ( d.instance.is_valid() )
@@ -1489,13 +1493,14 @@ DrawnItem::~DrawnItem()
 	RenderingServer* rs = RS();
 	for ( Drawn& d : m_nodes )
 	{
+		if ( d.holder != nullptr )
+		{
+			memdelete( d.holder ); // (its instance with it: it is the one drawn)
+			continue;
+		}
 		if ( rs != nullptr && d.instance.is_valid() )
 		{
 			rs->free_rid( d.instance );
-		}
-		if ( d.holder != nullptr )
-		{
-			memdelete( d.holder );
 		}
 	}
 }

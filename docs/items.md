@@ -473,10 +473,10 @@ and the picture follows, so the settings are found by looking instead of by play
 | What plays | From |
 |---|---|
 | the animation | the pack's state machine, which runs for real: a state entered on the event (`Shoot` on `item.use`), or on a stance a `CbPrediction` of the item sets with that cue (`melee_swing`), held for the prediction's cooldown |
-| the item's effects | the item in the hand is a whole copy of the scene under a director of its own, so its `CbReaction` nodes play: flames, sparks, a muzzle flash with its light, a tracer |
+| the item's effects | the item in the hand is drawn as the game draws it (M303.4: the scene cooked in memory, one node and its sheet's reactions) under a director of its own: flames, sparks, a muzzle flash with its light, a tracer. A scene whose look does not cook whole is copied instead, with a warning that says why |
 | the mod's world reactions | the project's `vfx/reactions*.tscn` are under the figure's director too: a swing's sound |
 
-The copy in the hand is made again twice a second so it follows the edits, except for three seconds
+The item in the hand is made again twice a second so it follows the edits (a cook takes 2 to 3 ms), except for three seconds
 after a cue (its effects are playing). Cues that need someone else (a hit: `$other`) have nobody to
 name here: the Cue Preview panel has two stand-in players for those.
 
