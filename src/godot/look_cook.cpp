@@ -1,10 +1,19 @@
 #include "look_cook.h"
 
+#include "anim_set.h"
+#include "pose.h" // (CinderboxSkeleton holds a PoseEvaluator)
+#include "cinderbox_character.h" // CbSocket, CbHitbox
 #include "cinderbox_item_look.h" // CbItem::CarryFrameUnder
+#include "cinderbox_skeleton.h"
 #include "cinderbox_motion.h"	 // CbMotionSet
 #include "cue_rules.h"
 
 #include <godot_cpp/classes/area3d.hpp>
+#include <godot_cpp/classes/audio_stream_player3d.hpp>
+#include <godot_cpp/classes/cpu_particles3d.hpp>
+#include <godot_cpp/classes/gpu_particles3d.hpp>
+#include <godot_cpp/classes/light3d.hpp>
+#include <godot_cpp/classes/skeleton3d.hpp>
 #include <godot_cpp/classes/bone_attachment3d.hpp>
 #include <godot_cpp/classes/collision_shape3d.hpp>
 #include <godot_cpp/classes/marker3d.hpp>
@@ -194,7 +203,7 @@ bool RulesDoSomething( const String& text )
 
 // --- Cooking --------------------------------------------------------------------------------------
 
-uint16_t LookCooker::MeshChunk( const Ref<Mesh>& mesh, const std::string& base, const String& where, PackedStringArray& leftOut )
+uint16_t LookCooker::MeshChunk( const Ref<Mesh>& mesh, const std::string& base, const String& where, PackedStringArray& leftOut, bool skin )
 {
 	if ( mesh.is_null() )
 	{
@@ -277,9 +286,34 @@ uint16_t LookCooker::MeshChunk( const Ref<Mesh>& mesh, const std::string& base, 
 				}
 			}
 		}
-		if ( arrays[Mesh::ARRAY_BONES].get_type() != Variant::NIL && PackedInt32Array( arrays[Mesh::ARRAY_BONES] ).size() > 0 )
+		const PackedInt32Array bones = arrays[Mesh::ARRAY_BONES].get_type() == Variant::PACKED_INT32_ARRAY ? PackedInt32Array( arrays[Mesh::ARRAY_BONES] ) : PackedInt32Array();
+		const PackedFloat32Array weights =
+			arrays[Mesh::ARRAY_WEIGHTS].get_type() == Variant::PACKED_FLOAT32_ARRAY ? PackedFloat32Array( arrays[Mesh::ARRAY_WEIGHTS] ) : PackedFloat32Array();
+		if ( bones.size() > 0 && skin == false )
 		{
-			leftOut.push_back( where + String( ": its mesh is skinned (an item has no skeleton)" ) );
+			leftOut.push_back( where + String( ": its mesh is skinned, to no skeleton of the look's" ) );
+		}
+		else if ( bones.size() > 0 && ( bones.size() != 4 * n || weights.size() != 4 * n ) )
+		{
+			leftOut.push_back( where + String( ": its mesh has 8 bone weights a vertex (4 are cooked)" ) );
+		}
+		else if ( bones.size() > 0 )
+		{
+			out.format |= item::kHasSkin;
+			for ( int32_t b : bones )
+			{
+				out.bones.push_back( uint16_t( std::clamp( b, 0, int32_t( item::kMaxBones ) - 1 ) ) );
+				cooked.boneCount = std::max<uint16_t>( cooked.boneCount, uint16_t( std::clamp( b + 1, 0, int32_t( item::kMaxBones ) ) ) );
+			}
+			out.weights.assign( weights.ptr(), weights.ptr() + weights.size() );
+		}
+		for ( int custom : { int( Mesh::ARRAY_CUSTOM0 ), int( Mesh::ARRAY_CUSTOM1 ), int( Mesh::ARRAY_CUSTOM2 ), int( Mesh::ARRAY_CUSTOM3 ) } )
+		{
+			if ( arrays[custom].get_type() != Variant::NIL )
+			{
+				leftOut.push_back( where + String( ": its mesh's custom arrays" ) );
+				break;
+			}
 		}
 		if ( arrays[Mesh::ARRAY_INDEX].get_type() == Variant::PACKED_INT32_ARRAY )
 		{
@@ -505,6 +539,248 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 	{
 		leftOut.push_back( String::utf8( name.c_str() ) + String( ": " ) + line );
 	}
+}
+
+namespace
+{
+
+// A part's name as a look holds it: letters, digits, _, - and spaces (a node's other characters
+// become _, and the look says so).
+std::string PartNameOf( const String& name, PackedStringArray& left, const String& path )
+{
+	std::string out = Utf8( name ).substr( 0, item::kMaxName );
+	bool changed = out.empty();
+	for ( char& c : out )
+	{
+		const bool fits = ( c >= 'a' && c <= 'z' ) || ( c >= 'A' && c <= 'Z' ) || ( c >= '0' && c <= '9' ) || c == '_' || c == '-' || c == ' ';
+		changed |= fits == false;
+		c = fits ? c : '_';
+	}
+	if ( out.empty() )
+	{
+		out = "_";
+	}
+	if ( changed )
+	{
+		left.push_back( path + String( ": its name, as " ) + String::utf8( out.c_str() ) );
+	}
+	return out;
+}
+
+int BoneNamed( const std::vector<CharacterLook::Bone>& bones, const String& name )
+{
+	for ( size_t b = 0; b < bones.size(); ++b )
+	{
+		if ( bones[b].name == name )
+		{
+			return int( b );
+		}
+	}
+	return -1;
+}
+
+bool IsEffect( Node* n )
+{
+	return Object::cast_to<GPUParticles3D>( n ) != nullptr || Object::cast_to<CPUParticles3D>( n ) != nullptr ||
+		   Object::cast_to<Light3D>( n ) != nullptr || Object::cast_to<AudioStreamPlayer3D>( n ) != nullptr;
+}
+
+CinderboxSkeleton* FindDriver( Node* n )
+{
+	if ( auto* found = Object::cast_to<CinderboxSkeleton>( n ) )
+	{
+		return found;
+	}
+	for ( int i = 0; i < n->get_child_count(); ++i )
+	{
+		if ( CinderboxSkeleton* found = FindDriver( n->get_child( i ) ) )
+		{
+			return found;
+		}
+	}
+	return nullptr;
+}
+
+} // namespace
+
+void LookCooker::CookCharacter( Node* root, const std::string& name, const CharacterLook& scene, PackedStringArray& leftOut )
+{
+	item::Look look;
+	look.character = true;
+	item::Character& body = look.body;
+	PackedStringArray left;
+	// What is not cooked yet: its effects, and its animations' tracks into them and into its items.
+	for ( const CharacterLook::Effect& effect : scene.Effects() )
+	{
+		left.push_back( effect.name + String( " (an effect: cooked from M302)" ) );
+	}
+	if ( scene.Tracks().is_valid() )
+	{
+		left.push_back( "its animations' tracks into its effects and items (cooked from M302)" );
+	}
+	CinderboxSkeleton* driver = FindDriver( root );
+	Skeleton3D* target = nullptr;
+	if ( driver != nullptr )
+	{
+		body.poseInRoot = ToArray( InFrameOf( root, driver ) );
+		body.driver = uint8_t( ( driver->get_retarget() ? item::Character::kRetarget : 0 ) | ( driver->get_use_slot_color() ? item::Character::kSlotColor : 0 ) );
+		const Color c = driver->get_body_color();
+		body.bodyColor = { std::clamp( float( c.r ), 0.0f, 1.0f ), std::clamp( float( c.g ), 0.0f, 1.0f ), std::clamp( float( c.b ), 0.0f, 1.0f ),
+						   std::clamp( float( c.a ), 0.0f, 1.0f ) };
+		target = driver->get_skeleton_path().is_empty() ? nullptr : Object::cast_to<Skeleton3D>( driver->get_node_or_null( driver->get_skeleton_path() ) );
+		if ( target == nullptr && driver->get_draw_bone_boxes() )
+		{
+			body.driver |= item::Character::kBoneBoxes;
+		}
+	}
+	if ( target != nullptr )
+	{
+		const int count = std::min( target->get_bone_count(), int( item::kMaxBones ) );
+		for ( int b = 0; b < count; ++b )
+		{
+			item::Bone bone;
+			bone.name = Utf8( target->get_bone_name( b ) ).substr( 0, item::kMaxName );
+			bone.parent = int16_t( target->get_bone_parent( b ) );
+			bone.rest = ToArray( target->get_bone_rest( b ) );
+			bone.pose = ToArray( Transform3D( Basis( target->get_bone_pose_rotation( b ) ) * Basis::from_scale( target->get_bone_pose_scale( b ) ),
+											  target->get_bone_pose_position( b ) ) );
+			body.bones.push_back( std::move( bone ) );
+		}
+		if ( target->get_bone_count() > count )
+		{
+			left.push_back( String( "its skeleton's bones past " ) + String::num_int64( count ) );
+		}
+	}
+	const std::string base = name;
+	std::function<void( Node*, int, Node* )> walk = [&]( Node* n, int parent, Node* parentNode ) {
+		const String path = n == root ? String( "." ) : String( root->get_path_to( n ) );
+		if ( Object::cast_to<CbHitbox>( n ) != nullptr || Object::cast_to<CollisionShape3D>( n ) != nullptr || IsEffect( n ) )
+		{
+			return; // (the simulation's, baked; or an effect, said above)
+		}
+		item::Part part;
+		part.name = PartNameOf( n->get_name(), left, path );
+		part.parent = int16_t( parent );
+		part.transform = ToArray( n == root ? Transform3D() : InFrameOf( parentNode, n ) );
+		if ( auto* spatial = Object::cast_to<Node3D>( n ) )
+		{
+			part.visible = spatial->is_visible();
+		}
+		auto* socket = n != root ? Object::cast_to<CbSocket>( n ) : nullptr;
+		if ( socket != nullptr )
+		{
+			// (What sits in a socket in the editor is a preview: not cooked.)
+			part.kind = item::PartKind::Socket;
+			part.bone = Utf8( socket->get_bone() ).substr( 0, item::kMaxName );
+			look.parts.push_back( std::move( part ) );
+			return;
+		}
+		if ( auto* mi = Object::cast_to<MeshInstance3D>( n ); mi != nullptr && mi->get_mesh().is_valid() )
+		{
+			Ref<Mesh> mesh = mi->get_mesh();
+			Node* skinnedTo = mi->get_skeleton_path().is_empty() ? nullptr : mi->get_node_or_null( mi->get_skeleton_path() );
+			const bool skinned = target != nullptr && skinnedTo == target;
+			const uint16_t meshChunk = MeshChunk( mesh, base, path, left, skinned );
+			if ( meshChunk != item::kNoChunk )
+			{
+				part.kind = item::PartKind::Mesh;
+				part.mesh = meshChunk;
+				part.castShadow = uint8_t( std::clamp<int64_t>( int64_t( mi->get_cast_shadows_setting() ), 0, 3 ) );
+				part.layers = std::max<uint32_t>( 1u, mi->get_layer_mask() & 0xFFFFFu );
+				const Ref<Material> all = mi->get_material_override();
+				for ( int32_t s = 0; s < std::min<int32_t>( mesh->get_surface_count(), int32_t( item::kMaxSurfaces ) ); ++s )
+				{
+					Ref<Material> material = all.is_valid() ? all : mi->get_surface_override_material( s );
+					material = material.is_valid() ? material : mesh->surface_get_material( s );
+					part.materials.push_back( MaterialChunk( material, base, path, left ) );
+				}
+				while ( part.materials.empty() == false && part.materials.back() == item::kNoChunk )
+				{
+					part.materials.pop_back();
+				}
+				// Binds only for a mesh whose arrays name bones (its chunk's first u16: how many).
+				const std::vector<uint8_t>& encoded = m_item.chunks[meshChunk].bytes;
+				const bool hasBones = encoded.size() >= 2 && ( encoded[0] | ( encoded[1] << 8 ) ) != 0;
+				if ( skinned && hasBones )
+				{
+					part.skinned = true;
+					Ref<Skin> skin = mi->get_skin();
+					if ( skin.is_valid() )
+					{
+						for ( int i = 0; i < skin->get_bind_count(); ++i )
+						{
+							const StringName bindName = skin->get_bind_name( i );
+							const int bone = String( bindName ).is_empty() ? skin->get_bind_bone( i ) : target->find_bone( bindName );
+							part.bindBones.push_back( uint16_t( std::clamp( bone, 0, int( body.bones.size() ) - 1 ) ) );
+							part.bindPoses.push_back( ToArray( skin->get_bind_pose( i ) ) );
+							if ( bone < 0 || bone >= int( body.bones.size() ) )
+							{
+								left.push_back( path + String( ": a bind to a bone its skeleton has not" ) );
+							}
+						}
+					}
+					else
+					{
+						// (As Godot makes one from the skeleton's rest.)
+						for ( int b = 0; b < int( body.bones.size() ); ++b )
+						{
+							part.bindBones.push_back( uint16_t( b ) );
+							part.bindPoses.push_back( ToArray( target->get_bone_global_rest( b ).affine_inverse() ) );
+						}
+					}
+				}
+			}
+			if ( mi->get_material_overlay().is_valid() || mi->get_transparency() != 0.0f || mi->get_visibility_range_end() != 0.0f )
+			{
+				left.push_back( path + String( ": its material overlay, transparency or visibility range" ) );
+			}
+		}
+		else if ( auto* attachment = Object::cast_to<BoneAttachment3D>( n ) )
+		{
+			part.kind = item::PartKind::Bone;
+			part.bone = Utf8( attachment->get_bone_name() ).substr( 0, item::kMaxName );
+		}
+		const int index = int( look.parts.size() );
+		if ( n == target )
+		{
+			body.skeletonPart = uint16_t( index );
+		}
+		look.parts.push_back( std::move( part ) );
+		for ( int i = 0; i < n->get_child_count() && look.parts.size() < item::kMaxParts; ++i )
+		{
+			walk( n->get_child( i ), index, n );
+		}
+	};
+	walk( root, -1, nullptr );
+	look.complete = left.is_empty();
+	item::Chunk chunk;
+	chunk.kind = item::ChunkKind::Look;
+	chunk.name = name;
+	chunk.bytes = item::EncodeLook( look );
+	m_item.chunks.push_back( std::move( chunk ) );
+	for ( const String& line : left )
+	{
+		leftOut.push_back( String::utf8( name.c_str() ) + String( ": " ) + line );
+	}
+}
+
+std::unique_ptr<anim::AnimSet> AnimSetOfItem( const item::Item& item, const std::string& name, std::string& error )
+{
+	const std::string folder = "characters/" + name + "/";
+	std::string warnings;
+	return anim::AnimSet::Load(
+		[&]( const std::string& file, std::string& out ) {
+			for ( const item::Chunk& chunk : item.chunks )
+			{
+				if ( ( chunk.kind == item::ChunkKind::SimCfg || chunk.kind == item::ChunkKind::Ozz ) && chunk.name == folder + file )
+				{
+					out.assign( chunk.bytes.begin(), chunk.bytes.end() );
+					return true;
+				}
+			}
+			return false;
+		},
+		name, error, warnings );
 }
 
 // --- Building -------------------------------------------------------------------------------------
@@ -882,6 +1158,399 @@ PackedStringArray CompareLook( Node* root, const ItemLook& look, bool complete )
 	return out;
 }
 
+// --- Characters, drawn and compared (M301) --------------------------------------------------------
+
+std::shared_ptr<CharacterLook> CharacterLook::FromCooked( const item::Item& cooked, size_t lookChunk, CookedResources& resources,
+														  const anim::AnimSet& set )
+{
+	const item::Look* source = lookChunk < cooked.chunks.size() ? std::get_if<item::Look>( &cooked.chunks[lookChunk].read ) : nullptr;
+	if ( source == nullptr || source->character == false )
+	{
+		return nullptr;
+	}
+	const item::Character& body = source->body;
+	auto look = std::make_shared<CharacterLook>();
+	const size_t count = source->parts.size();
+	std::vector<Transform3D> places( count );
+	std::vector<bool> shown( count );
+	for ( size_t i = 0; i < count; ++i )
+	{
+		const item::Part& part = source->parts[i];
+		const bool top = part.parent < 0;
+		places[i] = ( top ? Transform3D() : places[size_t( part.parent )] ) * ( i == 0 ? Transform3D() : FromArray( part.transform ) );
+		shown[i] = part.visible && ( top || shown[size_t( part.parent )] );
+	}
+	look->m_poseInRoot = FromArray( body.poseInRoot );
+	look->m_useSlotColor = ( body.driver & item::Character::kSlotColor ) != 0;
+	look->m_bodyColor = Color( body.bodyColor[0], body.bodyColor[1], body.bodyColor[2], body.bodyColor[3] );
+	look->m_retarget = ( body.driver & item::Character::kRetarget ) != 0;
+	const bool skeleton = body.skeletonPart < count;
+	if ( skeleton )
+	{
+		look->m_skeletonInRoot = places[body.skeletonPart];
+		look->m_bones.resize( body.bones.size() );
+		for ( size_t b = 0; b < body.bones.size(); ++b )
+		{
+			Bone& bone = look->m_bones[b];
+			bone.name = String::utf8( body.bones[b].name.c_str() );
+			bone.parent = body.bones[b].parent;
+			bone.rest = FromArray( body.bones[b].rest );
+			bone.pose = FromArray( body.bones[b].pose );
+		}
+		// Each bone's global rest, its parents' first (the reader saw no bone below itself).
+		std::vector<int> done( look->m_bones.size(), 0 );
+		std::function<void( int )> global = [&]( int b ) {
+			if ( done[size_t( b )] )
+			{
+				return;
+			}
+			Bone& bone = look->m_bones[size_t( b )];
+			if ( bone.parent >= 0 )
+			{
+				global( bone.parent );
+			}
+			bone.global = bone.parent >= 0 ? look->m_bones[size_t( bone.parent )].global * bone.rest : bone.rest;
+			done[size_t( b )] = 1;
+		};
+		for ( size_t b = 0; b < look->m_bones.size(); ++b )
+		{
+			global( int( b ) );
+		}
+		look->BindBones( set );
+	}
+	else if ( body.driver & item::Character::kBoneBoxes )
+	{
+		look->AddBoxes( set );
+	}
+	for ( size_t i = 0; i < count; ++i )
+	{
+		const item::Part& part = source->parts[i];
+		if ( part.kind == item::PartKind::Socket )
+		{
+			Socket s;
+			s.name = String::utf8( part.name.c_str() );
+			s.bone = String::utf8( part.bone.c_str() );
+			const item::Part* parent = part.parent >= 0 ? &source->parts[size_t( part.parent )] : nullptr;
+			if ( parent != nullptr && parent->kind == item::PartKind::Bone )
+			{
+				s.bone = s.bone.is_empty() ? String::utf8( parent->bone.c_str() ) : s.bone;
+				s.local = FromArray( part.transform );
+			}
+			look->m_sockets.push_back( s );
+			continue;
+		}
+		if ( part.kind != item::PartKind::Mesh || shown[i] == false )
+		{
+			continue;
+		}
+		Ref<ArrayMesh>& mesh = resources.meshes[part.mesh];
+		if ( mesh.is_null() )
+		{
+			if ( const item::Mesh* arrays = part.mesh < cooked.chunks.size() ? std::get_if<item::Mesh>( &cooked.chunks[part.mesh].read ) : nullptr )
+			{
+				mesh = BuildMesh( *arrays );
+			}
+		}
+		if ( mesh.is_null() )
+		{
+			continue;
+		}
+		Mesh m;
+		m.mesh = mesh;
+		m.layers = part.layers;
+		m.castShadows = part.castShadow;
+		if ( part.skinned && skeleton )
+		{
+			m.skinned = true;
+			m.local = look->m_skeletonInRoot.affine_inverse() * places[i];
+			for ( size_t k = 0; k < part.bindBones.size(); ++k )
+			{
+				m.binds.push_back( int( part.bindBones[k] ) );
+				m.bindPoses.push_back( FromArray( part.bindPoses[k] ) );
+			}
+		}
+		else
+		{
+			// On the bone of the nearest attachment above it (one on the skeleton), or in the root's frame.
+			int on = -1;
+			for ( int p = part.parent; p > 0; p = source->parts[size_t( p )].parent )
+			{
+				if ( source->parts[size_t( p )].kind == item::PartKind::Bone )
+				{
+					on = p;
+					break;
+				}
+			}
+			const int bone = on >= 0 && skeleton && source->parts[size_t( on )].parent == int( body.skeletonPart )
+								 ? BoneNamed( look->m_bones, String::utf8( source->parts[size_t( on )].bone.c_str() ) )
+								 : -1;
+			m.bone = bone;
+			m.local = bone >= 0 ? places[size_t( on )].affine_inverse() * places[i] : places[i];
+		}
+		for ( int32_t s = 0; s < mesh->get_surface_count(); ++s )
+		{
+			const uint16_t chunk = size_t( s ) < part.materials.size() ? part.materials[size_t( s )] : item::kNoChunk;
+			Ref<StandardMaterial3D> material;
+			if ( chunk != item::kNoChunk )
+			{
+				Ref<StandardMaterial3D>& made = resources.materials[chunk];
+				if ( made.is_null() )
+				{
+					if ( const item::Material* fields = std::get_if<item::Material>( &cooked.chunks[chunk].read ) )
+					{
+						made = BuildMaterial( *fields );
+					}
+				}
+				material = made;
+			}
+			m.surfaces.push_back( material );
+		}
+		look->m_meshes.push_back( m );
+	}
+	look->AddDefaultSockets();
+	if ( look->m_meshes.empty() )
+	{
+		look->m_notDrawn.push_back( "(no mesh: the body is not drawn)" );
+	}
+	return look;
+}
+
+namespace
+{
+
+// A surface's material as the game draws it: the override, else the surface's, else the mesh's.
+Ref<Material> Drawn( const CharacterLook::Mesh& m, int32_t s )
+{
+	Ref<Material> material = m.materialOverride;
+	material = material.is_valid() ? material : ( size_t( s ) < m.surfaces.size() ? m.surfaces[size_t( s )] : Ref<Material>() );
+	return material.is_valid() ? material : m.mesh->surface_get_material( s );
+}
+
+void CompareArrays( const Ref<Mesh>& want, const Ref<Mesh>& have, int32_t s, const String& which, PackedStringArray& out )
+{
+	const Array a = want->surface_get_arrays( s ), b = have->surface_get_arrays( s );
+	struct Check
+	{
+		int index;
+		const char* what;
+		float tolerance;
+	};
+	for ( const Check& check : { Check{ Mesh::ARRAY_VERTEX, "positions", 1e-5f }, Check{ Mesh::ARRAY_NORMAL, "normals", 2e-3f },
+								 Check{ Mesh::ARRAY_TANGENT, "tangents", 2e-3f }, Check{ Mesh::ARRAY_TEX_UV, "uvs", 1e-5f },
+								 Check{ Mesh::ARRAY_TEX_UV2, "second uvs", 1e-5f }, Check{ Mesh::ARRAY_COLOR, "colours", 1e-5f },
+								 Check{ Mesh::ARRAY_BONES, "bones", 0.0f }, Check{ Mesh::ARRAY_WEIGHTS, "weights", 1e-4f },
+								 Check{ Mesh::ARRAY_INDEX, "indices", 0.0f } } )
+	{
+		const Variant x = a[check.index], y = b[check.index];
+		if ( x.get_type() != y.get_type() )
+		{
+			out.push_back( which + String( "its " ) + String( check.what ) + String( " are in one and not the other" ) );
+			continue;
+		}
+		int64_t n = 0;
+		float apart = 0.0f;
+		switch ( x.get_type() )
+		{
+			case Variant::PACKED_VECTOR3_ARRAY:
+				apart = MostApart( PackedVector3Array( x ), PackedVector3Array( y ), n );
+				break;
+			case Variant::PACKED_VECTOR2_ARRAY:
+				apart = MostApart( PackedVector2Array( x ), PackedVector2Array( y ), n );
+				break;
+			case Variant::PACKED_COLOR_ARRAY:
+				apart = MostApart( PackedColorArray( x ), PackedColorArray( y ), n );
+				break;
+			case Variant::PACKED_FLOAT32_ARRAY:
+				apart = MostApart( PackedFloat32Array( x ), PackedFloat32Array( y ), n );
+				break;
+			case Variant::PACKED_INT32_ARRAY:
+				apart = MostApart( PackedInt32Array( x ), PackedInt32Array( y ), n );
+				break;
+			default:
+				break;
+		}
+		if ( apart > check.tolerance )
+		{
+			out.push_back( which + String( "its " ) + String( check.what ) + String( " differ (by " ) + String::num( apart, 6 ) + String( ")" ) );
+		}
+	}
+}
+
+void CompareFields( const Ref<Material>& want, const Ref<Material>& have, const String& which, PackedStringArray& out )
+{
+	auto* a = Object::cast_to<StandardMaterial3D>( want.ptr() );
+	auto* b = Object::cast_to<StandardMaterial3D>( have.ptr() );
+	for ( item::MaterialField field : kFieldList )
+	{
+		const String name = item::MaterialFieldName( field );
+		std::array<float, 4> x{}, y{};
+		NumbersOf( a != nullptr ? a->get( name ) : Fresh()->get( name ), x );
+		NumbersOf( b != nullptr ? b->get( name ) : Fresh()->get( name ), y );
+		if ( field == item::MaterialField::Emission )
+		{
+			x[3] = y[3] = 1.0f;
+		}
+		if ( std::fabs( x[0] - y[0] ) > 1e-6f || std::fabs( x[1] - y[1] ) > 1e-6f || std::fabs( x[2] - y[2] ) > 1e-6f || std::fabs( x[3] - y[3] ) > 1e-6f )
+		{
+			out.push_back( which + String( "its material's " ) + name );
+		}
+	}
+}
+
+} // namespace
+
+PackedStringArray CharacterLook::Compare( const CharacterLook& scene, const CharacterLook& cooked )
+{
+	PackedStringArray out;
+	auto apart = [&]( const Transform3D& a, const Transform3D& b, const String& what ) {
+		if ( a.is_equal_approx( b ) == false )
+		{
+			out.push_back( what + String( " is not where the scene has it" ) );
+		}
+	};
+	apart( scene.m_poseInRoot, cooked.m_poseInRoot, "the pose's frame" );
+	apart( scene.m_skeletonInRoot, cooked.m_skeletonInRoot, "the skeleton" );
+	if ( scene.m_useSlotColor != cooked.m_useSlotColor || scene.m_bodyColor.is_equal_approx( cooked.m_bodyColor ) == false ||
+		 scene.m_retarget != cooked.m_retarget )
+	{
+		out.push_back( "how the pose drives it (retargeted, its colour)" );
+	}
+	if ( scene.m_bones.size() != cooked.m_bones.size() )
+	{
+		out.push_back( String::num_int64( int64_t( cooked.m_bones.size() ) ) + String( " bones, the scene's skeleton " ) +
+					   String::num_int64( int64_t( scene.m_bones.size() ) ) );
+		return out;
+	}
+	for ( size_t b = 0; b < scene.m_bones.size(); ++b )
+	{
+		const Bone &x = scene.m_bones[b], &y = cooked.m_bones[b];
+		if ( x.name != y.name || x.parent != y.parent || x.rest.is_equal_approx( y.rest ) == false || x.pose.is_equal_approx( y.pose ) == false ||
+			 x.global.is_equal_approx( y.global ) == false )
+		{
+			out.push_back( String( "bone " ) + x.name );
+		}
+	}
+	if ( scene.m_jointToBone != cooked.m_jointToBone || scene.m_hips != cooked.m_hips || std::fabs( scene.m_hipScale - cooked.m_hipScale ) > 1e-5f )
+	{
+		out.push_back( "which joint of the pose drives which bone" );
+	}
+	for ( size_t j = 0; j < scene.m_restBridge.size() && j < cooked.m_restBridge.size(); ++j )
+	{
+		if ( scene.m_restBridge[j].is_equal_approx( cooked.m_restBridge[j] ) == false )
+		{
+			out.push_back( String( "the rests' bridge of joint " ) + String::num_int64( int64_t( j ) ) );
+		}
+	}
+	if ( scene.m_meshes.size() != cooked.m_meshes.size() )
+	{
+		out.push_back( String::num_int64( int64_t( cooked.m_meshes.size() ) ) + String( " meshes, the scene " ) +
+					   String::num_int64( int64_t( scene.m_meshes.size() ) ) );
+		return out;
+	}
+	for ( size_t i = 0; i < scene.m_meshes.size(); ++i )
+	{
+		const Mesh &x = scene.m_meshes[i], &y = cooked.m_meshes[i];
+		const String which = String( "mesh " ) + String::num_int64( int64_t( i ) ) + String( ": " );
+		if ( x.skinned != y.skinned || x.binds != y.binds || x.bone != y.bone || x.layers != y.layers || x.castShadows != y.castShadows ||
+			 x.tinted != y.tinted )
+		{
+			out.push_back( which + String( "its skin, bone, layers or shadow" ) );
+			continue;
+		}
+		apart( x.local, y.local, which + String( "it" ) );
+		for ( size_t k = 0; k < x.bindPoses.size() && k < y.bindPoses.size(); ++k )
+		{
+			apart( x.bindPoses[k], y.bindPoses[k], which + String( "bind pose " ) + String::num_int64( int64_t( k ) ) );
+		}
+		if ( x.mesh->get_surface_count() != y.mesh->get_surface_count() )
+		{
+			out.push_back( which + String( "its surfaces" ) );
+			continue;
+		}
+		for ( int32_t s = 0; s < x.mesh->get_surface_count(); ++s )
+		{
+			const String surface = which + String( "surface " ) + String::num_int64( s ) + String( ": " );
+			CompareArrays( x.mesh, y.mesh, s, surface, out );
+			CompareFields( Drawn( x, s ), Drawn( y, s ), surface, out );
+		}
+	}
+	if ( scene.m_sockets.size() != cooked.m_sockets.size() )
+	{
+		out.push_back( "its sockets" );
+		return out;
+	}
+	for ( size_t k = 0; k < scene.m_sockets.size(); ++k )
+	{
+		const Socket &x = scene.m_sockets[k], &y = cooked.m_sockets[k];
+		if ( x.name != y.name || x.bone != y.bone || x.itemFrame != y.itemFrame || x.local.is_equal_approx( y.local ) == false )
+		{
+			out.push_back( String( "socket " ) + x.name );
+		}
+	}
+	return out;
+}
+
+Dictionary CookedCharacterAgainstScene( Node* root, const anim::AnimSet& set )
+{
+	Dictionary out;
+	PackedStringArray leftOut, differences;
+	std::shared_ptr<CharacterLook> scene = CharacterLook::FromSceneNodes( root, set );
+	if ( scene != nullptr )
+	{
+		item::Item cooked;
+		cooked.mod = "scene";
+		LookCooker cooker( cooked );
+		cooker.CookCharacter( root, "res://character.tscn", *scene, leftOut );
+		std::vector<uint8_t> bytes = item::Write( cooked );
+		item::Item read;
+		std::string why;
+		CookedResources resources;
+		if ( item::Read( bytes.data(), bytes.size(), read, why ) == false )
+		{
+			differences.push_back( String( "the reader refuses it: " ) + String::utf8( why.c_str() ) );
+		}
+		else if ( std::shared_ptr<CharacterLook> look = CharacterLook::FromCooked( read, read.chunks.size() - 1, resources, set ) )
+		{
+			differences = CharacterLook::Compare( *scene, *look );
+		}
+	}
+	out["left_out"] = leftOut;
+	out["complete"] = leftOut.is_empty();
+	out["differences"] = differences;
+	return out;
+}
+
+std::shared_ptr<CharacterLook> CharacterLook::FromScene( Node* root, const anim::AnimSet& set )
+{
+	std::shared_ptr<CharacterLook> scene = FromSceneNodes( root, set );
+	if ( scene == nullptr )
+	{
+		return nullptr;
+	}
+	// Cooked in memory as Publish cooks a character item, and drawn from that when nothing of it is
+	// left out (else from its nodes, until its effects and tracks are cooked: M302).
+	item::Item cooked;
+	cooked.mod = "scene";
+	LookCooker cooker( cooked );
+	PackedStringArray leftOut;
+	cooker.CookCharacter( root, "res://character.tscn", *scene, leftOut );
+	std::vector<uint8_t> bytes = item::Write( cooked );
+	item::Item read;
+	std::string why;
+	if ( leftOut.is_empty() == false || item::Read( bytes.data(), bytes.size(), read, why ) == false )
+	{
+		return scene;
+	}
+	CookedResources resources;
+	std::shared_ptr<CharacterLook> look = FromCooked( read, read.chunks.size() - 1, resources, set );
+	if ( look == nullptr )
+	{
+		return scene;
+	}
+	look->m_notDrawn = scene->m_notDrawn; // (what neither draws: a script, a sprite, a modifier)
+	return look;
+}
+
 // --- The game's cooked looks ----------------------------------------------------------------------
 
 namespace cooked_looks
@@ -919,6 +1588,19 @@ void Add( std::shared_ptr<const item::Item> cooked, const PackedStringArray& ski
 		entry.resources = resources;
 		Looks()[scene] = std::move( entry );
 	}
+}
+
+bool FindChunk( const String& scene, std::shared_ptr<const item::Item>& cooked, size_t& chunk, std::shared_ptr<CookedResources>& resources )
+{
+	auto found = Looks().find( scene );
+	if ( found == Looks().end() )
+	{
+		return false;
+	}
+	cooked = found->second.item;
+	chunk = found->second.chunk;
+	resources = found->second.resources;
+	return true;
 }
 
 std::shared_ptr<const ItemLook> Find( const String& scene )

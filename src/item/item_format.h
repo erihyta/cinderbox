@@ -12,7 +12,12 @@
 //
 //   "CBIT"  u32 format version (kFormatVersion)  u32 manifest size  manifest  chunks
 //
-// A look chunk (M300): u16 part count, u8 flags (1: complete), 12 floats carried, then each part.
+// A look chunk (M300, M301): u16 part count, u8 flags (1: complete, 2: a character's), 12 floats
+// carried; a character's: u8 driver, 4 floats body colour, 12 floats pose in root, u16 skeleton part,
+// u16 bone count, each bone (str8 name, i16 parent, 12 floats rest, 12 floats pose); then each part
+// (u8 kind, str8 name, i16 parent, 12 floats, u8 visible; a mesh: u16 mesh, u8 materials and each u16,
+// u8 shadow, u32 layers, u8 skinned and its binds: u16 count, each u16 bone and 12 floats; a bone or a
+// socket: str8 bone).
 //
 // The manifest:
 //
@@ -169,6 +174,7 @@ enum class PartKind : uint8_t
 	Node = 1, // a place, a name for paths (Node3D, Marker3D)
 	Mesh = 2, // a MeshInstance3D: a mesh chunk, materials per surface
 	Bone = 3, // a BoneAttachment3D: what is under it follows the bone
+	Socket = 4, // a CbSocket: where a character holds an item (M301)
 };
 const char* PartKindName( PartKind kind );
 
@@ -184,7 +190,12 @@ struct Part
 	std::vector<uint16_t> materials;
 	uint8_t castShadow = 1; // 0 off, 1 on, 2 double sided, 3 shadows only
 	uint32_t layers = 1;
-	// Bone: the bone it follows.
+	// Mesh, skinned to the character's skeleton (M301): each bind's bone (an index into
+	// Character::bones) and bind pose; the mesh's bone indices are binds.
+	bool skinned = false;
+	std::vector<uint16_t> bindBones;
+	std::vector<std::array<float, 12>> bindPoses;
+	// Bone: the bone it follows. Socket: the bone it is on ("": its parent bone part's).
 	std::string bone;
 	bool operator==( const Part& ) const = default;
 };
@@ -193,11 +204,41 @@ inline constexpr uint16_t kNoChunk = 0xFFFF;
 // A look: its parts (part 0 its scene's root), where a hand carries it, and whether it is the whole of
 // what its scene shows (M300). One that is not (its scene has particles, an animation, reactions: what
 // is cooked from M302 on) is drawn from its scene until it is.
+// A character's bone (M301): Skeleton3D's, by its index.
+struct Bone
+{
+	std::string name;
+	int16_t parent = -1; // another bone (-1: none); not itself, nor below itself
+	std::array<float, 12> rest{ 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 };
+	std::array<float, 12> pose{ 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 }; // as the scene has it (what the pose does not drive keeps)
+	bool operator==( const Bone& ) const = default;
+};
+
+// What a character's look has besides its parts (M301): how the simulation's pose drives it
+// (CinderboxSkeleton's settings) and its skeleton.
+struct Character
+{
+	enum : uint8_t
+	{
+		kRetarget = 1,	// the pose onto the bones' own rests (else exactly)
+		kSlotColor = 2, // the body tinted in its player's colour
+		kBoneBoxes = 4, // no skeleton: a box on each joint of the pose (the placeholder rig)
+	};
+	uint8_t driver = 0;
+	std::array<float, 4> bodyColor{ 0.9f, 0.35f, 0.3f, 1.0f };
+	std::array<float, 12> poseInRoot{ 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 }; // the pose's frame in the scene's
+	uint16_t skeletonPart = 0xFFFF;											 // the Skeleton3D's part (0xFFFF: none)
+	std::vector<Bone> bones;
+	bool operator==( const Character& ) const = default;
+};
+
 struct Look
 {
 	std::vector<Part> parts;
 	bool complete = false;
 	std::array<float, 12> carried{ 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 }; // the carrying grip in the scene's frame
+	bool character = false; // a character's look: `body` says the rest
+	Character body;
 	bool operator==( const Look& ) const = default;
 };
 

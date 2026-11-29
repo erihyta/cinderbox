@@ -91,24 +91,36 @@ bool Shown( const Node* root, Node* node )
 }
 
 // Joint names are matched as they are, then through the humanoid profile Godot retargets imported
-// characters onto (CinderboxSkeleton's matching).
-int FindTargetBone( Skeleton3D* target, const char* jointName )
+// characters onto (CinderboxSkeleton's matching). Over the look's bones, as Skeleton3D::find_bone.
+int FindBone( const std::vector<CharacterLook::Bone>& bones, const String& name )
 {
-	int bone = target->find_bone( String( jointName ) );
+	for ( size_t b = 0; b < bones.size(); ++b )
+	{
+		if ( bones[b].name == name )
+		{
+			return int( b );
+		}
+	}
+	return -1;
+}
+
+int FindTargetBone( const std::vector<CharacterLook::Bone>& bones, const char* jointName )
+{
+	int bone = FindBone( bones, String( jointName ) );
 	if ( bone >= 0 )
 	{
 		return bone;
 	}
 	if ( const char* profile = anim::ProfileName( jointName ) )
 	{
-		bone = target->find_bone( String( profile ) );
+		bone = FindBone( bones, String( profile ) );
 		if ( bone >= 0 )
 		{
 			return bone;
 		}
 		if ( const char* mixamo = anim::MixamoName( profile ) )
 		{
-			return target->find_bone( String( mixamo ) );
+			return FindBone( bones, String( mixamo ) );
 		}
 	}
 	return -1;
@@ -226,7 +238,64 @@ Transform3D BoneBoxTransform( const Vector3& a, const Vector3& b, const Vector3&
 
 // --- CharacterLook -----------------------------------------------------------------------------------
 
-std::shared_ptr<CharacterLook> CharacterLook::FromScene( Node* root, const anim::AnimSet& set )
+void CharacterLook::BindBones( const anim::AnimSet& set )
+{
+	Bind( set );
+	// (Bind matched names through the target; a second pass for what the scene has only by name.)
+	m_jointToBone.assign( size_t( set.Skeleton().num_joints() ), -1 );
+	auto names = set.Skeleton().joint_names();
+	for ( int j = 0; j < set.Skeleton().num_joints(); ++j )
+	{
+		m_jointToBone[size_t( j )] = FindTargetBone( m_bones, names[j] );
+	}
+	// The rest bridge, as CinderboxSkeleton::Bind makes it.
+	m_restBridge.assign( size_t( set.Skeleton().num_joints() ), Quaternion() );
+	const auto& restModels = set.RestModels();
+	for ( int j = 0; j < set.Skeleton().num_joints(); ++j )
+	{
+		const int bone = m_jointToBone[size_t( j )];
+		if ( bone < 0 )
+		{
+			continue;
+		}
+		Quaternion sourceRest = ToTransform( restModels[size_t( j )] ).basis.orthonormalized().get_rotation_quaternion();
+		Quaternion targetRest = m_bones[size_t( bone )].global.basis.orthonormalized().get_rotation_quaternion();
+		m_restBridge[size_t( j )] = ( sourceRest * RestPosture( names[j] ) ).inverse() * targetRest;
+		if ( std::strcmp( names[j], "Hips" ) == 0 || std::strcmp( names[j], "mixamorig:Hips" ) == 0 )
+		{
+			m_hips = bone;
+			m_sourceHipsRest = ToTransform( restModels[size_t( j )] ).origin;
+			m_targetHipsRest = m_bones[size_t( bone )].global.origin;
+			m_hipScale = m_sourceHipsRest.y > 0.001f ? float( m_targetHipsRest.y / m_sourceHipsRest.y ) : 1.0f;
+		}
+	}
+}
+
+void CharacterLook::AddDefaultSockets()
+{
+	// Every character has hands to hold things in, and a head to hang things on.
+	for ( const char* hand : { "RightHand", "LeftHand", "Head" } )
+	{
+		bool have = false;
+		for ( const Socket& s : m_sockets )
+		{
+			have |= s.name == String( hand );
+		}
+		if ( have )
+		{
+			continue;
+		}
+		Socket s;
+		s.name = hand;
+		s.bone = hand;
+		const bool isHand = String( hand ) != String( "Head" );
+		s.local = isHand ? CbItem::HandSocketFrame() : Transform3D();
+		s.itemFrame = isHand;
+		m_sockets.push_back( s );
+	}
+}
+
+std::shared_ptr<CharacterLook> CharacterLook::FromSceneNodes( Node* root, const anim::AnimSet& set )
 {
 	if ( root == nullptr )
 	{
@@ -275,35 +344,7 @@ std::shared_ptr<CharacterLook> CharacterLook::FromScene( Node* root, const anim:
 									 target->get_bone_pose_position( b ) );
 			bone.global = target->get_bone_global_rest( b );
 		}
-		look->Bind( set );
-		// (Bind matched names through the target; a second pass for what the scene has only by name.)
-		look->m_jointToBone.assign( size_t( set.Skeleton().num_joints() ), -1 );
-		auto names = set.Skeleton().joint_names();
-		for ( int j = 0; j < set.Skeleton().num_joints(); ++j )
-		{
-			look->m_jointToBone[size_t( j )] = FindTargetBone( target, names[j] );
-		}
-		// The rest bridge, as CinderboxSkeleton::Bind makes it.
-		look->m_restBridge.assign( size_t( set.Skeleton().num_joints() ), Quaternion() );
-		const auto& restModels = set.RestModels();
-		for ( int j = 0; j < set.Skeleton().num_joints(); ++j )
-		{
-			const int bone = look->m_jointToBone[size_t( j )];
-			if ( bone < 0 )
-			{
-				continue;
-			}
-			Quaternion sourceRest = ToTransform( restModels[size_t( j )] ).basis.orthonormalized().get_rotation_quaternion();
-			Quaternion targetRest = target->get_bone_global_rest( bone ).basis.orthonormalized().get_rotation_quaternion();
-			look->m_restBridge[size_t( j )] = ( sourceRest * RestPosture( names[j] ) ).inverse() * targetRest;
-			if ( std::strcmp( names[j], "Hips" ) == 0 || std::strcmp( names[j], "mixamorig:Hips" ) == 0 )
-			{
-				look->m_hips = bone;
-				look->m_sourceHipsRest = ToTransform( restModels[size_t( j )] ).origin;
-				look->m_targetHipsRest = target->get_bone_global_rest( bone ).origin;
-				look->m_hipScale = look->m_sourceHipsRest.y > 0.001f ? float( look->m_targetHipsRest.y / look->m_sourceHipsRest.y ) : 1.0f;
-			}
-		}
+		look->BindBones( set );
 	}
 	else if ( driver != nullptr && driver->get_draw_bone_boxes() )
 	{
@@ -472,26 +513,7 @@ std::shared_ptr<CharacterLook> CharacterLook::FromScene( Node* root, const anim:
 		}
 	};
 	sockets( root );
-	// Every character has hands to hold things in, and a head to hang things on.
-	for ( const char* hand : { "RightHand", "LeftHand", "Head" } )
-	{
-		bool have = false;
-		for ( const Socket& s : look->m_sockets )
-		{
-			have |= s.name == String( hand );
-		}
-		if ( have )
-		{
-			continue;
-		}
-		Socket s;
-		s.name = hand;
-		s.bone = hand;
-		const bool isHand = String( hand ) != String( "Head" );
-		s.local = isHand ? CbItem::HandSocketFrame() : Transform3D();
-		s.itemFrame = isHand;
-		look->m_sockets.push_back( s );
-	}
+	look->AddDefaultSockets();
 	if ( look->m_meshes.empty() )
 	{
 		look->m_notDrawn.push_back( "(no mesh: the body is not drawn)" );

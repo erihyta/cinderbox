@@ -578,6 +578,25 @@ bool BoneName( const std::string& s )
 	return AllOf( s, "_-. :", kMaxName );
 }
 
+bool TransformFits( const std::array<float, 12>& t )
+{
+	bool fits = true;
+	for ( size_t k = 0; k < 12; ++k )
+	{
+		fits = fits && Within( t[k], k < 9 ? -1000.0f : -kMaxCoordinate, k < 9 ? 1000.0f : kMaxCoordinate );
+	}
+	return fits;
+}
+
+bool ReadTransform( Bytes& b, std::array<float, 12>& t )
+{
+	for ( float& f : t )
+	{
+		f = b.F32();
+	}
+	return b.ok() && TransformFits( t );
+}
+
 bool ReadLook( const std::vector<uint8_t>& bytes, Look& look, std::string& why )
 {
 	Bytes b( bytes.data(), bytes.size() );
@@ -593,12 +612,13 @@ bool ReadLook( const std::vector<uint8_t>& bytes, Look& look, std::string& why )
 		why = "a look says " + std::to_string( count ) + " parts (1 to " + std::to_string( kMaxParts ) + ")";
 		return false;
 	}
-	if ( ( flags & ~1u ) != 0 )
+	if ( ( flags & ~3u ) != 0 )
 	{
 		why = "a look's flag the reader does not know";
 		return false;
 	}
 	look.complete = ( flags & 1u ) != 0;
+	look.character = ( flags & 2u ) != 0;
 	bool carried = true;
 	for ( size_t k = 0; k < 12; ++k )
 	{
@@ -608,6 +628,53 @@ bool ReadLook( const std::vector<uint8_t>& bytes, Look& look, std::string& why )
 	{
 		why = "a look's carrying grip that is not a number, or too large";
 		return false;
+	}
+	if ( look.character )
+	{
+		Character& body = look.body;
+		body.driver = b.U8();
+		for ( float& f : body.bodyColor )
+		{
+			f = b.F32();
+		}
+		const bool pose = ReadTransform( b, body.poseInRoot );
+		body.skeletonPart = b.U16();
+		const uint16_t bones = b.U16();
+		if ( b.ok() == false || ( body.driver & ~7u ) != 0 || pose == false || bones > kMaxBones ||
+			 AllWithin( std::vector<float>( body.bodyColor.begin(), body.bodyColor.end() ), 0.0f, 1.0f ) == false )
+		{
+			why = "a character's driver, colour, pose frame or bone count (at most " + std::to_string( kMaxBones ) + ")";
+			return false;
+		}
+		for ( uint16_t i = 0; i < bones; ++i )
+		{
+			Bone bone;
+			bone.name = b.Str8();
+			bone.parent = b.I16();
+			const bool rest = ReadTransform( b, bone.rest );
+			const bool posed = ReadTransform( b, bone.pose );
+			if ( b.ok() == false || BoneName( bone.name ) == false || rest == false || posed == false || bone.parent < -1 || bone.parent >= int( bones ) ||
+				 bone.parent == int( i ) )
+			{
+				why = "bone " + std::to_string( i ) + ": its name, parent, rest or pose";
+				return false;
+			}
+			body.bones.push_back( std::move( bone ) );
+		}
+		// No bone below itself: from each, its parents end within as many steps as there are bones.
+		for ( size_t i = 0; i < body.bones.size(); ++i )
+		{
+			int at = int( i );
+			for ( size_t steps = 0; at >= 0 && steps <= body.bones.size(); ++steps )
+			{
+				at = body.bones[size_t( at )].parent;
+			}
+			if ( at >= 0 )
+			{
+				why = "bone " + std::to_string( i ) + " is below itself";
+				return false;
+			}
+		}
 	}
 	std::set<std::pair<int, std::string>> names; // (parent, name): a path names one part
 	for ( uint16_t i = 0; i < count; ++i )
@@ -627,7 +694,7 @@ bool ReadLook( const std::vector<uint8_t>& bytes, Look& look, std::string& why )
 			why = which + "the look ends inside it";
 			return false;
 		}
-		if ( kind < uint8_t( PartKind::Node ) || kind > uint8_t( PartKind::Bone ) )
+		if ( kind < uint8_t( PartKind::Node ) || kind > uint8_t( PartKind::Socket ) )
 		{
 			why = which + "a kind the list does not have (" + std::to_string( kind ) + ")";
 			return false;
@@ -672,6 +739,7 @@ bool ReadLook( const std::vector<uint8_t>& bytes, Look& look, std::string& why )
 			}
 			part.castShadow = b.U8();
 			part.layers = b.U32();
+			part.skinned = b.U8() != 0;
 			if ( b.ok() == false )
 			{
 				why = which + "the look ends inside it";
@@ -682,13 +750,34 @@ bool ReadLook( const std::vector<uint8_t>& bytes, Look& look, std::string& why )
 				why = which + "its shadow (0 to 3) or its layers (1 to 20 of them) out of range";
 				return false;
 			}
+			if ( part.skinned )
+			{
+				const uint16_t binds = b.U16();
+				if ( look.character == false || b.ok() == false || binds == 0 || binds > kMaxBones )
+				{
+					why = which + "skinned, but not to a character's bones (1 to " + std::to_string( kMaxBones ) + " binds)";
+					return false;
+				}
+				for ( uint16_t k = 0; k < binds; ++k )
+				{
+					const uint16_t bone = b.U16();
+					std::array<float, 12> bind;
+					if ( ReadTransform( b, bind ) == false || bone >= look.body.bones.size() )
+					{
+						why = which + "a bind to a bone the character does not have, or a bind pose that is not one";
+						return false;
+					}
+					part.bindBones.push_back( bone );
+					part.bindPoses.push_back( bind );
+				}
+			}
 		}
-		else if ( part.kind == PartKind::Bone )
+		else if ( part.kind == PartKind::Bone || part.kind == PartKind::Socket )
 		{
 			part.bone = b.Str8();
-			if ( b.ok() == false || BoneName( part.bone ) == false )
+			if ( b.ok() == false || ( BoneName( part.bone ) == false && ( part.kind == PartKind::Bone || part.bone.empty() == false ) ) )
 			{
-				why = which + "the bone it follows, by its name";
+				why = which + "the bone it is on, by its name";
 				return false;
 			}
 		}
@@ -697,6 +786,11 @@ bool ReadLook( const std::vector<uint8_t>& bytes, Look& look, std::string& why )
 	if ( b.left() != 0 )
 	{
 		why = "bytes after the look's last part";
+		return false;
+	}
+	if ( look.character && look.body.skeletonPart != 0xFFFF && look.body.skeletonPart >= look.parts.size() )
+	{
+		why = "a character's skeleton is no part of it";
 		return false;
 	}
 	return true;
@@ -947,7 +1041,7 @@ const char* MaterialFieldName( MaterialField field )
 
 const char* PartKindName( PartKind kind )
 {
-	return kind == PartKind::Node ? "node" : kind == PartKind::Mesh ? "mesh" : kind == PartKind::Bone ? "bone" : "?";
+	return kind == PartKind::Node ? "node" : kind == PartKind::Mesh ? "mesh" : kind == PartKind::Bone ? "bone" : kind == PartKind::Socket ? "socket" : "?";
 }
 
 bool Read( const uint8_t* data, size_t size, Item& out, std::string& why )
@@ -1127,6 +1221,10 @@ bool Read( const uint8_t* data, size_t size, Item& out, std::string& why )
 			{
 				return fail( chunk.name + ": " + part.name + " has more materials than its mesh has surfaces" );
 			}
+			if ( part.skinned && mesh->boneCount > part.bindBones.size() )
+			{
+				return fail( chunk.name + ": " + part.name + "'s mesh names more bones than it has binds" );
+			}
 			for ( uint16_t material : part.materials )
 			{
 				if ( material != kNoChunk && ( material >= out.chunks.size() || std::holds_alternative<Material>( out.chunks[material].read ) == false ) )
@@ -1280,10 +1378,31 @@ std::vector<uint8_t> EncodeLook( const Look& look )
 {
 	Out o;
 	o.U16( uint16_t( look.parts.size() ) );
-	o.U8( look.complete ? 1 : 0 );
-	for ( float f : look.carried )
+	o.U8( uint8_t( ( look.complete ? 1 : 0 ) | ( look.character ? 2 : 0 ) ) );
+	auto transform = [&]( const std::array<float, 12>& t ) {
+		for ( float f : t )
+		{
+			o.F32( f );
+		}
+	};
+	transform( look.carried );
+	if ( look.character )
 	{
-		o.F32( f );
+		o.U8( look.body.driver );
+		for ( float f : look.body.bodyColor )
+		{
+			o.F32( f );
+		}
+		transform( look.body.poseInRoot );
+		o.U16( look.body.skeletonPart );
+		o.U16( uint16_t( look.body.bones.size() ) );
+		for ( const Bone& bone : look.body.bones )
+		{
+			o.Str8( bone.name );
+			o.U16( uint16_t( bone.parent ) );
+			transform( bone.rest );
+			transform( bone.pose );
+		}
 	}
 	for ( const Part& p : look.parts )
 	{
@@ -1305,8 +1424,18 @@ std::vector<uint8_t> EncodeLook( const Look& look )
 			}
 			o.U8( p.castShadow );
 			o.U32( p.layers );
+			o.U8( p.skinned ? 1 : 0 );
+			if ( p.skinned )
+			{
+				o.U16( uint16_t( p.bindBones.size() ) );
+				for ( size_t k = 0; k < p.bindBones.size(); ++k )
+				{
+					o.U16( p.bindBones[k] );
+					transform( k < p.bindPoses.size() ? p.bindPoses[k] : std::array<float, 12>{ 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 } );
+				}
+			}
 		}
-		else if ( p.kind == PartKind::Bone )
+		else if ( p.kind == PartKind::Bone || p.kind == PartKind::Socket )
 		{
 			o.Str8( p.bone );
 		}

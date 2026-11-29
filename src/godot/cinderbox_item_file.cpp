@@ -3,7 +3,9 @@
 #include <algorithm>
 
 #include "item_cook.h"
+#include "anim_set.h"
 #include "look_cook.h"
+#include "pose.h"
 #include "sha256.h"
 
 #include <godot_cpp/classes/dir_access.hpp>
@@ -173,6 +175,14 @@ Dictionary CbItemFile::cook( const String& project, const String& mod, const Str
 	// Its item kinds' looks (M300): each scene an items/<kind>.cfg names, loaded (the modder's own
 	// project: it is theirs) and cooked; kept to be compared with what was cooked.
 	std::vector<std::pair<String, Node*>> scenes;
+	struct Character
+	{
+		String path;
+		Node* root;
+		std::shared_ptr<const anim::AnimSet> set;
+		std::shared_ptr<CharacterLook> nodes; // what its nodes make: the cooked look is compared with it
+	};
+	std::vector<Character> characters;
 	if ( running )
 	{
 		LookCooker cooker( item );
@@ -202,6 +212,43 @@ Dictionary CbItemFile::cook( const String& project, const String& mod, const Str
 				scenes.emplace_back( path, root );
 			}
 		}
+		// Its characters' looks (M301): each characters/<name>/ the project baked (anim.cfg), its
+		// character.tscn and ragdoll.tscn, each with the animation set the item carries for it.
+		for ( size_t i = 0; i < files; ++i )
+		{
+			const cb::item::Chunk& chunk = item.chunks[i];
+			const std::string& file = chunk.name;
+			if ( chunk.kind != cb::item::ChunkKind::SimCfg || file.rfind( "characters/", 0 ) != 0 || file.size() < 20 ||
+				 file.compare( file.size() - 9, 9, "/anim.cfg" ) != 0 )
+			{
+				continue;
+			}
+			const std::string name = file.substr( 11, file.size() - 20 );
+			std::string error;
+			std::shared_ptr<const anim::AnimSet> set = AnimSetOfItem( item, name, error );
+			for ( const char* sceneFile : { "character.tscn", "ragdoll.tscn" } )
+			{
+				const String path = String( "res://characters/" ) + FromUtf8( name ) + String( "/" ) + String( sceneFile );
+				if ( ResourceLoader::get_singleton()->exists( path ) == false )
+				{
+					continue;
+				}
+				Ref<PackedScene> scene = set != nullptr ? Ref<PackedScene>( ResourceLoader::get_singleton()->load( path, "PackedScene" ) ) : Ref<PackedScene>();
+				Node* root = scene.is_valid() ? scene->instantiate() : nullptr;
+				std::shared_ptr<CharacterLook> nodes = root != nullptr ? CharacterLook::FromSceneNodes( root, *set ) : nullptr;
+				if ( nodes == nullptr )
+				{
+					leftOut.push_back( path + String( ": its scene cannot be loaded, or its animations (" ) + FromUtf8( error ) + String( ")" ) );
+					if ( root != nullptr )
+					{
+						memdelete( root );
+					}
+					continue;
+				}
+				cooker.CookCharacter( root, Utf8( path ), *nodes, leftOut );
+				characters.push_back( { path, root, set, nodes } );
+			}
+		}
 	}
 	auto freeScenes = [&]() {
 		for ( auto& [path, root] : scenes )
@@ -209,6 +256,11 @@ Dictionary CbItemFile::cook( const String& project, const String& mod, const Str
 			memdelete( root );
 		}
 		scenes.clear();
+		for ( Character& c : characters )
+		{
+			memdelete( c.root );
+		}
+		characters.clear();
 	};
 	if ( pack.is_empty() == false )
 	{
@@ -250,7 +302,23 @@ Dictionary CbItemFile::cook( const String& project, const String& mod, const Str
 			}
 		}
 	}
-	result["looks"] = int64_t( scenes.size() );
+	for ( Character& c : characters )
+	{
+		for ( size_t i = 0; i < read.chunks.size(); ++i )
+		{
+			const cb::item::Look* look = std::get_if<cb::item::Look>( &read.chunks[i].read );
+			if ( look == nullptr || FromUtf8( read.chunks[i].name ) != c.path || look->complete == false )
+			{
+				continue; // (one not complete is drawn from its nodes in the game: M302 compares it)
+			}
+			std::shared_ptr<CharacterLook> drawn = CharacterLook::FromCooked( read, i, resources, *c.set );
+			for ( const String& line : drawn != nullptr ? CharacterLook::Compare( *c.nodes, *drawn ) : PackedStringArray( { "it cannot be drawn" } ) )
+			{
+				differences.push_back( c.path + String( ": " ) + line );
+			}
+		}
+	}
+	result["looks"] = int64_t( scenes.size() + characters.size() );
 	freeScenes();
 	result["left_out"] = leftOut;
 	if ( differences.is_empty() == false )

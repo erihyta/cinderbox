@@ -2,7 +2,7 @@
 
 Written 2026-11-26 (after step 6, M292; it comes after [step 6.5](step6.5-plan.md), M293 to M297, so its
 milestones are M298 to M305), for the owner and for whoever builds it; **refreshed 2026-11-29**
-against the code after 6.5 (what 6.5 changed is said where it matters). M298, M299 and M300 are built (as built: [§14](#14-milestones-in-order)); [ROADMAP.md step 6b](../ROADMAP.md#6b-cooked-items) is the decision (2026-11-17) and this
+against the code after 6.5 (what 6.5 changed is said where it matters). M298 to M301 are built (as built: [§14](#14-milestones-in-order)); [ROADMAP.md step 6b](../ROADMAP.md#6b-cooked-items) is the decision (2026-11-17) and this
 is the plan behind it. Where this file and the code disagree about what exists today, the code wins.
 
 **In one paragraph.** A mod's look reaches players today as a Godot resource pack: binary scenes,
@@ -278,7 +278,7 @@ playtest compares what is on the screen.
 | **M298** (**done**, 2026-11-29: as built, below the table) | **The format and the reader** | `src/item/`: the `.cbitem` container, the manifest, caps and hashes, mesh, material, part, sound (a WAV, its header checked) and ozz chunks; `cb_item` (dump, check); the fuzz target and a deterministic run in `cb_tests` | a hand-made item of each kind of mistake is refused with why; the fuzzer runs in CI |
 | **M299** (**done**, 2026-11-29: as built, below the table) | **Cooked simulation data** | the cooker in the extension writes `.cbitem` with every mod's simulation chunks and sheets (and today's pack inside, for the rest); Publish writes it; the server and the tests read only cooked chunks (no zip folders); `client_item.cfg` names the `.cbitem` | every mod published as `.cbitem`; every test passes reading them |
 | **M300** (**done**, 2026-11-29: as built, below the table; its "Done when" changed: see there) | **Item looks cooked** | meshes, materials, parts; `ItemLook` from cooked data; every item drawn through the RenderingServer, the viewer's own and those lying in the world too; the editor's item preview drawn the same way | a bat, held by 255 players, is no node; each shipped item, cooked, compares equal to its scene |
-| **M301** | **Characters cooked** | a character item's skinned meshes, skeleton, sockets; `CharacterLook` from cooked data; the base game's characters through the same cooker (at export) | the critter and the mannequin drawn from cooked data; the character checks pass |
+| **M301** (**done**, 2026-11-29: as built, below the table) | **Characters cooked** | a character item's skinned meshes, skeleton, sockets; `CharacterLook` from cooked data; the base game's characters through the same cooker (at export) | the critter and the mannequin drawn from cooked data; the character checks pass |
 | **M302** | **Effects** | emitters, lights, sounds (the voice pool), tracks, `create` effects cooked; the reaction scenes (`vfx/`) cooked | the sword's sparks, the bat's glow, the guns' muzzle flashes and every shipped sound from cooked items |
 | **M303** | **Reactions on parts** | reactions from the compiled sheet in the mirror, per entity, on part indices and fixed fields; `CbReaction` nodes only in the editor | an item with reactions is no node in the game (a bat held by 255 players: M300's first aim, moved here); the Cue Preview runs the same code, and the editor's item preview draws the cooked look |
 | **M304** | **HUDs cooked** | the `hud` chunk; our code builds the controls | every shipped HUD from cooked data |
@@ -327,6 +327,19 @@ playtest compares what is on the screen.
 | Done when: a bat, held by 255 players, is no node | **moved to M303**: the bat's sheet sets a material field on its barrel, plays an animation and restarts its sparks: effects (M302) and reactions on parts (M303). M300's: every item that only looks is drawn from its cooked look, one node or none; each shipped look compares equal to its scene |
 
 Measured (an unattended playtest, two games): 9 items drawn from their looks in each game, as one node each (a grenade's scene was 7 nodes, a brawl skill's 4, the boots' 6); 0 desyncs. A look is not checked on a screen here (the checks run headless): the owner's playtest is that.
+
+**M301 as built** (2026-11-29):
+
+| Planned | Built |
+|---|---|
+| a character item's skinned meshes, skeleton, sockets | the look chunk can be a character's: how the `CinderboxSkeleton` drives it (retargeted or exact, the slot colour, the body colour, bone boxes for the placeholder rig), the pose's frame, the `Skeleton3D`'s bones (name, parent, rest, pose; none below itself), mesh parts skinned to it (each bind's bone and bind pose; the mesh's bones no more than its binds), bone attachments, and `CbSocket`s (a new part kind). Meshes carry four bones and weights a vertex (8 weights are said, not cooked). Publish cooks every `characters/<name>/character.tscn` (and `ragdoll.tscn`) whose folder the project baked, with the animation set the item carries |
+| `CharacterLook` from cooked data | `CharacterLook::FromCooked`: bones and their global rests, the joints driven onto them by name (shared with the scene's reading now: `BindBones`), meshes as `ArrayMesh`es, rigid on an attachment's bone or in the root's frame, sockets (the hands and the head made when there are none), the placeholder's boxes. Every cook compares it with what the scene's nodes make (`CharacterLook::Compare`: bones, joint mapping, rests' bridge, meshes' arrays with bones and weights, binds and bind poses, places, materials, sockets, the driver's settings); a difference fails the cook. The game draws a character item from its cooked look (`LookOf`: the scene is not even loaded) |
+| the base game's characters through the same cooker (at export) | **in memory, not at export**: the game's own characters are cooked when first drawn (`CharacterLook::FromScene`: the same cooker and drawing, and the nodes' reading when something is left out). The base game is ours and in its pack; cooking it at export would add a file to keep in step with each scene, for one scene instantiation a character saved |
+| Done when: the critter and the mannequin drawn from cooked data; the character checks pass | the critter's published item: 16 rigid meshes on 13 bones, 36 parts, complete, equal to its scene; the mannequin and the UAL mannequin (a developer's own) cooked complete and equal (`check_look.gd`, `CbCharacter.check_cooked_look()`); an unattended playtest as the critter draws it from its item (the game says so in its log); 202 tests, 79 Godot checks |
+
+What is left out until M302: a character's effects (particles, lights, sounds) and its animations'
+tracks into them or into its items: such a character is drawn from its scene's nodes. None of the
+shipped ones has any.
 
 ## 15. Decisions for the owner
 
