@@ -6,8 +6,9 @@
 //                       melee.strike marker a box where the player looks, pitch and all, finds the
 //                       first it meets: melee.hit (a = who swung, b = what it hit), and shoves it.
 //                       The next swing waits for melee.done: how long a swing lasts is the clip's
-// The scene says the rest of what a bat is: slot 3, each life starts with one, on the back put
-// away, its pack (inventory.start, holster, animation_pack). This file is what a sheet cannot say:
+// The scene says the rest of what a bat is: slot 3, on the back put away, its pack (holster,
+// animation_pack); a life starts with one where the server's starter pack names it. This file is
+// what a sheet cannot say:
 //   - while a bat is in the hand, its holder faces where the camera looks, so the upper body bends
 //     with the pitch and the swing goes where it is drawn
 //   - damage: a hit on a player is combat.damage (40); combat applies it and credits the kill

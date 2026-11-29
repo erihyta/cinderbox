@@ -870,7 +870,7 @@ Kept as they are for now; the owner wants to try the other way and decide by pla
 | What | Today | To try | Noted |
 |---|---|---|---|
 | A swing whose clip's marker never comes (a body its pack does not fit, a server without the pack): the fist, the bat, the sword | the sheet copies its find under a `timeout`: the swing hits a moment later and ends there, with no recovery | `wait for X or S` for both waits, the copies gone: the swing also waits out its recovery (up to 0.7 s for a jab), so combos on such bodies are slower. Tried in the step 6 review: it bakes, `fist.cbtest`'s three-in-a-row test fails as it should ([review, C2](docs/step6-review.md#3-corrections-to-the-first-review)) | 2026-11-26, step 6.5's F3 |
-| Who decides that a life starts with an item | the item: `param inventory.start 1` in every shipped item's sheet | the game mode (a preset or the mode's mod) decides, so one item can be in one game's kit and not another's | 2026-11-26, step 6.5's F4 |
+| Who decides that a life starts with an item (**done**, M297.6, 2026-11-29: the server decides, as Roblox does: a starter pack, a text file a preset names, and each player's starter gear, which mods change) | the item: `param inventory.start 1` in every shipped item's sheet | the game mode (a preset or the mode's mod) decides, so one item can be in one game's kit and not another's | 2026-11-26, step 6.5's F4 |
 
 ## Decided earlier (still holds)
 

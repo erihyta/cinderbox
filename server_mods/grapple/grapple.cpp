@@ -14,8 +14,8 @@
 // The key uses the item where it is: nothing comes into the hand, and what was there stays. The
 // engine records "grapple.hook.used" on that tick in every simulation, and the motion starts (and
 // ends) on that event. So the throw, the pull and the swing are predicted on the player's own
-// screen. This file only declares the events; the scene says the rest (a hook for every life with
-// the inventory mod: "inventory.start").
+// screen. This file only declares the events; the scene says the rest (a hook for every life where
+// the server's starter pack names it: starter_packs/).
 
 #include "mod_api.h"
 

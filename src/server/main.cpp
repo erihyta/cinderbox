@@ -87,7 +87,7 @@ void Usage()
 				 "                 [--map FILE.cbmap | --map NAME] [--record FILE] [--record-view FILE [--view-rate HZ] [--view-compact]] [--mods A,B | --mods none] [--list-mods]\n"
 				 "                 [--dump-names FILE] [--exit-when-empty SEC] [--items DIR] [--mod-option NAME=VALUE]... [--move NAME=VALUE]...\n"
 				 "                 [--physics-threads N] [--net-model hybrid|inputs] [--every-character] [--state-budget N] [--client-budget KBITS] [--state-threads N] [--lag-compensation MS]\n"
-				 "                 [--character NAME [--workshop DIR]] [--preset NAME] [--quiet]\n"
+				 "                 [--character NAME [--workshop DIR]] [--preset NAME] [--starter-pack NAME] [--quiet]\n"
 				 "                 [--fake-players N [--fake-seed N] [--fake-radius M] [--fake-rtt MS] [--fake-fight]] [--bench SEC]\n" );
 }
 
@@ -454,6 +454,11 @@ bool ParseArgs( int argc, char** argv, cb::ServerOptions& o, std::vector<std::st
 			workshopDir = argv[++i];
 			continue;
 		}
+		if ( arg == "--starter-pack" && i + 1 < argc )
+		{
+			o.starterPack = argv[++i]; // (M297.6: starter_packs/NAME.cfg, what every life starts with)
+			continue;
+		}
 		if ( arg == "--mod-option" && i + 1 < argc )
 		{
 			std::string kv = argv[++i];
@@ -591,6 +596,7 @@ int main( int argc, char** argv )
 		}
 	}
 	std::string workshopDir = cb::DefaultWorkshopDir();
+	options.starterPackDirs.push_back( ( exeDir / "starter_packs" ).string() ); // (then the working folder's, the checkout's)
 	if ( ParseArgs( argc, argv, options, modNames, listMods, itemsDir, characterName, workshopDir ) == false )
 	{
 		Usage();

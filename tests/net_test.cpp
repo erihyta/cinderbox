@@ -8978,6 +8978,81 @@ void TestOwnHits()
 	CHECK( shown == heard );
 }
 
+// M297.6: what a life starts with is the server's: its starter pack (here a text of one kind, the
+// bat), then each player's own starter gear, which a mod changes (here: the pistol for whoever is
+// in slot 0, from its first tick in the game). Slot 0 starts with the bat and the pistol, slot 1
+// with the bat alone; no item's sheet says anything about it.
+class StarterGearMod final : public mods::ServerMod
+{
+public:
+	const char* Name() const override
+	{
+		return "test_starter_gear";
+	}
+	void Declare( mods::Declarations& ) override
+	{
+	}
+	void Start( mods::Context& ctx ) override
+	{
+		m_pistol = { ctx.Schema().FindItemKind( "gun.pistol" ) };
+		pack = ctx.StarterPack().size();
+	}
+	void Tick( mods::Context& ctx ) override
+	{
+		if ( ctx.Joining( 0 ) && m_pistol.Valid() )
+		{
+			ctx.AddStarterGear( 0, m_pistol );
+			gear = ctx.StarterGear( 0 ).size();
+		}
+	}
+	size_t pack = 0, gear = 0;
+
+private:
+	mods::ItemKindHandle m_pistol;
+};
+
+void TestStarterGear()
+{
+	std::vector<std::unique_ptr<mods::ServerMod>> mods;
+	mods.push_back( std::make_unique<StarterGearMod>() );
+	const StarterGearMod* starter = static_cast<const StarterGearMod*>( mods.back().get() );
+	Harness h( 48236, {}, {}, {}, [&]( ServerOptions& o ) { o.starterPackText = "# one kind a line\nmelee.bat\nno.such_item\n"; }, std::move( mods ) );
+	h.AddBot();
+	h.AddBot();
+	h.RunUntil( 3.0 );
+	Simulation& server = h.server.Sim();
+	const ModSchema& schema = h.server.Schema();
+	auto kinds = [&]( PlayerSlot slot ) {
+		std::vector<std::string> out;
+		for ( uint32_t item : server.CarriedItemsOf( server.PlayerNetId( slot ) ) )
+		{
+			const flecs::entity e = server.FindEntity( item );
+			const HeldItem* held = e.is_valid() ? e.try_get<HeldItem>() : nullptr;
+			const std::string kind = held != nullptr && held->kind < schema.itemKinds.size() ? schema.itemKinds[held->kind] : "?";
+			if ( kind != "frag.grenade" ) // (the frag mod's own: it hands out grenades itself, one at a time)
+			{
+				out.push_back( kind );
+			}
+		}
+		std::sort( out.begin(), out.end() );
+		return out;
+	};
+	const std::vector<std::string> first = kinds( 0 ), second = kinds( 1 );
+	auto joined = []( const std::vector<std::string>& v ) {
+		std::string s;
+		for ( const std::string& k : v )
+		{
+			s += ( s.empty() ? "" : ", " ) + k;
+		}
+		return s;
+	};
+	std::printf( "    the starter pack: %zu kind (the other not on this server); slot 0's gear %zu; slot 0 carries %s; slot 1 carries %s\n", starter->pack,
+				 starter->gear, joined( first ).c_str(), joined( second ).c_str() );
+	CHECK( starter->pack == 1 && starter->gear == 1 );
+	CHECK( first == std::vector<std::string>( { "gun.pistol", "melee.bat" } ) );
+	CHECK( second == std::vector<std::string>( { "melee.bat" } ) );
+}
+
 // The hybrid on a bad connection: ~70 ms round trip with jitter, 3% loss and duplicates. A lost
 // state costs nothing but itself (the next is a few ticks away, against a base the client has); a
 // lost frame comes again in the next packets, and the physics, behind, has waited for it rarely.
@@ -9262,6 +9337,7 @@ int main( int argc, char** argv )
 		{ "remote_cues", TestRemoteCues },
 		{ "own_shots", TestOwnShots },
 		{ "own_hits", TestOwnHits },
+		{ "starter_gear", TestStarterGear },
 		{ "hybrid_puppets", TestHybridPuppets },
 		{ "hybrid_own_fields", TestHybridOwnFields },
 		{ "hybrid_reconnect", TestHybridReconnect },

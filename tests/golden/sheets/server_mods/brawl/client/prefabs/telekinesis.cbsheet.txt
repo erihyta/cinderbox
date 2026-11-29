@@ -1,4 +1,4 @@
-rule motion line 29 head 0
+rule motion line 28 head 0
   name: text "Pull"
   trigger: text "use"
   conditions: texts
@@ -24,20 +24,20 @@ rule motion line 29 head 0
                 - "players"
               statements: list
                 - dict
-                    line: int 35
+                    line: int 34
                     verb: text "emit"
                     only: text ""
                     kind: text "emit"
                     text: text "brawl.tk.pulled"
                 - dict
-                    line: int 36
+                    line: int 35
                     verb: text "apply"
                     only: text ""
                     kind: text "apply"
                     text: text "pulled"
                     value: text "0.6"
                 - dict
-                    line: int 37
+                    line: int 36
                     verb: text "steer"
                     only: text ""
                     kind: text "part"
@@ -50,8 +50,8 @@ rule motion line 29 head 0
                         speed: float 14
                         strength: float 60
               guard: text ""
-              line: int 34
-rule motion line 39 head 0
+              line: int 33
+rule motion line 38 head 0
   name: text "Hold"
   trigger: text "while"
   expression: text "held.use2"
@@ -67,7 +67,7 @@ rule motion line 39 head 0
               point: text "look 6"
               kind: text "break"
               guard: text ""
-              line: int 41
+              line: int 40
           - dict
               verb: text "grab"
               most: int 8
@@ -80,7 +80,7 @@ rule motion line 39 head 0
               who: text "bodies"
               statements: list
                 - dict
-                    line: int 43
+                    line: int 42
                     verb: text "steer"
                     only: text ""
                     kind: text "part"
@@ -93,8 +93,8 @@ rule motion line 39 head 0
                         strength: float 40
                         target: int 3
               guard: text ""
-              line: int 42
-rule motion line 45 head 0
+              line: int 41
+rule motion line 44 head 0
   name: text "Throw"
   trigger: text "use"
   conditions: texts
@@ -116,7 +116,7 @@ rule motion line 45 head 0
               who: text "bodies"
               statements: list
                 - dict
-                    line: int 48
+                    line: int 47
                     verb: text "throw"
                     only: text ""
                     kind: text "part"
@@ -129,4 +129,4 @@ rule motion line 45 head 0
                         marks_seconds: float 2
                         target: int 3
               guard: text ""
-              line: int 47
+              line: int 46

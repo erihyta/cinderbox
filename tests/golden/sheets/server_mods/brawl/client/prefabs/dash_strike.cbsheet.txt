@@ -1,4 +1,4 @@
-rule motion line 15 head 0
+rule motion line 14 head 0
   name: text "Strike"
   trigger: text "use"
   tags: texts
@@ -15,7 +15,7 @@ rule motion line 15 head 0
               kind: text "emit"
               text: text "brawl.dash_strike.started"
               guard: text ""
-              line: int 19
+              line: int 18
           - dict
               verb: text "impulse"
               kind: text "part"
@@ -25,7 +25,7 @@ rule motion line 15 head 0
                   speed: float 16
                   replace: int 2
               guard: text ""
-              line: int 20
+              line: int 19
           - dict
               verb: text "move for"
               kind: text "part"
@@ -36,8 +36,8 @@ rule motion line 15 head 0
                   parameters: dict
                     friction: float 0
               guard: text ""
-              line: int 21
-rule motion line 26 head 0
+              line: int 20
+rule motion line 25 head 0
   name: text "Hit"
   trigger: text "event"
   event: text "brawl.dash_strike.started"
@@ -56,13 +56,13 @@ rule motion line 26 head 0
               holds: texts
               statements: list
                 - dict
-                    line: int 30
+                    line: int 29
                     verb: text "emit"
                     only: text ""
                     kind: text "emit"
                     text: text "brawl.dash_strike.hit"
                 - dict
-                    line: int 31
+                    line: int 30
                     verb: text "impulse"
                     only: text ""
                     kind: text "part"
@@ -73,4 +73,4 @@ rule motion line 26 head 0
                         frame: int 2
                         target: int 1
               guard: text ""
-              line: int 29
+              line: int 28

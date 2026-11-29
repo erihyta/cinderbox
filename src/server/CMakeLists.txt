@@ -1,5 +1,7 @@
 add_library(cb_server_core STATIC game_server.cpp crowd_bench.cpp mod_api.cpp character_item.cpp hit_test.cpp navigation.cpp sha256.cpp worker_pool.cpp)
 target_include_directories(cb_server_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+# (In a checkout a server finds the starter packs there too: cb_server, the tests.)
+target_compile_definitions(cb_server_core PRIVATE CB_STARTER_PACKS_SOURCE_DIR="${PROJECT_SOURCE_DIR}/starter_packs")
 target_link_libraries(cb_server_core PUBLIC cb_net cb_anim cb_capture PRIVATE cb_sheet cb_sheet_bake miniz Recast Detour)
 cb_target_warnings(cb_server_core)
 
@@ -15,6 +17,7 @@ target_compile_definitions(cb_server PRIVATE CB_CHARACTERS_SOURCE_DIR="${PROJECT
 # The server games the project ships (cb_server --preset NAME), next to the executable too.
 add_custom_command(TARGET cb_server POST_BUILD
 	COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/presets" "$<TARGET_FILE_DIR:cb_server>/presets"
+	COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/starter_packs" "$<TARGET_FILE_DIR:cb_server>/starter_packs"
 	VERBATIM
 )
 target_link_libraries(cb_server PRIVATE cb_server_core)

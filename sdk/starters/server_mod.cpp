@@ -43,10 +43,10 @@ public:
 	// What the mod adds to the game's vocabulary. Clients get these names when they join.
 	void Declare( Declarations& declare ) override
 	{
-		// The item: every life starts with one (the inventory mod asks "inventory.start"), and the
-		// starter animation pack plays on whoever holds it.
+		// The item, and the starter animation pack plays on whoever holds it. Every player starts each
+		// life with one: this mod adds it to each joining player's starter gear (Tick), the inventory
+		// mod gives it (a server's starter pack, starter_packs/NAME.cfg, could name it instead).
 		m_item = declare.ItemKind( "MODNAME.item" );
-		declare.ItemProperty( m_item, "inventory.start", 1.0f );
 		// A slot for it: the stock mods fill four, and the item's scene asks for the fifth (its CbItem's
 		// slot). The server has as many slots as the mod that asks for the most.
 		declare.Slots( 5 );
@@ -75,8 +75,9 @@ public:
 			PlayerSlot slot = PlayerSlot( i );
 			if ( ctx.Joining( slot ) )
 			{
-				// A new player starts full.
+				// A new player starts full, and with the item (its starter gear: each of its lives).
 				ctx.Set( SlotTarget( slot ), m_charges, m_capacity );
+				ctx.AddStarterGear( slot, m_item );
 				m_waited[size_t( i )] = 0;
 			}
 			if ( ctx.InWorld( slot ) == false )

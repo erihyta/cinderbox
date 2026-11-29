@@ -9,6 +9,9 @@
 #include "util.h"
 
 #include <algorithm>
+#include <filesystem>
+#include <sstream>
+#include <fstream>
 #include <chrono>
 #include <cstdarg>
 #include <cstdio>
@@ -66,6 +69,10 @@ bool GameServer::Start( const ServerOptions& options )
 	}
 	m_schema = declarations.Schema();
 	m_schema.items = options.items;
+	if ( LoadStarterPack() == false )
+	{
+		return false;
+	}
 	m_textChannels = declarations.TextChannels();
 	m_itemProperties = declarations.ItemProperties();
 	m_itemLayers = declarations.ItemLayersByKind();
@@ -569,6 +576,7 @@ bool GameServer::Start( const ServerOptions& options )
 		mods::Context ctx( *m_sim, m_schema, none, m_lastInputs, *m_modWorld, m_modRng );
 		ctx.SetOptions( &m_options.modOptions );
 		ctx.SetItemProperties( &m_itemProperties );
+		ctx.SetStarters( &m_starterPack, &m_starterGear );
 		ctx.SetHitTester( m_hits.get() );
 		ctx.SetNavMesh( &m_nav );
 		ctx.SetBots( this );
@@ -1156,6 +1164,73 @@ void GameServer::SendSnapshots()
 	}
 }
 
+bool GameServer::LoadStarterPack()
+{
+	m_starterPack.clear();
+	std::string text = m_options.starterPackText;
+	std::string from = "(its text)";
+	if ( text.empty() )
+	{
+		std::vector<std::filesystem::path> places;
+		for ( const std::string& dir : m_options.starterPackDirs )
+		{
+			places.push_back( dir );
+		}
+		places.push_back( std::filesystem::current_path() / "starter_packs" );
+#if defined( CB_STARTER_PACKS_SOURCE_DIR )
+		places.push_back( CB_STARTER_PACKS_SOURCE_DIR );
+#endif
+		for ( const std::filesystem::path& place : places )
+		{
+			const std::filesystem::path file = place / ( m_options.starterPack + ".cfg" );
+			std::error_code ec;
+			if ( from == "(its text)" && std::filesystem::exists( file, ec ) )
+			{
+				std::ifstream in( file, std::ios::binary );
+				text.assign( std::istreambuf_iterator<char>( in ), std::istreambuf_iterator<char>() );
+				from = file.generic_string();
+			}
+		}
+		if ( from == "(its text)" )
+		{
+			if ( m_options.starterPack == "default" || m_options.starterPack.empty() )
+			{
+				Log( "starter pack: none (no starter_packs/default.cfg): lives start with nothing" );
+				return true;
+			}
+			Log( "starter pack %s: no starter_packs/%s.cfg next to cb_server, in the working folder or the checkout", m_options.starterPack.c_str(),
+				 m_options.starterPack.c_str() );
+			return false;
+		}
+	}
+	// One item kind a line; # starts a comment. A kind no mod here declares is left out (a pack may
+	// name the items of mods this server does not run).
+	std::istringstream lines( text );
+	std::string line, missing;
+	int left = 0;
+	while ( std::getline( lines, line ) )
+	{
+		line = line.substr( 0, line.find( '#' ) );
+		std::istringstream words( line );
+		std::string kind;
+		if ( !( words >> kind ) )
+		{
+			continue;
+		}
+		const int index = m_schema.FindItemKind( kind );
+		if ( index < 0 )
+		{
+			left += 1;
+			missing += ( missing.empty() ? "" : ", " ) + kind;
+			continue;
+		}
+		m_starterPack.push_back( uint16_t( index ) );
+	}
+	Log( "starter pack %s (%s): %zu items%s%s%s", m_options.starterPack.c_str(), from.c_str(), m_starterPack.size(), left > 0 ? "; not on this server: " : "",
+		 missing.c_str(), "" );
+	return true;
+}
+
 void GameServer::RunTick( double now )
 {
 	uint32_t tick = m_sim->Tick();
@@ -1163,6 +1238,13 @@ void GameServer::RunTick( double now )
 	InputFrame frame;
 	frame.tick = tick;
 	frame.events.swap( m_pendingEvents );
+	for ( const PlayerEvent& e : frame.events )
+	{
+		if ( e.type == PlayerEventType::Join && e.slot < kMaxPlayers )
+		{
+			m_starterGear[e.slot].clear(); // (someone new in the slot: its own gear, none yet)
+		}
+	}
 
 	for ( Client& c : m_clients )
 	{
@@ -1427,6 +1509,7 @@ void GameServer::RunMods( InputFrame& frame )
 	mods::Context ctx( *m_sim, m_schema, frame, m_lastInputs, *m_modWorld, m_modRng );
 	ctx.SetOptions( &m_options.modOptions );
 	ctx.SetItemProperties( &m_itemProperties );
+	ctx.SetStarters( &m_starterPack, &m_starterGear );
 	ctx.SetLayers( &m_layerWishes, &m_itemLayers );
 	ctx.SetPrivates( &m_privates, &m_privatesChanged );
 	ctx.SetHitTester( m_hits.get() );

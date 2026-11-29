@@ -16,7 +16,6 @@ event sword.hit
 event sword.blocked
 event sword.parried
 action use2 key MouseRight
-param inventory.start 1
 param pickup.hold_seconds 0.5 s
 
 # A swing, on the left mouse button: the pack plays it (sword.swing), and at the clip's
