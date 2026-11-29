@@ -280,7 +280,7 @@ playtest compares what is on the screen.
 | **M300** (**done**, 2026-11-29: as built, below the table; its "Done when" changed: see there) | **Item looks cooked** | meshes, materials, parts; `ItemLook` from cooked data; every item drawn through the RenderingServer, the viewer's own and those lying in the world too; the editor's item preview drawn the same way | a bat, held by 255 players, is no node; each shipped item, cooked, compares equal to its scene |
 | **M301** (**done**, 2026-11-29: as built, below the table) | **Characters cooked** | a character item's skinned meshes, skeleton, sockets; `CharacterLook` from cooked data; the base game's characters through the same cooker (at export) | the critter and the mannequin drawn from cooked data; the character checks pass |
 | **M302** (**done**, 2026-11-29: as built, below the table) | **Effects** | emitters, lights, sounds (the voice pool), tracks, `create` effects cooked; the reaction scenes (`vfx/`) cooked | the sword's sparks, the bat's glow, the guns' muzzle flashes and every shipped sound from cooked items |
-| **M303** | **Reactions on parts** | reactions from the compiled sheet in the mirror, per entity, on part indices and fixed fields; `CbReaction` nodes only in the editor | an item with reactions is no node in the game (a bat held by 255 players: M300's first aim, moved here); the Cue Preview runs the same code, and the editor's item preview draws the cooked look |
+| **M303** (split in four, 2026-11-29: below the table; M303 itself **done**) | **Reactions on parts** | reactions from the compiled sheet in the mirror, per entity, on part indices and fixed fields; `CbReaction` nodes only in the editor | an item with reactions is no node in the game (a bat held by 255 players: M300's first aim, moved here); the Cue Preview runs the same code, and the editor's item preview draws the cooked look |
 | **M304** | **HUDs cooked** | the `hud` chunk; our code builds the controls | every shipped HUD from cooked data |
 | **M305** | **No packs** | the pack leaves the item; `load_resource_pack` and `check_mod` go for mod content; players' own restyles are cooked items too; the store check (`cb_store`, the reader and budgets on upload) | no Godot loader sees a mod's bytes; the crowd bench's node count is flat |
 
@@ -351,6 +351,19 @@ shipped ones has any.
 | Done when: the sword's sparks, the bat's glow, the guns' muzzle flashes and every shipped sound from cooked items | the bat (its flames, sparks, `slash` animation and its own glowing barrel), the sword's sparks, the pistol and its muzzle flash (`create muzzle_flash`: particles and a light), every other effect scene and every world reactions scene but two, and all 22 shipped sounds come from cooked items; an unattended playtest says so in its log ("built from its item's cooked look", "played from its item's cooked sound"). **Not yet: the rifle**: its scene has eight hand-placed `CbReaction` nodes, which M303 replaces with reactions from its sheet (its `create rifle_flash` builds the flash from the cooked look already) |
 
 Still from the pack after M302: the rifle's scene (its `CbReaction` nodes, M303), the pickup prompts (`CbPromptLabel`, a HUD node: M304) and the grapple's world reactions (its rope is a `CbLinkLook`: M303); a character's effects and tracks (none shipped); a sound imported with a loop, a trim or a change (none shipped). The game's own effects and sounds (`godot/vfx`, `godot/assets`) are ours and stay in its pack.
+
+**M303, split** (2026-11-29). Reactions today are `CbReaction` nodes the director runs, each acting
+on nodes by path (a property set, a method called, an animation played, a scene made where a node
+is). "No node" needs each of those to act on a drawn look's parts instead, and the reactions
+themselves to run without nodes: too much for one step to stay checked. Four steps, each checked and
+merged:
+
+| Step | What | Done when |
+|---|---|---|
+| **M303** (**done**) | **Drawn looks act**: a `DrawnItem` draws a cooked look whole (its emitters and lights too: Godot's own objects for their resources, out of any tree, drawn by instances of ours), and does what a reaction does to parts, by path: a part shown or hidden, moved, an emitter on or started again, a light's energy and colour, a mesh's material field (its own copy: one bat glows); a player's animations played by our own player of value tracks | `check_drawn_look.gd`: a look drawn and the same look built as nodes, given the same steps (an animation played and moved on, a field set, sparks started again, a part hidden), are the same after each (shown, place, emitting, light, glow) |
+| **M303.1** | **Reactions on drawn parts**: a reaction's target, place and "attached" find a drawn look's part when the item is a `CbDrawnItem`; every item with a complete look is one node and its rules (the bat: 11 nodes to 5) | the bat, the sword and the pistol play their reactions as a `CbDrawnItem`; the reaction checks pass on drawn looks |
+| **M303.2** | **Reactions without nodes**: the reaction's runner taken out of `CbReaction` (plain C++ on the rules a sheet compiles to), run per entity by the client for another player's items, which are then no node; the voice pool (a fixed set of 3D voices, the nearest and loudest kept) | a bat, held by 255 players, is no node; the crowd bench's node count is flat |
+| **M303.3** | **Everything on it**: the rifle's hand-placed reactions as its sheet; the viewer's own items and the world's reactions on the same runner; `CbReaction` nodes only in the editor; the Cue Preview and the item preview run the same code and draw the cooked look | no `CbReaction` in the game; the previews show what the game shows |
 
 ## 15. Decisions for the owner
 

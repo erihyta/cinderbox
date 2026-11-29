@@ -25,11 +25,14 @@
 #include <godot_cpp/classes/standard_material3d.hpp>
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/variant/color.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/quaternion.hpp>
 #include <godot_cpp/variant/rid.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
+#include <godot_cpp/classes/visual_instance3d.hpp>
 
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -41,6 +44,7 @@ class AnimSet;
 namespace cb::item
 {
 struct Item;
+struct Animation;
 }
 namespace cb::gd
 {
@@ -346,9 +350,41 @@ public:
 		int castShadows = 1;
 		float lodBias = 1.0f;
 	};
+	// Every part of the look, a mesh or not, parents first (M303): what a reaction names by path, what
+	// an animation moves. `local` in its parent's frame; `mesh` its Part (-1: not a mesh); `cooked` its
+	// index in the cooked look.
+	struct TreePart
+	{
+		int kind = 1; // cb::item::PartKind
+		int parent = -1;
+		godot::String path; // from the scene's root ("." the root)
+		godot::Transform3D local;
+		bool visible = true;
+		int mesh = -1;
+		size_t cooked = 0;
+	};
 	// From an item's look chunk (its meshes' and materials' Godot resources made in `resources`,
-	// the item's, the first time a look of it needs them).
+	// the item's, the first time a look of it needs them). With the item kept (`source`), its
+	// emitters, lights and animations are drawn and played too (M303).
 	static std::shared_ptr<ItemLook> FromCooked( const cb::item::Item& item, size_t lookChunk, CookedResources& resources );
+	static std::shared_ptr<ItemLook> FromCooked( std::shared_ptr<const cb::item::Item> source, size_t lookChunk,
+												 std::shared_ptr<CookedResources> resources );
+	const std::vector<TreePart>& Tree() const
+	{
+		return m_tree;
+	}
+	const std::shared_ptr<const cb::item::Item>& Source() const
+	{
+		return m_source;
+	}
+	size_t SourceChunk() const
+	{
+		return m_sourceChunk;
+	}
+	const std::shared_ptr<CookedResources>& Resources() const
+	{
+		return m_resources;
+	}
 	// From an instance of the item's scene, cooked in memory first.
 	static std::shared_ptr<ItemLook> FromScene( godot::Node* root );
 	// Whether it only looks (why not, when not).
@@ -372,6 +408,10 @@ public:
 
 private:
 	std::vector<Part> m_parts;
+	std::vector<TreePart> m_tree;
+	std::shared_ptr<const cb::item::Item> m_source;
+	size_t m_sourceChunk = 0;
+	std::shared_ptr<CookedResources> m_resources;
 	godot::Transform3D m_inCarriedFrame;
 	godot::String m_why;
 };
@@ -403,13 +443,58 @@ public:
 	};
 	void SetMode( Mode mode );
 
+	// What a reaction does to a drawn look (M303), by a part's path from the scene's root
+	// ("Model/Sparks"). SetPart: "visible", "position", "rotation", "scale", an emitter's "emitting",
+	// a light's "light_energy" or "light_color", a mesh's "surface_material_override/N:FIELD" (or
+	// "material_override:FIELD": its own copy of the material, for this look alone). CallPart: an
+	// emitter's "restart", "show", "hide". Play: an animation of a player part (its value tracks,
+	// sampled as Godot's player does; Advance moves them on). False: no such part, or not that.
+	bool SetPart( const godot::String& path, const godot::String& property, const godot::Variant& value );
+	bool CallPart( const godot::String& path, const godot::String& method );
+	bool Play( const godot::String& player, const godot::String& animation );
+	void Advance( double seconds );
+	bool Playing() const
+	{
+		return m_playing.empty() == false;
+	}
+	// Where a part is in the world (a reaction's "at Muzzle").
+	bool PartPlace( const godot::String& path, godot::Transform3D& out ) const;
+	// What a part is now, for checks: { visible, transform (in its parent's), emitting, light_energy,
+	// light_color, materials (by surface: the one drawn) }; empty: no such part.
+	godot::Dictionary Probe( const godot::String& path ) const;
+
 private:
-	void Apply( size_t part );
+	struct Drawn
+	{
+		godot::Transform3D local, global;
+		godot::Vector3 position, rotation, scale;
+		bool visible = true;
+		bool shown = true; // and its parents
+		godot::RID instance;
+		godot::VisualInstance3D* holder = nullptr; // an emitter's or a light's (out of any tree)
+		std::map<int, godot::Ref<godot::Material>> materials; // its own copies, by surface
+	};
+	struct Running
+	{
+		int node = -1;
+		int root = -1; // where its tracks' paths start
+		const cb::item::Animation* animation = nullptr;
+		double time = 0.0;
+		std::vector<int> applied; // a discrete track's last key
+	};
+	void Apply( size_t node );
+	void Globals();
+	int NodeAt( const godot::String& path ) const;
+	int NodeOfCooked( size_t cooked ) const;
+	bool SetNode( int node, const godot::String& property, const godot::Variant& value );
+	void Sample( Running& running, bool first );
 
 	std::shared_ptr<const ItemLook> m_look;
-	std::vector<godot::RID> m_instances;
+	std::vector<Drawn> m_nodes;
+	std::vector<Running> m_playing;
 	godot::Transform3D m_at;
 	bool m_placed = false;
+	bool m_moved = false;
 	bool m_visible = false;
 	bool m_shadows = true;
 	Mode m_mode = Mode::kWorld;

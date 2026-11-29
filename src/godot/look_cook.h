@@ -92,6 +92,9 @@ struct CookedResources
 // than look is a tree of nodes our code builds from its look, as its scene was: a mesh, an emitter
 // with its process material and draw pass, a light, its rules, an animation player).
 godot::Node* BuildScene( const cb::item::Item& item, size_t lookChunk, CookedResources& resources );
+// One part's node (its own properties: not its name, place or children): what BuildScene puts in its
+// tree, and what a drawn look holds its emitters and lights with, out of any tree (M303).
+godot::Node* BuildPart( const cb::item::Item& item, size_t lookChunk, size_t part, CookedResources& resources );
 // What differs between a scene and the nodes built from its cooked look, part by part.
 godot::PackedStringArray CompareScene( godot::Node* scene, godot::Node* built, const cb::item::Look& look );
 godot::Ref<godot::ArrayMesh> BuildMesh( const cb::item::Mesh& mesh );
