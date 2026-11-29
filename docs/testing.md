@@ -141,7 +141,8 @@ in M269, older than it; not after a later import), so that step's exit code is n
 **Cooked items** (M298, M299): `cb_tests item_format` (an item of every chunk kind read back byte
 for byte; 40 hand-made mistakes, each refused with what it says), `item_mutations` (20,000 damaged
 items: read and written back the same, or refused with why), `item_cook` (every client project of
-the checkout cooked and read back). The reader under libFuzzer: the sanitizers workflow's
+the checkout cooked and read back). The Godot checks' `cook-*` (M300): every project cooked as
+Publish cooks it, each look compared with its scene. The reader under libFuzzer: the sanitizers workflow's
 `fuzz-item` job, four minutes on `cb_item sample`'s corpus (`-DCB_FUZZ=ON`, Linux clang).
 
 **Sanitizers** (M270): `.github/workflows/sanitizers.yml`, Linux, Clang, on the same pushes: every

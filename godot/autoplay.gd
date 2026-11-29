@@ -481,6 +481,9 @@ func finish() -> void:
 	# only its own).
 	for node in game.get_tree().root.find_children("*", "CbDirector", true, false):
 		print("listening: %d reactions and predictions" % node.get_listener_count())
+		# And its nodes: an item that only looks is one (M300: drawn from its cooked look).
+		var drawn: Array = node.find_children("*", "CbDrawnItem", true, false)
+		print("the world's nodes: %d; items drawn from their looks: %d (as one node each)" % [node.find_children("*", "", true, false).size(), drawn.size()])
 		break
 	for part in _probe_frames:
 		DirAccess.make_dir_recursive_absolute(_probe_frames_dir)
