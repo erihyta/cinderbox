@@ -12,7 +12,7 @@
 //
 //   "CBIT"  u32 format version (kFormatVersion)  u32 manifest size  manifest  chunks
 //
-// A look chunk (M300, M301): u16 part count, u8 flags (1: complete, 2: a character's), 12 floats
+// A look chunk (M300 to M302): u16 part count, u8 flags (1: complete, 2: a character's, 4: still), 12 floats
 // carried; a character's: u8 driver, 4 floats body colour, 12 floats pose in root, u16 skeleton part,
 // u16 bone count, each bone (str8 name, i16 parent, 12 floats rest, 12 floats pose); then each part
 // (u8 kind, str8 name, i16 parent, 12 floats, u8 visible; a mesh: u16 mesh, u8 materials and each u16,
@@ -150,8 +150,53 @@ enum class MaterialField : uint16_t
 	NormalEnabled = 17,	   // bool
 	NormalTexture = 18,
 	NormalScale = 19,	   // -16..16
+	BlendMode = 20,		   // 0 mix, 1 add, 2 subtract, 3 multiply, 4 premultiplied alpha (M302)
+	ParticlesAnimHFrames = 21, // 1..128: a particle's frames across (billboard 3)
+	ParticlesAnimVFrames = 22, // 1..128
+	ParticlesAnimLoop = 23,	   // bool
 };
 const char* MaterialFieldName( MaterialField field );
+
+// Fields: a material's, an emitter's, a light's, each a fixed list of Godot's own property names
+// (M300, M302). An emitter's "process:" ones are its ParticleProcessMaterial's.
+enum class FieldKind : uint8_t
+{
+	Material,
+	Emitter,
+	Light,
+};
+struct FieldSpec
+{
+	uint16_t id;
+	const char* name;
+	uint8_t channels; // 1 a number, 3 a vector or an rgb colour, 4 an rgba colour (0: a texture: not yet, E3)
+	bool integral;	  // a bool or an enum: whole numbers only
+	bool color;		  // 3 or 4 channels: a colour (else a vector)
+	float lo, hi;	  // each channel's range
+};
+const std::vector<FieldSpec>& FieldList( FieldKind kind );
+const FieldSpec* FieldOf( FieldKind kind, uint16_t id );
+
+// An emitter's or a light's field's value (a material's are MaterialValue's, the same).
+struct FieldValue
+{
+	uint16_t field = 0;
+	std::array<float, 4> numbers{};
+	bool operator==( const FieldValue& ) const = default;
+};
+
+// What an animation's track may change (M302): a fixed list, Godot's property names.
+struct TrackProperty
+{
+	uint8_t id;
+	const char* name;
+	uint8_t channels;
+	bool integral;
+	bool color;
+	float lo, hi;
+};
+const TrackProperty* TrackPropertyOf( uint8_t id );
+const TrackProperty* TrackPropertyNamed( const std::string& name );
 
 // A field's value: a number (a bool 0 or 1, an enum's index), a colour (rgb or rgba), or a chunk.
 struct MaterialValue
@@ -174,7 +219,45 @@ enum class PartKind : uint8_t
 	Node = 1, // a place, a name for paths (Node3D, Marker3D)
 	Mesh = 2, // a MeshInstance3D: a mesh chunk, materials per surface
 	Bone = 3, // a BoneAttachment3D: what is under it follows the bone
-	Socket = 4, // a CbSocket: where a character holds an item (M301)
+	Socket = 4,	 // a CbSocket: where a character holds an item (M301)
+	Emitter = 5, // a GPUParticles3D, its ParticleProcessMaterial and its draw pass (M302)
+	Light = 6,	 // an OmniLight3D or a SpotLight3D (M302)
+	Rules = 7,	 // a CbRules: its sheet, by its path (a sheet chunk of the item) (M302)
+	Player = 8,	 // an AnimationPlayer and its animations' value tracks (M302)
+};
+
+// An emitter's gradient (its colour over its life) and curve (its scale over its life) (M302).
+struct ColorPoint
+{
+	float offset = 0.0f;
+	std::array<float, 4> color{ 1, 1, 1, 1 };
+	bool operator==( const ColorPoint& ) const = default;
+};
+struct CurvePoint
+{
+	float x = 0.0f, y = 0.0f, left = 0.0f, right = 0.0f;
+	uint8_t leftMode = 0, rightMode = 0; // 0 free, 1 linear
+	bool operator==( const CurvePoint& ) const = default;
+};
+
+// An animation's value track (M302): what it changes (a part's path from the player's root, a
+// property of the list), how, and its keys (each key's channels in `values`).
+struct Track
+{
+	std::string target;
+	uint8_t property = 1;
+	uint8_t interpolation = 1; // 0 nearest, 1 linear, 2 cubic, 3 linear angle, 4 cubic angle
+	uint8_t update = 0;		   // 0 continuous, 1 discrete, 2 capture
+	std::vector<float> times, values, transitions;
+	bool operator==( const Track& ) const = default;
+};
+struct Animation
+{
+	std::string name;
+	float length = 1.0f;
+	uint8_t loop = 0; // 0 none, 1 linear, 2 ping-pong
+	std::vector<Track> tracks;
+	bool operator==( const Animation& ) const = default;
 };
 const char* PartKindName( PartKind kind );
 
@@ -190,6 +273,9 @@ struct Part
 	std::vector<uint16_t> materials;
 	uint8_t castShadow = 1; // 0 off, 1 on, 2 double sided, 3 shadows only
 	uint32_t layers = 1;
+	// Mesh: its materials each instance's own (a scene's materials local to it: a reaction changes
+	// one bat's glow, not every bat's) (M302).
+	bool ownMaterials = false;
 	// Mesh, skinned to the character's skeleton (M301): each bind's bone (an index into
 	// Character::bones) and bind pose; the mesh's bone indices are binds.
 	bool skinned = false;
@@ -197,6 +283,21 @@ struct Part
 	std::vector<std::array<float, 12>> bindPoses;
 	// Bone: the bone it follows. Socket: the bone it is on ("": its parent bone part's).
 	std::string bone;
+	// Emitter (M302): its draw pass's mesh and material chunks, its fields, its colour ramp and
+	// scale curve (none: empty). Light: its kind (0 omni, 1 spot) and fields.
+	uint16_t drawMesh = 0xFFFF;
+	uint16_t drawMaterial = 0xFFFF;
+	std::vector<FieldValue> fields;
+	std::vector<ColorPoint> ramp;
+	uint8_t rampInterpolation = 0; // 0 linear, 1 constant, 2 cubic
+	std::vector<CurvePoint> curve;
+	float curveMin = 0.0f, curveMax = 1.0f;
+	uint8_t lightKind = 0;
+	// Rules: its sheet's path (res://...cbsheet).
+	std::string sheet;
+	// Player: the part its tracks' paths start at, and its animations.
+	int16_t playerRoot = -1;
+	std::vector<Animation> animations;
 	bool operator==( const Part& ) const = default;
 };
 inline constexpr uint16_t kNoChunk = 0xFFFF;
@@ -236,6 +337,7 @@ struct Look
 {
 	std::vector<Part> parts;
 	bool complete = false;
+	bool still = false; // it only looks: nothing in it reacts, emits, lights or plays (M302)
 	std::array<float, 12> carried{ 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 }; // the carrying grip in the scene's frame
 	bool character = false; // a character's look: `body` says the rest
 	Character body;

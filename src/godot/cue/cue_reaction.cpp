@@ -1,3 +1,4 @@
+#include "cue_cooked.h"
 #include "cue_reaction.h"
 
 #include "cue_names.h"
@@ -678,7 +679,9 @@ void CbReaction::set_on( bool on )
 
 Node* CbReaction::PlaySound( Node* parent, bool global, const Vector3& where, double gain )
 {
-	Ref<AudioStream> stream = ResourceLoader::get_singleton()->load( m_sound, "AudioStream" );
+	// The items' cooked sound (M302: a WAV the reader checked); else the game's own, or the pack's.
+	Ref<AudioStream> stream = cooked_looks::Sound( m_sound );
+	stream = stream.is_valid() ? stream : Ref<AudioStream>( ResourceLoader::get_singleton()->load( m_sound, "AudioStream" ) );
 	if ( stream.is_null() || parent == nullptr )
 	{
 		return nullptr;
@@ -872,9 +875,14 @@ void CbReaction::Act( bool on, const cue::Context& context, Started* started )
 	{
 		if ( on )
 		{
-			// (Checked first: a scene with anything but listed nodes and data is not added.)
-			Ref<PackedScene> packed = ResourceLoader::get_singleton()->load( m_scene, "PackedScene" );
-			Node* spawned = parent != nullptr ? cue::Instantiate( packed ) : nullptr;
+			// Built from the items' cooked look of it (M302); else the scene, checked first (a scene with
+			// anything but listed nodes and data is not added).
+			Node* spawned = parent != nullptr ? cooked_looks::Build( m_scene ) : nullptr;
+			if ( spawned == nullptr && parent != nullptr )
+			{
+				Ref<PackedScene> packed = ResourceLoader::get_singleton()->load( m_scene, "PackedScene" );
+				spawned = cue::Instantiate( packed );
+			}
 			if ( spawned != nullptr )
 			{
 				// What a reaction adds is an effect: a flash, a tracer, a puff. It casts no shadow,

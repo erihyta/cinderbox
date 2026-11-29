@@ -441,122 +441,190 @@ bool ReadMesh( const std::vector<uint8_t>& bytes, Mesh& mesh, std::string& why )
 
 // --- Materials ------------------------------------------------------------------------------------
 
-enum class ValueType
-{
-	Number,
-	Bool,
-	Enum,
-	Rgb,
-	Rgba,
-	Texture,
+// The field lists (E4, M302): a field's channels, whether it is whole, a colour, its range.
+const std::vector<FieldSpec> kMaterialFields = {
+	{ 1, "albedo_color", 4, false, true, 0, 1 },
+	{ 2, "metallic", 1, false, false, 0, 1 },
+	{ 3, "roughness", 1, false, false, 0, 1 },
+	{ 4, "emission_enabled", 1, true, false, 0, 1 },
+	{ 5, "emission", 3, false, true, 0, 1 },
+	{ 6, "emission_energy_multiplier", 1, false, false, 0, 1000 },
+	{ 7, "transparency", 1, true, false, 0, 4 },
+	{ 8, "alpha_scissor_threshold", 1, false, false, 0, 1 },
+	{ 9, "shading_mode", 1, true, false, 0, 2 },
+	{ 10, "cull_mode", 1, true, false, 0, 2 },
+	{ 11, "billboard_mode", 1, true, false, 0, 3 },
+	{ 12, "vertex_color_use_as_albedo", 1, true, false, 0, 1 },
+	{ 13, "no_depth_test", 1, true, false, 0, 1 },
+	{ 14, "render_priority", 1, true, false, -128, 127 },
+	{ 15, "albedo_texture", 0, false, false, 0, 0 },
+	{ 16, "emission_texture", 0, false, false, 0, 0 },
+	{ 17, "normal_enabled", 1, true, false, 0, 1 },
+	{ 18, "normal_texture", 0, false, false, 0, 0 },
+	{ 19, "normal_scale", 1, false, false, -16, 16 },
+	{ 20, "blend_mode", 1, true, false, 0, 4 },
+	{ 21, "particles_anim_h_frames", 1, true, false, 1, 128 },
+	{ 22, "particles_anim_v_frames", 1, true, false, 1, 128 },
+	{ 23, "particles_anim_loop", 1, true, false, 0, 1 },
 };
 
-struct FieldInfo
-{
-	MaterialField field;
-	const char* name;
-	ValueType type;
-	float lo, hi; // (a number's range; an enum's last index in hi)
+const std::vector<FieldSpec> kEmitterFields = {
+	{ 1, "amount", 1, true, false, 1, 100000 },
+	{ 2, "lifetime", 1, false, false, 0.001f, 600 },
+	{ 3, "one_shot", 1, true, false, 0, 1 },
+	{ 4, "explosiveness", 1, false, false, 0, 1 },
+	{ 5, "randomness", 1, false, false, 0, 1 },
+	{ 6, "local_coords", 1, true, false, 0, 1 },
+	{ 7, "emitting", 1, true, false, 0, 1 },
+	{ 8, "speed_scale", 1, false, false, 0, 64 },
+	{ 9, "preprocess", 1, false, false, 0, 600 },
+	{ 10, "fixed_fps", 1, true, false, 0, 1000 },
+	{ 20, "process:direction", 3, false, false, -1, 1 },
+	{ 21, "process:spread", 1, false, false, 0, 180 },
+	{ 22, "process:initial_velocity_min", 1, false, false, -10000, 10000 },
+	{ 23, "process:initial_velocity_max", 1, false, false, -10000, 10000 },
+	{ 24, "process:gravity", 3, false, false, -10000, 10000 },
+	{ 25, "process:damping_min", 1, false, false, 0, 10000 },
+	{ 26, "process:damping_max", 1, false, false, 0, 10000 },
+	{ 27, "process:scale_min", 1, false, false, 0, 1000 },
+	{ 28, "process:scale_max", 1, false, false, 0, 1000 },
+	{ 29, "process:color", 4, false, true, 0, 16 },
+	{ 30, "process:emission_shape", 1, true, false, 0, 6 },
+	{ 31, "process:emission_sphere_radius", 1, false, false, 0, 10000 },
+	{ 32, "process:emission_box_extents", 3, false, false, 0, 10000 },
+	{ 33, "process:emission_ring_axis", 3, false, false, -1, 1 },
+	{ 34, "process:emission_ring_height", 1, false, false, 0, 10000 },
+	{ 35, "process:emission_ring_radius", 1, false, false, 0, 10000 },
+	{ 36, "process:emission_ring_inner_radius", 1, false, false, 0, 10000 },
+	{ 37, "process:angular_velocity_min", 1, false, false, -10000, 10000 },
+	{ 38, "process:angular_velocity_max", 1, false, false, -10000, 10000 },
+	{ 39, "process:linear_accel_min", 1, false, false, -10000, 10000 },
+	{ 40, "process:linear_accel_max", 1, false, false, -10000, 10000 },
+	{ 41, "process:radial_accel_min", 1, false, false, -10000, 10000 },
+	{ 42, "process:radial_accel_max", 1, false, false, -10000, 10000 },
+	{ 43, "process:angle_min", 1, false, false, -720, 720 },
+	{ 44, "process:angle_max", 1, false, false, -720, 720 },
+	{ 45, "process:hue_variation_min", 1, false, false, -1, 1 },
+	{ 46, "process:hue_variation_max", 1, false, false, -1, 1 },
 };
 
-constexpr FieldInfo kFields[] = {
-	{ MaterialField::AlbedoColor, "albedo_color", ValueType::Rgba, 0, 1 },
-	{ MaterialField::Metallic, "metallic", ValueType::Number, 0, 1 },
-	{ MaterialField::Roughness, "roughness", ValueType::Number, 0, 1 },
-	{ MaterialField::EmissionEnabled, "emission_enabled", ValueType::Bool, 0, 1 },
-	{ MaterialField::Emission, "emission", ValueType::Rgb, 0, 1 },
-	{ MaterialField::EmissionEnergy, "emission_energy_multiplier", ValueType::Number, 0, 1000 },
-	{ MaterialField::Transparency, "transparency", ValueType::Enum, 0, 4 },
-	{ MaterialField::AlphaScissor, "alpha_scissor_threshold", ValueType::Number, 0, 1 },
-	{ MaterialField::ShadingMode, "shading_mode", ValueType::Enum, 0, 2 },
-	{ MaterialField::CullMode, "cull_mode", ValueType::Enum, 0, 2 },
-	{ MaterialField::BillboardMode, "billboard_mode", ValueType::Enum, 0, 3 },
-	{ MaterialField::VertexColorAlbedo, "vertex_color_use_as_albedo", ValueType::Bool, 0, 1 },
-	{ MaterialField::NoDepthTest, "no_depth_test", ValueType::Bool, 0, 1 },
-	{ MaterialField::RenderPriority, "render_priority", ValueType::Number, -128, 127 },
-	{ MaterialField::AlbedoTexture, "albedo_texture", ValueType::Texture, 0, 0 },
-	{ MaterialField::EmissionTexture, "emission_texture", ValueType::Texture, 0, 0 },
-	{ MaterialField::NormalEnabled, "normal_enabled", ValueType::Bool, 0, 1 },
-	{ MaterialField::NormalTexture, "normal_texture", ValueType::Texture, 0, 0 },
-	{ MaterialField::NormalScale, "normal_scale", ValueType::Number, -16, 16 },
+const std::vector<FieldSpec> kLightFields = {
+	{ 1, "light_color", 3, false, true, 0, 1 },
+	{ 2, "light_energy", 1, false, false, 0, 10000 },
+	{ 3, "light_indirect_energy", 1, false, false, 0, 10000 },
+	{ 4, "light_specular", 1, false, false, 0, 64 },
+	{ 5, "shadow_enabled", 1, true, false, 0, 1 },
+	{ 6, "omni_range", 1, false, false, 0, 4096 },
+	{ 7, "omni_attenuation", 1, false, false, -100, 100 },
+	{ 8, "spot_range", 1, false, false, 0, 4096 },
+	{ 9, "spot_attenuation", 1, false, false, -100, 100 },
+	{ 10, "spot_angle", 1, false, false, 0, 180 },
 };
 
-const FieldInfo* InfoOf( uint16_t id )
+const TrackProperty kTrackProperties[] = {
+	{ 1, "visible", 1, true, false, 0, 1 },
+	{ 2, "emitting", 1, true, false, 0, 1 },
+	{ 3, "position", 3, false, false, -kMaxCoordinate, kMaxCoordinate },
+	{ 4, "rotation", 3, false, false, -1000, 1000 },
+	{ 5, "scale", 3, false, false, -1000, 1000 },
+	{ 6, "light_energy", 1, false, false, 0, 10000 },
+	{ 7, "light_color", 3, false, true, 0, 1 },
+};
+
+const char* KindWord( FieldKind kind )
 {
-	for ( const FieldInfo& f : kFields )
-	{
-		if ( uint16_t( f.field ) == id )
-		{
-			return &f;
-		}
-	}
-	return nullptr;
+	return kind == FieldKind::Material ? "material" : kind == FieldKind::Emitter ? "emitter" : "light";
 }
 
-size_t Channels( ValueType type )
+// A field list's values: u16 count, each u16 id and its channels; each field once, of the list, in
+// its range. `out` gets (id, numbers).
+bool ReadFields( Bytes& b, FieldKind kind, std::vector<FieldValue>& out, std::string& why )
 {
-	return type == ValueType::Rgba ? 4 : type == ValueType::Rgb ? 3 : type == ValueType::Texture ? 0 : 1;
-}
-
-bool ReadMaterial( const std::vector<uint8_t>& bytes, Material& material, std::string& why )
-{
-	Bytes b( bytes.data(), bytes.size() );
-	material = Material{};
 	const uint16_t count = b.U16();
 	if ( b.ok() == false || count > kMaxMaterialFields )
 	{
-		why = "a material says " + std::to_string( count ) + " fields (at most " + std::to_string( kMaxMaterialFields ) + ")";
+		why = std::string( "a " ) + KindWord( kind ) + " says " + std::to_string( count ) + " fields (at most " + std::to_string( kMaxMaterialFields ) + ")";
 		return false;
 	}
 	std::set<uint16_t> seen;
 	for ( uint16_t i = 0; i < count; ++i )
 	{
 		const uint16_t id = b.U16();
-		const FieldInfo* info = InfoOf( id );
-		if ( b.ok() == false || info == nullptr )
+		const FieldSpec* spec = FieldOf( kind, id );
+		if ( b.ok() == false || spec == nullptr )
 		{
-			why = "a material field the list does not have (" + std::to_string( id ) + ")";
+			why = std::string( "a " ) + KindWord( kind ) + " field the list does not have (" + std::to_string( id ) + ")";
 			return false;
 		}
 		if ( seen.insert( id ).second == false )
 		{
-			why = std::string( "the material field " ) + info->name + " twice";
+			why = std::string( "the " ) + KindWord( kind ) + " field " + spec->name + " twice";
 			return false;
 		}
-		MaterialValue value;
-		value.field = info->field;
-		if ( info->type == ValueType::Texture )
+		if ( spec->channels == 0 )
 		{
-			// A texture chunk's index: textures come with E3 (no chunk kind for them yet).
-			b.U16();
-			why = std::string( "the material field " ) + info->name + ": textures are not cooked yet (E3)";
+			b.U16(); // (a texture chunk's index: textures come with E3)
+			why = std::string( "the material field " ) + spec->name + ": textures are not cooked yet (E3)";
 			return false;
 		}
-		for ( size_t c = 0; c < Channels( info->type ); ++c )
+		FieldValue value;
+		value.field = id;
+		for ( size_t c = 0; c < spec->channels; ++c )
 		{
 			value.numbers[c] = b.F32();
 		}
 		if ( b.ok() == false )
 		{
-			why = "the material ends inside its fields";
+			why = std::string( "the " ) + KindWord( kind ) + " ends inside its fields";
 			return false;
 		}
 		bool fits = true;
-		for ( size_t c = 0; c < Channels( info->type ); ++c )
+		for ( size_t c = 0; c < spec->channels; ++c )
 		{
 			const float v = value.numbers[c];
-			fits = fits && Within( v, info->lo, info->hi );
-			if ( info->type == ValueType::Bool || info->type == ValueType::Enum )
-			{
-				fits = fits && v == std::floor( v );
-			}
+			fits = fits && Within( v, spec->lo, spec->hi ) && ( spec->integral == false || v == std::floor( v ) );
 		}
 		if ( fits == false )
 		{
-			why = std::string( "the material field " ) + info->name + " out of its range";
+			why = std::string( "the " ) + KindWord( kind ) + " field " + spec->name + " out of its range";
 			return false;
 		}
-		material.fields.push_back( value );
+		out.push_back( value );
+	}
+	return true;
+}
+
+void WriteFields( Out& o, FieldKind kind, const std::vector<FieldValue>& fields )
+{
+	o.U16( uint16_t( fields.size() ) );
+	for ( const FieldValue& v : fields )
+	{
+		o.U16( v.field );
+		const FieldSpec* spec = FieldOf( kind, v.field );
+		if ( spec != nullptr && spec->channels == 0 )
+		{
+			o.U16( uint16_t( v.numbers[0] ) );
+			continue;
+		}
+		for ( size_t c = 0; c < ( spec != nullptr ? spec->channels : 1 ); ++c )
+		{
+			o.F32( v.numbers[c] );
+		}
+	}
+}
+
+bool ReadMaterial( const std::vector<uint8_t>& bytes, Material& material, std::string& why )
+{
+	Bytes b( bytes.data(), bytes.size() );
+	material = Material{};
+	std::vector<FieldValue> fields;
+	if ( ReadFields( b, FieldKind::Material, fields, why ) == false )
+	{
+		return false;
+	}
+	for ( const FieldValue& v : fields )
+	{
+		material.fields.push_back( { MaterialField( v.field ), v.numbers } );
 	}
 	if ( b.left() != 0 )
 	{
@@ -612,13 +680,14 @@ bool ReadLook( const std::vector<uint8_t>& bytes, Look& look, std::string& why )
 		why = "a look says " + std::to_string( count ) + " parts (1 to " + std::to_string( kMaxParts ) + ")";
 		return false;
 	}
-	if ( ( flags & ~3u ) != 0 )
+	if ( ( flags & ~7u ) != 0 )
 	{
 		why = "a look's flag the reader does not know";
 		return false;
 	}
 	look.complete = ( flags & 1u ) != 0;
 	look.character = ( flags & 2u ) != 0;
+	look.still = ( flags & 4u ) != 0;
 	bool carried = true;
 	for ( size_t k = 0; k < 12; ++k )
 	{
@@ -694,7 +763,7 @@ bool ReadLook( const std::vector<uint8_t>& bytes, Look& look, std::string& why )
 			why = which + "the look ends inside it";
 			return false;
 		}
-		if ( kind < uint8_t( PartKind::Node ) || kind > uint8_t( PartKind::Socket ) )
+		if ( kind < uint8_t( PartKind::Node ) || kind > uint8_t( PartKind::Player ) )
 		{
 			why = which + "a kind the list does not have (" + std::to_string( kind ) + ")";
 			return false;
@@ -739,10 +808,12 @@ bool ReadLook( const std::vector<uint8_t>& bytes, Look& look, std::string& why )
 			}
 			part.castShadow = b.U8();
 			part.layers = b.U32();
-			part.skinned = b.U8() != 0;
-			if ( b.ok() == false )
+			const uint8_t meshFlags = b.U8();
+			part.skinned = ( meshFlags & 1u ) != 0;
+			part.ownMaterials = ( meshFlags & 2u ) != 0;
+			if ( b.ok() == false || ( meshFlags & ~3u ) != 0 )
 			{
-				why = which + "the look ends inside it";
+				why = which + "the look ends inside it, or a mesh flag the reader does not know";
 				return false;
 			}
 			if ( part.castShadow > 3 || part.layers == 0 || part.layers > 0xFFFFF )
@@ -781,6 +852,152 @@ bool ReadLook( const std::vector<uint8_t>& bytes, Look& look, std::string& why )
 				return false;
 			}
 		}
+		else if ( part.kind == PartKind::Emitter )
+		{
+			part.drawMesh = b.U16();
+			part.drawMaterial = b.U16();
+			part.castShadow = b.U8();
+			if ( b.ok() == false || part.castShadow > 3 || ReadFields( b, FieldKind::Emitter, part.fields, why ) == false )
+			{
+				why = which + ( why.empty() ? "its draw pass or shadow" : why );
+				return false;
+			}
+			const uint8_t ramp = b.U8();
+			part.rampInterpolation = ramp > 0 ? b.U8() : 0;
+			float last = -1.0f;
+			for ( uint8_t k = 0; k < ramp; ++k )
+			{
+				ColorPoint point;
+				point.offset = b.F32();
+				for ( float& c : point.color )
+				{
+					c = b.F32();
+				}
+				if ( b.ok() == false || ramp > 64 || part.rampInterpolation > 2 || Within( point.offset, 0.0f, 1.0f ) == false || point.offset < last ||
+					 AllWithin( std::vector<float>( point.color.begin(), point.color.end() ), 0.0f, 16.0f ) == false )
+				{
+					why = which + "its colour ramp (at most 64 points, in order, offsets 0 to 1, colours 0 to 16)";
+					return false;
+				}
+				last = point.offset;
+				part.ramp.push_back( point );
+			}
+			const uint8_t curve = b.U8();
+			if ( curve > 0 )
+			{
+				part.curveMin = b.F32();
+				part.curveMax = b.F32();
+			}
+			last = -1.0f;
+			for ( uint8_t k = 0; k < curve; ++k )
+			{
+				CurvePoint point;
+				point.x = b.F32();
+				point.y = b.F32();
+				point.left = b.F32();
+				point.right = b.F32();
+				point.leftMode = b.U8();
+				point.rightMode = b.U8();
+				const bool range = Within( part.curveMin, -1024.0f, 1024.0f ) && Within( part.curveMax, -1024.0f, 1024.0f ) && part.curveMin < part.curveMax;
+				if ( b.ok() == false || curve > 64 || range == false || Within( point.x, 0.0f, 1.0f ) == false || point.x < last ||
+					 Within( point.y, part.curveMin, part.curveMax ) == false || Within( point.left, -1e4f, 1e4f ) == false ||
+					 Within( point.right, -1e4f, 1e4f ) == false || point.leftMode > 1 || point.rightMode > 1 )
+				{
+					why = which + "its scale curve (at most 64 points, in order, within its range)";
+					return false;
+				}
+				last = point.x;
+				part.curve.push_back( point );
+			}
+		}
+		else if ( part.kind == PartKind::Light )
+		{
+			part.lightKind = b.U8();
+			if ( b.ok() == false || part.lightKind > 1 || ReadFields( b, FieldKind::Light, part.fields, why ) == false )
+			{
+				why = which + ( why.empty() ? "its kind (omni or spot)" : why );
+				return false;
+			}
+		}
+		else if ( part.kind == PartKind::Rules )
+		{
+			part.sheet = b.Str16();
+			if ( b.ok() == false || ChunkNameFits( ChunkKind::Sheet, part.sheet ) == false )
+			{
+				why = which + "its sheet, by its res:// path";
+				return false;
+			}
+		}
+		else if ( part.kind == PartKind::Player )
+		{
+			part.playerRoot = b.I16();
+			const uint8_t animations = b.U8();
+			if ( b.ok() == false || animations > 64 )
+			{
+				why = which + "its animations (at most 64)";
+				return false;
+			}
+			for ( uint8_t a = 0; a < animations; ++a )
+			{
+				Animation animation;
+				animation.name = b.Str8();
+				animation.length = b.F32();
+				animation.loop = b.U8();
+				const uint16_t tracks = b.U16();
+				if ( b.ok() == false || AllOf( animation.name, "_- .", kMaxName ) == false || Within( animation.length, 0.0f, 3600.0f ) == false ||
+					 animation.loop > 2 || tracks > 1024 )
+				{
+					why = which + "an animation's name, length (0 to 3600 s), loop or tracks (at most 1024)";
+					return false;
+				}
+				for ( uint16_t t = 0; t < tracks; ++t )
+				{
+					Track track;
+					track.target = b.Str16();
+					track.property = b.U8();
+					track.interpolation = b.U8();
+					track.update = b.U8();
+					const uint16_t keys = b.U16();
+					const TrackProperty* property = TrackPropertyOf( track.property );
+					bool path = track.target == "." || AllOf( track.target, "_- /", 1024 );
+					for ( size_t at = 0, slash; path && at <= track.target.size(); at = slash + 1 )
+					{
+						slash = track.target.find( '/', at );
+						slash = slash == std::string::npos ? track.target.size() : slash;
+						path = track.target == "." || PartName( track.target.substr( at, slash - at ) );
+					}
+					if ( b.ok() == false || property == nullptr || path == false || track.interpolation > 4 || track.update > 2 || keys > 10000 ||
+						 size_t( keys ) * ( 8 + 4 * property->channels ) > b.left() )
+					{
+						why = which + animation.name + ": a track's part, property (of the list), interpolation or keys";
+						return false;
+					}
+					float before = -1.0f;
+					for ( uint16_t k = 0; k < keys; ++k )
+					{
+						const float time = b.F32();
+						bool fits = Within( time, 0.0f, animation.length + 0.001f ) && time >= before;
+						for ( size_t c = 0; c < property->channels; ++c )
+						{
+							const float v = b.F32();
+							fits = fits && Within( v, property->lo, property->hi ) && ( property->integral == false || v == std::floor( v ) );
+							track.values.push_back( v );
+						}
+						const float transition = b.F32();
+						if ( b.ok() == false || fits == false || Within( transition, -1000.0f, 1000.0f ) == false )
+						{
+							why = which + animation.name + ": a key out of order, past the animation's end, or out of its property's range";
+							return false;
+						}
+						before = time;
+						track.times.push_back( time );
+						track.transitions.push_back( transition );
+					}
+					animation.tracks.push_back( std::move( track ) );
+				}
+				part.animations.push_back( std::move( animation ) );
+			}
+		}
 		look.parts.push_back( std::move( part ) );
 	}
 	if ( b.left() != 0 )
@@ -792,6 +1009,14 @@ bool ReadLook( const std::vector<uint8_t>& bytes, Look& look, std::string& why )
 	{
 		why = "a character's skeleton is no part of it";
 		return false;
+	}
+	for ( const Part& part : look.parts )
+	{
+		if ( part.kind == PartKind::Player && ( part.playerRoot < 0 || size_t( part.playerRoot ) >= look.parts.size() ) )
+		{
+			why = part.name + ": its animations' root is no part of the look";
+			return false;
+		}
 	}
 	return true;
 }
@@ -1035,13 +1260,73 @@ const char* ChunkKindName( ChunkKind kind )
 
 const char* MaterialFieldName( MaterialField field )
 {
-	const FieldInfo* info = InfoOf( uint16_t( field ) );
-	return info != nullptr ? info->name : "?";
+	const FieldSpec* spec = FieldOf( FieldKind::Material, uint16_t( field ) );
+	return spec != nullptr ? spec->name : "?";
+}
+
+const std::vector<FieldSpec>& FieldList( FieldKind kind )
+{
+	return kind == FieldKind::Material ? kMaterialFields : kind == FieldKind::Emitter ? kEmitterFields : kLightFields;
+}
+
+const FieldSpec* FieldOf( FieldKind kind, uint16_t id )
+{
+	for ( const FieldSpec& spec : FieldList( kind ) )
+	{
+		if ( spec.id == id )
+		{
+			return &spec;
+		}
+	}
+	return nullptr;
+}
+
+const TrackProperty* TrackPropertyOf( uint8_t id )
+{
+	for ( const TrackProperty& p : kTrackProperties )
+	{
+		if ( p.id == id )
+		{
+			return &p;
+		}
+	}
+	return nullptr;
+}
+
+const TrackProperty* TrackPropertyNamed( const std::string& name )
+{
+	for ( const TrackProperty& p : kTrackProperties )
+	{
+		if ( name == p.name )
+		{
+			return &p;
+		}
+	}
+	return nullptr;
 }
 
 const char* PartKindName( PartKind kind )
 {
-	return kind == PartKind::Node ? "node" : kind == PartKind::Mesh ? "mesh" : kind == PartKind::Bone ? "bone" : kind == PartKind::Socket ? "socket" : "?";
+	switch ( kind )
+	{
+		case PartKind::Node:
+			return "node";
+		case PartKind::Mesh:
+			return "mesh";
+		case PartKind::Bone:
+			return "bone";
+		case PartKind::Socket:
+			return "socket";
+		case PartKind::Emitter:
+			return "emitter";
+		case PartKind::Light:
+			return "light";
+		case PartKind::Rules:
+			return "rules";
+		case PartKind::Player:
+			return "player";
+	}
+	return "?";
 }
 
 bool Read( const uint8_t* data, size_t size, Item& out, std::string& why )
@@ -1208,6 +1493,19 @@ bool Read( const uint8_t* data, size_t size, Item& out, std::string& why )
 		}
 		for ( const Part& part : look->parts )
 		{
+			auto isMesh = [&]( uint16_t c ) { return c < out.chunks.size() && std::holds_alternative<Mesh>( out.chunks[c].read ); };
+			auto isMaterial = [&]( uint16_t c ) { return c < out.chunks.size() && std::holds_alternative<Material>( out.chunks[c].read ); };
+			if ( part.kind == PartKind::Emitter && ( ( part.drawMesh != kNoChunk && isMesh( part.drawMesh ) == false ) ||
+													 ( part.drawMaterial != kNoChunk && isMaterial( part.drawMaterial ) == false ) ) )
+			{
+				return fail( chunk.name + ": " + part.name + "'s draw pass names a chunk of another kind" );
+			}
+			if ( part.kind == PartKind::Rules && std::none_of( out.chunks.begin(), out.chunks.end(), [&]( const Chunk& c ) {
+					 return c.kind == ChunkKind::Sheet && c.name == part.sheet;
+				 } ) )
+			{
+				return fail( chunk.name + ": " + part.name + "'s sheet " + part.sheet + " is not in the item" );
+			}
 			if ( part.kind != PartKind::Mesh )
 			{
 				continue;
@@ -1355,22 +1653,12 @@ std::vector<uint8_t> EncodeMesh( const Mesh& mesh )
 std::vector<uint8_t> EncodeMaterial( const Material& material )
 {
 	Out o;
-	o.U16( uint16_t( material.fields.size() ) );
+	std::vector<FieldValue> fields;
 	for ( const MaterialValue& v : material.fields )
 	{
-		o.U16( uint16_t( v.field ) );
-		const FieldInfo* info = InfoOf( uint16_t( v.field ) );
-		const ValueType type = info != nullptr ? info->type : ValueType::Number;
-		if ( type == ValueType::Texture )
-		{
-			o.U16( uint16_t( v.numbers[0] ) );
-			continue;
-		}
-		for ( size_t c = 0; c < Channels( type ); ++c )
-		{
-			o.F32( v.numbers[c] );
-		}
+		fields.push_back( { uint16_t( v.field ), v.numbers } );
 	}
+	WriteFields( o, FieldKind::Material, fields );
 	return std::move( o.bytes );
 }
 
@@ -1378,7 +1666,7 @@ std::vector<uint8_t> EncodeLook( const Look& look )
 {
 	Out o;
 	o.U16( uint16_t( look.parts.size() ) );
-	o.U8( uint8_t( ( look.complete ? 1 : 0 ) | ( look.character ? 2 : 0 ) ) );
+	o.U8( uint8_t( ( look.complete ? 1 : 0 ) | ( look.character ? 2 : 0 ) | ( look.still ? 4 : 0 ) ) );
 	auto transform = [&]( const std::array<float, 12>& t ) {
 		for ( float f : t )
 		{
@@ -1424,7 +1712,7 @@ std::vector<uint8_t> EncodeLook( const Look& look )
 			}
 			o.U8( p.castShadow );
 			o.U32( p.layers );
-			o.U8( p.skinned ? 1 : 0 );
+			o.U8( uint8_t( ( p.skinned ? 1 : 0 ) | ( p.ownMaterials ? 2 : 0 ) ) );
 			if ( p.skinned )
 			{
 				o.U16( uint16_t( p.bindBones.size() ) );
@@ -1438,6 +1726,82 @@ std::vector<uint8_t> EncodeLook( const Look& look )
 		else if ( p.kind == PartKind::Bone || p.kind == PartKind::Socket )
 		{
 			o.Str8( p.bone );
+		}
+		else if ( p.kind == PartKind::Emitter )
+		{
+			o.U16( p.drawMesh );
+			o.U16( p.drawMaterial );
+			o.U8( p.castShadow );
+			WriteFields( o, FieldKind::Emitter, p.fields );
+			o.U8( uint8_t( std::min<size_t>( p.ramp.size(), 255 ) ) );
+			if ( p.ramp.empty() == false )
+			{
+				o.U8( p.rampInterpolation );
+			}
+			for ( size_t k = 0; k < p.ramp.size() && k < 255; ++k )
+			{
+				o.F32( p.ramp[k].offset );
+				for ( float c : p.ramp[k].color )
+				{
+					o.F32( c );
+				}
+			}
+			o.U8( uint8_t( std::min<size_t>( p.curve.size(), 255 ) ) );
+			if ( p.curve.empty() == false )
+			{
+				o.F32( p.curveMin );
+				o.F32( p.curveMax );
+			}
+			for ( size_t k = 0; k < p.curve.size() && k < 255; ++k )
+			{
+				const CurvePoint& c = p.curve[k];
+				o.F32( c.x );
+				o.F32( c.y );
+				o.F32( c.left );
+				o.F32( c.right );
+				o.U8( c.leftMode );
+				o.U8( c.rightMode );
+			}
+		}
+		else if ( p.kind == PartKind::Light )
+		{
+			o.U8( p.lightKind );
+			WriteFields( o, FieldKind::Light, p.fields );
+		}
+		else if ( p.kind == PartKind::Rules )
+		{
+			o.Str16( p.sheet );
+		}
+		else if ( p.kind == PartKind::Player )
+		{
+			o.U16( uint16_t( p.playerRoot ) );
+			o.U8( uint8_t( std::min<size_t>( p.animations.size(), 255 ) ) );
+			for ( const Animation& a : p.animations )
+			{
+				o.Str8( a.name );
+				o.F32( a.length );
+				o.U8( a.loop );
+				o.U16( uint16_t( a.tracks.size() ) );
+				for ( const Track& t : a.tracks )
+				{
+					o.Str16( t.target );
+					o.U8( t.property );
+					o.U8( t.interpolation );
+					o.U8( t.update );
+					o.U16( uint16_t( t.times.size() ) );
+					const TrackProperty* property = TrackPropertyOf( t.property );
+					const size_t channels = property != nullptr ? property->channels : 1;
+					for ( size_t k = 0; k < t.times.size(); ++k )
+					{
+						o.F32( t.times[k] );
+						for ( size_t c = 0; c < channels; ++c )
+						{
+							o.F32( k * channels + c < t.values.size() ? t.values[k * channels + c] : 0.0f );
+						}
+						o.F32( k < t.transitions.size() ? t.transitions[k] : 1.0f );
+					}
+				}
+			}
 		}
 	}
 	return std::move( o.bytes );

@@ -1,3 +1,4 @@
+#include "cue_cooked.h"
 #include "cue_rules.h"
 
 #include "cue_prediction.h"
@@ -181,6 +182,12 @@ String CbRules::SheetProblem() const
 
 String CbRules::SheetText() const
 {
+	// The items' cooked sheet (M302: what the server compiles), else the file.
+	String cooked;
+	if ( m_sheet.is_empty() == false && cooked_looks::SheetText( m_sheet, cooked ) )
+	{
+		return cooked;
+	}
 	return m_sheet.is_empty() || SheetProblem().is_empty() == false ? String() : FileAccess::get_file_as_string( m_sheet );
 }
 

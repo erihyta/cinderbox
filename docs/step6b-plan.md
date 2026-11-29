@@ -2,7 +2,7 @@
 
 Written 2026-11-26 (after step 6, M292; it comes after [step 6.5](step6.5-plan.md), M293 to M297, so its
 milestones are M298 to M305), for the owner and for whoever builds it; **refreshed 2026-11-29**
-against the code after 6.5 (what 6.5 changed is said where it matters). M298 to M301 are built (as built: [§14](#14-milestones-in-order)); [ROADMAP.md step 6b](../ROADMAP.md#6b-cooked-items) is the decision (2026-11-17) and this
+against the code after 6.5 (what 6.5 changed is said where it matters). M298 to M302 are built (as built: [§14](#14-milestones-in-order)); [ROADMAP.md step 6b](../ROADMAP.md#6b-cooked-items) is the decision (2026-11-17) and this
 is the plan behind it. Where this file and the code disagree about what exists today, the code wins.
 
 **In one paragraph.** A mod's look reaches players today as a Godot resource pack: binary scenes,
@@ -279,7 +279,7 @@ playtest compares what is on the screen.
 | **M299** (**done**, 2026-11-29: as built, below the table) | **Cooked simulation data** | the cooker in the extension writes `.cbitem` with every mod's simulation chunks and sheets (and today's pack inside, for the rest); Publish writes it; the server and the tests read only cooked chunks (no zip folders); `client_item.cfg` names the `.cbitem` | every mod published as `.cbitem`; every test passes reading them |
 | **M300** (**done**, 2026-11-29: as built, below the table; its "Done when" changed: see there) | **Item looks cooked** | meshes, materials, parts; `ItemLook` from cooked data; every item drawn through the RenderingServer, the viewer's own and those lying in the world too; the editor's item preview drawn the same way | a bat, held by 255 players, is no node; each shipped item, cooked, compares equal to its scene |
 | **M301** (**done**, 2026-11-29: as built, below the table) | **Characters cooked** | a character item's skinned meshes, skeleton, sockets; `CharacterLook` from cooked data; the base game's characters through the same cooker (at export) | the critter and the mannequin drawn from cooked data; the character checks pass |
-| **M302** | **Effects** | emitters, lights, sounds (the voice pool), tracks, `create` effects cooked; the reaction scenes (`vfx/`) cooked | the sword's sparks, the bat's glow, the guns' muzzle flashes and every shipped sound from cooked items |
+| **M302** (**done**, 2026-11-29: as built, below the table) | **Effects** | emitters, lights, sounds (the voice pool), tracks, `create` effects cooked; the reaction scenes (`vfx/`) cooked | the sword's sparks, the bat's glow, the guns' muzzle flashes and every shipped sound from cooked items |
 | **M303** | **Reactions on parts** | reactions from the compiled sheet in the mirror, per entity, on part indices and fixed fields; `CbReaction` nodes only in the editor | an item with reactions is no node in the game (a bat held by 255 players: M300's first aim, moved here); the Cue Preview runs the same code, and the editor's item preview draws the cooked look |
 | **M304** | **HUDs cooked** | the `hud` chunk; our code builds the controls | every shipped HUD from cooked data |
 | **M305** | **No packs** | the pack leaves the item; `load_resource_pack` and `check_mod` go for mod content; players' own restyles are cooked items too; the store check (`cb_store`, the reader and budgets on upload) | no Godot loader sees a mod's bytes; the crowd bench's node count is flat |
@@ -340,6 +340,17 @@ Measured (an unattended playtest, two games): 9 items drawn from their looks in 
 What is left out until M302: a character's effects (particles, lights, sounds) and its animations'
 tracks into them or into its items: such a character is drawn from its scene's nodes. None of the
 shipped ones has any.
+
+**M302 as built** (2026-11-29):
+
+| Planned | Built |
+|---|---|
+| emitters, lights, tracks | new part kinds: **emitter** (a `GPUParticles3D`: a fixed list of its and its `ParticleProcessMaterial`'s fields, its colour ramp and scale curve as points, its draw pass's mesh and material), **light** (`OmniLight3D`, `SpotLight3D`: a fixed list), **rules** (a `CbRules`: its sheet, a sheet chunk of the item), **player** (an `AnimationPlayer`: its animations' value tracks on a fixed list of properties: `visible`, `emitting`, `position`, `rotation`, `scale`, `light_energy`, `light_color`). Materials gain `blend_mode` and the particle frames; a mesh part can own its materials (a scene's material local to it: one bat glows, not every bat). The field lists are one mechanism now (material, emitter, light), Godot's own property names; what else a node or resource has set is said, and its look is not complete |
+| sounds (the voice pool) | every `.wav` a project imports as it is (no loop, trim or change) is a sound chunk; the game plays it as `AudioStreamWAV.load_from_buffer` of the checked WAV (E2), its samples (the import's lossy QOA is not copied). **The voice pool is not built**: a reaction's sound is still a node of its own, as before; the pool comes with M303, when reactions leave nodes |
+| `create` effects cooked; the reaction scenes (`vfx/`) cooked | Publish cooks every `res://vfx/*.tscn`; a reaction's `create NAME`, the world's `reactions_*.tscn` (`presentation.gd`) and an item that does more than look (the bat, the sword, the pistol) are **nodes our code builds from the cooked look** (`BuildScene`): no Godot loader reads them. A look still has its nodes until reactions run on parts (M303); a look that only looks is drawn as before (M300). A `CbRules` node reads its sheet from the item. Every cook builds each complete look and compares it with its scene, part by part (places, meshes' arrays, materials, emitters' fields, ramps, curves and draw passes, lights, sheets, animations' keys) |
+| Done when: the sword's sparks, the bat's glow, the guns' muzzle flashes and every shipped sound from cooked items | the bat (its flames, sparks, `slash` animation and its own glowing barrel), the sword's sparks, the pistol and its muzzle flash (`create muzzle_flash`: particles and a light), every other effect scene and every world reactions scene but two, and all 22 shipped sounds come from cooked items; an unattended playtest says so in its log ("built from its item's cooked look", "played from its item's cooked sound"). **Not yet: the rifle**: its scene has eight hand-placed `CbReaction` nodes, which M303 replaces with reactions from its sheet (its `create rifle_flash` builds the flash from the cooked look already) |
+
+Still from the pack after M302: the rifle's scene (its `CbReaction` nodes, M303), the pickup prompts (`CbPromptLabel`, a HUD node: M304) and the grapple's world reactions (its rope is a `CbLinkLook`: M303); a character's effects and tracks (none shipped); a sound imported with a loop, a trim or a change (none shipped). The game's own effects and sounds (`godot/vfx`, `godot/assets`) are ours and stay in its pack.
 
 ## 15. Decisions for the owner
 

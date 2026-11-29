@@ -558,6 +558,9 @@ private:
 	// (M260, look.h's ItemLook). The looks by kind (null: its scene does more, or it has none).
 	bool DrawsWithoutNode( const present::Visual& v );
 	std::shared_ptr<const ItemLook> PlainItemLook( const present::Visual& v );
+	// An item that does more than look, as the nodes our code builds from its cooked look (M302; null:
+	// none cooked, its scene is instantiated).
+	godot::Node3D* CookedItemNodes( const present::Visual& v );
 	void UpdateDrawnItem( uint64_t visual, const present::Visual& v, DrawnItem& item );
 	std::map<std::string, std::shared_ptr<const ItemLook>> m_plainItemLooks;
 	std::unordered_map<uint64_t, std::unique_ptr<DrawnItem>> m_drawnItems;

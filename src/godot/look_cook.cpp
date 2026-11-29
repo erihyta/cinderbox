@@ -8,7 +8,18 @@
 #include "cinderbox_motion.h"	 // CbMotionSet
 #include "cue_rules.h"
 
+#include <godot_cpp/classes/animation.hpp>
+#include <godot_cpp/classes/animation_library.hpp>
+#include <godot_cpp/classes/animation_player.hpp>
 #include <godot_cpp/classes/area3d.hpp>
+#include <godot_cpp/classes/audio_stream_wav.hpp>
+#include <godot_cpp/classes/curve.hpp>
+#include <godot_cpp/classes/curve_texture.hpp>
+#include <godot_cpp/classes/gradient.hpp>
+#include <godot_cpp/classes/gradient_texture1_d.hpp>
+#include <godot_cpp/classes/omni_light3d.hpp>
+#include <godot_cpp/classes/particle_process_material.hpp>
+#include <godot_cpp/classes/spot_light3d.hpp>
 #include <godot_cpp/classes/audio_stream_player3d.hpp>
 #include <godot_cpp/classes/cpu_particles3d.hpp>
 #include <godot_cpp/classes/gpu_particles3d.hpp>
@@ -89,47 +100,6 @@ std::string Utf8( const String& s )
 	return std::string( s.utf8().get_data() );
 }
 
-// The material fields of item_format.h's list, which are Godot's own property names (E4), and their
-// kinds: colours are four numbers (an rgb field writes three of them), the rest one.
-const item::MaterialField kFieldList[] = {
-	item::MaterialField::AlbedoColor,	  item::MaterialField::Metallic,		 item::MaterialField::Roughness,
-	item::MaterialField::EmissionEnabled, item::MaterialField::Emission,		 item::MaterialField::EmissionEnergy,
-	item::MaterialField::Transparency,	  item::MaterialField::AlphaScissor,	 item::MaterialField::ShadingMode,
-	item::MaterialField::CullMode,		  item::MaterialField::BillboardMode,	 item::MaterialField::VertexColorAlbedo,
-	item::MaterialField::NoDepthTest,	  item::MaterialField::RenderPriority,	 item::MaterialField::NormalEnabled,
-	item::MaterialField::NormalScale,
-};
-
-// A field's range, as the reader takes it (item_format.cpp's list).
-void RangeOf( item::MaterialField field, float& lo, float& hi )
-{
-	switch ( field )
-	{
-		case item::MaterialField::EmissionEnergy:
-			lo = 0, hi = 1000;
-			break;
-		case item::MaterialField::Transparency:
-			lo = 0, hi = 4;
-			break;
-		case item::MaterialField::ShadingMode:
-		case item::MaterialField::CullMode:
-			lo = 0, hi = 2;
-			break;
-		case item::MaterialField::BillboardMode:
-			lo = 0, hi = 3;
-			break;
-		case item::MaterialField::RenderPriority:
-			lo = -128, hi = 127;
-			break;
-		case item::MaterialField::NormalScale:
-			lo = -16, hi = 16;
-			break;
-		default:
-			lo = 0, hi = 1;
-			break;
-	}
-}
-
 bool NumbersOf( const Variant& v, std::array<float, 4>& out )
 {
 	switch ( v.get_type() )
@@ -138,6 +108,12 @@ bool NumbersOf( const Variant& v, std::array<float, 4>& out )
 		{
 			const Color c = v;
 			out = { float( c.r ), float( c.g ), float( c.b ), float( c.a ) };
+			return true;
+		}
+		case Variant::VECTOR3:
+		{
+			const Vector3 x = v;
+			out = { float( x.x ), float( x.y ), float( x.z ), 0 };
 			return true;
 		}
 		case Variant::BOOL:
@@ -154,12 +130,14 @@ bool NumbersOf( const Variant& v, std::array<float, 4>& out )
 	}
 }
 
-Variant ValueOf( const Variant& like, const std::array<float, 4>& n, bool rgb )
+Variant ValueOf( const Variant& like, const std::array<float, 4>& n, size_t channels )
 {
 	switch ( like.get_type() )
 	{
 		case Variant::COLOR:
-			return Color( n[0], n[1], n[2], rgb ? 1.0f : n[3] );
+			return Color( n[0], n[1], n[2], channels == 3 ? 1.0f : n[3] );
+		case Variant::VECTOR3:
+			return Vector3( n[0], n[1], n[2] );
 		case Variant::BOOL:
 			return n[0] != 0.0f;
 		case Variant::INT:
@@ -169,11 +147,165 @@ Variant ValueOf( const Variant& like, const std::array<float, 4>& n, bool rgb )
 	}
 }
 
+// The object a field of a list is a property of, and the property's name: an emitter's "process:"
+// fields are its ParticleProcessMaterial's (M302).
+Object* FieldOwner( Object* holder, const item::FieldSpec& spec, String& property )
+{
+	property = String( spec.name );
+	if ( holder != nullptr && property.begins_with( "process:" ) )
+	{
+		property = property.substr( 8 );
+		auto* particles = Object::cast_to<GPUParticles3D>( holder );
+		Ref<Material> process = particles != nullptr ? particles->get_process_material() : Ref<Material>();
+		return Object::cast_to<ParticleProcessMaterial>( process.ptr() );
+	}
+	return holder;
+}
+
+Variant FieldGet( Object* holder, const item::FieldSpec& spec )
+{
+	String property;
+	Object* owner = FieldOwner( holder, spec, property );
+	return owner != nullptr ? owner->get( property ) : Variant();
+}
+
+// The list's fields `holder` has otherwise than `fresh` (the same class, as nobody set it); a value
+// past the list's range is clamped and said. `mapped` gets the properties the list covers.
+std::vector<item::FieldValue> CookFields( item::FieldKind kind, Object* holder, Object* fresh, std::set<String>& mapped, const String& where,
+										  PackedStringArray& left )
+{
+	std::vector<item::FieldValue> out;
+	for ( const item::FieldSpec& spec : item::FieldList( kind ) )
+	{
+		String property;
+		FieldOwner( holder, spec, property );
+		mapped.insert( property );
+		if ( spec.channels == 0 )
+		{
+			continue; // (a texture: said with the other properties when it is set)
+		}
+		const Variant value = FieldGet( holder, spec );
+		if ( value == FieldGet( fresh, spec ) )
+		{
+			continue;
+		}
+		item::FieldValue cooked;
+		cooked.field = spec.id;
+		if ( NumbersOf( value, cooked.numbers ) == false )
+		{
+			left.push_back( where + String( ": its " ) + property );
+			continue;
+		}
+		for ( size_t c = 0; c < spec.channels; ++c )
+		{
+			float& v = cooked.numbers[c];
+			if ( std::isfinite( v ) == false || v < spec.lo || v > spec.hi || ( spec.integral && v != std::floor( v ) ) )
+			{
+				left.push_back( where + String( ": its " ) + property + String( " is out of " ) + String::num( spec.lo ) + String( " to " ) +
+								String::num( spec.hi ) );
+				v = std::isfinite( v ) ? std::clamp( spec.integral ? std::round( v ) : v, spec.lo, spec.hi ) : spec.lo;
+			}
+		}
+		out.push_back( cooked );
+	}
+	return out;
+}
+
+void SetFields( item::FieldKind kind, Object* holder, const std::vector<item::FieldValue>& values )
+{
+	for ( const item::FieldValue& value : values )
+	{
+		const item::FieldSpec* spec = item::FieldOf( kind, value.field );
+		String property;
+		Object* owner = spec != nullptr ? FieldOwner( holder, *spec, property ) : nullptr;
+		if ( owner != nullptr )
+		{
+			owner->set( property, ValueOf( owner->get( property ), value.numbers, spec->channels ) );
+		}
+	}
+}
+
+// What of a list's fields two objects have otherwise (the scene's, and one built from cooked data).
+void CompareFieldList( item::FieldKind kind, Object* want, Object* have, const String& which, PackedStringArray& out )
+{
+	for ( const item::FieldSpec& spec : item::FieldList( kind ) )
+	{
+		if ( spec.channels == 0 )
+		{
+			continue;
+		}
+		std::array<float, 4> x{}, y{};
+		NumbersOf( FieldGet( want, spec ), x );
+		NumbersOf( FieldGet( have, spec ), y );
+		bool same = true;
+		for ( size_t c = 0; c < spec.channels; ++c )
+		{
+			same = same && std::fabs( x[c] - y[c] ) <= 1e-6f * std::max( 1.0f, std::fabs( x[c] ) );
+		}
+		if ( same == false )
+		{
+			out.push_back( which + String( spec.name ) );
+		}
+	}
+}
+
+// What `holder` stores that the list does not cover and a fresh one of its class has otherwise: said.
+void OtherProperties( Object* holder, Object* fresh, const std::set<String>& mapped, const String& where, PackedStringArray& left )
+{
+	static const char* const kAlways[] = { "resource_local_to_scene", "resource_name", "resource_path", "resource_scene_unique_id", "script",
+										   "transform", "visible", "name", "owner", "unique_name_in_owner", "scene_file_path", "editor_description" };
+	const TypedArray<Dictionary> properties = holder->get_property_list();
+	for ( int64_t i = 0; i < properties.size(); ++i )
+	{
+		const Dictionary property = properties[i];
+		const String name = property.get( "name", "" );
+		if ( ( int64_t( property.get( "usage", 0 ) ) & PROPERTY_USAGE_STORAGE ) == 0 || mapped.count( name ) != 0 ||
+			 std::any_of( std::begin( kAlways ), std::end( kAlways ), [&]( const char* a ) { return name == String( a ); } ) )
+		{
+			continue;
+		}
+		if ( holder->get( name ) != fresh->get( name ) )
+		{
+			left.push_back( where + String( ": its " ) + name );
+		}
+	}
+}
+
 // What a material's properties are when nobody set them.
 Ref<StandardMaterial3D>& FreshSlot()
 {
 	static Ref<StandardMaterial3D> fresh; // (let go in cooked_looks::Clear, before Godot is)
 	return fresh;
+}
+
+// The nodes and resources as nobody set them (M302), each made once; let go in cooked_looks::Clear.
+struct Fresher
+{
+	GPUParticles3D* particles = nullptr;
+	Ref<ParticleProcessMaterial> process;
+	OmniLight3D* omni = nullptr;
+	SpotLight3D* spot = nullptr;
+};
+Fresher& Freshest()
+{
+	static Fresher f;
+	if ( f.particles == nullptr )
+	{
+		f.particles = memnew( GPUParticles3D );
+		f.process.instantiate();
+		f.particles->set_process_material( f.process );
+		f.omni = memnew( OmniLight3D );
+		f.spot = memnew( SpotLight3D );
+	}
+	return f;
+}
+void LetGoOfFreshest()
+{
+	Fresher& f = Freshest();
+	memdelete( f.particles );
+	memdelete( f.omni );
+	memdelete( f.spot );
+	f = Fresher{};
 }
 
 const Ref<StandardMaterial3D>& Fresh()
@@ -187,6 +319,11 @@ const Ref<StandardMaterial3D>& Fresh()
 }
 
 } // namespace
+
+namespace
+{
+void CookPlayer( AnimationPlayer* player, item::Part& part, const String& path, PackedStringArray& left );
+}
 
 bool RulesDoSomething( const String& text )
 {
@@ -380,57 +517,14 @@ uint16_t LookCooker::MaterialChunk( const Ref<Material>& material, const std::st
 		m_materials[int64_t( material->get_instance_id() )] = item::kNoChunk;
 		return item::kNoChunk;
 	}
-	const Ref<StandardMaterial3D>& fresh = Fresh();
 	item::Material cooked;
 	std::set<String> mapped;
-	for ( item::MaterialField field : kFieldList )
+	for ( const item::FieldValue& v : CookFields( item::FieldKind::Material, standard, Fresh().ptr(), mapped, where + String( "'s material" ), leftOut ) )
 	{
-		const String name = item::MaterialFieldName( field );
-		mapped.insert( name );
-		const Variant value = standard->get( name );
-		if ( value == fresh->get( name ) )
-		{
-			continue;
-		}
-		item::MaterialValue cookedValue;
-		cookedValue.field = field;
-		if ( NumbersOf( value, cookedValue.numbers ) == false )
-		{
-			continue;
-		}
-		float lo, hi;
-		RangeOf( field, lo, hi );
-		const size_t channels = value.get_type() == Variant::COLOR ? ( field == item::MaterialField::Emission ? 3 : 4 ) : 1;
-		for ( size_t c = 0; c < channels; ++c )
-		{
-			float& v = cookedValue.numbers[c];
-			if ( std::isfinite( v ) == false || v < lo || v > hi )
-			{
-				leftOut.push_back( where + String( ": its material's " ) + name + String( " is past " ) + String::num( hi ) );
-				v = std::isfinite( v ) ? std::clamp( v, lo, hi ) : lo;
-			}
-		}
-		cooked.fields.push_back( cookedValue );
+		cooked.fields.push_back( { item::MaterialField( v.field ), v.numbers } );
 	}
 	// Every other property as a fresh material has it, or it is not drawn as the scene has it.
-	for ( const String& resource : { "resource_local_to_scene", "resource_name", "resource_path", "resource_scene_unique_id", "script" } )
-	{
-		mapped.insert( resource );
-	}
-	const TypedArray<Dictionary> properties = standard->get_property_list();
-	for ( int64_t i = 0; i < properties.size(); ++i )
-	{
-		const Dictionary property = properties[i];
-		const String name = property.get( "name", "" );
-		if ( ( int64_t( property.get( "usage", 0 ) ) & PROPERTY_USAGE_STORAGE ) == 0 || mapped.count( name ) != 0 )
-		{
-			continue;
-		}
-		if ( standard->get( name ) != fresh->get( name ) )
-		{
-			leftOut.push_back( where + String( ": its material's " ) + name );
-		}
-	}
+	OtherProperties( standard, Fresh().ptr(), mapped, where + String( "'s material" ), leftOut );
 	item::Chunk chunk;
 	chunk.kind = item::ChunkKind::Material;
 	chunk.name = base + "/material" + std::to_string( m_count++ );
@@ -446,6 +540,9 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 	item::Look look;
 	look.carried = ToArray( CbItem::CarryFrameUnder( root ) );
 	PackedStringArray left;
+	bool moves = false; // (something in it reacts, emits, lights or plays: not still)
+	std::map<Node*, int> partOf;
+	std::vector<std::pair<size_t, AnimationPlayer*>> players;
 	// A part a node, parents first (in the scene's order); what is the simulation's is no part of the
 	// look (its body's shapes, its motions); what a look cannot hold is left out, with what is under it.
 	std::function<void( Node*, int, Node* )> walk = [&]( Node* n, int parent, Node* parentNode ) {
@@ -460,17 +557,26 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 		{
 			return; // (the simulation's)
 		}
-		if ( auto* rules = Object::cast_to<CbRules>( n ) )
-		{
-			if ( RulesDoSomething( rules->SheetText() ) )
-			{
-				left.push_back( path + String( " reacts or predicts" ) );
-			}
-			return;
-		}
 		item::Part part;
 		part.name = Utf8( n->get_name() );
 		part.parent = int16_t( parent );
+		if ( auto* rules = Object::cast_to<CbRules>( n ) )
+		{
+			// Its sheet (a sheet chunk of the item, by its path): a part since M302.
+			const String sheet = rules->get_sheet();
+			if ( sheet.is_empty() )
+			{
+				return;
+			}
+			if ( n == root || n->get_child_count() > 0 )
+			{
+				left.push_back( path + String( ": rules with nodes under them, or at the scene's root" ) );
+				return;
+			}
+			part.kind = item::PartKind::Rules;
+			part.sheet = Utf8( sheet );
+			moves = moves || RulesDoSomething( rules->SheetText() );
+		}
 		if ( auto* spatial = Object::cast_to<Node3D>( n ) )
 		{
 			part.visible = spatial->is_visible();
@@ -493,6 +599,9 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 					Ref<Material> material = all.is_valid() ? all : mi->get_surface_override_material( s );
 					material = material.is_valid() ? material : mesh->surface_get_material( s );
 					part.materials.push_back( MaterialChunk( material, base, path, left ) );
+					// (A material local to its scene is each instance's own: a reaction that changes one
+					// bat's glow changes no other's.)
+					part.ownMaterials = part.ownMaterials || ( material.is_valid() && material->is_local_to_scene() );
 				}
 				// (Trailing defaults are the mesh's own: the same.)
 				while ( part.materials.empty() == false && part.materials.back() == item::kNoChunk )
@@ -514,14 +623,43 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 			part.kind = item::PartKind::Bone;
 			part.bone = Utf8( bone->get_bone_name() );
 		}
-		else if ( n != root && Object::cast_to<Marker3D>( n ) == nullptr && n->get_class() != String( "Node3D" ) && n->get_class() != String( "Node" ) )
+		else if ( auto* particles = Object::cast_to<GPUParticles3D>( n ) )
 		{
+			CookEmitter( particles, part, name, path, left );
+			moves = true;
+		}
+		else if ( Object::cast_to<OmniLight3D>( n ) != nullptr || Object::cast_to<SpotLight3D>( n ) != nullptr )
+		{
+			part.kind = item::PartKind::Light;
+			part.lightKind = Object::cast_to<SpotLight3D>( n ) != nullptr ? 1 : 0;
+			Object* fresh = part.lightKind == 1 ? static_cast<Object*>( Freshest().spot ) : static_cast<Object*>( Freshest().omni );
+			std::set<String> mapped;
+			part.fields = CookFields( item::FieldKind::Light, n, fresh, mapped, path, left );
+			OtherProperties( n, fresh, mapped, path, left );
+			moves = true;
+		}
+		else if ( auto* player = Object::cast_to<AnimationPlayer>( n ) )
+		{
+			part.kind = item::PartKind::Player;
+			CookPlayer( player, part, path, left );
+			players.emplace_back( look.parts.size(), player );
+			moves = true;
+		}
+		else if ( Object::cast_to<CbRules>( n ) != nullptr )
+		{
+		}
+		else if ( Object::cast_to<Marker3D>( n ) == nullptr && n->get_class() != String( "Node3D" ) && n->get_class() != String( "Node" ) &&
+				  ( n != root || Object::cast_to<CbItem>( n ) == nullptr ) )
+		{
+			// (Built as a Node3D, a node of another class would lose what it is: a prompt's label, a
+			// link's look. The scene's root may be its CbItem: what is carried where is the look's.)
 			left.push_back( path + String( " (" ) + n->get_class() + String( ")" ) );
 			return;
 		}
 		// Its place in its parent part's frame (as the scene's nodes have it, any node between too).
 		part.transform = ToArray( n == root ? Transform3D() : InFrameOf( parentNode, n ) );
 		const int index = int( look.parts.size() );
+		partOf[n] = index;
 		look.parts.push_back( std::move( part ) );
 		for ( int i = 0; i < n->get_child_count(); ++i )
 		{
@@ -529,7 +667,29 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 		}
 	};
 	walk( root, -1, nullptr );
+	// A player's tracks start at its root node (its parent, as a rule): a part.
+	for ( const auto& [index, player] : players )
+	{
+		Node* from = player->get_node_or_null( player->get_root_node() );
+		auto found = from != nullptr ? partOf.find( from ) : partOf.end();
+		if ( found == partOf.end() )
+		{
+			left.push_back( String( root->get_path_to( player ) ) + String( ": its root is no part of the look" ) );
+			continue;
+		}
+		look.parts[index].playerRoot = int16_t( found->second );
+	}
 	look.complete = left.is_empty();
+	look.still = moves == false;
+	if ( look.parts.empty() )
+	{
+		// (Not even its root: no look; it stays its scene.)
+		for ( const String& line : left )
+		{
+			leftOut.push_back( String::utf8( name.c_str() ) + String( ": " ) + line );
+		}
+		return;
+	}
 	item::Chunk chunk;
 	chunk.kind = item::ChunkKind::Look;
 	chunk.name = name;
@@ -875,11 +1035,12 @@ Ref<StandardMaterial3D> BuildMaterial( const item::Material& material )
 {
 	Ref<StandardMaterial3D> out;
 	out.instantiate();
+	std::vector<item::FieldValue> fields;
 	for ( const item::MaterialValue& value : material.fields )
 	{
-		const String name = item::MaterialFieldName( value.field );
-		out->set( name, ValueOf( out->get( name ), value.numbers, value.field == item::MaterialField::Emission ) );
+		fields.push_back( { uint16_t( value.field ), value.numbers } );
 	}
+	SetFields( item::FieldKind::Material, out.ptr(), fields );
 	return out;
 }
 
@@ -892,7 +1053,9 @@ std::shared_ptr<ItemLook> ItemLook::FromCooked( const item::Item& cooked, size_t
 	}
 	auto look = std::make_shared<ItemLook>();
 	look->m_inCarriedFrame = FromArray( source->carried ).affine_inverse();
-	look->m_why = source->complete ? String() : String( "its scene does more than its cooked look holds" );
+	look->m_why = source->complete == false ? String( "its scene does more than its cooked look holds" )
+				  : source->still == false	 ? String( "it reacts, emits, lights or plays (drawn as nodes built from its look)" )
+											 : String();
 	std::vector<Transform3D> places( source->parts.size() );
 	std::vector<bool> shown( source->parts.size() );
 	std::vector<String> paths( source->parts.size() );
@@ -1102,38 +1265,7 @@ PackedStringArray CompareLook( Node* root, const ItemLook& look, bool complete )
 				}
 				continue;
 			}
-			if ( drawn.is_null() )
-			{
-				// (A material of nothing but defaults draws as no material: the same.)
-				bool plain = true;
-				for ( item::MaterialField field : kFieldList )
-				{
-					plain = plain && standard->get( item::MaterialFieldName( field ) ) == Fresh()->get( item::MaterialFieldName( field ) );
-				}
-				if ( plain == false )
-				{
-					out.push_back( which + String( "its material is not drawn" ) );
-				}
-				continue;
-			}
-			for ( item::MaterialField field : kFieldList )
-			{
-				const String name = item::MaterialFieldName( field );
-				Variant want = standard->get( name ), have = drawn->get( name );
-				if ( want.get_type() == Variant::COLOR && field == item::MaterialField::Emission )
-				{
-					Color w = want, h = have;
-					w.a = h.a = 1.0f;
-					want = w, have = h;
-				}
-				std::array<float, 4> x{}, y{};
-				NumbersOf( want, x );
-				NumbersOf( have, y );
-				if ( std::fabs( x[0] - y[0] ) > 1e-6f || std::fabs( x[1] - y[1] ) > 1e-6f || std::fabs( x[2] - y[2] ) > 1e-6f || std::fabs( x[3] - y[3] ) > 1e-6f )
-				{
-					out.push_back( which + String( "its material's " ) + name );
-				}
-			}
+			CompareFieldList( item::FieldKind::Material, standard, drawn.is_valid() ? drawn.ptr() : Fresh().ptr(), which + String( "its material: " ), out );
 		}
 	}
 	if ( complete )
@@ -1378,23 +1510,9 @@ void CompareArrays( const Ref<Mesh>& want, const Ref<Mesh>& have, int32_t s, con
 
 void CompareFields( const Ref<Material>& want, const Ref<Material>& have, const String& which, PackedStringArray& out )
 {
-	auto* a = Object::cast_to<StandardMaterial3D>( want.ptr() );
-	auto* b = Object::cast_to<StandardMaterial3D>( have.ptr() );
-	for ( item::MaterialField field : kFieldList )
-	{
-		const String name = item::MaterialFieldName( field );
-		std::array<float, 4> x{}, y{};
-		NumbersOf( a != nullptr ? a->get( name ) : Fresh()->get( name ), x );
-		NumbersOf( b != nullptr ? b->get( name ) : Fresh()->get( name ), y );
-		if ( field == item::MaterialField::Emission )
-		{
-			x[3] = y[3] = 1.0f;
-		}
-		if ( std::fabs( x[0] - y[0] ) > 1e-6f || std::fabs( x[1] - y[1] ) > 1e-6f || std::fabs( x[2] - y[2] ) > 1e-6f || std::fabs( x[3] - y[3] ) > 1e-6f )
-		{
-			out.push_back( which + String( "its material's " ) + name );
-		}
-	}
+	Object* a = want.is_valid() ? static_cast<Object*>( want.ptr() ) : Fresh().ptr();
+	Object* b = have.is_valid() ? static_cast<Object*>( have.ptr() ) : Fresh().ptr();
+	CompareFieldList( item::FieldKind::Material, a, b, which + String( "its material: " ), out );
 }
 
 } // namespace
@@ -1551,6 +1669,582 @@ std::shared_ptr<CharacterLook> CharacterLook::FromScene( Node* root, const anim:
 	return look;
 }
 
+// --- Effects: emitters, lights, rules, players (M302) ---------------------------------------------
+
+namespace
+{
+
+// A track's path's part ("Model/Sparks", "."): names a part can have.
+bool TrackTarget( const String& target )
+{
+	if ( target == String( "." ) )
+	{
+		return true;
+	}
+	for ( const String& piece : target.split( "/" ) )
+	{
+		const std::string name = Utf8( piece );
+		if ( name.empty() || name.size() > item::kMaxName ||
+			 std::any_of( name.begin(), name.end(), []( char c ) {
+				 return ( ( c >= 'a' && c <= 'z' ) || ( c >= 'A' && c <= 'Z' ) || ( c >= '0' && c <= '9' ) || c == '_' || c == '-' || c == ' ' ) == false;
+			 } ) )
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void CookPlayer( AnimationPlayer* player, item::Part& part, const String& path, PackedStringArray& left )
+{
+	if ( String( player->get_autoplay() ).is_empty() == false || player->get_speed_scale() != 1.0 )
+	{
+		left.push_back( path + String( ": its autoplay or speed" ) );
+	}
+	const PackedStringArray names = player->get_animation_list();
+	for ( const String& name : names )
+	{
+		Ref<Animation> animation = player->get_animation( name );
+		if ( animation.is_null() || name.contains( "/" ) || name.length() > int64_t( item::kMaxName ) )
+		{
+			left.push_back( path + String( ": the animation " ) + name + String( " (one of another library, or its name)" ) );
+			continue;
+		}
+		item::Animation out;
+		out.name = Utf8( name );
+		out.length = float( animation->get_length() );
+		out.loop = uint8_t( std::clamp<int64_t>( int64_t( animation->get_loop_mode() ), 0, 2 ) );
+		for ( int32_t t = 0; t < animation->get_track_count(); ++t )
+		{
+			const String trackPath = String( animation->track_get_path( t ) );
+			const String which = path + String( ": " ) + name + String( ": " ) + trackPath + String( ": " );
+			const int colon = trackPath.find( ":" );
+			const String target = colon >= 0 ? trackPath.substr( 0, colon ) : trackPath;
+			const String property = colon >= 0 ? trackPath.substr( colon + 1 ) : String();
+			const item::TrackProperty* known = item::TrackPropertyNamed( Utf8( property ) );
+			if ( animation->track_get_type( t ) != Animation::TYPE_VALUE || known == nullptr || TrackTarget( target ) == false ||
+				 animation->track_is_enabled( t ) == false || animation->track_get_interpolation_loop_wrap( t ) == false )
+			{
+				left.push_back( which + String( "a track of values of the list (visible, emitting, position, rotation, scale, light_energy, light_color) only" ) );
+				continue;
+			}
+			item::Track track;
+			track.target = Utf8( target );
+			track.property = known->id;
+			track.interpolation = uint8_t( std::clamp<int64_t>( int64_t( animation->track_get_interpolation_type( t ) ), 0, 4 ) );
+			track.update = uint8_t( std::clamp<int64_t>( int64_t( animation->value_track_get_update_mode( t ) ), 0, 2 ) );
+			bool fits = true;
+			for ( int32_t k = 0; k < animation->track_get_key_count( t ); ++k )
+			{
+				std::array<float, 4> n{};
+				fits = fits && NumbersOf( animation->track_get_key_value( t, k ), n );
+				track.times.push_back( float( animation->track_get_key_time( t, k ) ) );
+				for ( size_t c = 0; c < known->channels; ++c )
+				{
+					fits = fits && std::isfinite( n[c] ) && n[c] >= known->lo && n[c] <= known->hi;
+					track.values.push_back( std::isfinite( n[c] ) ? std::clamp( n[c], known->lo, known->hi ) : known->lo );
+				}
+				track.transitions.push_back( std::clamp( float( animation->track_get_key_transition( t, k ) ), -1000.0f, 1000.0f ) );
+			}
+			if ( fits == false )
+			{
+				left.push_back( which + String( "a key out of its property's range" ) );
+			}
+			out.tracks.push_back( std::move( track ) );
+		}
+		part.animations.push_back( std::move( out ) );
+	}
+}
+
+Variant TrackValue( const item::TrackProperty& property, const float* n )
+{
+	if ( property.integral )
+	{
+		return n[0] != 0.0f;
+	}
+	if ( property.channels == 3 )
+	{
+		return property.color ? Variant( Color( n[0], n[1], n[2] ) ) : Variant( Vector3( n[0], n[1], n[2] ) );
+	}
+	return double( n[0] );
+}
+
+Ref<AnimationLibrary> BuildLibrary( const item::Part& part )
+{
+	Ref<AnimationLibrary> library;
+	library.instantiate();
+	for ( const item::Animation& a : part.animations )
+	{
+		Ref<Animation> animation;
+		animation.instantiate();
+		animation->set_length( a.length );
+		animation->set_loop_mode( Animation::LoopMode( a.loop ) );
+		for ( const item::Track& track : a.tracks )
+		{
+			const item::TrackProperty* property = item::TrackPropertyOf( track.property );
+			if ( property == nullptr )
+			{
+				continue;
+			}
+			const int32_t t = animation->add_track( Animation::TYPE_VALUE );
+			animation->track_set_path( t, NodePath( String::utf8( track.target.c_str() ) + String( ":" ) + String( property->name ) ) );
+			animation->track_set_interpolation_type( t, Animation::InterpolationType( track.interpolation ) );
+			animation->value_track_set_update_mode( t, Animation::UpdateMode( track.update ) );
+			for ( size_t k = 0; k < track.times.size(); ++k )
+			{
+				animation->track_insert_key( t, track.times[k], TrackValue( *property, &track.values[k * property->channels] ), track.transitions[k] );
+			}
+		}
+		library->add_animation( StringName( String::utf8( a.name.c_str() ) ), animation );
+	}
+	return library;
+}
+
+// The part paths of a look ("." its root), as its parts name them.
+std::vector<String> PartPaths( const item::Look& look )
+{
+	std::vector<String> paths( look.parts.size() );
+	for ( size_t i = 0; i < look.parts.size(); ++i )
+	{
+		const item::Part& part = look.parts[i];
+		const String name = String::utf8( part.name.c_str() );
+		paths[i] = part.parent < 0 ? String( "." ) : part.parent == 0 ? name : paths[size_t( part.parent )] + String( "/" ) + name;
+	}
+	return paths;
+}
+
+} // namespace
+
+void LookCooker::CookEmitter( GPUParticles3D* particles, item::Part& part, const std::string& base, const String& path, PackedStringArray& left )
+{
+	part.kind = item::PartKind::Emitter;
+	part.castShadow = uint8_t( std::clamp<int64_t>( int64_t( particles->get_cast_shadows_setting() ), 0, 3 ) );
+	Fresher& fresh = Freshest();
+	auto* process = Object::cast_to<ParticleProcessMaterial>( particles->get_process_material().ptr() );
+	if ( process == nullptr )
+	{
+		left.push_back( path + String( ": its process material is not a ParticleProcessMaterial" ) );
+		return;
+	}
+	std::set<String> mapped = { "process_material", "draw_passes", "draw_pass_1", "cast_shadow" };
+	part.fields = CookFields( item::FieldKind::Emitter, particles, fresh.particles, mapped, path, left );
+	OtherProperties( particles, fresh.particles, mapped, path, left );
+	mapped.insert( "color_ramp" );
+	mapped.insert( "scale_curve" );
+	OtherProperties( process, fresh.process.ptr(), mapped, path + String( "'s process material" ), left );
+	// Its colour over its life, and its scale.
+	if ( Ref<Texture2D> ramp = process->get_color_ramp(); ramp.is_valid() )
+	{
+		auto* texture = Object::cast_to<GradientTexture1D>( ramp.ptr() );
+		Ref<Gradient> gradient = texture != nullptr ? texture->get_gradient() : Ref<Gradient>();
+		if ( gradient.is_null() || texture->get_width() != 256 || texture->is_using_hdr() || int( gradient->get_interpolation_color_space() ) != 0 ||
+			 gradient->get_point_count() > 64 )
+		{
+			left.push_back( path + String( ": its colour ramp (a GradientTexture1D of 256, at most 64 points, sRGB)" ) );
+		}
+		else
+		{
+			part.rampInterpolation = uint8_t( std::clamp<int64_t>( int64_t( gradient->get_interpolation_mode() ), 0, 2 ) );
+			for ( int32_t k = 0; k < gradient->get_point_count(); ++k )
+			{
+				const Color c = gradient->get_color( k );
+				part.ramp.push_back( { float( gradient->get_offset( k ) ), { float( c.r ), float( c.g ), float( c.b ), float( c.a ) } } );
+			}
+		}
+	}
+	if ( Ref<Texture2D> scale = process->get_param_texture( ParticleProcessMaterial::PARAM_SCALE ); scale.is_valid() )
+	{
+		auto* texture = Object::cast_to<CurveTexture>( scale.ptr() );
+		Ref<Curve> curve = texture != nullptr ? texture->get_curve() : Ref<Curve>();
+		if ( curve.is_null() || texture->get_width() != 256 || int( texture->get_texture_mode() ) != 0 || curve->get_point_count() > 64 ||
+			 curve->get_min_domain() != 0.0f || curve->get_max_domain() != 1.0f || curve->get_bake_resolution() != 100 )
+		{
+			left.push_back( path + String( ": its scale curve (a CurveTexture of 256, at most 64 points, from 0 to 1)" ) );
+		}
+		else
+		{
+			part.curveMin = float( curve->get_min_value() );
+			part.curveMax = float( curve->get_max_value() );
+			for ( int32_t k = 0; k < curve->get_point_count(); ++k )
+			{
+				const Vector2 at = curve->get_point_position( k );
+				part.curve.push_back( { float( at.x ), float( at.y ), float( curve->get_point_left_tangent( k ) ), float( curve->get_point_right_tangent( k ) ),
+										uint8_t( curve->get_point_left_mode( k ) ), uint8_t( curve->get_point_right_mode( k ) ) } );
+			}
+		}
+	}
+	// Its draw pass: a mesh and the mesh's material.
+	if ( particles->get_draw_passes() > 1 )
+	{
+		left.push_back( path + String( ": more than one draw pass" ) );
+	}
+	if ( Ref<Mesh> mesh = particles->get_draw_pass_mesh( 0 ); mesh.is_valid() )
+	{
+		part.drawMesh = MeshChunk( mesh, base, path + String( "'s draw pass" ), left );
+		part.drawMaterial = mesh->get_surface_count() > 0 ? MaterialChunk( mesh->surface_get_material( 0 ), base, path + String( "'s draw pass" ), left ) : item::kNoChunk;
+		if ( mesh->get_surface_count() > 1 )
+		{
+			left.push_back( path + String( ": its draw pass has more than one surface" ) );
+		}
+	}
+}
+
+Node* BuildScene( const item::Item& cooked, size_t lookChunk, CookedResources& resources )
+{
+	const item::Look* look = lookChunk < cooked.chunks.size() ? std::get_if<item::Look>( &cooked.chunks[lookChunk].read ) : nullptr;
+	if ( look == nullptr || look->parts.empty() )
+	{
+		return nullptr;
+	}
+	auto meshOf = [&]( uint16_t chunk ) -> Ref<ArrayMesh> {
+		Ref<ArrayMesh>& mesh = resources.meshes[chunk];
+		if ( mesh.is_null() )
+		{
+			if ( const item::Mesh* arrays = chunk < cooked.chunks.size() ? std::get_if<item::Mesh>( &cooked.chunks[chunk].read ) : nullptr )
+			{
+				mesh = BuildMesh( *arrays );
+			}
+		}
+		return mesh;
+	};
+	auto materialOf = [&]( uint16_t chunk ) -> Ref<StandardMaterial3D> {
+		if ( chunk == item::kNoChunk )
+		{
+			return Ref<StandardMaterial3D>();
+		}
+		Ref<StandardMaterial3D>& material = resources.materials[chunk];
+		if ( material.is_null() )
+		{
+			if ( const item::Material* fields = chunk < cooked.chunks.size() ? std::get_if<item::Material>( &cooked.chunks[chunk].read ) : nullptr )
+			{
+				material = BuildMaterial( *fields );
+			}
+		}
+		return material;
+	};
+	std::vector<Node*> nodes( look->parts.size(), nullptr );
+	for ( size_t i = 0; i < look->parts.size(); ++i )
+	{
+		const item::Part& part = look->parts[i];
+		Node* n = nullptr;
+		switch ( part.kind )
+		{
+			case item::PartKind::Mesh:
+			{
+				auto* mi = memnew( MeshInstance3D );
+				Ref<ArrayMesh> mesh = meshOf( part.mesh );
+				mi->set_mesh( mesh );
+				for ( size_t s = 0; s < part.materials.size() && mesh.is_valid() && int32_t( s ) < mesh->get_surface_count(); ++s )
+				{
+					Ref<StandardMaterial3D> material = materialOf( part.materials[s] );
+					if ( material.is_valid() && part.ownMaterials )
+					{
+						material = material->duplicate();
+					}
+					mi->set_surface_override_material( int32_t( s ), material );
+				}
+				mi->set_cast_shadows_setting( GeometryInstance3D::ShadowCastingSetting( part.castShadow ) );
+				mi->set_layer_mask( part.layers );
+				n = mi;
+				break;
+			}
+			case item::PartKind::Bone:
+			{
+				auto* attachment = memnew( BoneAttachment3D );
+				attachment->set_bone_name( String::utf8( part.bone.c_str() ) );
+				n = attachment;
+				break;
+			}
+			case item::PartKind::Emitter:
+			{
+				auto* particles = memnew( GPUParticles3D );
+				const uint32_t key = uint32_t( lookChunk ) << 16 | uint32_t( i );
+				Ref<ParticleProcessMaterial>& process = resources.processes[key];
+				if ( process.is_null() )
+				{
+					// (Shared by every instance of the scene, as its sub-resources are.)
+					process.instantiate();
+					if ( part.ramp.empty() == false )
+					{
+						Ref<Gradient> gradient;
+						gradient.instantiate();
+						PackedFloat32Array offsets;
+						PackedColorArray colors;
+						for ( const item::ColorPoint& point : part.ramp )
+						{
+							offsets.push_back( point.offset );
+							colors.push_back( Color( point.color[0], point.color[1], point.color[2], point.color[3] ) );
+						}
+						gradient->set_offsets( offsets );
+						gradient->set_colors( colors );
+						gradient->set_interpolation_mode( Gradient::InterpolationMode( part.rampInterpolation ) );
+						Ref<GradientTexture1D> texture;
+						texture.instantiate();
+						texture->set_gradient( gradient );
+						process->set_color_ramp( texture );
+					}
+					if ( part.curve.empty() == false )
+					{
+						Ref<Curve> curve;
+						curve.instantiate();
+						curve->set_min_value( part.curveMin );
+						curve->set_max_value( part.curveMax );
+						for ( const item::CurvePoint& point : part.curve )
+						{
+							curve->add_point( Vector2( point.x, point.y ), point.left, point.right, Curve::TangentMode( point.leftMode ),
+											  Curve::TangentMode( point.rightMode ) );
+						}
+						Ref<CurveTexture> texture;
+						texture.instantiate();
+						texture->set_curve( curve );
+						process->set_param_texture( ParticleProcessMaterial::PARAM_SCALE, texture );
+					}
+				}
+				particles->set_process_material( process );
+				SetFields( item::FieldKind::Emitter, particles, part.fields );
+				if ( part.drawMesh != item::kNoChunk )
+				{
+					Ref<ArrayMesh>& draw = resources.drawMeshes[uint32_t( part.drawMesh ) << 16 | part.drawMaterial];
+					if ( draw.is_null() )
+					{
+						// (Its own copy of the mesh: a draw pass's material is its mesh's.)
+						if ( const item::Mesh* arrays = std::get_if<item::Mesh>( &cooked.chunks[part.drawMesh].read ) )
+						{
+							draw = BuildMesh( *arrays );
+							if ( draw->get_surface_count() > 0 )
+							{
+								draw->surface_set_material( 0, materialOf( part.drawMaterial ) );
+							}
+						}
+					}
+					particles->set_draw_passes( 1 );
+					particles->set_draw_pass_mesh( 0, draw );
+				}
+				particles->set_cast_shadows_setting( GeometryInstance3D::ShadowCastingSetting( part.castShadow ) );
+				n = particles;
+				break;
+			}
+			case item::PartKind::Light:
+			{
+				Light3D* light = part.lightKind == 1 ? static_cast<Light3D*>( memnew( SpotLight3D ) ) : static_cast<Light3D*>( memnew( OmniLight3D ) );
+				SetFields( item::FieldKind::Light, light, part.fields );
+				n = light;
+				break;
+			}
+			case item::PartKind::Rules:
+			{
+				auto* rules = memnew( CbRules );
+				rules->set_sheet( String::utf8( part.sheet.c_str() ) );
+				n = rules;
+				break;
+			}
+			case item::PartKind::Player:
+			{
+				auto* player = memnew( AnimationPlayer );
+				Ref<AnimationLibrary>& library = resources.libraries[uint32_t( lookChunk ) << 16 | uint32_t( i )];
+				if ( library.is_null() )
+				{
+					library = BuildLibrary( part );
+				}
+				player->add_animation_library( StringName(), library );
+				n = player;
+				break;
+			}
+			default:
+				n = memnew( Node3D );
+				break;
+		}
+		n->set_name( String::utf8( part.name.c_str() ) );
+		if ( auto* spatial = Object::cast_to<Node3D>( n ) )
+		{
+			spatial->set_transform( i == 0 ? Transform3D() : FromArray( part.transform ) );
+			spatial->set_visible( part.visible );
+		}
+		nodes[i] = n;
+		if ( part.parent >= 0 && nodes[size_t( part.parent )] != nullptr )
+		{
+			nodes[size_t( part.parent )]->add_child( n );
+		}
+	}
+	for ( size_t i = 0; i < look->parts.size(); ++i )
+	{
+		const item::Part& part = look->parts[i];
+		if ( part.kind == item::PartKind::Player && part.playerRoot >= 0 )
+		{
+			auto* player = Object::cast_to<AnimationPlayer>( nodes[i] );
+			player->set_root_node( player->get_path_to( nodes[size_t( part.playerRoot )] ) );
+		}
+	}
+	return nodes[0];
+}
+
+PackedStringArray CompareScene( Node* scene, Node* built, const item::Look& look )
+{
+	PackedStringArray out;
+	const std::vector<String> paths = PartPaths( look );
+	for ( size_t i = 0; i < look.parts.size(); ++i )
+	{
+		const item::Part& part = look.parts[i];
+		const String& path = paths[i];
+		Node* x = path == String( "." ) ? scene : scene->get_node_or_null( NodePath( path ) );
+		Node* y = path == String( "." ) ? built : built->get_node_or_null( NodePath( path ) );
+		const String which = path + String( ": " );
+		if ( x == nullptr || y == nullptr )
+		{
+			out.push_back( which + String( "not in both" ) );
+			continue;
+		}
+		auto* a = Object::cast_to<Node3D>( x );
+		auto* b = Object::cast_to<Node3D>( y );
+		if ( a != nullptr && b != nullptr && ( InFrameOf( scene, a ).is_equal_approx( InFrameOf( built, b ) ) == false || a->is_visible() != b->is_visible() ) )
+		{
+			out.push_back( which + String( "its place or its being shown" ) );
+		}
+		switch ( part.kind )
+		{
+			case item::PartKind::Mesh:
+			{
+				auto* m = Object::cast_to<MeshInstance3D>( x );
+				auto* n = Object::cast_to<MeshInstance3D>( y );
+				if ( m == nullptr || n == nullptr || m->get_mesh().is_null() || n->get_mesh().is_null() ||
+					 m->get_mesh()->get_surface_count() != n->get_mesh()->get_surface_count() )
+				{
+					out.push_back( which + String( "its mesh" ) );
+					break;
+				}
+				if ( m->get_cast_shadows_setting() != n->get_cast_shadows_setting() || ( m->get_layer_mask() & 0xFFFFFu ) != n->get_layer_mask() )
+				{
+					out.push_back( which + String( "its shadow or layers" ) );
+				}
+				for ( int32_t s = 0; s < m->get_mesh()->get_surface_count(); ++s )
+				{
+					const String surface = which + String( "surface " ) + String::num_int64( s ) + String( ": " );
+					CompareArrays( m->get_mesh(), n->get_mesh(), s, surface, out );
+					Ref<Material> want = m->get_material_override();
+					want = want.is_valid() ? want : m->get_surface_override_material( s );
+					want = want.is_valid() ? want : m->get_mesh()->surface_get_material( s );
+					Ref<Material> have = n->get_surface_override_material( s );
+					have = have.is_valid() ? have : n->get_mesh()->surface_get_material( s );
+					CompareFields( want, have, surface, out );
+				}
+				break;
+			}
+			case item::PartKind::Emitter:
+			{
+				auto* m = Object::cast_to<GPUParticles3D>( x );
+				auto* n = Object::cast_to<GPUParticles3D>( y );
+				if ( m == nullptr || n == nullptr )
+				{
+					out.push_back( which + String( "not an emitter in both" ) );
+					break;
+				}
+				CompareFieldList( item::FieldKind::Emitter, m, n, which, out );
+				if ( m->get_cast_shadows_setting() != n->get_cast_shadows_setting() )
+				{
+					out.push_back( which + String( "its shadow" ) );
+				}
+				auto* p = Object::cast_to<ParticleProcessMaterial>( m->get_process_material().ptr() );
+				auto* q = Object::cast_to<ParticleProcessMaterial>( n->get_process_material().ptr() );
+				auto* rampA = p != nullptr ? Object::cast_to<GradientTexture1D>( p->get_color_ramp().ptr() ) : nullptr;
+				auto* rampB = q != nullptr ? Object::cast_to<GradientTexture1D>( q->get_color_ramp().ptr() ) : nullptr;
+				if ( ( rampA == nullptr ) != ( rampB == nullptr ) ||
+					 ( rampA != nullptr && ( rampA->get_gradient()->get_offsets() != rampB->get_gradient()->get_offsets() ||
+											 rampA->get_gradient()->get_colors() != rampB->get_gradient()->get_colors() ||
+											 rampA->get_gradient()->get_interpolation_mode() != rampB->get_gradient()->get_interpolation_mode() ) ) )
+				{
+					out.push_back( which + String( "its colour ramp" ) );
+				}
+				auto* curveA = p != nullptr ? Object::cast_to<CurveTexture>( p->get_param_texture( ParticleProcessMaterial::PARAM_SCALE ).ptr() ) : nullptr;
+				auto* curveB = q != nullptr ? Object::cast_to<CurveTexture>( q->get_param_texture( ParticleProcessMaterial::PARAM_SCALE ).ptr() ) : nullptr;
+				bool curves = ( curveA == nullptr ) == ( curveB == nullptr );
+				if ( curves && curveA != nullptr )
+				{
+					Ref<Curve> c = curveA->get_curve(), d = curveB->get_curve();
+					curves = c->get_point_count() == d->get_point_count() && c->get_min_value() == d->get_min_value() && c->get_max_value() == d->get_max_value();
+					for ( int32_t k = 0; curves && k < c->get_point_count(); ++k )
+					{
+						curves = c->get_point_position( k ).is_equal_approx( d->get_point_position( k ) ) &&
+								 Math::is_equal_approx( c->get_point_left_tangent( k ), d->get_point_left_tangent( k ) ) &&
+								 Math::is_equal_approx( c->get_point_right_tangent( k ), d->get_point_right_tangent( k ) ) &&
+								 c->get_point_left_mode( k ) == d->get_point_left_mode( k ) && c->get_point_right_mode( k ) == d->get_point_right_mode( k );
+					}
+				}
+				if ( curves == false )
+				{
+					out.push_back( which + String( "its scale curve" ) );
+				}
+				Ref<Mesh> drawA = m->get_draw_pass_mesh( 0 ), drawB = n->get_draw_pass_mesh( 0 );
+				if ( drawA.is_null() != drawB.is_null() || ( drawA.is_valid() && drawA->get_surface_count() != drawB->get_surface_count() ) )
+				{
+					out.push_back( which + String( "its draw pass" ) );
+				}
+				else if ( drawA.is_valid() && drawA->get_surface_count() > 0 )
+				{
+					CompareArrays( drawA, drawB, 0, which + String( "its draw pass: " ), out );
+					CompareFields( drawA->surface_get_material( 0 ), drawB->surface_get_material( 0 ), which + String( "its draw pass: " ), out );
+				}
+				break;
+			}
+			case item::PartKind::Light:
+				CompareFieldList( item::FieldKind::Light, x, y, which, out );
+				if ( x->get_class() != y->get_class() )
+				{
+					out.push_back( which + String( "its kind of light" ) );
+				}
+				break;
+			case item::PartKind::Rules:
+			{
+				auto* m = Object::cast_to<CbRules>( x );
+				auto* n = Object::cast_to<CbRules>( y );
+				if ( m == nullptr || n == nullptr || m->get_sheet() != n->get_sheet() )
+				{
+					out.push_back( which + String( "its sheet" ) );
+				}
+				break;
+			}
+			case item::PartKind::Player:
+			{
+				auto* m = Object::cast_to<AnimationPlayer>( x );
+				auto* n = Object::cast_to<AnimationPlayer>( y );
+				if ( m == nullptr || n == nullptr || m->get_node_or_null( m->get_root_node() ) == nullptr ||
+					 InFrameOf( scene, m->get_node_or_null( m->get_root_node() ) ) != InFrameOf( built, n->get_node_or_null( n->get_root_node() ) ) ||
+					 m->get_animation_list() != n->get_animation_list() )
+				{
+					out.push_back( which + String( "its root or its animations" ) );
+					break;
+				}
+				for ( const String& name : m->get_animation_list() )
+				{
+					Ref<Animation> c = m->get_animation( name ), d = n->get_animation( name );
+					bool same = Math::is_equal_approx( c->get_length(), d->get_length() ) && c->get_loop_mode() == d->get_loop_mode() &&
+								c->get_track_count() == d->get_track_count();
+					for ( int32_t t = 0; same && t < c->get_track_count(); ++t )
+					{
+						same = c->track_get_path( t ) == d->track_get_path( t ) && c->track_get_interpolation_type( t ) == d->track_get_interpolation_type( t ) &&
+							   c->value_track_get_update_mode( t ) == d->value_track_get_update_mode( t ) && c->track_get_key_count( t ) == d->track_get_key_count( t );
+						for ( int32_t k = 0; same && k < c->track_get_key_count( t ); ++k )
+						{
+							std::array<float, 4> u{}, v{};
+							NumbersOf( c->track_get_key_value( t, k ), u );
+							NumbersOf( d->track_get_key_value( t, k ), v );
+							same = Math::is_equal_approx( c->track_get_key_time( t, k ), d->track_get_key_time( t, k ) ) &&
+								   Math::is_equal_approx( c->track_get_key_transition( t, k ), d->track_get_key_transition( t, k ) ) && u == v;
+						}
+					}
+					if ( same == false )
+					{
+						out.push_back( which + String( "its animation " ) + name );
+					}
+				}
+				break;
+			}
+			default:
+				break;
+		}
+	}
+	return out;
+}
+
 // --- The game's cooked looks ----------------------------------------------------------------------
 
 namespace cooked_looks
@@ -1569,6 +2263,24 @@ std::map<String, Entry>& Looks()
 	static std::map<String, Entry> looks;
 	return looks;
 }
+// The items' sounds (M302): made into streams the first time one plays.
+struct SoundEntry
+{
+	std::shared_ptr<const item::Item> item;
+	size_t chunk = 0;
+	Ref<AudioStream> stream;
+};
+std::map<String, SoundEntry>& Sounds()
+{
+	static std::map<String, SoundEntry> sounds;
+	return sounds;
+}
+// The items' sheets' text, by path (what the server compiles too).
+std::map<String, String>& SheetTexts()
+{
+	static std::map<String, String> sheets;
+	return sheets;
+}
 } // namespace
 
 void Add( std::shared_ptr<const item::Item> cooked, const PackedStringArray& skip )
@@ -1578,6 +2290,16 @@ void Add( std::shared_ptr<const item::Item> cooked, const PackedStringArray& ski
 	{
 		const item::Chunk& chunk = cooked->chunks[i];
 		const String scene = String::utf8( chunk.name.c_str() );
+		if ( chunk.kind == item::ChunkKind::Sound && skip.has( scene ) == false )
+		{
+			Sounds()[scene] = { cooked, i, Ref<AudioStream>() };
+			continue;
+		}
+		if ( chunk.kind == item::ChunkKind::Sheet )
+		{
+			SheetTexts()[scene] = String::utf8( reinterpret_cast<const char*>( chunk.bytes.data() ), int64_t( chunk.bytes.size() ) );
+			continue;
+		}
 		if ( chunk.kind != item::ChunkKind::Look || skip.has( scene ) )
 		{
 			continue;
@@ -1603,6 +2325,60 @@ bool FindChunk( const String& scene, std::shared_ptr<const item::Item>& cooked, 
 	return true;
 }
 
+Ref<AudioStream> Sound( const String& path )
+{
+	auto found = Sounds().find( path );
+	if ( found == Sounds().end() )
+	{
+		return Ref<AudioStream>();
+	}
+	SoundEntry& entry = found->second;
+	if ( entry.stream.is_null() )
+	{
+		// The WAV the reader checked, read by Godot (E2), as samples: no lossy compression.
+		const std::vector<uint8_t>& bytes = entry.item->chunks[entry.chunk].bytes;
+		PackedByteArray buffer;
+		buffer.resize( int64_t( bytes.size() ) );
+		std::copy( bytes.begin(), bytes.end(), buffer.ptrw() );
+		entry.stream = AudioStreamWAV::load_from_buffer( buffer );
+		UtilityFunctions::print( "Cinderbox: ", path, " played from its item's cooked sound" ); // (once a sound)
+	}
+	return entry.stream;
+}
+
+bool SheetText( const String& path, String& text )
+{
+	auto found = SheetTexts().find( path );
+	if ( found == SheetTexts().end() )
+	{
+		return false;
+	}
+	text = found->second;
+	return true;
+}
+
+Node* Build( const String& scene )
+{
+	std::shared_ptr<const item::Item> cooked;
+	size_t chunk = 0;
+	std::shared_ptr<CookedResources> resources;
+	if ( FindChunk( scene, cooked, chunk, resources ) == false )
+	{
+		return nullptr;
+	}
+	const item::Look* look = std::get_if<item::Look>( &cooked->chunks[chunk].read );
+	if ( look == nullptr || look->complete == false || look->character )
+	{
+		return nullptr;
+	}
+	static std::set<String> said;
+	if ( said.insert( scene ).second )
+	{
+		UtilityFunctions::print( "Cinderbox: ", scene, " built from its item's cooked look" ); // (once a scene)
+	}
+	return BuildScene( *cooked, chunk, *resources );
+}
+
 std::shared_ptr<const ItemLook> Find( const String& scene )
 {
 	auto found = Looks().find( scene );
@@ -1621,7 +2397,10 @@ std::shared_ptr<const ItemLook> Find( const String& scene )
 void Clear()
 {
 	Looks().clear();
+	Sounds().clear();
+	SheetTexts().clear();
 	FreshSlot().unref();
+	LetGoOfFreshest();
 }
 } // namespace cooked_looks
 

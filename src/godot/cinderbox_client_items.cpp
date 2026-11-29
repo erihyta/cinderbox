@@ -83,6 +83,23 @@ std::shared_ptr<const ItemLook> CinderboxClient::PlainItemLook( const present::V
 	return look;
 }
 
+Node3D* CinderboxClient::CookedItemNodes( const present::Visual& v )
+{
+	if ( v.kind != present::VisualKind::Item || v.itemKind >= m_frame.schema.itemKinds.size() )
+	{
+		return nullptr;
+	}
+	auto scene = m_itemLooks.find( m_frame.schema.itemKinds[v.itemKind] );
+	auto* node = scene != m_itemLooks.end() ? Object::cast_to<Node3D>( cooked_looks::Build( scene->second ) ) : nullptr;
+	if ( node != nullptr )
+	{
+		// (Its root is no CbItem: where the hand carries it is the look's.)
+		std::shared_ptr<const ItemLook> look = cooked_looks::Find( scene->second );
+		node->set_meta( "cb_carried", look != nullptr ? look->InCarriedFrame() : Transform3D() );
+	}
+	return node;
+}
+
 bool CinderboxClient::DrawsWithoutNode( const present::Visual& v )
 {
 	// In another player's socket (not the viewer's own: its view model and predictions are nodes'),
@@ -273,8 +290,12 @@ void CinderboxClient::FullItem( Node3D* node, const present::Visual& v )
 		return;
 	}
 	node->remove_meta( Lean() );
-	Ref<PackedScene> prefab = Prefab( v );
-	Node* fresh = prefab.is_valid() ? cue::Instantiate( prefab ) : nullptr;
+	Node* fresh = CookedItemNodes( v );
+	if ( fresh == nullptr )
+	{
+		Ref<PackedScene> prefab = Prefab( v );
+		fresh = prefab.is_valid() ? cue::Instantiate( prefab ) : nullptr;
+	}
 	if ( fresh == nullptr )
 	{
 		return;
