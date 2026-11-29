@@ -4,6 +4,13 @@
 
 #include "item_cook.h"
 #include "anim_set.h"
+
+#include <godot_cpp/classes/audio_stream_wav.hpp>
+#include <godot_cpp/classes/config_file.hpp>
+#include <godot_cpp/classes/dir_access.hpp>
+
+#include <cmath>
+#include <functional>
 #include "look_cook.h"
 #include "pose.h"
 #include "sha256.h"
@@ -152,6 +159,11 @@ String CbItemFile::describe() const
 	return FromUtf8( cb::item::Describe( m_item ) );
 }
 
+Node* CbItemFile::build_scene( const String& path )
+{
+	return cooked_looks::Build( path );
+}
+
 void CbItemFile::add_looks( const PackedStringArray& skip ) const
 {
 	cooked_looks::Add( std::make_shared<const cb::item::Item>( m_item ), skip );
@@ -183,6 +195,7 @@ Dictionary CbItemFile::cook( const String& project, const String& mod, const Str
 		std::shared_ptr<CharacterLook> nodes; // what its nodes make: the cooked look is compared with it
 	};
 	std::vector<Character> characters;
+	std::vector<String> soundPaths;
 	if ( running )
 	{
 		LookCooker cooker( item );
@@ -212,6 +225,85 @@ Dictionary CbItemFile::cook( const String& project, const String& mod, const Str
 				scenes.emplace_back( path, root );
 			}
 		}
+		// Its effects and its world reactions (M302): every scene in res://vfx (what a reaction's
+		// "create NAME" makes, and the reactions_*.tscn the game loads).
+		if ( DirAccess::dir_exists_absolute( "res://vfx" ) )
+		{
+			PackedStringArray vfx = DirAccess::get_files_at( "res://vfx" );
+			vfx.sort();
+			for ( const String& file : vfx )
+			{
+				const String path = String( "res://vfx/" ) + file;
+				if ( file.ends_with( ".tscn" ) == false || std::any_of( scenes.begin(), scenes.end(), [&]( const auto& s ) { return s.first == path; } ) )
+				{
+					continue;
+				}
+				Ref<PackedScene> scene = ResourceLoader::get_singleton()->load( path, "PackedScene" );
+				Node* root = scene.is_valid() ? scene->instantiate() : nullptr;
+				if ( root == nullptr )
+				{
+					leftOut.push_back( path + String( ": its scene cannot be loaded" ) );
+					continue;
+				}
+				cooker.Cook( root, Utf8( path ), leftOut );
+				scenes.emplace_back( path, root );
+			}
+		}
+		// Its sounds (M302): every .wav of the project (res://assets/sfx/NAME.wav is what a reaction's
+		// "sound NAME" plays), as it is, when Godot imports it as it is (no loop, trim or change): the
+		// reader checks it, Godot reads it (E2).
+		std::function<void( const String& )> sounds = [&]( const String& dir ) {
+			for ( const String& sub : DirAccess::get_directories_at( dir ) )
+			{
+				if ( sub.begins_with( "." ) == false && sub != String( "bin" ) && sub != String( "starters" ) && sub != String( "placeholder" ) &&
+					 sub != String( "addons" ) )
+				{
+					sounds( dir.path_join( sub ) );
+				}
+			}
+			for ( const String& file : DirAccess::get_files_at( dir ) )
+			{
+				if ( file.get_extension().to_lower() != String( "wav" ) )
+				{
+					continue;
+				}
+				const String path = dir.path_join( file );
+				Ref<ConfigFile> import;
+				import.instantiate();
+				import->load( path + String( ".import" ) );
+				bool plain = true;
+				for ( const char* key : { "force/8_bit", "force/mono", "force/max_rate", "edit/trim", "edit/normalize" } )
+				{
+					plain = plain && bool( import->get_value( "params", key, false ) ) == false;
+				}
+				plain = plain && int64_t( import->get_value( "params", "edit/loop_mode", 0 ) ) == 0;
+				if ( plain == false )
+				{
+					leftOut.push_back( path + String( ": its import settings (a loop, a trim, a change of rate or channels): played from the pack" ) );
+					continue;
+				}
+				cb::item::Chunk chunk;
+				chunk.kind = cb::item::ChunkKind::Sound;
+				chunk.name = Utf8( path );
+				const PackedByteArray bytes = FileAccess::get_file_as_bytes( path );
+				chunk.bytes.assign( bytes.ptr(), bytes.ptr() + bytes.size() );
+				// (One the reader refuses is said, not cooked: an ADPCM WAV, one past 60 s.)
+				cb::item::Item one;
+				one.mod = "sound";
+				one.chunks.push_back( chunk );
+				std::vector<uint8_t> check;
+				std::string why;
+				if ( cb::item::Cook( one, check, why ) == false )
+				{
+					leftOut.push_back( path + String( ": " ) + FromUtf8( why ) );
+					continue;
+				}
+				item.chunks.push_back( std::move( chunk ) );
+				soundPaths.push_back( path );
+			}
+		};
+		sounds( "res://" );
+
 		// Its characters' looks (M301): each characters/<name>/ the project baked (anim.cfg), its
 		// character.tscn and ragdoll.tscn, each with the animation set the item carries for it.
 		for ( size_t i = 0; i < files; ++i )
@@ -293,9 +385,22 @@ Dictionary CbItemFile::cook( const String& project, const String& mod, const Str
 			{
 				continue;
 			}
+			// A complete look: the nodes the game builds from it, part by part (M302); else what it draws.
+			if ( look->complete )
+			{
+				Node* built = BuildScene( read, i, resources );
+				for ( const String& line : built != nullptr ? CompareScene( root, built, *look ) : PackedStringArray( { "it cannot be built" } ) )
+				{
+					differences.push_back( path + String( ": " ) + line );
+				}
+				if ( built != nullptr )
+				{
+					memdelete( built );
+				}
+			}
 			if ( std::shared_ptr<ItemLook> drawn = ItemLook::FromCooked( read, i, resources ) )
 			{
-				for ( const String& line : CompareLook( root, *drawn, look->complete ) )
+				for ( const String& line : CompareLook( root, *drawn, look->complete && look->still ) )
 				{
 					differences.push_back( path + String( ": " ) + line );
 				}
@@ -318,7 +423,30 @@ Dictionary CbItemFile::cook( const String& project, const String& mod, const Str
 			}
 		}
 	}
+	// Each sound as Godot reads it, against the stream the project imported (its rate, its channels,
+	// its length; the import may compress it, the cooked one is its samples).
+	for ( const String& path : soundPaths )
+	{
+		for ( size_t i = 0; i < read.chunks.size(); ++i )
+		{
+			if ( read.chunks[i].kind != cb::item::ChunkKind::Sound || FromUtf8( read.chunks[i].name ) != path )
+			{
+				continue;
+			}
+			PackedByteArray buffer;
+			buffer.resize( int64_t( read.chunks[i].bytes.size() ) );
+			std::copy( read.chunks[i].bytes.begin(), read.chunks[i].bytes.end(), buffer.ptrw() );
+			Ref<AudioStreamWAV> cooked = AudioStreamWAV::load_from_buffer( buffer );
+			Ref<AudioStreamWAV> imported = ResourceLoader::get_singleton()->load( path, "AudioStreamWAV" );
+			if ( cooked.is_null() || imported.is_null() || cooked->get_mix_rate() != imported->get_mix_rate() || cooked->is_stereo() != imported->is_stereo() ||
+				 std::fabs( cooked->get_length() - imported->get_length() ) > 0.01 || cooked->get_loop_mode() != imported->get_loop_mode() )
+			{
+				differences.push_back( path + String( ": the sound is not the one the project imports" ) );
+			}
+		}
+	}
 	result["looks"] = int64_t( scenes.size() + characters.size() );
+	result["sounds"] = int64_t( soundPaths.size() );
 	freeScenes();
 	result["left_out"] = leftOut;
 	if ( differences.is_empty() == false )
@@ -344,6 +472,7 @@ void CbItemFile::_bind_methods()
 	ClassDB::bind_method( D_METHOD( "describe" ), &CbItemFile::describe );
 	ClassDB::bind_method( D_METHOD( "add_looks", "skip" ), &CbItemFile::add_looks );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "cook", "project", "mod", "pack", "out" ), &CbItemFile::cook );
+	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "build_scene", "path" ), &CbItemFile::build_scene );
 }
 
 } // namespace cb::gd

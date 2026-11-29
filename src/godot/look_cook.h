@@ -17,9 +17,14 @@
 // (cooked_looks), which is how an item kind names its scene.
 
 #include "item_format.h"
+#include "cue_cooked.h"
 #include "look.h"
 
+#include <godot_cpp/classes/animation_library.hpp>
 #include <godot_cpp/classes/array_mesh.hpp>
+#include <godot_cpp/classes/audio_stream.hpp>
+#include <godot_cpp/classes/gpu_particles3d.hpp>
+#include <godot_cpp/classes/particle_process_material.hpp>
 #include <godot_cpp/classes/material.hpp>
 #include <godot_cpp/classes/mesh.hpp>
 #include <godot_cpp/classes/node.hpp>
@@ -60,6 +65,8 @@ public:
 	void CookCharacter( godot::Node* root, const std::string& name, const CharacterLook& scene, godot::PackedStringArray& leftOut );
 
 private:
+	void CookEmitter( godot::GPUParticles3D* particles, cb::item::Part& part, const std::string& base, const godot::String& path,
+					  godot::PackedStringArray& left );
 	uint16_t MeshChunk( const godot::Ref<godot::Mesh>& mesh, const std::string& base, const godot::String& where, godot::PackedStringArray& leftOut,
 						bool skin = false );
 	uint16_t MaterialChunk( const godot::Ref<godot::Material>& material, const std::string& base, const godot::String& where,
@@ -76,7 +83,17 @@ struct CookedResources
 {
 	std::map<uint16_t, godot::Ref<godot::ArrayMesh>> meshes;
 	std::map<uint16_t, godot::Ref<godot::StandardMaterial3D>> materials;
+	// (M302) by (look chunk, part), and a draw pass's mesh by (mesh, material).
+	std::map<uint32_t, godot::Ref<godot::ParticleProcessMaterial>> processes;
+	std::map<uint32_t, godot::Ref<godot::AnimationLibrary>> libraries;
+	std::map<uint32_t, godot::Ref<godot::ArrayMesh>> drawMeshes;
 };
+// The nodes a cooked look makes (M302: until reactions run on parts, M303, an item that does more
+// than look is a tree of nodes our code builds from its look, as its scene was: a mesh, an emitter
+// with its process material and draw pass, a light, its rules, an animation player).
+godot::Node* BuildScene( const cb::item::Item& item, size_t lookChunk, CookedResources& resources );
+// What differs between a scene and the nodes built from its cooked look, part by part.
+godot::PackedStringArray CompareScene( godot::Node* scene, godot::Node* built, const cb::item::Look& look );
 godot::Ref<godot::ArrayMesh> BuildMesh( const cb::item::Mesh& mesh );
 // A character's animation set from an item's chunks (characters/<name>/), as the server reads it.
 std::unique_ptr<anim::AnimSet> AnimSetOfItem( const cb::item::Item& item, const std::string& name, std::string& error );
@@ -105,6 +122,7 @@ std::shared_ptr<const ItemLook> Find( const godot::String& scene );
 // its animation set: CharacterLook::FromCooked). False: none.
 bool FindChunk( const godot::String& scene, std::shared_ptr<const cb::item::Item>& item, size_t& chunk,
 				std::shared_ptr<CookedResources>& resources );
+// (Sound, SheetText, Build: cue_cooked.h, for the cue nodes.)
 // (Before Godot goes: the looks hold its resources.)
 void Clear();
 } // namespace cooked_looks

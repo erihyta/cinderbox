@@ -12,6 +12,7 @@
 
 #include "item_format.h"
 
+#include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
@@ -54,6 +55,9 @@ public:
 	// reader and comparing each look with its scene. {"error": why not ("" when written), "left_out":
 	// what of the scenes is not cooked (their looks are not complete), "looks": how many}.
 	static godot::Dictionary cook( const godot::String& project, const godot::String& mod, const godot::String& pack, const godot::String& out );
+	// The nodes of a scene the items cooked whole (M302: the world's reactions, presentation.gd);
+	// null: none, the scene is loaded as before.
+	static godot::Node* build_scene( const godot::String& path );
 
 protected:
 	static void _bind_methods();

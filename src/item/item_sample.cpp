@@ -203,6 +203,56 @@ Item SampleItem( const std::vector<uint8_t>& ozz )
 	figureChunk.bytes = EncodeLook( figure );
 	item.chunks.push_back( std::move( figureChunk ) );
 
+	// An effect (M302): sparks (an emitter drawing the box with the glow), a light, the sheet's rules,
+	// and an animation that switches the sparks on.
+	Look effect;
+	effect.complete = true;
+	Part effectRoot;
+	effectRoot.name = "Effect";
+	Part sparks;
+	sparks.kind = PartKind::Emitter;
+	sparks.name = "Sparks";
+	sparks.parent = 0;
+	sparks.drawMesh = meshIndex;
+	sparks.drawMaterial = uint16_t( metalIndex + 1 );
+	sparks.castShadow = 0;
+	sparks.fields = { { 1, { 24 } }, { 2, { 0.4f } }, { 3, { 1 } }, { 20, { 0, 1, 0 } }, { 29, { 1, 0.7f, 0.3f, 1 } } };
+	sparks.ramp = { { 0.0f, { 1, 1, 1, 1 } }, { 1.0f, { 1, 0.5f, 0, 0 } } };
+	sparks.curve = { { 0.0f, 1.0f, 0, 0, 0, 0 }, { 1.0f, 0.0f, 0, 0, 0, 0 } };
+	Part flash;
+	flash.kind = PartKind::Light;
+	flash.name = "Flash";
+	flash.parent = 0;
+	flash.fields = { { 1, { 1, 0.8f, 0.5f } }, { 2, { 3 } }, { 6, { 4 } } };
+	Part rules;
+	rules.kind = PartKind::Rules;
+	rules.name = "Rules";
+	rules.parent = 0;
+	rules.sheet = "res://prefabs/box.cbsheet";
+	Part player;
+	player.kind = PartKind::Player;
+	player.name = "AnimationPlayer";
+	player.parent = 0;
+	player.playerRoot = 0;
+	Animation burst;
+	burst.name = "burst";
+	burst.length = 0.5f;
+	Track on;
+	on.target = "Sparks";
+	on.property = 2; // emitting
+	on.update = 1;
+	on.times = { 0.0f, 0.4f };
+	on.values = { 1, 0 };
+	on.transitions = { 1, 1 };
+	burst.tracks.push_back( on );
+	player.animations.push_back( burst );
+	effect.parts = { effectRoot, sparks, flash, rules, player };
+	Chunk effectChunk;
+	effectChunk.kind = ChunkKind::Look;
+	effectChunk.name = "res://vfx/sparks.tscn";
+	effectChunk.bytes = EncodeLook( effect );
+	item.chunks.push_back( std::move( effectChunk ) );
+
 	Chunk sound;
 	sound.kind = ChunkKind::Sound;
 	sound.name = "assets/sfx/hit.wav";

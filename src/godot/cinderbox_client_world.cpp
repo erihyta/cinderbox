@@ -459,6 +459,10 @@ Node3D* CinderboxClient::CreateNode( uint64_t visual, const present::Visual& v )
 			node = drawn;
 		}
 	}
+	if ( node == nullptr )
+	{
+		node = CookedItemNodes( v ); // (one that does more than look: nodes built from its look, M302)
+	}
 	Ref<PackedScene> prefab = node == nullptr ? Prefab( v ) : Ref<PackedScene>();
 	if ( prefab.is_valid() )
 	{

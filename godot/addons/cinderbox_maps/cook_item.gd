@@ -27,6 +27,6 @@ func _initialize() -> void:
 	var item := CbItemFile.new()
 	var why := item.open(args[2])
 	print("cooked %s: %s" % [args[0], item.describe().strip_edges() if why == "" else why])
-	print("  %d looks; left out of them (drawn from their scenes until it is cooked):%s" % [int(result["looks"]),
+	print("  %d looks, %d sounds; left out (drawn or played from the pack until it is cooked):%s" % [int(result["looks"]), int(result.get("sounds", 0)),
 		" nothing" if left.is_empty() else "\n    " + "\n    ".join(left)])
 	quit(0 if why == "" else 1)

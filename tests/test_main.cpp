@@ -5103,7 +5103,7 @@ void TestItemFormat()
 		}
 	}
 	CHECK( same );
-	CHECK( read.budgets.triangles == 12 && read.budgets.vertices == 24 && read.budgets.parts == 9 && read.budgets.soundMilliseconds == 100 );
+	CHECK( read.budgets.triangles == 12 && read.budgets.vertices == 24 && read.budgets.parts == 14 && read.budgets.soundMilliseconds == 100 );
 	std::printf( "    the sample: %zu bytes, %zu chunks (an ozz clip of %zu bytes among them); read back the same\n", bytes.size(), read.chunks.size(), ozz.size() );
 
 	// Mistakes, one each: what is changed (in the item, then written; or in its bytes), and what the
@@ -5141,6 +5141,22 @@ void TestItemFormat()
 		Look l = std::get<Look>( chunkOf( back, ChunkKind::Look ).read );
 		change( l );
 		c.bytes = EncodeLook( l );
+	};
+	// (The effect: the sample's look of an emitter, a light, rules and a player, M302.)
+	auto effectOf = [&]( Item& item, const std::function<void( Look& )>& change ) {
+		Item back;
+		std::string ignored;
+		const std::vector<uint8_t> b = Write( item );
+		Read( b.data(), b.size(), back, ignored );
+		for ( size_t k = 0; k < item.chunks.size(); ++k )
+		{
+			if ( item.chunks[k].name == "res://vfx/sparks.tscn" )
+			{
+				Look l = std::get<Look>( back.chunks[k].read );
+				change( l );
+				item.chunks[k].bytes = EncodeLook( l );
+			}
+		}
 	};
 	// (The figure: the sample's character look, M301.)
 	auto figureOf = [&]( Item& item, const std::function<void( Look& )>& change ) {
@@ -5229,6 +5245,18 @@ void TestItemFormat()
 		  {}, "not to a character's bones" },
 		{ "a skeleton that is no part", [&]( Item& i ) { figureOf( i, []( Look& l ) { l.body.skeletonPart = 9; } ); }, {}, "skeleton is no part" },
 		{ "a body colour past 1", [&]( Item& i ) { figureOf( i, []( Look& l ) { l.body.bodyColor[0] = 2.0f; } ); }, {}, "colour" },
+		{ "an emitter field the list lacks", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[1].fields.push_back( { 99, { 1 } } ); } ); }, {}, "emitter field the list" },
+		{ "a million particles... and more", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[1].fields[0].numbers[0] = 200000; } ); }, {}, "out of its range" },
+		{ "a ramp out of order", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[1].ramp[1].offset = -0.5f; } ); }, {}, "colour ramp" },
+		{ "a curve past its range", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[1].curve[0].y = 5.0f; } ); }, {}, "scale curve" },
+		{ "a draw pass that is a sound", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[1].drawMesh = 7; } ); }, {}, "another kind" },
+		{ "a light of a third kind", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[2].lightKind = 2; } ); }, {}, "omni or spot" },
+		{ "rules of a sheet not in the item", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[3].sheet = "res://prefabs/gone.cbsheet"; } ); }, {}, "not in the item" },
+		{ "rules of a path that climbs", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[3].sheet = "res://../x.cbsheet"; } ); }, {}, "res:// path" },
+		{ "a track of a property not listed", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[4].animations[0].tracks[0].property = 99; } ); }, {}, "property (of the list)" },
+		{ "a key after the end", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[4].animations[0].tracks[0].times[1] = 9.0f; } ); }, {}, "past the animation's end" },
+		{ "a track into a path with ..", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[4].animations[0].tracks[0].target = "../Sparks"; } ); }, {}, "a track's part" },
+		{ "a player rooted nowhere", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[4].playerRoot = 40; } ); }, {}, "root is no part" },
 		{ "a look's unknown flag", [&]( Item& i ) {
 			 Chunk& c = chunkOf( i, ChunkKind::Look );
 			 c.bytes[2] = 8;

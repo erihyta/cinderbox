@@ -33,11 +33,14 @@ func load_reactions() -> void:
 			names.append(clean)
 	names.sort()
 	for file in names:
-		var scene := ResourceLoader.load("res://vfx/%s" % file, "PackedScene", ResourceLoader.CACHE_MODE_REPLACE) as PackedScene
-		if scene == null:
-			push_warning("vfx/%s is not a scene" % file)
-			continue
-		var reactions := CbDirector.instantiate(scene)
+		# Built from the items' cooked look of it (M302); else the scene, checked first.
+		var reactions: Node = CbItemFile.build_scene("res://vfx/%s" % file.trim_suffix(".remap").replace(".scn", ".tscn"))
+		if reactions == null:
+			var scene := ResourceLoader.load("res://vfx/%s" % file, "PackedScene", ResourceLoader.CACHE_MODE_REPLACE) as PackedScene
+			if scene == null:
+				push_warning("vfx/%s is not a scene" % file)
+				continue
+			reactions = CbDirector.instantiate(scene)
 		if reactions:
 			game.client.add_world_scene(reactions)
 	print("world reactions: ", names)
