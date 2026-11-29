@@ -24,11 +24,17 @@
 #include <godot_cpp/classes/mesh.hpp>
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/standard_material3d.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 
 #include <map>
 #include <memory>
 #include <string>
+
+namespace cb::anim
+{
+class AnimSet;
+}
 
 namespace cb::gd
 {
@@ -48,9 +54,14 @@ public:
 	// chunks of its meshes and materials (each resource once an item). `leftOut` gets what of it is
 	// not cooked ("Model/Sparks is a GPUParticles3D"); the look is complete when nothing is.
 	void Cook( godot::Node* root, const std::string& name, godot::PackedStringArray& leftOut );
+	// A character's scene (M301): its skeleton (CinderboxSkeleton's bones and settings), its meshes
+	// (skinned to it, or on its bones), its sockets. `scene` is the look its nodes make (what is not
+	// cooked yet is left out by it: its effects and its animations' tracks into them, M302).
+	void CookCharacter( godot::Node* root, const std::string& name, const CharacterLook& scene, godot::PackedStringArray& leftOut );
 
 private:
-	uint16_t MeshChunk( const godot::Ref<godot::Mesh>& mesh, const std::string& base, const godot::String& where, godot::PackedStringArray& leftOut );
+	uint16_t MeshChunk( const godot::Ref<godot::Mesh>& mesh, const std::string& base, const godot::String& where, godot::PackedStringArray& leftOut,
+						bool skin = false );
 	uint16_t MaterialChunk( const godot::Ref<godot::Material>& material, const std::string& base, const godot::String& where,
 							godot::PackedStringArray& leftOut );
 
@@ -67,7 +78,14 @@ struct CookedResources
 	std::map<uint16_t, godot::Ref<godot::StandardMaterial3D>> materials;
 };
 godot::Ref<godot::ArrayMesh> BuildMesh( const cb::item::Mesh& mesh );
+// A character's animation set from an item's chunks (characters/<name>/), as the server reads it.
+std::unique_ptr<anim::AnimSet> AnimSetOfItem( const cb::item::Item& item, const std::string& name, std::string& error );
 godot::Ref<godot::StandardMaterial3D> BuildMaterial( const cb::item::Material& material );
+
+// A character's scene cooked in memory and drawn from that, against what its nodes make (M301): how
+// the game's base characters are drawn, and what the checks ask. {"left_out": what is not cooked yet,
+// "complete": nothing is, "differences": what the cooked look draws otherwise (empty: nothing)}.
+godot::Dictionary CookedCharacterAgainstScene( godot::Node* root, const anim::AnimSet& set );
 
 // What differs between a scene and the look made from its cooked chunks: each mesh's arrays, each
 // material's fields, each part's place; what the scene draws and the look does not, when the look
@@ -83,6 +101,10 @@ namespace cooked_looks
 void Add( std::shared_ptr<const cb::item::Item> item, const godot::PackedStringArray& skip );
 // The look of a scene (null: no cooked one), made the first time it is asked for.
 std::shared_ptr<const ItemLook> Find( const godot::String& scene );
+// A scene's cooked look chunk, its item and the item's resources (a character's look is made for
+// its animation set: CharacterLook::FromCooked). False: none.
+bool FindChunk( const godot::String& scene, std::shared_ptr<const cb::item::Item>& item, size_t& chunk,
+				std::shared_ptr<CookedResources>& resources );
 // (Before Godot goes: the looks hold its resources.)
 void Clear();
 } // namespace cooked_looks

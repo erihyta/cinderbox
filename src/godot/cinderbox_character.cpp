@@ -1,4 +1,5 @@
 #include "cinderbox_character.h"
+#include "look_cook.h"
 #include "look.h"
 
 #include "cinderbox_track_player.h"
@@ -269,6 +270,7 @@ void CbCharacter::_bind_methods()
 	ClassDB::bind_method( D_METHOD( "bake" ), &CbCharacter::bake );
 	ClassDB::bind_method( D_METHOD( "build_track_library" ), &CbCharacter::build_track_library );
 	ClassDB::bind_method( D_METHOD( "describe_look" ), &CbCharacter::describe_look );
+	ClassDB::bind_method( D_METHOD( "check_cooked_look" ), &CbCharacter::check_cooked_look );
 	ClassDB::bind_method( D_METHOD( "get_bake_button" ), &CbCharacter::get_bake_button );
 
 #define CB_PROP( type, name, hint, hintText )                                                                                          \
@@ -1165,6 +1167,12 @@ void CbCharacter::bake()
 	{
 		UtilityFunctions::push_error( "Character bake failed: ", result["error"] );
 	}
+}
+
+Dictionary CbCharacter::check_cooked_look()
+{
+	std::shared_ptr<const anim::AnimSet> procedural = anim::AnimSet::CreateProcedural();
+	return CookedCharacterAgainstScene( this, *procedural );
 }
 
 Dictionary CbCharacter::describe_look()

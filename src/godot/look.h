@@ -112,8 +112,17 @@ public:
 	CharacterLook& operator=( const CharacterLook& ) = delete;
 
 	// From an instance of a character's scene (or a prefab with a CinderboxSkeleton), for `set`'s
-	// pose. Null when it has nothing to draw with.
+	// pose: cooked in memory and drawn from that when its cooked look is complete (M301: look_cook.h),
+	// else read from the scene's nodes. Null when it has nothing to draw with.
 	static std::shared_ptr<CharacterLook> FromScene( godot::Node* root, const anim::AnimSet& set );
+	// From the scene's nodes alone (effects and tracks too): what a cooked look is compared with.
+	static std::shared_ptr<CharacterLook> FromSceneNodes( godot::Node* root, const anim::AnimSet& set );
+	// From an item's cooked look chunk (a character's: its skeleton, meshes, sockets), for `set`'s pose.
+	static std::shared_ptr<CharacterLook> FromCooked( const cb::item::Item& item, size_t lookChunk, CookedResources& resources,
+													  const anim::AnimSet& set );
+	// What differs between two looks of a character (the cooked one against its scene's): bones,
+	// meshes (their arrays, binds, places, materials), sockets, how the pose drives them.
+	static godot::PackedStringArray Compare( const CharacterLook& scene, const CharacterLook& cooked );
 
 	const std::vector<Bone>& Bones() const
 	{
@@ -171,7 +180,9 @@ public:
 
 private:
 	void Bind( const anim::AnimSet& set );
+	void BindBones( const anim::AnimSet& set ); // Bind, and the joints onto the bones by name
 	void AddBoxes( const anim::AnimSet& set );
+	void AddDefaultSockets();
 
 	std::vector<Bone> m_bones;
 	std::vector<int> m_order; // parents first

@@ -5103,7 +5103,7 @@ void TestItemFormat()
 		}
 	}
 	CHECK( same );
-	CHECK( read.budgets.triangles == 12 && read.budgets.vertices == 24 && read.budgets.parts == 4 && read.budgets.soundMilliseconds == 100 );
+	CHECK( read.budgets.triangles == 12 && read.budgets.vertices == 24 && read.budgets.parts == 9 && read.budgets.soundMilliseconds == 100 );
 	std::printf( "    the sample: %zu bytes, %zu chunks (an ozz clip of %zu bytes among them); read back the same\n", bytes.size(), read.chunks.size(), ozz.size() );
 
 	// Mistakes, one each: what is changed (in the item, then written; or in its bytes), and what the
@@ -5141,6 +5141,22 @@ void TestItemFormat()
 		Look l = std::get<Look>( chunkOf( back, ChunkKind::Look ).read );
 		change( l );
 		c.bytes = EncodeLook( l );
+	};
+	// (The figure: the sample's character look, M301.)
+	auto figureOf = [&]( Item& item, const std::function<void( Look& )>& change ) {
+		Item back;
+		std::string ignored;
+		const std::vector<uint8_t> b = Write( item );
+		Read( b.data(), b.size(), back, ignored );
+		for ( size_t k = 0; k < item.chunks.size(); ++k )
+		{
+			if ( item.chunks[k].name == "res://characters/figure/character.tscn" )
+			{
+				Look l = std::get<Look>( back.chunks[k].read );
+				change( l );
+				item.chunks[k].bytes = EncodeLook( l );
+			}
+		}
 	};
 	auto materialOf = [&]( Item& item, const std::function<void( Material& )>& change ) {
 		Chunk& c = chunkOf( item, ChunkKind::Material );
@@ -5196,9 +5212,26 @@ void TestItemFormat()
 		{ "more materials than surfaces", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.parts[1].materials = { 3, 4 }; } ); }, {}, "more materials" },
 		{ "a transform not a number", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.parts[0].transform[0] = std::numeric_limits<float>::infinity(); } ); }, {}, "transform" },
 		{ "a grip far away", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.carried[9] = 1e9f; } ); }, {}, "carrying grip" },
+		{ "a bone below itself", [&]( Item& i ) { figureOf( i, []( Look& l ) { l.body.bones[0].parent = 1; } ); }, {}, "below itself" },
+		{ "a bone that is its own parent", [&]( Item& i ) { figureOf( i, []( Look& l ) { l.body.bones[1].parent = 1; } ); }, {}, "its name, parent" },
+		{ "a bone name with a slash", [&]( Item& i ) { figureOf( i, []( Look& l ) { l.body.bones[1].name = "Right/Hand"; } ); }, {}, "its name, parent" },
+		{ "a bind to no bone", [&]( Item& i ) { figureOf( i, []( Look& l ) { l.parts[2].bindBones[1] = 2; } ); }, {}, "a bind to a bone" },
+		{ "fewer binds than the mesh's bones", [&]( Item& i ) { figureOf( i, []( Look& l ) {
+			 l.parts[2].bindBones.pop_back();
+			 l.parts[2].bindPoses.pop_back();
+		 } ); },
+		  {}, "more bones than it has binds" },
+		{ "skinned without a character", [&]( Item& i ) { lookOf( i, []( Look& l ) {
+			 l.parts[1].skinned = true;
+			 l.parts[1].bindBones = { 0, 1 };
+			 l.parts[1].bindPoses.resize( 2 );
+		 } ); },
+		  {}, "not to a character's bones" },
+		{ "a skeleton that is no part", [&]( Item& i ) { figureOf( i, []( Look& l ) { l.body.skeletonPart = 9; } ); }, {}, "skeleton is no part" },
+		{ "a body colour past 1", [&]( Item& i ) { figureOf( i, []( Look& l ) { l.body.bodyColor[0] = 2.0f; } ); }, {}, "colour" },
 		{ "a look's unknown flag", [&]( Item& i ) {
 			 Chunk& c = chunkOf( i, ChunkKind::Look );
-			 c.bytes[2] = 3;
+			 c.bytes[2] = 8;
 		 },
 		  {}, "flag" },
 		{ "a sound not a WAV", [&]( Item& i ) { chunkOf( i, ChunkKind::Sound ).bytes[0] = 'X'; }, {}, "not a WAV" },

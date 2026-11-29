@@ -312,8 +312,37 @@ std::shared_ptr<const CharacterLook> CinderboxClient::LookOf( const present::Vis
 	{
 		return found->second;
 	}
-	// Made once from the scene (the guard's: a scene it refuses is not drawn), then the scene is gone.
+	// A character item's cooked look (M301): its skeleton, meshes and sockets, nothing of its scene
+	// loaded. Its scene's path is the one Prefab would load (a template's own look aside).
 	std::shared_ptr<const CharacterLook> look;
+	const ViewCharacter* character = v.templateIndex < m_frame.templateVisuals.size() ? nullptr : ViewOf( v.character );
+	if ( character != nullptr && character->folder.is_empty() == false )
+	{
+		String scene = character->folder + String( "character.tscn" );
+		if ( ragdoll && ResourceLoader::get_singleton()->exists( character->folder + String( "ragdoll.tscn" ) ) )
+		{
+			scene = character->folder + String( "ragdoll.tscn" );
+		}
+		std::shared_ptr<const cb::item::Item> cooked;
+		size_t chunk = 0;
+		std::shared_ptr<CookedResources> resources;
+		if ( cooked_looks::FindChunk( scene, cooked, chunk, resources ) )
+		{
+			const cb::item::Look* source = std::get_if<cb::item::Look>( &cooked->chunks[chunk].read );
+			if ( source != nullptr && source->character && source->complete )
+			{
+				look = CharacterLook::FromCooked( *cooked, chunk, *resources, m_mirror->AnimSet( v.character ) );
+			}
+		}
+	}
+	if ( look != nullptr )
+	{
+		UtilityFunctions::print( "Cinderbox: ", character->name, " drawn from its item's cooked look" );
+		m_looks[key] = look;
+		return look;
+	}
+	// Else made once from the scene (the guard's: a scene it refuses is not drawn), cooked in memory as
+	// Publish cooks it, then the scene is gone.
 	Ref<PackedScene> prefab = Prefab( v );
 	if ( Node* instance = prefab.is_valid() ? cue::Instantiate( prefab ) : nullptr )
 	{

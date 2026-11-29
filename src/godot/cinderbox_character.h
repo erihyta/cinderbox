@@ -102,6 +102,9 @@ public:
 	// What the game draws of this scene (look.h, M260): { meshes, skinned, effects, sockets, tracks
 	// (each "animation: path" as the entity plays it), not_drawn }.
 	godot::Dictionary describe_look();
+	// The look cooked in memory (M301), against what the scene's nodes make: {left_out, complete,
+	// differences} (look_cook.h, CookedCharacterAgainstScene).
+	godot::Dictionary check_cooked_look();
 	godot::Callable get_bake_button();
 
 	void set_character_name( const godot::String& v )

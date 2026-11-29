@@ -109,6 +109,16 @@ func _initialize() -> void:
 	print(drawn)
 	_check(int(drawn.get("skinned", 0)) == 1 and int(drawn.get("meshes", 0)) == 1, "the mannequin is one skinned mesh")
 	_check(PackedStringArray(drawn.get("not_drawn", [])).is_empty(), "nothing of the mannequin is left out")
+	# M301: the game's characters are cooked in memory as Publish cooks a character item, and drawn
+	# from that: the cooked look is the scene's (bones, skinned meshes, binds, sockets, materials).
+	for path in ["res://characters/mannequin/character.tscn", "res://characters/ual_mannequin/character.tscn"]:
+		if not ResourceLoader.exists(path):
+			continue # (the UAL mannequin is a developer's own: not in the repository)
+		var character: Node = (load(path) as PackedScene).instantiate()
+		var cooked: Dictionary = character.check_cooked_look()
+		print("    %s: left out %s, differences %s" % [path, cooked["left_out"], cooked["differences"]])
+		_check(bool(cooked["complete"]) and PackedStringArray(cooked["differences"]).is_empty(), "%s: its cooked look is its scene" % path.get_base_dir().get_file())
+		character.free()
 	mannequin.free()
 
 	print("check_look: ", "ok" if failures == 0 else "%d failed" % failures)
