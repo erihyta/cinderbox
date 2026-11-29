@@ -11,7 +11,9 @@
 
 #include "cinderbox_client.h"
 
+#include "cinderbox_drawn_item.h"
 #include "cinderbox_item_look.h"
+#include "look_cook.h"
 #include "motions.h"
 #include "ragdoll.h"
 #include "mover.h"

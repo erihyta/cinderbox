@@ -1,18 +1,21 @@
 #pragma once
 
-// A cooked item (step 6b, M299; src/item), for the game's scripts and for publishing.
+// A cooked item (step 6b, M299, M300; src/item), for the game's scripts and for publishing.
 //
 // The game opens each workshop item a server names with it (workshop.gd): the item reader checks
 // everything before anything of it is used. Until M305 an item carries a Godot pack for what is not
 // cooked yet; the game writes that chunk to its cache and mounts it, after check_mod, as it mounted
 // the whole item before M299. Publishing cooks an item with it (cook: cook_item.gd, run by
-// tools/publish_mod.ps1): the project's simulation files and sheets (item_cook.h) and the pack Godot
-// exported.
+// tools/publish_mod.ps1): the project's simulation files and sheets (item_cook.h), its item kinds'
+// looks (M300: look_cook.h) and the pack Godot exported. The game keeps an item's looks
+// (add_looks), and draws an item from its look when the look is complete.
 
 #include "item_format.h"
 
 #include <godot_cpp/classes/ref_counted.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 
 namespace cb::gd
@@ -41,10 +44,16 @@ public:
 	// What it holds, in words (cb_item dump's).
 	godot::String describe() const;
 
-	// Cooks the project at `project` (a client project's folder: res:// or a path) as `mod`'s item,
-	// with the Godot pack at `pack` inside ("": none), and writes it to `out` after reading it back
-	// with the reader: "" or why not.
-	static godot::String cook( const godot::String& project, const godot::String& mod, const godot::String& pack, const godot::String& out );
+	// Keeps its looks for the game to draw its items with (look_cook.h's cooked_looks), but those of
+	// the scenes in `skip` (a player's own mod replaces them).
+	void add_looks( const godot::PackedStringArray& skip ) const;
+
+	// Cooks the project at `project` (a client project's folder: a path, or "res://" for the running
+	// project, whose item kinds' looks are cooked too: their scenes are loaded) as `mod`'s item, with
+	// the Godot pack at `pack` inside ("": none), and writes it to `out` after reading it back with the
+	// reader and comparing each look with its scene. {"error": why not ("" when written), "left_out":
+	// what of the scenes is not cooked (their looks are not complete), "looks": how many}.
+	static godot::Dictionary cook( const godot::String& project, const godot::String& mod, const godot::String& pack, const godot::String& out );
 
 protected:
 	static void _bind_methods();

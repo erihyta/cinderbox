@@ -38,6 +38,14 @@ namespace cb::anim
 {
 class AnimSet;
 }
+namespace cb::item
+{
+struct Item;
+}
+namespace cb::gd
+{
+struct CookedResources;
+}
 
 namespace cb::gd
 {
@@ -307,11 +315,11 @@ private:
 	godot::Vector3 m_legsShift;
 };
 
-// An item as another player's hand (or holster) shows it: its meshes alone, drawn through the
-// RenderingServer with no node (M260). Only an item that does nothing but look so (no reaction, no
-// prediction, no particles, lights, sounds or animation of its own) is drawn this way; one that
-// does more keeps its scene, and so does every item of the viewer's own and every one lying in
-// the world.
+// An item's look as the game draws it: its meshes, through the RenderingServer with no node
+// (M260). From the item's cooked look chunk since M300 (look_cook.h: the meshes and materials made by
+// our code, nothing of its scene loaded), or from a scene cooked in memory the same way. A look is
+// plain when it is the whole of what its scene shows (a complete cooked look): one whose scene does
+// more (particles, an animation, reactions or predictions: M302, M303) keeps its scene.
 class ItemLook
 {
 public:
@@ -319,6 +327,7 @@ public:
 	{
 		godot::Ref<godot::Mesh> mesh;
 		godot::Transform3D local; // in the item's scene
+		godot::String path;		  // the mesh's node in the scene ("Model/Barrel")
 		std::vector<godot::Ref<godot::Material>> surfaces;
 		godot::Ref<godot::Material> materialOverride;
 		godot::Ref<godot::Material> overlay;
@@ -326,6 +335,10 @@ public:
 		int castShadows = 1;
 		float lodBias = 1.0f;
 	};
+	// From an item's look chunk (its meshes' and materials' Godot resources made in `resources`,
+	// the item's, the first time a look of it needs them).
+	static std::shared_ptr<ItemLook> FromCooked( const cb::item::Item& item, size_t lookChunk, CookedResources& resources );
+	// From an instance of the item's scene, cooked in memory first.
 	static std::shared_ptr<ItemLook> FromScene( godot::Node* root );
 	// Whether it only looks (why not, when not).
 	bool Plain() const
@@ -366,15 +379,29 @@ public:
 	// Where the item's scene is.
 	void Place( const godot::Transform3D& scene );
 	void SetVisible( bool visible );
+	// Its shadows (none far off).
 	void SetShadows( bool on );
+	// How it is drawn: as its parts say (kWorld), in the viewer's first-person view (on the view
+	// model's layer, casting none: its shadow is a copy's), or only its shadow (what the viewer has
+	// put away, on its body; a part that casts none is not drawn then).
+	enum class Mode
+	{
+		kWorld,
+		kInView,
+		kShadowOnly,
+	};
+	void SetMode( Mode mode );
 
 private:
+	void Apply( size_t part );
+
 	std::shared_ptr<const ItemLook> m_look;
 	std::vector<godot::RID> m_instances;
 	godot::Transform3D m_at;
 	bool m_placed = false;
 	bool m_visible = false;
 	bool m_shadows = true;
+	Mode m_mode = Mode::kWorld;
 };
 
 } // namespace cb::gd

@@ -2,7 +2,7 @@
 
 Written 2026-11-26 (after step 6, M292; it comes after [step 6.5](step6.5-plan.md), M293 to M297, so its
 milestones are M298 to M305), for the owner and for whoever builds it; **refreshed 2026-11-29**
-against the code after 6.5 (what 6.5 changed is said where it matters). M298 and M299 are built (as built: [§14](#14-milestones-in-order)); [ROADMAP.md step 6b](../ROADMAP.md#6b-cooked-items) is the decision (2026-11-17) and this
+against the code after 6.5 (what 6.5 changed is said where it matters). M298, M299 and M300 are built (as built: [§14](#14-milestones-in-order)); [ROADMAP.md step 6b](../ROADMAP.md#6b-cooked-items) is the decision (2026-11-17) and this
 is the plan behind it. Where this file and the code disagree about what exists today, the code wins.
 
 **In one paragraph.** A mod's look reaches players today as a Godot resource pack: binary scenes,
@@ -277,10 +277,10 @@ playtest compares what is on the screen.
 |---|---|---|---|
 | **M298** (**done**, 2026-11-29: as built, below the table) | **The format and the reader** | `src/item/`: the `.cbitem` container, the manifest, caps and hashes, mesh, material, part, sound (a WAV, its header checked) and ozz chunks; `cb_item` (dump, check); the fuzz target and a deterministic run in `cb_tests` | a hand-made item of each kind of mistake is refused with why; the fuzzer runs in CI |
 | **M299** (**done**, 2026-11-29: as built, below the table) | **Cooked simulation data** | the cooker in the extension writes `.cbitem` with every mod's simulation chunks and sheets (and today's pack inside, for the rest); Publish writes it; the server and the tests read only cooked chunks (no zip folders); `client_item.cfg` names the `.cbitem` | every mod published as `.cbitem`; every test passes reading them |
-| **M300** | **Item looks cooked** | meshes, materials, parts; `ItemLook` from cooked data; every item drawn through the RenderingServer, the viewer's own and those lying in the world too; the editor's item preview drawn the same way | a bat, held by 255 players, is no node; each shipped item, cooked, compares equal to its scene |
+| **M300** (**done**, 2026-11-29: as built, below the table; its "Done when" changed: see there) | **Item looks cooked** | meshes, materials, parts; `ItemLook` from cooked data; every item drawn through the RenderingServer, the viewer's own and those lying in the world too; the editor's item preview drawn the same way | a bat, held by 255 players, is no node; each shipped item, cooked, compares equal to its scene |
 | **M301** | **Characters cooked** | a character item's skinned meshes, skeleton, sockets; `CharacterLook` from cooked data; the base game's characters through the same cooker (at export) | the critter and the mannequin drawn from cooked data; the character checks pass |
 | **M302** | **Effects** | emitters, lights, sounds (the voice pool), tracks, `create` effects cooked; the reaction scenes (`vfx/`) cooked | the sword's sparks, the bat's glow, the guns' muzzle flashes and every shipped sound from cooked items |
-| **M303** | **Reactions on parts** | reactions from the compiled sheet in the mirror, per entity, on part indices and fixed fields; `CbReaction` nodes only in the editor | an item with reactions is no node in the game; the Cue Preview runs the same code |
+| **M303** | **Reactions on parts** | reactions from the compiled sheet in the mirror, per entity, on part indices and fixed fields; `CbReaction` nodes only in the editor | an item with reactions is no node in the game (a bat held by 255 players: M300's first aim, moved here); the Cue Preview runs the same code, and the editor's item preview draws the cooked look |
 | **M304** | **HUDs cooked** | the `hud` chunk; our code builds the controls | every shipped HUD from cooked data |
 | **M305** | **No packs** | the pack leaves the item; `load_resource_pack` and `check_mod` go for mod content; players' own restyles are cooked items too; the store check (`cb_store`, the reader and budgets on upload) | no Godot loader sees a mod's bytes; the crowd bench's node count is flat |
 
@@ -314,6 +314,19 @@ playtest compares what is on the screen.
 - **Sizes**: an item is two to three times its pack (gun 201 KB, the pack in it 88 KB): the
   simulation's files are in both, and the ozz clips are not compressed (E9: no compression yet). It
   shrinks as the looks leave the pack (M300 on) and the pack itself goes (M305).
+
+**M300 as built** (2026-11-29):
+
+| Planned | Built |
+|---|---|
+| meshes, materials, parts | `src/godot/look_cook.h`: Publish (`cook_item.gd`, now run in the mod's project) cooks each scene an `items/<kind>.cfg` names: a `MeshInstance3D`'s mesh (any `Mesh`: a `BoxMesh` as its arrays), its surfaces' materials (`material_override`, then the surface's override, then the mesh's own; a `StandardMaterial3D`'s fields of the list, every other property checked to be a fresh material's), the scene's `Node3D`, `Marker3D`, `BoneAttachment3D` and mesh nodes as parts with their names, places, visibility, shadows and layers; each mesh and material once an item. What a look cannot hold yet is said by path (particles, an animation, reactions, a script, a material overlay); a look with nothing left out is **complete**. The look chunk now says that, and where a hand carries the item |
+| each shipped item, cooked, compares equal to its scene | every cook builds each look as the game draws it and compares it with its scene: each mesh's arrays (positions exactly; normals and tangents to 0.002, as Godot packs them), each material's fields, each part's place, shadow and layers, and (a complete look) that nothing the scene shows is missing. A difference fails the cook. The Godot checks cook every project (`cook-*`, 20 more checks). All 16 shipped items' looks compare equal; 12 are complete (brawl's six skills, the cannon and its ball, the boots, both grenades, the hook); the pistol, the rifle, the bat and the sword are not (reactions, particles, an animation) |
+| `ItemLook` from cooked data | `ItemLook::FromCooked`: an `ArrayMesh` from the arrays, a `StandardMaterial3D` from the fields, made by our code once an item; nothing of the scene is loaded. `FromScene` cooks a scene in memory first: one way to draw an item. The game keeps each opened item's looks by their scenes' paths (`CbItemFile.add_looks`), but the scenes a player's own mod replaces (those stay drawn from the restyle until M305) |
+| every item drawn through the RenderingServer, the viewer's own and those lying in the world too | an item with a complete look is **one node** (`CbDrawnItem`) wherever it is a node: lying in the world, in the viewer's hands (the first-person view's layer, its shadow a second drawing of the look) and holsters. The node is what reactions and prompts find; its meshes are RenderingServer instances where it is. Another player's such item is no node at all, as since M260. An item whose look is not complete keeps its scene until M302 and M303 |
+| the editor's item preview drawn the same way | **moved to M303**: the preview runs the item's reactions and cues on a copy of its nodes (the swing's sparks, the shot's flash), which is M303's work |
+| Done when: a bat, held by 255 players, is no node | **moved to M303**: the bat's sheet sets a material field on its barrel, plays an animation and restarts its sparks: effects (M302) and reactions on parts (M303). M300's: every item that only looks is drawn from its cooked look, one node or none; each shipped look compares equal to its scene |
+
+Measured (an unattended playtest, two games): 9 items drawn from their looks in each game, as one node each (a grenade's scene was 7 nodes, a brawl skill's 4, the boots' 6); 0 desyncs. A look is not checked on a screen here (the checks run headless): the owner's playtest is that.
 
 ## 15. Decisions for the owner
 

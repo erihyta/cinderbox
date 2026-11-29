@@ -583,9 +583,30 @@ bool ReadLook( const std::vector<uint8_t>& bytes, Look& look, std::string& why )
 	Bytes b( bytes.data(), bytes.size() );
 	look = Look{};
 	const uint16_t count = b.U16();
+	const uint8_t flags = b.U8();
+	for ( float& f : look.carried )
+	{
+		f = b.F32();
+	}
 	if ( b.ok() == false || count == 0 || count > kMaxParts )
 	{
 		why = "a look says " + std::to_string( count ) + " parts (1 to " + std::to_string( kMaxParts ) + ")";
+		return false;
+	}
+	if ( ( flags & ~1u ) != 0 )
+	{
+		why = "a look's flag the reader does not know";
+		return false;
+	}
+	look.complete = ( flags & 1u ) != 0;
+	bool carried = true;
+	for ( size_t k = 0; k < 12; ++k )
+	{
+		carried = carried && Within( look.carried[k], k < 9 ? -1000.0f : -kMaxCoordinate, k < 9 ? 1000.0f : kMaxCoordinate );
+	}
+	if ( carried == false )
+	{
+		why = "a look's carrying grip that is not a number, or too large";
 		return false;
 	}
 	std::set<std::pair<int, std::string>> names; // (parent, name): a path names one part
@@ -1259,6 +1280,11 @@ std::vector<uint8_t> EncodeLook( const Look& look )
 {
 	Out o;
 	o.U16( uint16_t( look.parts.size() ) );
+	o.U8( look.complete ? 1 : 0 );
+	for ( float f : look.carried )
+	{
+		o.F32( f );
+	}
 	for ( const Part& p : look.parts )
 	{
 		o.U8( uint8_t( p.kind ) );

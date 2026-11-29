@@ -7,7 +7,9 @@
 #include "cinderbox_text.h"
 #include "cinderbox_map_nodes.h"
 #include "cinderbox_body.h"
+#include "cinderbox_drawn_item.h"
 #include "cinderbox_item_file.h"
+#include "look_cook.h"
 #include "cinderbox_item_look.h"
 #include "cinderbox_motion.h"
 #include "cue_director.h"
@@ -91,6 +93,7 @@ void InitializeCinderbox( ModuleInitializationLevel level )
 	GDREGISTER_CLASS( cb::gd::CbPrediction );
 	GDREGISTER_CLASS( cb::gd::CbNames );
 	GDREGISTER_CLASS( cb::gd::CbItemFile );
+	GDREGISTER_INTERNAL_CLASS( cb::gd::CbDrawnItem );
 	GDREGISTER_CLASS( cb::gd::CbTrackPlayer );
 	// Map authoring: inert marker nodes plus the baker they are baked with.
 	GDREGISTER_ABSTRACT_CLASS( cb::gd::CbBody );
@@ -122,8 +125,12 @@ void InitializeCinderbox( ModuleInitializationLevel level )
 	GDREGISTER_CLASS( cb::gd::CbPromptLabel );
 }
 
-void UninitializeCinderbox( ModuleInitializationLevel )
+void UninitializeCinderbox( ModuleInitializationLevel level )
 {
+	if ( level == MODULE_INITIALIZATION_LEVEL_SCENE )
+	{
+		cb::gd::cooked_looks::Clear(); // (its meshes and materials are Godot's)
+	}
 }
 
 } // namespace

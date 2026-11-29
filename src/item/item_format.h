@@ -12,6 +12,8 @@
 //
 //   "CBIT"  u32 format version (kFormatVersion)  u32 manifest size  manifest  chunks
 //
+// A look chunk (M300): u16 part count, u8 flags (1: complete), 12 floats carried, then each part.
+//
 // The manifest:
 //
 //   u32 engine version   the reader's version the item was cooked for (kEngineVersion)
@@ -188,9 +190,14 @@ struct Part
 };
 inline constexpr uint16_t kNoChunk = 0xFFFF;
 
+// A look: its parts (part 0 its scene's root), where a hand carries it, and whether it is the whole of
+// what its scene shows (M300). One that is not (its scene has particles, an animation, reactions: what
+// is cooked from M302 on) is drawn from its scene until it is.
 struct Look
 {
 	std::vector<Part> parts;
+	bool complete = false;
+	std::array<float, 12> carried{ 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 }; // the carrying grip in the scene's frame
 	bool operator==( const Look& ) const = default;
 };
 

@@ -64,16 +64,20 @@ std::shared_ptr<const ItemLook> CinderboxClient::PlainItemLook( const present::V
 	{
 		return found->second;
 	}
+	// Its cooked look (M300: nothing of its scene is loaded); an item without one (cooked before M300)
+	// from its scene, cooked in memory the same way.
 	std::shared_ptr<const ItemLook> look;
-	Ref<PackedScene> prefab = Prefab( v );
+	auto scene = m_itemLooks.find( kind );
+	std::shared_ptr<const ItemLook> made = scene != m_itemLooks.end() ? cooked_looks::Find( scene->second ) : nullptr;
+	Ref<PackedScene> prefab = made == nullptr ? Prefab( v ) : Ref<PackedScene>();
 	if ( Node* instance = prefab.is_valid() ? cue::Instantiate( prefab ) : nullptr )
 	{
-		std::shared_ptr<ItemLook> made = ItemLook::FromScene( instance );
+		made = ItemLook::FromScene( instance );
 		memdelete( instance );
-		if ( made != nullptr && made->Plain() && made->Parts().empty() == false )
-		{
-			look = std::move( made );
-		}
+	}
+	if ( made != nullptr && made->Plain() && made->Parts().empty() == false )
+	{
+		look = std::move( made );
 	}
 	m_plainItemLooks[kind] = look;
 	return look;
@@ -230,9 +234,9 @@ void CollectAboutHolder( Node* node, std::vector<Node*>& out )
 
 void CinderboxClient::LeanItem( Node3D* node )
 {
-	if ( node == nullptr || node->has_meta( Lean() ) )
+	if ( node == nullptr || node->has_meta( Lean() ) || Object::cast_to<CbDrawnItem>( node ) != nullptr )
 	{
-		return;
+		return; // (a drawn look has nothing about a holder: it only looks)
 	}
 	std::vector<Node*> found;
 	CollectAboutHolder( node, found );
@@ -486,6 +490,18 @@ void CinderboxClient::ItemShadow( Node3D* item, const Transform3D* at )
 			m_itemShadows.erase( found );
 		}
 		return;
+	}
+	if ( shadow == nullptr && Object::cast_to<CbDrawnItem>( item ) != nullptr )
+	{
+		// A drawn look's shadow is its look again, drawn as a shadow.
+		auto* copy = memnew( CbDrawnItem );
+		copy->set_name( "ItemShadow" );
+		copy->Setup( Object::cast_to<CbDrawnItem>( item )->Look() );
+		copy->SetMode( DrawnItem::Mode::kShadowOnly );
+		Director()->add_child( copy );
+		copy->set_as_top_level( true );
+		m_itemShadows[key] = ObjectID( copy->get_instance_id() );
+		shadow = copy;
 	}
 	if ( shadow == nullptr )
 	{

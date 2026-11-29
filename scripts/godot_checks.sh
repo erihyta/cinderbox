@@ -85,6 +85,15 @@ for project in server_mods/*/client; do
 	fi
 done
 
+# Every mod's item cooked as Publish cooks it (M300), with no pack: each item kind's look built as the
+# game draws it and compared with its scene (a difference fails the cook).
+for project in server_mods/*/client characters/*/client; do
+	if [[ -f "$project/project.godot" ]]; then
+		mod="$(basename "$(dirname "$project")")"
+		run "cook-${project//\//-}" --path "$project" --script "$checks/cook_item.gd" -- "$mod" "" "$(native "$tmp/$mod.cbitem")"
+	fi
+done
+
 # (Not the SDK's: its starters name MODNAME, which a new mod's name replaces.)
 for project in server_mods/*/client characters/*/client; do
 	if [[ -f "$project/project.godot" ]]; then

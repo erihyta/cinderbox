@@ -9,9 +9,10 @@
 #    export preset), with pack_mod.ps1, which bakes what the server reads first: item bodies and
 #    characters, from the scenes that ship. Players get baked files; nothing is converted when
 #    they join.
-# 2. Cooks the item (step 6b, M299: godot\addons\cinderbox_maps\cook_item.gd): the project's
-#    simulation files and sheets, which the server reads, and the pack, for what is not cooked yet;
-#    read back by the item reader before it is written.
+# 2. Cooks the item (step 6b, M299, M300: godot\addons\cinderbox_maps\cook_item.gd, in the project):
+#    the project's simulation files and sheets, which the server reads, its item kinds' looks (each
+#    compared with its scene), and the pack, for what is not cooked yet; read back by the item reader
+#    before it is written.
 # 3. Names the item by the SHA-256 of the cooked file: the identity servers announce and clients
 #    check.
 # 4. Installs it into the local workshop (what subscribing will do once there is a real workshop):
@@ -73,7 +74,8 @@ if (-not $Godot) {
 	$Godot = Join-Path $env:LOCALAPPDATA "cinderbox-build\tools\godot\Godot_v4.7.2-stable_win64_console.exe"
 }
 $cooked = Join-Path ([System.IO.Path]::GetTempPath()) "cinderbox-item-$Mod.cbitem"
-& $Godot --headless --path (Join-Path $root "godot") --script "res://addons/cinderbox_maps/cook_item.gd" -- $project $Mod $temp $cooked | Out-Host
+$cookItem = Join-Path $root "godot\addons\cinderbox_maps\cook_item.gd"
+& $Godot --headless --path $project --script $cookItem -- $Mod $temp $cooked | Out-Host
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $cooked)) { throw "the item could not be cooked (see above)" }
 Remove-Item -Force $temp
 

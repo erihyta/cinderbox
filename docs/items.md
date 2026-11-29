@@ -45,14 +45,18 @@ reaction on the swing is simply quiet. The pistol works the same way.
 (its puppet: the kinds, and which are in use), so `carried.<kind>`, `<kind>` and its state machine
 work for every player. Its items themselves:
 
-| An item of another player's | Sent to you | Drawn |
-|---|---|---|
-| put away out of sight (in no socket) | no | no |
-| in a socket, doing nothing but look (meshes, markers, its body, motions, a sheet with no `on`, `while` or `predict`) | yes | its meshes alone, no node (`^^/RightHand/Item` finds nothing) |
-| in a socket, doing more (reactions, particles, lights, sounds, its own animation: the bat, the pistol) | yes | its scene, without the predictions (yours alone) |
-| lying in the world | yes | its scene |
+An item **only looks** when its cooked look is complete (M300: meshes, markers, its body, motions, a
+sheet with no `on`, `while` or `predict`; Publish says what of a scene is not cooked yet). Such an
+item is drawn from its cooked look (meshes and materials our code makes, nothing of its scene
+loaded); one that does more (reactions, particles, lights, sounds, its own animation: the bat, the
+pistol) is drawn from its scene until effects and reactions are cooked (M302, M303).
 
-Your own items are all sent to you and all drawn as their scenes.
+| An item | Sent to you | Drawn, if it only looks | Drawn, if it does more |
+|---|---|---|---|
+| another player's, put away out of sight (in no socket) | no | no | no |
+| another player's, in a socket | yes | its look, no node (`^^/RightHand/Item` finds nothing) | its scene, without the predictions (yours alone) |
+| lying in the world | yes | its look, one node (`CbDrawnItem`: what a reaction or a pickup's prompt finds) | its scene |
+| yours, in a hand or a holster | yes | its look, one node (in first person on the view's layer, its shadow from your body's hand) | its scene |
 
 A mod taking its item away destroys the NetId `ctx.HeldItem( slot, socket )` gives, not
 `ItemTarget`: another mod may put its item in that socket in the same tick (a weapon swap), and

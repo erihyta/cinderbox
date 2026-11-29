@@ -112,7 +112,7 @@ func _check_cooked() -> void:
 	zip.close_file()
 	zip.close()
 	var cooked := Workshop.cache().path_join("made.cbitem")
-	var problem := CbItemFile.cook(project, "melee", pack, cooked)
+	var problem: String = CbItemFile.cook(project, "melee", pack, cooked)["error"]
 	_check("a project cooked with its pack", problem == "")
 	var sha := FileAccess.get_sha256(cooked)
 	var stored := Workshop.path_of(Workshop.store_folder(), "melee", sha)

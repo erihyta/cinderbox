@@ -19,6 +19,7 @@ add_library(cinderbox_gd SHARED
 	cinderbox_hud.cpp
 	cinderbox_text.cpp
 	cinderbox_body.cpp
+	cinderbox_drawn_item.cpp
 	cinderbox_item_file.cpp
 	cinderbox_item_look.cpp
 	cinderbox_map_nodes.cpp
@@ -26,6 +27,7 @@ add_library(cinderbox_gd SHARED
 	sheet_motions.cpp
 	cinderbox_skeleton.cpp
 	look.cpp
+	look_cook.cpp
 	object_source.cpp
 	register_types.cpp
 )

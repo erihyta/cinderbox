@@ -1375,6 +1375,10 @@ void CinderboxClient::ShadowsOnly( Node* node, bool on )
 {
 	static const StringName kCast( "cb_cast_was" );
 	static const StringName kShown( "cb_shown_was" );
+	if ( auto* drawn = Object::cast_to<CbDrawnItem>( node ) )
+	{
+		drawn->SetMode( on ? DrawnItem::Mode::kShadowOnly : DrawnItem::Mode::kWorld );
+	}
 	// (Not its lights: they light the world whoever looks.)
 	if ( auto* part = Object::cast_to<GeometryInstance3D>( node ) )
 	{
@@ -1413,6 +1417,10 @@ void CinderboxClient::ViewLayers( Node* node, bool on )
 {
 	static const StringName kLayers( "cb_layers" );
 	static const StringName kCast( "cb_cast" );
+	if ( auto* drawn = Object::cast_to<CbDrawnItem>( node ) )
+	{
+		drawn->SetMode( on ? DrawnItem::Mode::kInView : DrawnItem::Mode::kWorld );
+	}
 	if ( auto* visual = Object::cast_to<VisualInstance3D>( node ) )
 	{
 		// (In the view it casts no shadow: its shadow is cast from the body's hand, ItemShadow.)

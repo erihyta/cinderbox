@@ -1,0 +1,90 @@
+#pragma once
+
+// An item's look, cooked (step 6b, M300; docs/step6b-plan.md §6, §7).
+//
+// Cooking, on the modder's machine (Publish, CbItemFile.cook): an item's scene becomes chunks of the
+// cooked item: its meshes (any Mesh: a BoxMesh's arrays as a model's), its materials (Godot's
+// StandardMaterial3D, the fields of item_format.h's list: E4) and its look, the scene's parts (a
+// node, a mesh, a bone attachment: E7) with their names, places, shadows and layers. What a look
+// cannot hold yet (particles, an animation, reactions, a light: M302, M303) is left out, said by
+// path; a look with nothing left out is complete, and the game draws it from the cooked data alone.
+// The cooker then builds the look as the game will and compares it with the scene: every mesh's
+// arrays, every material's fields, every part's place. A difference fails the cook.
+//
+// Drawing, in the game: ItemLook::FromCooked makes the meshes and materials with our code (an
+// ArrayMesh from the arrays, a StandardMaterial3D from the fields), once an item; nothing of the
+// item's scene is loaded. The looks of the items the game opened are kept by their scenes' paths
+// (cooked_looks), which is how an item kind names its scene.
+
+#include "item_format.h"
+#include "look.h"
+
+#include <godot_cpp/classes/array_mesh.hpp>
+#include <godot_cpp/classes/material.hpp>
+#include <godot_cpp/classes/mesh.hpp>
+#include <godot_cpp/classes/node.hpp>
+#include <godot_cpp/classes/standard_material3d.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
+
+#include <map>
+#include <memory>
+#include <string>
+
+namespace cb::gd
+{
+
+// Whether a sheet has anything the viewer runs: a reaction, a prediction, a HUD line (a motion is
+// the simulation's).
+bool RulesDoSomething( const godot::String& text );
+
+class LookCooker
+{
+public:
+	explicit LookCooker( cb::item::Item& item )
+		: m_item( item )
+	{
+	}
+	// Adds the look of the scene at `root` as a look chunk named `name` (its res:// path), and the
+	// chunks of its meshes and materials (each resource once an item). `leftOut` gets what of it is
+	// not cooked ("Model/Sparks is a GPUParticles3D"); the look is complete when nothing is.
+	void Cook( godot::Node* root, const std::string& name, godot::PackedStringArray& leftOut );
+
+private:
+	uint16_t MeshChunk( const godot::Ref<godot::Mesh>& mesh, const std::string& base, const godot::String& where, godot::PackedStringArray& leftOut );
+	uint16_t MaterialChunk( const godot::Ref<godot::Material>& material, const std::string& base, const godot::String& where,
+							godot::PackedStringArray& leftOut );
+
+	cb::item::Item& m_item;
+	std::map<int64_t, uint16_t> m_meshes; // by the resource's instance id
+	std::map<int64_t, uint16_t> m_materials;
+	int m_count = 0;
+};
+
+// The Godot resources an item's cooked meshes and materials are drawn with, made once an item.
+struct CookedResources
+{
+	std::map<uint16_t, godot::Ref<godot::ArrayMesh>> meshes;
+	std::map<uint16_t, godot::Ref<godot::StandardMaterial3D>> materials;
+};
+godot::Ref<godot::ArrayMesh> BuildMesh( const cb::item::Mesh& mesh );
+godot::Ref<godot::StandardMaterial3D> BuildMaterial( const cb::item::Material& material );
+
+// What differs between a scene and the look made from its cooked chunks: each mesh's arrays, each
+// material's fields, each part's place; what the scene draws and the look does not, when the look
+// is complete. Empty: nothing.
+godot::PackedStringArray CompareLook( godot::Node* root, const ItemLook& look, bool complete );
+
+// The cooked looks of the workshop items the game opened (CbItemFile.add_looks), by their scenes'
+// paths: a later item's takes an earlier one's place, as its pack's files do.
+namespace cooked_looks
+{
+// The item's looks, but those of the scenes in `skip` (a player's own mod replaces them: its
+// scene is drawn, until restyles are cooked too, M305).
+void Add( std::shared_ptr<const cb::item::Item> item, const godot::PackedStringArray& skip );
+// The look of a scene (null: no cooked one), made the first time it is asked for.
+std::shared_ptr<const ItemLook> Find( const godot::String& scene );
+// (Before Godot goes: the looks hold its resources.)
+void Clear();
+} // namespace cooked_looks
+
+} // namespace cb::gd
