@@ -14,7 +14,6 @@ cbsheet 1
 status pulled
 event brawl.tk.pulled
 event brawl.tk.struck
-param inventory.start 1
 # How it meets the other skills: its tag, and what it waits out (the guard's tag).
 tag attack
 tag guard

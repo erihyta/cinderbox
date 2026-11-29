@@ -793,6 +793,16 @@ public:
 	// is the socket it is drawn in meanwhile; none: out of sight. Nothing is dropped for it.
 	// (On a server with slots the item goes into a slot, and its kind's "holster" is where it hangs.)
 	void GiveItem( uint32_t holder, ItemKindHandle kind, SocketHandle holster = {} );
+	// What a player starts each life with (M297.6, as Roblox has it): the server's starter pack, the
+	// same for everyone (a text file: starter_packs/NAME.cfg, --starter-pack NAME), then the player's
+	// own starter gear, which any mod may change (a team's kit; an item bought to keep, which comes
+	// back with every life). The inventory mod gives both when a life starts; changed meanwhile, the
+	// next life has it. Someone new in the slot starts with no gear of its own.
+	std::vector<ItemKindHandle> StarterPack() const;
+	std::vector<ItemKindHandle> StarterGear( PlayerSlot slot ) const;
+	void SetStarterGear( PlayerSlot slot, const std::vector<ItemKindHandle>& kinds );
+	void AddStarterGear( PlayerSlot slot, ItemKindHandle kind );
+	void RemoveStarterGear( PlayerSlot slot, ItemKindHandle kind ); // (one of it)
 	// Puts a held item away (in `holster`, or out of sight), or takes a carried one in use into
 	// `socket`. HoldItem does nothing when that socket has an item in use: stow that one first, in
 	// the same tick. Stowed items are in no hand: HeldItem, item layers and state machines do not see
@@ -927,6 +937,11 @@ public:
 	{
 		m_itemProperties = properties;
 	}
+	void SetStarters( const std::vector<uint16_t>* pack, std::array<std::vector<uint16_t>, kMaxPlayers>* gear )
+	{
+		m_starterPack = pack;
+		m_starterGear = gear;
+	}
 	// Its kind (an invalid handle when it is not an item), and who holds it (0: it lies in the world).
 	ItemKindHandle ItemKindOf( uint32_t netId ) const;
 	uint32_t ItemHolder( uint32_t netId ) const;
@@ -978,6 +993,8 @@ private:
 	uint64_t& m_rng;
 	const std::map<std::string, std::string>* m_options = nullptr;
 	const std::map<std::pair<int, std::string>, float>* m_itemProperties = nullptr;
+	const std::vector<uint16_t>* m_starterPack = nullptr;
+	std::array<std::vector<uint16_t>, kMaxPlayers>* m_starterGear = nullptr;
 	LayerWishes* m_layerWishes = nullptr;
 	std::array<Blackboard, kMaxPlayers>* m_privates = nullptr;
 	std::array<bool, kMaxPlayers>* m_privatesChanged = nullptr;

@@ -925,6 +925,68 @@ std::vector<ModEventRecord> Context::RecentEvents() const
 	return out;
 }
 
+std::vector<ItemKindHandle> Context::StarterPack() const
+{
+	std::vector<ItemKindHandle> out;
+	for ( uint16_t kind : m_starterPack != nullptr ? *m_starterPack : std::vector<uint16_t>{} )
+	{
+		out.push_back( { int( kind ) } );
+	}
+	return out;
+}
+
+std::vector<ItemKindHandle> Context::StarterGear( PlayerSlot slot ) const
+{
+	std::vector<ItemKindHandle> out;
+	if ( m_starterGear != nullptr && slot < kMaxPlayers )
+	{
+		for ( uint16_t kind : ( *m_starterGear )[slot] )
+		{
+			out.push_back( { int( kind ) } );
+		}
+	}
+	return out;
+}
+
+void Context::SetStarterGear( PlayerSlot slot, const std::vector<ItemKindHandle>& kinds )
+{
+	if ( m_starterGear == nullptr || slot >= kMaxPlayers )
+	{
+		return;
+	}
+	std::vector<uint16_t>& gear = ( *m_starterGear )[slot];
+	gear.clear();
+	for ( const ItemKindHandle& kind : kinds )
+	{
+		if ( kind.Valid() && size_t( kind.index ) < m_schema.itemKinds.size() )
+		{
+			gear.push_back( uint16_t( kind.index ) );
+		}
+	}
+}
+
+void Context::AddStarterGear( PlayerSlot slot, ItemKindHandle kind )
+{
+	if ( m_starterGear != nullptr && slot < kMaxPlayers && kind.Valid() && size_t( kind.index ) < m_schema.itemKinds.size() )
+	{
+		( *m_starterGear )[slot].push_back( uint16_t( kind.index ) );
+	}
+}
+
+void Context::RemoveStarterGear( PlayerSlot slot, ItemKindHandle kind )
+{
+	if ( m_starterGear == nullptr || slot >= kMaxPlayers || kind.Valid() == false )
+	{
+		return;
+	}
+	std::vector<uint16_t>& gear = ( *m_starterGear )[slot];
+	auto it = std::find( gear.begin(), gear.end(), uint16_t( kind.index ) );
+	if ( it != gear.end() )
+	{
+		gear.erase( it );
+	}
+}
+
 int Context::MotionIndex( const std::string& motion ) const
 {
 	return FindMotionByName( m_schema, motion );

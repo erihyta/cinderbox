@@ -1,4 +1,4 @@
-rule motion line 31 head 0
+rule motion line 30 head 0
   name: text "Jab"
   trigger: text "use"
   conditions: texts
@@ -19,13 +19,13 @@ rule motion line 31 head 0
               kind: text "change"
               text: text "brawl.combo += 1"
               guard: text ""
-              line: int 35
+              line: int 34
           - dict
               verb: text "change"
               kind: text "change"
               text: text "brawl.combo_left = 1.5"
               guard: text ""
-              line: int 36
+              line: int 35
     - dict
         statements: list
           - dict
@@ -41,13 +41,13 @@ rule motion line 31 head 0
               who: text "all"
               statements: list
                 - dict
-                    line: int 39
+                    line: int 38
                     verb: text "emit"
                     only: text ""
                     kind: text "emit"
                     text: text "brawl.jab.hit"
                 - dict
-                    line: int 40
+                    line: int 39
                     verb: text "impulse"
                     only: text ""
                     kind: text "part"
@@ -58,8 +58,8 @@ rule motion line 31 head 0
                         frame: int 2
                         target: int 3
               guard: text ""
-              line: int 38
-        line: int 37
+              line: int 37
+        line: int 36
         within: float 0.35
         wait: text "brawl.fist.strike"
     - dict
@@ -77,13 +77,13 @@ rule motion line 31 head 0
               who: text "all"
               statements: list
                 - dict
-                    line: int 43
+                    line: int 42
                     verb: text "emit"
                     only: text ""
                     kind: text "emit"
                     text: text "brawl.jab.hit"
                 - dict
-                    line: int 44
+                    line: int 43
                     verb: text "impulse"
                     only: text ""
                     kind: text "part"
@@ -94,15 +94,15 @@ rule motion line 31 head 0
                         frame: int 2
                         target: int 3
               guard: text ""
-              line: int 42
-        line: int 41
+              line: int 41
+        line: int 40
         timeout: bool true
     - dict
         statements: list
-        line: int 45
+        line: int 44
         within: float 0.7
         wait: text "brawl.fist.ready"
-rule motion line 47 head 0
+rule motion line 46 head 0
   name: text "Finisher"
   trigger: text "use"
   conditions: texts
@@ -123,7 +123,7 @@ rule motion line 47 head 0
               kind: text "change"
               text: text "brawl.combo = 0"
               guard: text ""
-              line: int 51
+              line: int 50
     - dict
         statements: list
           - dict
@@ -139,13 +139,13 @@ rule motion line 47 head 0
               who: text "all"
               statements: list
                 - dict
-                    line: int 54
+                    line: int 53
                     verb: text "emit"
                     only: text ""
                     kind: text "emit"
                     text: text "brawl.finisher.hit"
                 - dict
-                    line: int 55
+                    line: int 54
                     verb: text "impulse"
                     only: text ""
                     kind: text "part"
@@ -156,7 +156,7 @@ rule motion line 47 head 0
                         frame: int 2
                         target: int 3
                 - dict
-                    line: int 56
+                    line: int 55
                     verb: text "impulse"
                     only: text ""
                     kind: text "part"
@@ -167,8 +167,8 @@ rule motion line 47 head 0
                         frame: int 3
                         target: int 3
               guard: text ""
-              line: int 53
-        line: int 52
+              line: int 52
+        line: int 51
         within: float 0.5
         wait: text "brawl.fist.strike"
     - dict
@@ -186,13 +186,13 @@ rule motion line 47 head 0
               who: text "all"
               statements: list
                 - dict
-                    line: int 59
+                    line: int 58
                     verb: text "emit"
                     only: text ""
                     kind: text "emit"
                     text: text "brawl.finisher.hit"
                 - dict
-                    line: int 60
+                    line: int 59
                     verb: text "impulse"
                     only: text ""
                     kind: text "part"
@@ -203,7 +203,7 @@ rule motion line 47 head 0
                         frame: int 2
                         target: int 3
                 - dict
-                    line: int 61
+                    line: int 60
                     verb: text "impulse"
                     only: text ""
                     kind: text "part"
@@ -214,15 +214,15 @@ rule motion line 47 head 0
                         frame: int 3
                         target: int 3
               guard: text ""
-              line: int 58
-        line: int 57
+              line: int 57
+        line: int 56
         timeout: bool true
     - dict
         statements: list
-        line: int 62
+        line: int 61
         within: float 0.9
         wait: text "brawl.fist.ready"
-rule motion line 66 head 0
+rule motion line 65 head 0
   name: text "ComboOver"
   trigger: text "while"
   expression: text "brawl.combo_left <= 0 and brawl.combo > 0"
@@ -235,4 +235,4 @@ rule motion line 66 head 0
               kind: text "change"
               text: text "brawl.combo = 0"
               guard: text ""
-              line: int 68
+              line: int 67

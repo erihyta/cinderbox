@@ -123,6 +123,14 @@ struct ServerOptions
 		loadItemShape;
 	// Options mods read with Context::Option ("deathmatch.kills" -> "15").
 	std::map<std::string, std::string> modOptions;
+	// What every player starts each life with (M297.6, as Roblox's StarterPack): a starter pack, a
+	// text file of item kinds, one a line (starter_packs/NAME.cfg; --starter-pack NAME). Its name; or
+	// its text itself (a test's); the folders NAME.cfg is looked for in, before the working folder's
+	// starter_packs and the checkout's. "default" not found: lives start with nothing; another, the
+	// server does not start.
+	std::string starterPack = "default";
+	std::string starterPackText;
+	std::vector<std::string> starterPackDirs;
 	uint32_t replayChecksumInterval = 60;
 	// Fake players (M251, the crowd bench): the first `fakePlayers` slots are played by bot brains
 	// in the server, and each is also a client that is sent what a player would be (frames, states,
@@ -655,6 +663,12 @@ private:
 	// Private fields (BoardScope::Private), by player slot: never in the simulation, sent to their
 	// owner alone (SendPrivates), cleared when the slot is given up.
 	std::array<Blackboard, kMaxPlayers> m_privates{};
+	// The starter pack's item kinds (the options' file), and each player's own starter gear (M297.6:
+	// what mods add for it, a team's kit; emptied when someone new takes the slot). Mods read and
+	// change them through Context; the inventory mod gives both at each life's start.
+	std::vector<uint16_t> m_starterPack;
+	std::array<std::vector<uint16_t>, kMaxPlayers> m_starterGear{};
+	bool LoadStarterPack();
 	std::array<bool, kMaxPlayers> m_privatesChanged{};
 	void SendPrivates( const Client& client );
 	uint64_t m_modRng = 0;

@@ -10,7 +10,8 @@
 //   declare.Slots( columns x rows )   a grid, 8 x 4 = 32 by default (inventory.columns,
 //                        inventory.rows); the first row is the hotbar, whose keys (1 to 8) select
 //                        them, a second press empties the hands; the rest is the bag (I)
-//   "inventory.start"    an item property: 1 gives every player one when a life starts
+//   a life's start       the server's starter pack (starter_packs/NAME.cfg) and the player's own
+//                        starter gear (Context::StarterGear: what mods add for it), given
 //   dying                takes back what the life started with and drops the rest
 //
 // A life is a body's: what it started with stays the body's. A player who takes over another body
@@ -125,18 +126,20 @@ public:
 			}
 			bag.dead = false;
 
-			// A life starts with what the mods' items say.
+			// A life starts with the server's starter pack, then the player's own starter gear (M297.6;
+			// until then each item's sheet said so, inventory.start).
 			if ( bag.gave == false )
 			{
 				bag.gave = true;
-				for ( int kind = 0; kind < int( ctx.Schema().itemKinds.size() ); ++kind )
+				std::vector<ItemKindHandle> kinds = ctx.StarterPack();
+				for ( const ItemKindHandle& kind : ctx.StarterGear( slot ) )
 				{
-					ItemKindHandle handle{ kind };
-					if ( ctx.ItemProperty( handle, "inventory.start", 0.0f ) != 0.0f )
-					{
-						ctx.GiveItem( target, handle );
-						bag.expected.push_back( kind );
-					}
+					kinds.push_back( kind );
+				}
+				for ( const ItemKindHandle& kind : kinds )
+				{
+					ctx.GiveItem( target, kind );
+					bag.expected.push_back( kind.index );
 				}
 			}
 

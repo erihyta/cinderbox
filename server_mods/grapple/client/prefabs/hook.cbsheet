@@ -6,7 +6,6 @@ cbsheet 1
 # it again, or a jump, lets go; it holds 2 s at most. A use while a line is out throws no other.
 
 # Its numbers.
-param inventory.start 1
 
 motion Throw on use if not linked
 	until grapple.hook.used or pressed.jump

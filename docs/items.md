@@ -234,7 +234,6 @@ m_bat = declare.ItemKind( "melee.bat" );
 declare.ItemProperty( m_bat, "slot", 2.0f );                        // the engine's: its own slot (from 1); without it: the first free one.
                                                                     // Better said on the item: CbItem.slot (and CbItem.use)
 declare.ItemProperty( m_bat, "holster", declare.Socket( "Back" ) ); // the engine's, optional: where it hangs while another slot is selected
-declare.ItemProperty( m_bat, "inventory.start", 1.0f );             // the inventory mod's: every life starts with one
 ```
 
 | For a mod (`Context`) | |
@@ -248,10 +247,32 @@ The `inventory` mod's rules:
 
 | Situation | What happens |
 |---|---|
-| A life starts | every item kind with `inventory.start` is given |
+| A life starts | the server's **starter pack** is given (the same for everyone), then the player's own **starter gear** (what mods added for it): [What a life starts with](#what-a-life-starts-with) |
 | Death | what the life started with is taken back; anything else carried drops where the player stood. The next life starts with the slot that was selected |
 | A body taken over | a life is its body's: a player that takes another body (possession) finds it with what it carries and is given nothing; back in its own, that body's starting items are still its life's, and a death takes them back (M235) |
 | Empty hands | freelook again (a weapon turns camera-facing on when it comes out) |
+
+### What a life starts with
+
+As Roblox has it (StarterPack, a player's StarterGear, the Backpack; M297.6: until then each item's
+sheet said `param inventory.start 1`, which fit one game only). The server decides; no item does.
+
+| | What | Where |
+|---|---|---|
+| **Starter pack** | the item kinds every player starts each life with | a text file of the server's: `starter_packs/NAME.cfg`, one kind a line, `#` a comment. `cb_server --starter-pack NAME`, or a preset's line (`presets/tdm.cfg`: `--starter-pack tdm`); none named: `default`. A kind no mod on the server declares is left out, so one pack serves any set of mods |
+| **Starter gear** | a player's own, after the pack: a team's kit, an item bought to keep | the server's, per player, in memory: any server mod changes it (`ctx.SetStarterGear`, `AddStarterGear`, `RemoveStarterGear`, `StarterGear`, `StarterPack`); someone new in the slot starts with none. Changed during a life, the next life has it (to give one now as well: `GiveItem`) |
+| **What is carried** | this life's items | the inventory mod gives the pack and the gear when a life starts, and a death takes them back (the rest drops) |
+
+```
+# starter_packs/tdm.cfg: team deathmatch's
+brawl.fist
+brawl.dash_strike
+melee.bat
+sword.blade
+```
+
+Items are numbered by the server when it starts (its schema), and every player is sent the numbers
+when it joins: a pack names kinds, the server gives numbers.
 
 The mod's look (`server_mods/inventory/client`, a workshop item like the others) is all data, and
 reads the engine's slots themselves, so it follows the hands on the tick of the key:
@@ -386,7 +407,7 @@ there is to say:
 |---|---|
 | `kind` | the item kind (`gun.pistol`): the scene is the declaration |
 | the body, `mass`, the grips | as for any item |
-| its sheet's `param` lines | numbers any mod may read: the rules that apply to it (`param gun.damage 25` makes it a gun), `param inventory.start 1` (its `slot` is the `CbItem`'s) |
+| its sheet's `param` lines | numbers any mod may read: the rules that apply to it (`param gun.damage 25` makes it a gun; its `slot` is the `CbItem`'s) |
 | its sheet's `field ... on item` lines | **its own state**, a field of every copy (`field gun.rounds int on item = 12`): a new copy starts with the value, and keeps its own from then on (simulation state: predicted, rolled back, in a joiner's snapshot). The value's type is the field's (a whole number an Int, a decimal a Float, true / false a Bool). Server mods read and write it (`ctx.Get` / `ctx.Set` on the item); looks read the one in a player's hand as `hand.<field>` |
 | `animation_pack` | the pack it brings: its layers the character has while it is held (`gun.pistol_hold`), and its [overlay](characters.md#animation-packs) while it is carried at all (the boots' dash pose): a `CbAnimPack` scene of the same project |
 | `holster` | the socket it hangs in while it is put away (`Hip`, `Back`) |

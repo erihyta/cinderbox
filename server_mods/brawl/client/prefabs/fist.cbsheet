@@ -18,7 +18,6 @@ event brawl.fist.strike
 event brawl.fist.ready
 event brawl.jab.hit
 event brawl.finisher.hit
-param inventory.start 1
 # How it meets the other skills: its tags, and what it waits out (the guard's tag, the telekinesis's status).
 tag attack
 tag punch

@@ -5,8 +5,8 @@
 // every simulation from the player's own input. So a dash starts on the tick of the press on the
 // player's own screen, with no round trip, and this mod never sees the key.
 //   - The dash is an item's: the boots (client/prefabs/boots.tscn, kind dash.boots) carry the
-//     motion, and only who has them dashes. The item is taken from the scene (ItemsOfLook); the
-//     inventory mod gives every life a pair ("inventory.start" on the scene).
+//     motion, and only who has them dashes. The item is taken from the scene (ItemsOfLook); a
+//     life starts with a pair where the server's starter pack names them (starter_packs/).
 //   - The double jump is everyone's: client/motion_sets/dash_moves.cbsheet, which the
 //     server compiles (its parts in motions/dash.moves.cfg).
 //

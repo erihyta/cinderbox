@@ -240,7 +240,7 @@ when the words it uses exist.
 | F1 | Version 0 and the converter | delete / keep | **decided (M293, on its leaning): deleted**: refused where content comes in since M292; no stranger has a sheet; the redesign may break mods |
 | F2 | The word for riding along with a place | `attached` / `riding` / `follow` | **decided (the owner, 2026-11-26): `attached`** (the engines' word; `follow` is already a motion's word for a path) |
 | F3 | The fist, bat and sword when the clip's markers never come (the review's D-1) | (a) `wait for X or S` everywhere: a swing also waits out its recovery; (b) keep the copies; (c) a word to end early | **decided (the owner, 2026-11-26): (b), keep the copies for now**; the owner tests (a) soon ([ROADMAP, to try](../ROADMAP.md#to-try-the-owners-experiments)) |
-| F4 | `inventory.start` (the review's D-3) | the item's / the game mode's | **decided (the owner, 2026-11-26): the item's, as it is**; the game mode's is an experiment for later ([ROADMAP, to try](../ROADMAP.md#to-try-the-owners-experiments)) |
+| F4 | `inventory.start` (the review's D-3) | the item's / the game mode's | **decided (the owner, 2026-11-26): the item's, as it is**; the game mode's is an experiment for later ([ROADMAP, to try](../ROADMAP.md#to-try-the-owners-experiments)). **Revisited (the owner, 2026-11-29): the server's** (M297.6: starter packs and starter gear, as Roblox has them) |
 | F5 | `item.ruled` | a param / derived from a sheet with a use motion | **decided (the owner, 2026-11-26): derived**; done in M296 |
 
 ## 7. Risks

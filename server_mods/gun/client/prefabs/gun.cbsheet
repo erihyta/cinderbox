@@ -27,7 +27,6 @@ param gun.kill_push 6 m/s
 param gun.prop_push 4 m/s
 param gun.range 80 m
 param gun.reload_seconds 1.5 s
-param inventory.start 1
 
 # Fire: once a press (the item's use), gun.fire_seconds apart at most, while it has rounds and is
 # not reloading: a round off the gun, and item.use (the flash, the sound, the recoil: the pack's
