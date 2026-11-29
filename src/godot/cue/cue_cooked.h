@@ -6,6 +6,8 @@
 
 #include <godot_cpp/classes/audio_stream.hpp>
 #include <godot_cpp/classes/node.hpp>
+#include <godot_cpp/variant/array.hpp>
+#include <godot_cpp/variant/transform3d.hpp>
 #include <godot_cpp/variant/string.hpp>
 
 namespace cb::gd::cooked_looks
@@ -19,3 +21,26 @@ bool SheetText( const godot::String& path, godot::String& text );
 godot::Node* Build( const godot::String& scene );
 
 } // namespace cb::gd::cooked_looks
+
+namespace cb::gd
+{
+
+// A node that draws a look and is no tree of nodes (CbDrawnItem, M303.1) answers for its parts by
+// path from it ("Model/Sparks"): what a reaction sets, calls, plays and places things at.
+class PartHost
+{
+public:
+	virtual ~PartHost() = default;
+	virtual bool HasPart( const godot::String& path ) const = 0;
+	virtual bool SetPart( const godot::String& path, const godot::String& property, const godot::Variant& value ) = 0;
+	virtual godot::Variant GetPart( const godot::String& path, const godot::String& property ) const = 0;
+	virtual bool CallPart( const godot::String& path, const godot::String& method, const godot::Array& args ) = 0;
+	virtual bool PlayPart( const godot::String& player, const godot::String& animation ) = 0;
+	virtual void StopPart( const godot::String& player ) = 0;
+	// Where a part is: in the world, and in the host's own frame.
+	virtual bool PartTransform( const godot::String& path, godot::Transform3D& global, godot::Transform3D& inHost ) const = 0;
+};
+// The node's parts, when it is such a node (null otherwise).
+PartHost* PartHostOf( godot::Node* node );
+
+} // namespace cb::gd

@@ -451,17 +451,18 @@ Node3D* CinderboxClient::CreateNode( uint64_t visual, const present::Visual& v )
 	Node3D* node = MapLookCopy( v );
 	if ( node == nullptr && v.kind == present::VisualKind::Item )
 	{
-		if ( std::shared_ptr<const ItemLook> look = PlainItemLook( v ) )
+		// An item whose look is cooked whole: one node, its look drawn (M300, M303.1).
+		node = CookedItemNodes( v );
+		if ( node == nullptr )
 		{
-			auto* drawn = memnew( CbDrawnItem );
-			drawn->Setup( look );
-			drawn->set_meta( "cb_carried", look->InCarriedFrame() ); // (SceneInCarriedFrame's)
-			node = drawn;
+			if ( std::shared_ptr<const ItemLook> look = PlainItemLook( v ) )
+			{
+				auto* drawn = memnew( CbDrawnItem );
+				drawn->Setup( look );
+				drawn->set_meta( "cb_carried", look->InCarriedFrame() ); // (SceneInCarriedFrame's)
+				node = drawn;
+			}
 		}
-	}
-	if ( node == nullptr )
-	{
-		node = CookedItemNodes( v ); // (one that does more than look: nodes built from its look, M302)
 	}
 	Ref<PackedScene> prefab = node == nullptr ? Prefab( v ) : Ref<PackedScene>();
 	if ( prefab.is_valid() )

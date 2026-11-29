@@ -64,6 +64,11 @@ public:
 	// | { "call": [path, method] }]); after each step, what the drawn look's parts are against the
 	// built nodes'. Empty: the same throughout.
 	static godot::PackedStringArray check_drawn_look( godot::Node* root, const godot::Array& steps );
+	// For the checks (M303.1): `root` cooked in memory and made into what the game makes of an item
+	// whose look is complete: one node drawing it, its rules' nodes under it. And what a part of it
+	// is now (DrawnItem::Probe's).
+	static godot::Node* drawn_item( godot::Node* root );
+	static godot::Dictionary probe_part( godot::Node* drawn, const godot::String& path );
 
 protected:
 	static void _bind_methods();

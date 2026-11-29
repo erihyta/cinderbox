@@ -8,6 +8,7 @@
 // looks has no node at all (M260): its DrawnItem follows the hand. An item whose look is not
 // complete (particles, an animation, reactions: M302, M303) keeps its scene.
 
+#include "cue_cooked.h"
 #include "look.h"
 
 #include <godot_cpp/classes/node3d.hpp>
@@ -17,11 +18,20 @@
 namespace cb::gd
 {
 
-class CbDrawnItem : public godot::Node3D
+class CbDrawnItem : public godot::Node3D, public PartHost
 {
 	GDCLASS( CbDrawnItem, godot::Node3D )
 
 public:
+	// What reactions do to its parts (M303.1: cue_cooked.h's PartHost).
+	bool HasPart( const godot::String& path ) const override;
+	bool SetPart( const godot::String& path, const godot::String& property, const godot::Variant& value ) override;
+	godot::Variant GetPart( const godot::String& path, const godot::String& property ) const override;
+	bool CallPart( const godot::String& path, const godot::String& method, const godot::Array& args ) override;
+	bool PlayPart( const godot::String& player, const godot::String& animation ) override;
+	void StopPart( const godot::String& player ) override;
+	bool PartTransform( const godot::String& path, godot::Transform3D& global, godot::Transform3D& inHost ) const override;
+
 	CbDrawnItem();
 	void Setup( std::shared_ptr<const ItemLook> look );
 	const std::shared_ptr<const ItemLook>& Look() const
@@ -31,6 +41,11 @@ public:
 	// In the viewer's own first-person view; only its shadow (put away on the viewer's body); as its
 	// parts say.
 	void SetMode( DrawnItem::Mode mode );
+	// Its drawing (null out of a world).
+	const DrawnItem* Drawing() const
+	{
+		return m_drawn.get();
+	}
 
 protected:
 	void _notification( int what );

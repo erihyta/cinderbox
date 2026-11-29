@@ -44,10 +44,79 @@ void CbDrawnItem::Make()
 	m_drawn->SetVisible( is_visible_in_tree() );
 }
 
+bool CbDrawnItem::HasPart( const String& path ) const
+{
+	return m_drawn != nullptr && m_drawn->HasPart( path );
+}
+
+bool CbDrawnItem::SetPart( const String& path, const String& property, const Variant& value )
+{
+	return m_drawn != nullptr && m_drawn->SetPart( path, property, value );
+}
+
+Variant CbDrawnItem::GetPart( const String& path, const String& property ) const
+{
+	return m_drawn != nullptr ? m_drawn->GetPart( path, property ) : Variant();
+}
+
+bool CbDrawnItem::CallPart( const String& path, const String& method, const Array& args )
+{
+	if ( m_drawn == nullptr )
+	{
+		return false;
+	}
+	if ( method == String( "set_visible" ) && args.size() == 1 )
+	{
+		return m_drawn->SetPart( path, "visible", args[0] );
+	}
+	return args.is_empty() && m_drawn->CallPart( path, method );
+}
+
+bool CbDrawnItem::PlayPart( const String& player, const String& animation )
+{
+	const bool played = m_drawn != nullptr && m_drawn->Play( player, animation );
+	set_process( played || ( m_drawn != nullptr && m_drawn->Playing() ) );
+	return played;
+}
+
+void CbDrawnItem::StopPart( const String& player )
+{
+	if ( m_drawn != nullptr )
+	{
+		m_drawn->Stop( player );
+	}
+}
+
+bool CbDrawnItem::PartTransform( const String& path, Transform3D& global, Transform3D& inHost ) const
+{
+	if ( m_drawn == nullptr || m_drawn->PartInLook( path, inHost ) == false )
+	{
+		return false;
+	}
+	global = get_global_transform() * inHost;
+	return true;
+}
+
+PartHost* PartHostOf( Node* node )
+{
+	return Object::cast_to<CbDrawnItem>( node );
+}
+
 void CbDrawnItem::_notification( int what )
 {
 	switch ( what )
 	{
+		case NOTIFICATION_PROCESS:
+			// (Its animations, while one plays.)
+			if ( m_drawn != nullptr )
+			{
+				m_drawn->Advance( get_process_delta_time() );
+			}
+			if ( m_drawn == nullptr || m_drawn->Playing() == false )
+			{
+				set_process( false );
+			}
+			break;
 		case NOTIFICATION_ENTER_WORLD:
 			Make();
 			break;

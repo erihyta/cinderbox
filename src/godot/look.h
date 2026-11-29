@@ -362,6 +362,7 @@ public:
 		bool visible = true;
 		int mesh = -1;
 		size_t cooked = 0;
+		godot::String sheet; // a rules part's
 	};
 	// From an item's look chunk (its meshes' and materials' Godot resources made in `resources`,
 	// the item's, the first time a look of it needs them). With the item kept (`source`), its
@@ -392,6 +393,12 @@ public:
 	{
 		return m_why.is_empty();
 	}
+	// Whether it is the whole of what its scene shows and does (its effects and rules too): drawn so
+	// in the game, a node for its rules (M303.1); else its scene is.
+	bool Complete() const
+	{
+		return m_complete;
+	}
 	const godot::String& Why() const
 	{
 		return m_why;
@@ -414,6 +421,7 @@ private:
 	std::shared_ptr<CookedResources> m_resources;
 	godot::Transform3D m_inCarriedFrame;
 	godot::String m_why;
+	bool m_complete = false;
 };
 
 class DrawnItem
@@ -457,8 +465,17 @@ public:
 	{
 		return m_playing.empty() == false;
 	}
-	// Where a part is in the world (a reaction's "at Muzzle").
+	// Where a part is in the world (a reaction's "at Muzzle"), and in the look's own frame.
 	bool PartPlace( const godot::String& path, godot::Transform3D& out ) const;
+	bool PartInLook( const godot::String& path, godot::Transform3D& out ) const;
+	bool HasPart( const godot::String& path ) const
+	{
+		return NodeAt( path ) >= 0;
+	}
+	// What SetPart sets, as it is now (what a "while" puts back).
+	godot::Variant GetPart( const godot::String& path, const godot::String& property ) const;
+	// A player's animation stopped where it is.
+	void Stop( const godot::String& player );
 	// What a part is now, for checks: { visible, transform (in its parent's), emitting, light_energy,
 	// light_color, materials (by surface: the one drawn) }; empty: no such part.
 	godot::Dictionary Probe( const godot::String& path ) const;
