@@ -483,7 +483,14 @@ func finish() -> void:
 		print("listening: %d reactions and predictions" % node.get_listener_count())
 		# And its nodes: an item that only looks is one (M300: drawn from its cooked look).
 		var drawn: Array = node.find_children("*", "CbDrawnItem", true, false)
-		print("the world's nodes: %d; items drawn from their looks: %d (as one node each)" % [node.find_children("*", "", true, false).size(), drawn.size()])
+		print("the world's nodes: %d; items drawn from their looks: %d (as one node each), %d others' with reactions as no node (stand-ins), %d voices" % [
+			node.find_children("*", "", true, false).size(), drawn.size(), node.get_stand_in_count(), node.get_voice_count()])
+		var classes := {}
+		for one in node.find_children("*", "", true, false):
+			classes[one.get_class()] = int(classes.get(one.get_class(), 0)) + 1
+		var most: Array = classes.keys()
+		most.sort_custom(func(a, b): return classes[a] > classes[b])
+		print("the world's nodes by class: %s" % ", ".join(most.slice(0, 8).map(func(k): return "%s %d" % [k, classes[k]])))
 		break
 	for part in _probe_frames:
 		DirAccess.make_dir_recursive_absolute(_probe_frames_dir)

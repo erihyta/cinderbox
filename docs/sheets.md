@@ -552,7 +552,7 @@ react on item.hit if event.value > 0 and local      # when: on an event (its "if
 
 | Action | Does |
 |---|---|
-| `sound NAME [volume DB] [pitch P] [jitter J] [range M] [bus NAME] [volume_by EXPRESSION]` | a sound: `NAME` is `assets/sfx/NAME.wav` of the sheet's project, or a full `res://` path |
+| `sound NAME [volume DB] [pitch P] [jitter J] [range M] [bus NAME] [volume_by EXPRESSION]` | a sound: `NAME` is `assets/sfx/NAME.wav` of the sheet's project, or a full `res://` path. It plays where it was made (it does not follow what made it), on one of the game's 32 voices: with all of them busy, the farthest from the camera makes way for a nearer sound |
 | `create NAME [for S]` | an effect: `vfx/NAME.tscn` of the sheet's project (or a full path), where the `at` above it says, removed after S seconds |
 | `play PATH ANIMATION [off ANIMATION]` | an `AnimationPlayer` plays it (and the other when a `while` stops) |
 | `set PATH PROPERTY VALUE [blend S]`, `set PATH PROPERTY = EXPRESSION` | a property: a number, `true`, `false`, `rgb(r, g, b)`, `rgba(r, g, b, a)`, `(x, y, z)`, a word or `"text"`; or the expression's value |

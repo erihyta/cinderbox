@@ -22,6 +22,19 @@ void CbDrawnItem::Setup( std::shared_ptr<const ItemLook> look )
 	}
 }
 
+void CbDrawnItem::SetupDetached( std::shared_ptr<const ItemLook> look, const RID& scenario )
+{
+	m_look = std::move( look );
+	m_drawn = std::make_unique<DrawnItem>( m_look, scenario );
+	m_drawn->SetMode( m_mode );
+}
+
+Node* CbDrawnItem::HeldBy( Transform3D& frame ) const
+{
+	frame = m_heldFrame;
+	return is_inside_tree() ? nullptr : Object::cast_to<Node>( ObjectDB::get_instance( m_heldBy ) );
+}
+
 void CbDrawnItem::SetMode( DrawnItem::Mode mode )
 {
 	m_mode = mode;
@@ -75,7 +88,10 @@ bool CbDrawnItem::CallPart( const String& path, const String& method, const Arra
 bool CbDrawnItem::PlayPart( const String& player, const String& animation )
 {
 	const bool played = m_drawn != nullptr && m_drawn->Play( player, animation );
-	set_process( played || ( m_drawn != nullptr && m_drawn->Playing() ) );
+	if ( is_inside_tree() )
+	{
+		set_process( played || ( m_drawn != nullptr && m_drawn->Playing() ) );
+	}
 	return played;
 }
 
@@ -92,6 +108,10 @@ bool CbDrawnItem::PartTransform( const String& path, Transform3D& global, Transf
 	if ( m_drawn == nullptr || m_drawn->PartInLook( path, inHost ) == false )
 	{
 		return false;
+	}
+	if ( is_inside_tree() == false )
+	{
+		return m_drawn->PartPlace( path, global ); // (a stand-in: where it is drawn)
 	}
 	global = get_global_transform() * inHost;
 	return true;
@@ -121,6 +141,9 @@ void CbDrawnItem::_notification( int what )
 			Make();
 			break;
 		case NOTIFICATION_EXIT_WORLD:
+			m_drawn.reset();
+			break;
+		case NOTIFICATION_PREDELETE:
 			m_drawn.reset();
 			break;
 		case NOTIFICATION_TRANSFORM_CHANGED:

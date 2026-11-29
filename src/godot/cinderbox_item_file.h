@@ -68,6 +68,10 @@ public:
 	// whose look is complete: one node drawing it, its rules' nodes under it. And what a part of it
 	// is now (DrawnItem::Probe's).
 	static godot::Node* drawn_item( godot::Node* root );
+	// The same out of the tree, as another player's item is (M303.2): a stand-in drawn in `in`'s
+	// world, with no rules' nodes (its kind's host has them); moved on by `advance`.
+	static godot::Node* stand_in( godot::Node* root, godot::Node* in );
+	static void advance( godot::Node* drawn, double seconds );
 	static godot::Dictionary probe_part( godot::Node* drawn, const godot::String& path );
 
 protected:

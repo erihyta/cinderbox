@@ -153,6 +153,14 @@ void CinderboxClient::clear_world_scenes()
 	m_itemLooks.clear();
 	m_plainItemLooks.clear();
 	m_drawnItems.clear();
+	for ( const auto& [kind, id] : m_kindHosts )
+	{
+		if ( auto* host = Object::cast_to<Node>( ObjectDB::get_instance( id ) ) )
+		{
+			host->queue_free(); // (the kinds' reactions: made again for the next items)
+		}
+	}
+	m_kindHosts.clear();
 	m_itemNames.clear();
 	m_itemViewOffsets.clear();
 	m_itemViewFrames.clear();
@@ -186,7 +194,13 @@ void CinderboxClient::PushStates()
 	m_mirror->ForEach( [&]( uint64_t id, const present::Visual& v, const present::RenderPose&, const present::PlayerAnim*,
 							const present::RagdollAnim* ) {
 		auto it = m_nodes.find( id );
-		auto* node = it != m_nodes.end() ? Object::cast_to<Node>( ObjectDB::get_instance( it->second ) ) : nullptr;
+		Node* node = it != m_nodes.end() ? Object::cast_to<Node>( ObjectDB::get_instance( it->second ) ) : nullptr;
+		if ( node == nullptr )
+		{
+			// (A stand-in's too: its kind's reactions read it, M303.2.)
+			auto drawn = m_drawnItems.find( id );
+			node = drawn != m_drawnItems.end() ? drawn->second->StandIn() : nullptr;
+		}
 		// (An item has a state whether a mod wrote on its board or not: whether it is in use.)
 		if ( node == nullptr || ( v.hasBoard == false && v.kind != present::VisualKind::Item ) )
 		{
@@ -534,6 +548,15 @@ void CinderboxClient::RebuildCharacterNodes( bool itemsToo, const std::vector<ui
 		m_looks.clear();
 		m_plainItemLooks.clear();
 		m_drawnItems.clear();
+		// (And the kinds' reactions: made again from the looks as they are now.)
+		for ( const auto& [kind, id] : m_kindHosts )
+		{
+			if ( auto* host = Object::cast_to<Node>( ObjectDB::get_instance( id ) ) )
+			{
+				host->queue_free();
+			}
+		}
+		m_kindHosts.clear();
 	}
 	// (The characters first: an item goes into its holder's new socket.)
 	std::vector<std::pair<uint64_t, present::Visual>> rebuild, items;

@@ -367,6 +367,32 @@ Node* CbItemFile::drawn_item( Node* root )
 	return drawn;
 }
 
+Node* CbItemFile::stand_in( Node* root, Node* in )
+{
+	auto* drawn = Object::cast_to<CbDrawnItem>( drawn_item( root ) );
+	auto* spatial = Object::cast_to<Node3D>( in );
+	if ( drawn == nullptr || spatial == nullptr || spatial->get_world_3d().is_null() )
+	{
+		return drawn;
+	}
+	std::shared_ptr<const ItemLook> look = drawn->Look();
+	memdelete( drawn );
+	auto* standIn = memnew( CbDrawnItem );
+	standIn->SetupDetached( look, spatial->get_world_3d()->get_scenario() );
+	standIn->Drawing()->Place( Transform3D() );
+	standIn->Drawing()->SetVisible( true );
+	standIn->SetHeldBy( in, Transform3D() );
+	return standIn;
+}
+
+void CbItemFile::advance( Node* drawn, double seconds )
+{
+	if ( auto* item = Object::cast_to<CbDrawnItem>( drawn ); item != nullptr && item->Drawing() != nullptr )
+	{
+		item->Drawing()->Advance( seconds );
+	}
+}
+
 Dictionary CbItemFile::probe_part( Node* drawn, const String& path )
 {
 	auto* item = Object::cast_to<CbDrawnItem>( drawn );
@@ -689,6 +715,8 @@ void CbItemFile::_bind_methods()
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "build_scene", "path" ), &CbItemFile::build_scene );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "check_drawn_look", "root", "steps" ), &CbItemFile::check_drawn_look );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "drawn_item", "root" ), &CbItemFile::drawn_item );
+	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "stand_in", "root", "in" ), &CbItemFile::stand_in );
+	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "advance", "drawn", "seconds" ), &CbItemFile::advance );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "probe_part", "drawn", "path" ), &CbItemFile::probe_part );
 }
 

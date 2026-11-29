@@ -16,7 +16,14 @@ react on thing.swing
 react on thing.hide
 	set Model visible false
 
-# Flash: a scene made where the muzzle is, under the item.
+# Flash: a scene made where the muzzle is, under the item, and a sound there.
 react on thing.flash
 	at Model/Muzzle attached
 		create jump for 5 s
+	at Model/Muzzle
+		sound jump
+
+# Held: its holder's cue, for the item it holds (M303.2: the stand-in's holder is "^^").
+react on thing.held
+	as holder
+		set Model visible false

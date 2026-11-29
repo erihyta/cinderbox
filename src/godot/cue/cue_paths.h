@@ -64,6 +64,29 @@ bool IsEntity( const godot::Node* node );
 // The entity at or above `node` (stopping at `stop`, which is not searched), or null.
 godot::Node* EntityOf( godot::Node* node, const godot::Node* stop );
 
+// A kind's reactions acting for one entity that is no node of the tree (M303.2: another player's item
+// drawn without one, a stand-in): its reactions live under a host node of the kind (the director's),
+// and while a scope is open they take the stand-in for their own entity ("^", plain paths) and its
+// holder for its parent's ("^^"). One at a time; the director opens it.
+struct Self
+{
+	godot::Node* self = nullptr;
+	godot::Node* holder = nullptr;
+	godot::Node* host = nullptr;
+};
+const Self& CurrentSelf();
+class SelfScope
+{
+public:
+	SelfScope( godot::Node* self, godot::Node* holder, godot::Node* host );
+	~SelfScope();
+	SelfScope( const SelfScope& ) = delete;
+	SelfScope& operator=( const SelfScope& ) = delete;
+
+private:
+	Self m_was;
+};
+
 // False (with a reason) for a path that cannot mean anything.
 bool CheckPath( const godot::NodePath& path, godot::String* error );
 // True when the path starts from the cue's entities ($at, $other).

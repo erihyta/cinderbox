@@ -7,13 +7,23 @@ extends SceneTree
 ##
 ## A bat-like item (check_drawn_reactions.cbsheet): while hot its barrel glows, and stops when it is
 ## not; a swing plays its animation (the flames on); a hide hides its model; a flash makes a scene
-## at its muzzle, under the item. Exit code 1 if any of it does not happen.
+## at its muzzle, under the item (and a sound there, on the director's voices). Then the same item as
+## another player's is (M303.2): stand-ins out of the tree, their kind's reactions under one host
+## node acting for each: the one whose state says hot glows, a swing plays on the one it is at, a
+## flash goes under what holds it, its holder's cue hides it (not one put away, nor another's).
+## Exit code 1 if any of it does not happen.
 
 var _failures := 0
 var _director: CbDirector
 var _drawn: Node3D
 var _frame := 0
 var _since := 0.0
+var _root: Node3D
+var _stand_in: Node3D
+var _holder: Node3D
+var _host: Node3D
+var _stand_ins_made: Array[Node3D] = []
+var _made_before := 0
 
 
 func _check(ok: bool, what: String) -> void:
@@ -67,7 +77,7 @@ func _initialize() -> void:
 	root.add_child(rules)
 
 	_drawn = CbItemFile.drawn_item(root)
-	root.free()
+	_root = root
 	_director = CbDirector.new()
 	get_root().add_child(_director)
 	if _drawn == null:
@@ -90,6 +100,9 @@ func _process(delta: float) -> bool:
 	if _drawn == null:
 		quit(1)
 		return true
+	if _stand_in != null:
+		_stand_in_steps()
+		return false
 	match _frame:
 		2:
 			print("  the item: %d node(s) under it: %s" % [_drawn.get_child_count(), _drawn.get_children().map(func(n): return n.get_class())])
@@ -114,8 +127,93 @@ func _process(delta: float) -> bool:
 			_director.cue("thing.hide", _drawn, null, {})
 		8:
 			_check(not bool(CbItemFile.probe_part(_drawn, "Model").get("visible", true)), "a hide hides its model")
-		_ when _since > 0.8:
+		_ when _since > 0.8 and _stand_in == null and _stand_ins_made.is_empty():
 			_check(not bool(CbItemFile.probe_part(_drawn, "Model/Flames").get("emitting", true)), "the animation ran on: the flames are off again")
-			print("check_drawn_reactions: %s" % ("ok" if _failures == 0 else "%d FAILED" % _failures))
-			quit(0 if _failures == 0 else 1)
+			_check(_director.get_voice_count() > 0, "the flash's sound plays on a voice of the director's")
+			_stand_ins()
+		_ when _stand_in != null:
+			_stand_in_steps()
 	return false
+
+
+## Another player's item (M303.2): out of the tree, its kind's reactions acting for it. Three of
+## them: two held by one player (the second put away), one by another.
+func _stand_ins() -> void:
+	_host = Node3D.new()
+	_host.name = "kind_thing"
+	_host.set_meta("cue_host", true)
+	var rules := CbRules.new()
+	rules.name = "Rules"
+	rules.sheet = "res://addons/cinderbox_maps/check_drawn_reactions.cbsheet"
+	_host.add_child(rules)
+	_director.add_child(_host)
+	var holders: Array[Node3D] = []
+	for i in 2:
+		var holder := Node3D.new()
+		holder.name = "Holder%d" % i
+		_director.add_child(holder)
+		_director.add_entity(holder, "player", "", 8 + i)
+		holders.append(holder)
+	_holder = holders[0]
+	for i in 3:
+		var one: Node3D = CbItemFile.stand_in(_root, _director)
+		_check(one != null and not one.is_inside_tree(), "a stand-in: drawn, and no node of the tree")
+		if one == null:
+			quit(1)
+			return
+		_director.add_entity(one, "item", "thing", 20 + i)
+		_director.add_stand_in(one, _host, holders[0] if i < 2 else holders[1])
+		_director.set_state(one, {"thing.hot": 1 if i == 0 else 0, "in_use": i != 1})
+		_stand_ins_made.append(one)
+	_stand_in = _stand_ins_made[0]
+	_check(_director.get_stand_in_count() == 3, "the director has the three")
+	_frame = 100
+
+
+func _glows(one: Node3D) -> bool:
+	var materials: Array = CbItemFile.probe_part(one, "Model/Barrel").get("materials", [])
+	return not materials.is_empty() and is_equal_approx(float(materials[0].get("emission_energy_multiplier")), 4.0)
+
+
+func _shown(one: Node3D) -> bool:
+	return bool(CbItemFile.probe_part(one, "Model").get("visible", false))
+
+
+func _stand_in_steps() -> void:
+	var a: Node3D = _stand_ins_made[0]
+	var b: Node3D = _stand_ins_made[1]
+	var c: Node3D = _stand_ins_made[2]
+	match _frame:
+		101:
+			_director.update()
+		102:
+			_check(_glows(a) and not _glows(b) and not _glows(c), "the one whose state says hot glows, the others not")
+			_director.cue("thing.swing", a, null, {})
+			CbItemFile.advance(a, 0.05)
+		103:
+			_check(bool(CbItemFile.probe_part(a, "Model/Flames").get("emitting", false)), "a swing at it plays its animation")
+			_check(not bool(CbItemFile.probe_part(b, "Model/Flames").get("emitting", true)), "... and not the others'")
+			_made_before = _director.get_children().filter(func(n): return n is GPUParticles3D).size()
+			_director.cue("thing.flash", a, null, {})
+		104:
+			var made := _director.get_children().filter(func(n): return n is GPUParticles3D)
+			_check(made.size() == _made_before + 1, "a flash is made under what holds it (here the director)")
+			if made.size() == _made_before + 1:
+				_check((made[-1] as Node3D).position.is_equal_approx(Vector3(0, 0, -0.5)), "... where its muzzle is")
+			_director.cue("thing.held", _holder, null, {})
+		105:
+			_check(not _shown(a), "its holder's cue hides its model (\"^^\" is its holder)")
+			_check(_shown(b), "... not the one it put away")
+			_check(_shown(c), "... nor another player's")
+			_director.remove_stand_in(a)
+			_director.set_state(a, {"thing.hot": 0})
+			_director.update()
+		106:
+			_check(_glows(a), "gone from the director, nothing acts for it any more")
+			_check(_director.get_stand_in_count() == 2, "... and the director has two")
+			print("check_drawn_reactions: %s" % ("ok" if _failures == 0 else "%d FAILED" % _failures))
+			for one in _stand_ins_made:
+				_director.remove_stand_in(one)
+				one.free()
+			_root.free()
+			quit(0 if _failures == 0 else 1)

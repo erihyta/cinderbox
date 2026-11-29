@@ -1,4 +1,5 @@
 #include "cinderbox_client_parts.h"
+#include "cue/cue_cooked.h"
 
 namespace cb::gd
 {
@@ -582,6 +583,13 @@ Vector3 CinderboxClient::get_bone_position( int64_t net_id, const String& bone )
 			// (... which is at the camera: the view model is stitched to it.)
 			return ( ( view ? m_viewStitch : Transform3D() ) * body->PoseGlobal() * joint ).origin;
 		}
+	}
+	if ( node->is_inside_tree() == false )
+	{
+		// (Another player's item drawn as a stand-in, M303.2: where it is drawn.)
+		Transform3D global, inHost;
+		PartHost* standIn = PartHostOf( node );
+		return standIn != nullptr && standIn->PartTransform( String(), global, inHost ) ? global.origin : Vector3();
 	}
 	return node->get_global_position();
 }

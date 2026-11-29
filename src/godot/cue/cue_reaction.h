@@ -55,6 +55,8 @@ struct Started
 {
 	godot::ObjectID reaction;
 	std::vector<godot::ObjectID> nodes; // the scene and the sound it added: freed
+	godot::ObjectID voice;				// (M303.2) the voice its sound played on: stopped while still its
+	int64_t voicePlay = 0;
 	godot::ObjectID player;				// the animation it played: stopped while it still plays,
 	godot::String animation;			// and what played before goes on
 	godot::String before;
@@ -96,10 +98,17 @@ public:
 	void set_on( bool on );
 	bool is_on() const
 	{
-		return m_on;
+		return R().on;
 	}
 
 	// For the director.
+	// Its subject is its own entity or its holder ("", "^", "^^"): only a cue about one of those
+	// can be its (M303.2: a kind's reaction hears for those stand-ins alone).
+	bool SubjectNearSelf()
+	{
+		Parse();
+		return m_subjectNear;
+	}
 	bool IsWhile() const
 	{
 		return m_when == WHEN_WHILE;
@@ -198,7 +207,7 @@ private:
 	void SetProperty( godot::Node* target, const godot::NodePath& path, const godot::Variant& value );
 	godot::Node* Subject( const cue::Context& context ) const;
 	void Act( bool on, const cue::Context& context, Started* started = nullptr );
-	godot::Node* PlaySound( godot::Node* parent, bool global, const godot::Vector3& where, double gain );
+	godot::Node* PlaySound( godot::Node* parent, bool global, const godot::Vector3& where, double gain, const godot::Transform3D& frame );
 	godot::Variant Value( const cue::Context& context, const godot::Variant& current ) const;
 	// A method or property this reaction names that the guard does not allow (cue_guard.h).
 	static bool Refused( const godot::String& method, const godot::String& property );
@@ -245,13 +254,12 @@ private:
 
 	CbDirector* m_director = nullptr; // while in its tree
 	bool m_parsed = false;
+	bool m_subjectNear = false;
 	bool m_valid = false;
 	std::vector<cue::Condition> m_tests;
 	cue::Condition m_valueProgram;
 	cue::Condition m_volumeProgram;
-	double m_lastFired = -1e9;
 	bool m_warned = false; // said once that a path or condition does not parse
-	godot::Ref<godot::Tween> m_tween;
 	// Delayed firings of a guess: what each started once it acted. Taken back: gone from the map
 	// (a delay still running then does nothing). Kept: the server answered; forgotten once acted.
 	struct DelayedGuess
@@ -263,15 +271,28 @@ private:
 	uint64_t m_nextDelay = 0;
 	std::unordered_map<uint64_t, DelayedGuess> m_guessedDelays;
 
-	bool m_on = false;
-	bool m_haveOriginal = false;
-	godot::Variant m_original;	// what the property was before a "while" set it
-	godot::Variant m_lastSet;	// what a "while" with a value_expression set it to last
-	godot::ObjectID m_onTarget; // where a "while" set it
-	godot::ObjectID m_onPlayer; // where a "while" played its animation
-	godot::String m_onPart;		// (M303.1) the part of m_onTarget's drawn look it set, if a part
-	godot::String m_onPlayerPart;
-	godot::ObjectID m_spawned;
+	// What a "while" keeps, and a cooldown: per entity it acts for (M303.2: a kind's reaction acts for
+	// each of its stand-ins; its own entity's run is 0's).
+	struct Run
+	{
+		bool on = false;
+		bool haveOriginal = false;
+		godot::Variant original; // what the property was before a "while" set it
+		godot::Variant lastSet;	 // what a "while" with a value_expression set it to last
+		godot::ObjectID onTarget; // where a "while" set it
+		godot::ObjectID onPlayer; // where a "while" played its animation
+		godot::String onPart;	  // (M303.1) the part of onTarget's drawn look it set, if a part
+		godot::String onPlayerPart;
+		godot::ObjectID spawned;
+		double lastFired = -1e9;
+		godot::Ref<godot::Tween> tween;
+	};
+	mutable std::unordered_map<uint64_t, Run> m_runs;
+	Run& R() const;
+
+public:
+	// A stand-in is gone: what its run made goes with it.
+	void Forget( uint64_t self );
 };
 
 } // namespace cb::gd

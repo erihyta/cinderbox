@@ -8,6 +8,10 @@
 #                                                                                         255 fake players instead (the
 #                                                                                         server must keep up)
 #   powershell -ExecutionPolicy Bypass -File tools\crowd_client.ps1 -Players 1023 -Radius 25 -Headless
+#   powershell -ExecutionPolicy Bypass -File tools\crowd_client.ps1 -Players 255 -StarterPack bat -Again
+#                                                                                         what every life starts with:
+#                                                                                         starter_packs/NAME.cfg (here,
+#                                                                                         in the working folder)
 #
 # The game plays by itself (--autoplay) and says, measured from a few seconds in: its frames (on
 # average, at the 95th, at most), its own thread's parts (taking the frame, the mirror and the poses
@@ -25,6 +29,7 @@ param(
 	[switch]$Again,
 	[string]$Resolution = "1280x720",
 	[string]$Preset = "clang-release",
+	[string]$StarterPack = "",     # what the fake players hold: starter_packs/NAME.cfg (the server's default otherwise)
 	[string]$Out = "",
 	[string]$Godot = ""
 )
@@ -39,6 +44,7 @@ if (-not (Test-Path $Godot)) { throw "Godot not found at $Godot; pass -Godot" }
 if (-not $Out) { $Out = Join-Path $build "crowd_client" }
 New-Item -ItemType Directory -Force $Out | Out-Null
 $fight = @("--fake-players", $Players, "--fake-radius", $Radius, "--fake-fight")
+if ($StarterPack) { $fight += @("--starter-pack", $StarterPack) }
 $game = @("--path", (Join-Path $root "godot"))
 $game += if ($Headless) { @("--headless") } else { @("--resolution", $Resolution) }
 $game += @("--", "--autoplay=$Seconds", "--measure-from=$MeasureFrom", "--config=user://crowd_client.cfg")
@@ -51,17 +57,17 @@ if ($Live) {
 		-RedirectStandardOutput (Join-Path $Out "server.log") -RedirectStandardError (Join-Path $Out "server.err.log")
 	try {
 		Start-Sleep -Seconds 3
-		& $Godot @game "--host=127.0.0.1" "--port=$port" "--name=measured" 2>&1 | Select-String -Pattern "^(frames|the client|the game|events a|its source|autoplay done|nodes)"
+		& $Godot @game "--host=127.0.0.1" "--port=$port" "--name=measured" 2>&1 | Select-String -Pattern "^(frames|the client|the game|events a|its source|autoplay done|nodes|the world)"
 	} finally {
 		if (-not $serverProc.HasExited) { Stop-Process -Id $serverProc.Id -Force }
 	}
 	exit 0
 }
 
-$view = Join-Path $Out "crowd_$Players.cbview"
+$view = Join-Path $Out ("crowd_$Players" + $(if ($StarterPack) { "_$StarterPack" } else { "" }) + ".cbview")
 if ($Again -or -not (Test-Path $view)) {
 	Write-Host "== recording $Players fake players fighting (the bench's clock: as fast as the machine can)"
 	& $server --port (Get-Random -Minimum 27900 -Maximum 28900) @fight --bench ($Seconds + 5) --record-view $view | Select-String -Pattern "game in"
 }
 Write-Host "== the game, playing $view"
-& $Godot @game "--view=$view" 2>&1 | Select-String -Pattern "^(frames|the client|the game|events a|its source|autoplay done|nodes)"
+& $Godot @game "--view=$view" 2>&1 | Select-String -Pattern "^(frames|the client|the game|events a|its source|autoplay done|nodes|the world)"
