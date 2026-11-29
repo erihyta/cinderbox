@@ -1,0 +1,10 @@
+rule CbReaction line 13 head 10
+  when: int 0
+  event: text "MODNAME.used"
+  conditions: texts
+    - "is_local"
+  subject: text "$at"
+  place: int 4
+  place_node: text "$at/RightHand"
+  shake: float 0.05
+  shake_time: float 0.1

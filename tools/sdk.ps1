@@ -11,8 +11,9 @@
 #   placeholder\                   the placeholder: a humanoid skeleton (no model) and its locomotion clips
 #
 # -New gives the project its own files, made from sdk\starters with the mod's name in them:
-#   prefabs\<mod>.tscn                             the item: a CbItem with its body, grips and a muzzle
-#   vfx\reactions_<mod>.tscn                       a prediction, a reaction
+#   prefabs\<mod>.tscn, .cbsheet                   the item: a CbItem with its body, grips and a muzzle; its
+#                                                  sheet: a reaction and a prediction
+#   vfx\reactions_<mod>.tscn, .cbsheet             world reactions: a reaction (its sheet)
 #   ui\hud_<mod>.tscn                              its HUD
 #   animation_packs\<mod>_animations.tscn          an animation pack: the default tree in full, replacing the upper body
 #   motion_sets\<mod>_moves.tscn, .cbsheet          a motion: a key that moves the player (its sheet)
@@ -108,7 +109,9 @@ if ($New) {
 	[System.IO.File]::WriteAllText((Join-Path $project "project.godot"), $text)
 	Copy-Item (Join-Path $sdk "export_presets.cfg") $project -Force
 	Starter "item.tscn" (Join-Path $project "prefabs\$New.tscn") $New
+	Starter "item.cbsheet" (Join-Path $project "prefabs\$New.cbsheet") $New
 	Starter "reactions.tscn" (Join-Path $project "vfx\reactions_$New.tscn") $New
+	Starter "reactions.cbsheet" (Join-Path $project "vfx\reactions_$New.cbsheet") $New
 	Starter "hud.tscn" (Join-Path $project "ui\hud_$New.tscn") $New
 	# The starter pack is for a mod that has none of its own yet.
 	if (-not (Get-ChildItem (Join-Path $project "animation_packs") -Filter "*.tscn" -ErrorAction SilentlyContinue)) {

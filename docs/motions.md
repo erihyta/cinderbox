@@ -306,8 +306,8 @@ motion Throwing on use if not linked
 ```
 GrappleReactions            (vfx/reactions_grapple.tscn)
 ├── Rope    CbLinkLook      motion "grapple.hook/Use"   scene vfx/grapple_rope.tscn   from "RightHand"
-├── Fired   CbReaction      on grapple.fired, subject $at: the throw's sound at the hand
-└── Hit     CbReaction      on grapple.fired, subject $at: a puff at the cue's point
+└── Rules   CbRules         reactions_grapple.cbsheet: on grapple.fired the throw's sound at the
+                            hand; on grapple.hooked a puff at the cue's point
 ```
 
 | Field | Meaning |

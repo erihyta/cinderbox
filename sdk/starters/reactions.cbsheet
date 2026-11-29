@@ -1,0 +1,13 @@
+cbsheet 1
+
+# How the MODNAME mod looks and sounds to everyone, as world reactions (vfx/reactions_MODNAME.tscn
+# reads this sheet; the language: docs/sheets.md). Everything is keyed on names its server mod
+# declares (actions, fields, events); actor is who an event is about, target the other one.
+
+# Used: on "MODNAME.used", at the user's right hand. Here a little shake for the user's own view;
+# give it a sound (assets/sfx/NAME.wav: "sound NAME volume -6 range 40 m") for everyone to hear,
+# or a scene ("create NAME for 1 s").
+react on MODNAME.used if local
+	as actor
+		at actor/RightHand
+			shake 0.05 for 0.1 s

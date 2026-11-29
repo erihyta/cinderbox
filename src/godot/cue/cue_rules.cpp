@@ -1,6 +1,7 @@
 #include "cue_cooked.h"
 #include "cue_rules.h"
 
+#include "cue_director.h"
 #include "cue_prediction.h"
 #include "cue_reaction.h"
 
@@ -145,6 +146,7 @@ void CbRules::_bind_methods()
 	ClassDB::bind_method( D_METHOD( "set_sheet", "value" ), &CbRules::set_sheet );
 	ClassDB::bind_method( D_METHOD( "get_sheet" ), &CbRules::get_sheet );
 	ClassDB::bind_method( D_METHOD( "get_reaction_count" ), &CbRules::get_reaction_count );
+	ClassDB::bind_method( D_METHOD( "get_reactions" ), &CbRules::get_reactions );
 	ClassDB::bind_method( D_METHOD( "get_problems" ), &CbRules::get_problems );
 	ClassDB::bind_method( D_METHOD( "get_warnings" ), &CbRules::_get_configuration_warnings );
 	ADD_PROPERTY( PropertyInfo( Variant::STRING, "sheet", PROPERTY_HINT_FILE, "*.cbsheet" ), "set_sheet", "get_sheet" );
@@ -193,12 +195,49 @@ String CbRules::SheetText() const
 
 int64_t CbRules::get_reaction_count() const
 {
-	return get_child_count( true ) - get_child_count( false );
+	return int64_t( m_reactions.size() ) + get_child_count( true ) - get_child_count( false );
+}
+
+Array CbRules::get_reactions() const
+{
+	Array out;
+	for ( size_t i = 0; i < m_reactions.size(); ++i )
+	{
+		Dictionary settings = m_reactions[i]->Settings();
+		settings["line"] = m_reactionLines[i];
+		out.push_back( settings );
+	}
+	return out;
+}
+
+void CbRules::Attach( bool attach )
+{
+	CbDirector* director = nullptr;
+	for ( Node* n = attach ? get_parent() : nullptr; n != nullptr && director == nullptr; n = n->get_parent() )
+	{
+		director = Object::cast_to<CbDirector>( n );
+	}
+	for ( const std::unique_ptr<Reaction>& reaction : m_reactions )
+	{
+		if ( attach == false )
+		{
+			reaction->End();
+		}
+		reaction->Attach( director );
+	}
 }
 
 void CbRules::_notification( int what )
 {
-	if ( what == NOTIFICATION_READY )
+	if ( what == NOTIFICATION_ENTER_TREE )
+	{
+		Attach( true ); // (again in a tree: built before)
+	}
+	else if ( what == NOTIFICATION_EXIT_TREE )
+	{
+		Attach( false );
+	}
+	else if ( what == NOTIFICATION_READY )
 	{
 		if ( m_built == false )
 		{
@@ -227,6 +266,9 @@ void CbRules::_notification( int what )
 
 void CbRules::Clear()
 {
+	Attach( false );
+	m_reactions.clear();
+	m_reactionLines.clear();
 	for ( int i = get_child_count( true ) - 1; i >= 0; --i )
 	{
 		Node* child = get_child( i, true );
@@ -269,15 +311,21 @@ void CbRules::Build()
 		{
 			continue; // (baked with the item or the motion set: motions the simulation runs)
 		}
-		Node* reaction = rule.type == "CbReaction"	   ? static_cast<Node*>( memnew( CbReaction ) )
+		// A reaction is a runner of its own (M303.3: no node); a prediction, a HUD line a node under this.
+		const String name = rule.type.substr( 2 ) + String::num_int64( rule.line );
+		std::unique_ptr<Reaction> runner = rule.type == "CbReaction" ? std::make_unique<Reaction>( this, true, name ) : nullptr;
+		Node* reaction = runner != nullptr				? nullptr
 						 : rule.type == "CbPrediction" ? static_cast<Node*>( memnew( CbPrediction ) )
 													   : Object::cast_to<Node>( ClassDB::instantiate( rule.type ) );
-		if ( reaction == nullptr )
+		if ( reaction == nullptr && runner == nullptr )
 		{
 			m_problems.push_back( "line " + String::num_int64( rule.line ) + ": this game has no " + rule.type );
 			continue;
 		}
-		reaction->set_name( rule.type.substr( 2 ) + String::num_int64( rule.line ) );
+		if ( reaction != nullptr )
+		{
+			reaction->set_name( name );
+		}
 		bool ok = true;
 		Array keys = rule.properties.keys();
 		for ( int64_t i = 0; i < keys.size(); ++i )
@@ -308,19 +356,45 @@ void CbRules::Build()
 						ok = false;
 						break;
 					}
-					// From the reaction, under this node, to the node this one is under.
-					path = path == "." ? String( "../.." ) : "../../" + path;
+					// From the runner (this node) or the node under this one, to the node this one is under.
+					const String up = runner != nullptr ? String( ".." ) : String( "../.." );
+					path = path == "." ? up : up + String( "/" ) + path;
 				}
 				value = NodePath( path );
 			}
-			reaction->set( key, value );
+			if ( runner != nullptr )
+			{
+				if ( runner->Set( key, value ) == false )
+				{
+					m_problems.push_back( "line " + String::num_int64( rule.line ) + ": a reaction has no " + key );
+					ok = false;
+					break;
+				}
+			}
+			else
+			{
+				reaction->set( key, value );
+			}
 		}
 		if ( ok == false )
 		{
-			memdelete( reaction );
+			if ( reaction != nullptr )
+			{
+				memdelete( reaction );
+			}
+			continue;
+		}
+		if ( runner != nullptr )
+		{
+			m_reactions.push_back( std::move( runner ) );
+			m_reactionLines.push_back( rule.line );
 			continue;
 		}
 		add_child( reaction, false, INTERNAL_MODE_BACK );
+	}
+	if ( is_inside_tree() )
+	{
+		Attach( true );
 	}
 	for ( int64_t i = 0; i < m_problems.size(); ++i )
 	{

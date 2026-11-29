@@ -13,7 +13,7 @@ looks like is authored in Godot.
 | socket | the character scene: a `CbSocket` under a `BoneAttachment3D` | where items go, in the item's frame (grip at the origin, pointing along -Z); `RightHand` and `LeftHand` exist on every character (made at the hands if the scene has none) |
 | item kind | the mod: `declare.ItemKind( "melee.bat" )` | spawned with `ctx.SpawnItem( SlotTarget( slot ), kind, socket )`, addressed with `ItemTarget( slot, socket )` for `Set`, `Emit`, `Destroy` |
 | the item | a scene whose root is a `CbItem` (`prefabs/bat.tscn`): the kind, the name, the body, the grips, the look ([Making an item](#making-an-item)) | drawn as the socket's child `Item` |
-| item state and events | `CbReaction` nodes in the item scene | flames on its holder's `melee.swing`, glow while `melee.hot`, sparks on its holder's `melee.hit` (see [Reactions](looks.md#reactions)) |
+| item state and events | the item's sheet's reactions (`CbRules`; a `CbReaction` placed by hand is the editor's, M303.3) | flames on its holder's `melee.swing`, glow while `melee.hot`, sparks on its holder's `melee.hit` (see [Reactions](looks.md#reactions)) |
 
 One attack, resolved by what is held, with no client code:
 
@@ -376,7 +376,7 @@ Bat          CbItem             kind "melee.bat"  display_name "Bat"  mass 1.1  
 ├── Carry    Marker3D           where the carrying hand holds it: the item's carry_grip
 ├── Other    Marker3D           for the other hand: the item's other_grip
 ├── Handle…  MeshInstance3D     how it looks
-└── Tip      Node3D             a place on it, with the CbReaction nodes of what it shows
+└── Tip      Node3D             a place on it, for what its sheet's reactions show there
 ```
 
 | On the `CbItem` | Meaning |
@@ -399,7 +399,7 @@ Bat          CbItem             kind "melee.bat"  display_name "Bat"  mass 1.1  
 |---|---|
 | `CollisionShape3D` nodes | the body: one or several shapes (box, sphere, capsule, cylinder, convex polygon), each where it is; up to 16, a hull up to 256 points. One unscaled box or ball bakes as items always have (`shape`, `half`, `center`, `turn`), so such an item's file and hash do not change; anything else bakes as `part` lines |
 | two `Marker3D`s | [where the hands hold it](#both-hands-on-an-item): the item's `carry_grip` and `other_grip` name them |
-| anything else | its look: meshes, lights, particles; `CbReaction` nodes for what it shows (`subject` `^^`: whoever holds it); `CbPrediction` nodes for what its own use looks like on the click, which speak only for the copy in the viewer's hand ([Predictions](looks.md#predictions)) |
+| anything else | its look: meshes, lights, particles; its sheet (`CbRules`) for what it shows (`as holder`: whoever holds it); `CbPrediction` nodes for what its own use looks like on the click, which speak only for the copy in the viewer's hand ([Predictions](looks.md#predictions)) |
 
 ### An item with no code
 
@@ -434,7 +434,7 @@ item (the `item` mod's):
 
 | Listener | Where | Does | Seen by |
 |---|---|---|---|
-| a `CbReaction` in the item's scene (subject `^^`, the holder) | `prefabs/<item>.tscn` | the item's own looks and sounds: a flash at its `Muzzle`, a tracer, a sound, sparks where it hit. Only the item in the hand answers; one put away is silent | everyone |
+| a reaction in the item's sheet (`as holder`) | `prefabs/<item>.cbsheet` | the item's own looks and sounds: a flash at its `Muzzle`, a tracer, a sound, sparks where it hit. Only the item in the hand answers; one put away is silent | everyone |
 | a transition of the item's animation pack | `animation_packs/<pack>.tscn`, the AnimationTree: a condition named like the cue | the **body's** animation: the recoil, the swing. It runs in the simulation, so hit tests see it | everyone, the server too |
 | a `CbPrediction` in the item's scene | `prefabs/<item>.tscn` | says the cue at once for the player who presses, before the server answers | that player |
 

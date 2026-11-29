@@ -2,7 +2,10 @@
 
 #include <godot_cpp/classes/audio_stream_player3d.hpp>
 #include <godot_cpp/classes/camera3d.hpp>
+#include <godot_cpp/classes/scene_tree.hpp>
+#include <godot_cpp/classes/scene_tree_timer.hpp>
 #include <godot_cpp/classes/viewport.hpp>
+#include <godot_cpp/variant/callable_method_pointer.hpp>
 
 #include "cue_guard.h"
 #include "cue_prediction.h"
@@ -185,7 +188,7 @@ void CbDirector::remove_stand_in( Node* self )
 	// What its runs made goes with it.
 	for ( const auto& [reaction, host] : m_hostOf )
 	{
-		if ( auto* r = Object::cast_to<CbReaction>( ObjectDB::get_instance( ObjectID( reaction ) ) ) )
+		if ( Reaction* r = Live( reaction ) )
 		{
 			r->Forget( id );
 		}
@@ -328,17 +331,49 @@ bool CbDirector::IsVoice( Node* node )
 	return node != nullptr && node->has_meta( "cb_voice" );
 }
 
-void CbDirector::Register( CbReaction* reaction )
+void CbDirector::Register( Reaction* reaction )
 {
-	m_reactions.push_back( ObjectID( reaction->get_instance_id() ) );
+	m_live[reaction->Id()] = reaction;
+	m_reactions.push_back( reaction->Id() );
 	m_dirty = true;
 }
 
-void CbDirector::Unregister( CbReaction* reaction )
+void CbDirector::Unregister( Reaction* reaction )
 {
-	ObjectID id( reaction->get_instance_id() );
+	const uint64_t id = reaction->Id();
+	m_live.erase( id );
 	m_reactions.erase( std::remove( m_reactions.begin(), m_reactions.end(), id ), m_reactions.end() );
 	m_dirty = true;
+}
+
+std::vector<Reaction*> CbDirector::Reactions() const
+{
+	std::vector<Reaction*> out;
+	for ( uint64_t id : m_reactions )
+	{
+		if ( Reaction* reaction = Live( id ) )
+		{
+			out.push_back( reaction );
+		}
+	}
+	return out;
+}
+
+void CbDirector::Delay( uint64_t reaction, double seconds, uint64_t at, uint64_t other, const Dictionary& args, uint64_t serial )
+{
+	if ( is_inside_tree() == false )
+	{
+		return;
+	}
+	get_tree()->create_timer( seconds )->connect( "timeout", callable_mp( this, &CbDirector::Delayed ).bind( reaction, at, other, args, serial ) );
+}
+
+void CbDirector::Delayed( uint64_t reaction, uint64_t at, uint64_t other, Dictionary args, uint64_t serial )
+{
+	if ( Reaction* r = Live( reaction ) )
+	{
+		r->Delayed( at, other, args, serial );
+	}
 }
 
 void CbDirector::Register( CbPrediction* prediction )
@@ -362,16 +397,16 @@ void CbDirector::Index()
 	m_whiles.clear();
 	m_byCue.clear();
 	m_hostOf.clear();
-	for ( ObjectID id : m_reactions )
+	for ( uint64_t id : m_reactions )
 	{
-		auto* reaction = Object::cast_to<CbReaction>( ObjectDB::get_instance( id ) );
+		Reaction* reaction = Live( id );
 		if ( reaction == nullptr )
 		{
 			continue;
 		}
-		if ( Node* host = HostOf( reaction ) )
+		if ( Node* host = HostOf( reaction->Origin() ) )
 		{
-			m_hostOf[uint64_t( id )] = ObjectID( host->get_instance_id() ); // (a kind's: M303.2)
+			m_hostOf[id] = ObjectID( host->get_instance_id() ); // (a kind's: M303.2)
 		}
 		if ( reaction->IsWhile() )
 		{
@@ -415,11 +450,11 @@ Dictionary CbDirector::explain( const String& name, Node* at, Node* other, const
 	}
 	cue::Context context = CueContext( at, other, args );
 	double now = double( Time::get_singleton()->get_ticks_usec() ) / 1e6;
-	for ( ObjectID id : it->second )
+	for ( uint64_t id : it->second )
 	{
-		if ( auto* reaction = Object::cast_to<CbReaction>( ObjectDB::get_instance( id ) ) )
+		if ( Reaction* reaction = Live( id ) )
 		{
-			result[String( get_path_to( reaction ) )] = reaction->Explain( context, now );
+			result[reaction->Where( this )] = reaction->Explain( context, now );
 		}
 	}
 	return result;
@@ -431,7 +466,7 @@ namespace
 constexpr double kEchoSeconds = 1.0;
 } // namespace
 
-void CbDirector::Play( const String& name, const cue::Context& context, const std::vector<ObjectID>* skip, std::vector<Started>* started )
+void CbDirector::Play( const String& name, const cue::Context& context, const std::vector<uint64_t>* skip, std::vector<Started>* started )
 {
 	Index();
 	auto it = m_byCue.find( name );
@@ -441,15 +476,15 @@ void CbDirector::Play( const String& name, const cue::Context& context, const st
 	}
 	double now = double( Time::get_singleton()->get_ticks_usec() ) / 1e6;
 	// A copy: a reaction may add scenes with reactions of their own.
-	std::vector<ObjectID> ids = it->second;
-	for ( ObjectID id : ids )
+	std::vector<uint64_t> ids = it->second;
+	for ( uint64_t id : ids )
 	{
 		if ( skip != nullptr && std::find( skip->begin(), skip->end(), id ) != skip->end() )
 		{
 			continue;
 		}
-		auto* reaction = Object::cast_to<CbReaction>( ObjectDB::get_instance( id ) );
-		if ( auto hosted = m_hostOf.find( uint64_t( id ) ); reaction != nullptr && hosted != m_hostOf.end() )
+		Reaction* reaction = Live( id );
+		if ( auto hosted = m_hostOf.find( id ); reaction != nullptr && hosted != m_hostOf.end() )
 		{
 			// A kind's reaction (M303.2): for each of its stand-ins the cue is about (none of them
 			// the viewer's own: no guess to take back).
@@ -473,7 +508,7 @@ void CbDirector::cue( const String& name, Node* at, Node* other, const Dictionar
 	// The server's word on something the viewer's press already showed: what played then does not
 	// play again; what had to wait for this (it uses what only the server knows) plays now.
 	Pending();
-	std::vector<ObjectID> already;
+	std::vector<uint64_t> already;
 	bool echo = false;
 	if ( at != nullptr && at == get_local() )
 	{
@@ -485,7 +520,7 @@ void CbDirector::cue( const String& name, Node* at, Node* other, const Dictionar
 				for ( const Started& one : it->started )
 				{
 					already.push_back( one.reaction );
-					if ( auto* reaction = Object::cast_to<CbReaction>( ObjectDB::get_instance( one.reaction ) ) )
+					if ( Reaction* reaction = Live( one.reaction ) )
 					{
 						reaction->Keep( one );
 					}
@@ -541,7 +576,7 @@ void CbDirector::TakeBack( const Shown& shown )
 {
 	for ( const Started& one : shown.started )
 	{
-		if ( auto* reaction = Object::cast_to<CbReaction>( ObjectDB::get_instance( one.reaction ) ) )
+		if ( Reaction* reaction = Live( one.reaction ) )
 		{
 			reaction->TakeBack( one );
 		}
@@ -642,12 +677,12 @@ void CbDirector::update()
 {
 	Index();
 	cue::Context context = BaseContext();
-	std::vector<ObjectID> ids = m_whiles;
-	for ( ObjectID id : ids )
+	std::vector<uint64_t> ids = m_whiles;
+	for ( uint64_t id : ids )
 	{
-		if ( auto* reaction = Object::cast_to<CbReaction>( ObjectDB::get_instance( id ) ) )
+		if ( Reaction* reaction = Live( id ) )
 		{
-			if ( auto hosted = m_hostOf.find( uint64_t( id ) ); hosted != m_hostOf.end() )
+			if ( auto hosted = m_hostOf.find( id ); hosted != m_hostOf.end() )
 			{
 				if ( auto* host = Object::cast_to<Node>( ObjectDB::get_instance( hosted->second ) ) )
 				{

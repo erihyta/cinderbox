@@ -2,6 +2,7 @@
 
 #include "cue_paths.h"
 #include "cue_reaction.h"
+#include "cue_rules.h"
 
 #include <godot_cpp/classes/button.hpp>
 #include <godot_cpp/classes/capsule_mesh.hpp>
@@ -35,11 +36,19 @@ namespace
 const char* kWhoNames[] = { "player_0", "player_1", "the item", "the world", "nobody" };
 const char* kBuiltInCues[] = { "spawned", "destroying", "jumped", "landed", "footstep", "impact" };
 
-void FindReactions( Node* node, std::vector<CbReaction*>& out )
+// Every reaction under `node`: a CbReaction's, and a sheet's (M303.3: a CbRules node's runners).
+void FindReactions( Node* node, std::vector<const Reaction*>& out )
 {
 	if ( auto* reaction = Object::cast_to<CbReaction>( node ) )
 	{
-		out.push_back( reaction );
+		out.push_back( &reaction->Runner() );
+	}
+	if ( auto* rules = Object::cast_to<CbRules>( node ) )
+	{
+		for ( const std::unique_ptr<Reaction>& runner : rules->Reactions() )
+		{
+			out.push_back( runner.get() );
+		}
 	}
 	for ( int i = 0; i < node->get_child_count(); ++i )
 	{
@@ -284,10 +293,10 @@ int CbCuePreviewDock::DetectMode( Node* root ) const
 		return MODE_CHARACTER;
 	}
 	// Reactions that name their subject from the cue, and nothing to look at: a world scene.
-	std::vector<CbReaction*> reactions;
+	std::vector<const Reaction*> reactions;
 	FindReactions( root, reactions );
 	bool fromCue = std::any_of( reactions.begin(), reactions.end(),
-								[]( CbReaction* r ) { return String( r->get_subject() ).begins_with( "$" ); } );
+								[]( const Reaction* r ) { return String( r->SubjectPath() ).begins_with( "$" ); } );
 	return fromCue && Contains<VisualInstance3D>( root ) == false ? MODE_WORLD : MODE_ITEM;
 }
 
@@ -426,7 +435,7 @@ void CbCuePreviewDock::Rebuild()
 
 void CbCuePreviewDock::CollectNames()
 {
-	std::vector<CbReaction*> reactions;
+	std::vector<const Reaction*> reactions;
 	FindReactions( m_director, reactions );
 	m_names.clear();
 	m_cues.clear();
@@ -436,13 +445,13 @@ void CbCuePreviewDock::CollectNames()
 			list.push_back( name );
 		}
 	};
-	for ( CbReaction* reaction : reactions )
+	for ( const Reaction* reaction : reactions )
 	{
-		if ( reaction->get_when() == CbReaction::WHEN_EVENT )
+		if ( reaction->IsWhile() == false )
 		{
-			add( m_cues, reaction->get_event().strip_edges() );
+			add( m_cues, reaction->Event().strip_edges() );
 		}
-		PackedStringArray conditions = reaction->get_conditions();
+		PackedStringArray conditions = reaction->Conditions();
 		for ( int64_t i = 0; i < conditions.size(); ++i )
 		{
 			for ( const String& name : NamesIn( conditions[i] ) )
