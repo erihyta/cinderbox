@@ -58,6 +58,12 @@ public:
 	// The nodes of a scene the items cooked whole (M302: the world's reactions, presentation.gd);
 	// null: none, the scene is loaded as before.
 	static godot::Node* build_scene( const godot::String& path );
+	// For the checks (M303): `root` (a scene's instance, in the tree) cooked in memory, then drawn
+	// (a DrawnItem: its effects too) and built as nodes beside it, each given the same steps
+	// ([{ "play": [player, animation] } | { "advance": seconds } | { "set": [path, property, value] }
+	// | { "call": [path, method] }]); after each step, what the drawn look's parts are against the
+	// built nodes'. Empty: the same throughout.
+	static godot::PackedStringArray check_drawn_look( godot::Node* root, const godot::Array& steps );
 
 protected:
 	static void _bind_methods();

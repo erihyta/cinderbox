@@ -1044,6 +1044,22 @@ Ref<StandardMaterial3D> BuildMaterial( const item::Material& material )
 	return out;
 }
 
+std::shared_ptr<ItemLook> ItemLook::FromCooked( std::shared_ptr<const item::Item> source, size_t lookChunk, std::shared_ptr<CookedResources> resources )
+{
+	if ( source == nullptr || resources == nullptr )
+	{
+		return nullptr;
+	}
+	std::shared_ptr<ItemLook> look = FromCooked( *source, lookChunk, *resources );
+	if ( look != nullptr )
+	{
+		look->m_source = std::move( source );
+		look->m_sourceChunk = lookChunk;
+		look->m_resources = std::move( resources );
+	}
+	return look;
+}
+
 std::shared_ptr<ItemLook> ItemLook::FromCooked( const item::Item& cooked, size_t lookChunk, CookedResources& resources )
 {
 	const item::Look* source = lookChunk < cooked.chunks.size() ? std::get_if<item::Look>( &cooked.chunks[lookChunk].read ) : nullptr;
@@ -1067,10 +1083,19 @@ std::shared_ptr<ItemLook> ItemLook::FromCooked( const item::Item& cooked, size_t
 		shown[i] = part.visible && ( top || shown[size_t( part.parent )] );
 		const String name = String::utf8( part.name.c_str() );
 		paths[i] = top ? String( "." ) : part.parent == 0 ? name : paths[size_t( part.parent )] + String( "/" ) + name;
+		TreePart node;
+		node.kind = int( part.kind );
+		node.parent = part.parent;
+		node.path = paths[i];
+		node.local = i == 0 ? Transform3D() : FromArray( part.transform );
+		node.visible = part.visible;
+		node.cooked = i;
+		look->m_tree.push_back( node );
 		if ( part.kind != item::PartKind::Mesh || shown[i] == false )
 		{
-			continue;
+			continue; // (a hidden mesh is no part to draw: M300; its node stays, hidden)
 		}
+		look->m_tree.back().mesh = int( look->m_parts.size() );
 		Ref<ArrayMesh>& mesh = resources.meshes[part.mesh];
 		if ( mesh.is_null() )
 		{
@@ -1889,13 +1914,15 @@ void LookCooker::CookEmitter( GPUParticles3D* particles, item::Part& part, const
 	}
 }
 
-Node* BuildScene( const item::Item& cooked, size_t lookChunk, CookedResources& resources )
+Node* BuildPart( const item::Item& cooked, size_t lookChunk, size_t index, CookedResources& resources )
 {
 	const item::Look* look = lookChunk < cooked.chunks.size() ? std::get_if<item::Look>( &cooked.chunks[lookChunk].read ) : nullptr;
-	if ( look == nullptr || look->parts.empty() )
+	if ( look == nullptr || index >= look->parts.size() )
 	{
 		return nullptr;
 	}
+	const item::Part& part = look->parts[index];
+	const size_t i = index;
 	auto meshOf = [&]( uint16_t chunk ) -> Ref<ArrayMesh> {
 		Ref<ArrayMesh>& mesh = resources.meshes[chunk];
 		if ( mesh.is_null() )
@@ -1922,138 +1949,149 @@ Node* BuildScene( const item::Item& cooked, size_t lookChunk, CookedResources& r
 		}
 		return material;
 	};
+	Node* n = nullptr;
+	switch ( part.kind )
+	{
+		case item::PartKind::Mesh:
+		{
+			auto* mi = memnew( MeshInstance3D );
+			Ref<ArrayMesh> mesh = meshOf( part.mesh );
+			mi->set_mesh( mesh );
+			for ( size_t s = 0; s < part.materials.size() && mesh.is_valid() && int32_t( s ) < mesh->get_surface_count(); ++s )
+			{
+				Ref<StandardMaterial3D> material = materialOf( part.materials[s] );
+				if ( material.is_valid() && part.ownMaterials )
+				{
+					material = material->duplicate();
+				}
+				mi->set_surface_override_material( int32_t( s ), material );
+			}
+			mi->set_cast_shadows_setting( GeometryInstance3D::ShadowCastingSetting( part.castShadow ) );
+			mi->set_layer_mask( part.layers );
+			n = mi;
+			break;
+		}
+		case item::PartKind::Bone:
+		{
+			auto* attachment = memnew( BoneAttachment3D );
+			attachment->set_bone_name( String::utf8( part.bone.c_str() ) );
+			n = attachment;
+			break;
+		}
+		case item::PartKind::Emitter:
+		{
+			auto* particles = memnew( GPUParticles3D );
+			const uint32_t key = uint32_t( lookChunk ) << 16 | uint32_t( i );
+			Ref<ParticleProcessMaterial>& process = resources.processes[key];
+			if ( process.is_null() )
+			{
+				// (Shared by every instance of the scene, as its sub-resources are.)
+				process.instantiate();
+				if ( part.ramp.empty() == false )
+				{
+					Ref<Gradient> gradient;
+					gradient.instantiate();
+					PackedFloat32Array offsets;
+					PackedColorArray colors;
+					for ( const item::ColorPoint& point : part.ramp )
+					{
+						offsets.push_back( point.offset );
+						colors.push_back( Color( point.color[0], point.color[1], point.color[2], point.color[3] ) );
+					}
+					gradient->set_offsets( offsets );
+					gradient->set_colors( colors );
+					gradient->set_interpolation_mode( Gradient::InterpolationMode( part.rampInterpolation ) );
+					Ref<GradientTexture1D> texture;
+					texture.instantiate();
+					texture->set_gradient( gradient );
+					process->set_color_ramp( texture );
+				}
+				if ( part.curve.empty() == false )
+				{
+					Ref<Curve> curve;
+					curve.instantiate();
+					curve->set_min_value( part.curveMin );
+					curve->set_max_value( part.curveMax );
+					for ( const item::CurvePoint& point : part.curve )
+					{
+						curve->add_point( Vector2( point.x, point.y ), point.left, point.right, Curve::TangentMode( point.leftMode ),
+										  Curve::TangentMode( point.rightMode ) );
+					}
+					Ref<CurveTexture> texture;
+					texture.instantiate();
+					texture->set_curve( curve );
+					process->set_param_texture( ParticleProcessMaterial::PARAM_SCALE, texture );
+				}
+			}
+			particles->set_process_material( process );
+			SetFields( item::FieldKind::Emitter, particles, part.fields );
+			if ( part.drawMesh != item::kNoChunk )
+			{
+				Ref<ArrayMesh>& draw = resources.drawMeshes[uint32_t( part.drawMesh ) << 16 | part.drawMaterial];
+				if ( draw.is_null() )
+				{
+					// (Its own copy of the mesh: a draw pass's material is its mesh's.)
+					if ( const item::Mesh* arrays = std::get_if<item::Mesh>( &cooked.chunks[part.drawMesh].read ) )
+					{
+						draw = BuildMesh( *arrays );
+						if ( draw->get_surface_count() > 0 )
+						{
+							draw->surface_set_material( 0, materialOf( part.drawMaterial ) );
+						}
+					}
+				}
+				particles->set_draw_passes( 1 );
+				particles->set_draw_pass_mesh( 0, draw );
+			}
+			particles->set_cast_shadows_setting( GeometryInstance3D::ShadowCastingSetting( part.castShadow ) );
+			n = particles;
+			break;
+		}
+		case item::PartKind::Light:
+		{
+			Light3D* light = part.lightKind == 1 ? static_cast<Light3D*>( memnew( SpotLight3D ) ) : static_cast<Light3D*>( memnew( OmniLight3D ) );
+			SetFields( item::FieldKind::Light, light, part.fields );
+			n = light;
+			break;
+		}
+		case item::PartKind::Rules:
+		{
+			auto* rules = memnew( CbRules );
+			rules->set_sheet( String::utf8( part.sheet.c_str() ) );
+			n = rules;
+			break;
+		}
+		case item::PartKind::Player:
+		{
+			auto* player = memnew( AnimationPlayer );
+			Ref<AnimationLibrary>& library = resources.libraries[uint32_t( lookChunk ) << 16 | uint32_t( i )];
+			if ( library.is_null() )
+			{
+				library = BuildLibrary( part );
+			}
+			player->add_animation_library( StringName(), library );
+			n = player;
+			break;
+		}
+		default:
+			n = memnew( Node3D );
+			break;
+	}
+	return n;
+}
+
+Node* BuildScene( const item::Item& cooked, size_t lookChunk, CookedResources& resources )
+{
+	const item::Look* look = lookChunk < cooked.chunks.size() ? std::get_if<item::Look>( &cooked.chunks[lookChunk].read ) : nullptr;
+	if ( look == nullptr || look->parts.empty() )
+	{
+		return nullptr;
+	}
 	std::vector<Node*> nodes( look->parts.size(), nullptr );
 	for ( size_t i = 0; i < look->parts.size(); ++i )
 	{
 		const item::Part& part = look->parts[i];
-		Node* n = nullptr;
-		switch ( part.kind )
-		{
-			case item::PartKind::Mesh:
-			{
-				auto* mi = memnew( MeshInstance3D );
-				Ref<ArrayMesh> mesh = meshOf( part.mesh );
-				mi->set_mesh( mesh );
-				for ( size_t s = 0; s < part.materials.size() && mesh.is_valid() && int32_t( s ) < mesh->get_surface_count(); ++s )
-				{
-					Ref<StandardMaterial3D> material = materialOf( part.materials[s] );
-					if ( material.is_valid() && part.ownMaterials )
-					{
-						material = material->duplicate();
-					}
-					mi->set_surface_override_material( int32_t( s ), material );
-				}
-				mi->set_cast_shadows_setting( GeometryInstance3D::ShadowCastingSetting( part.castShadow ) );
-				mi->set_layer_mask( part.layers );
-				n = mi;
-				break;
-			}
-			case item::PartKind::Bone:
-			{
-				auto* attachment = memnew( BoneAttachment3D );
-				attachment->set_bone_name( String::utf8( part.bone.c_str() ) );
-				n = attachment;
-				break;
-			}
-			case item::PartKind::Emitter:
-			{
-				auto* particles = memnew( GPUParticles3D );
-				const uint32_t key = uint32_t( lookChunk ) << 16 | uint32_t( i );
-				Ref<ParticleProcessMaterial>& process = resources.processes[key];
-				if ( process.is_null() )
-				{
-					// (Shared by every instance of the scene, as its sub-resources are.)
-					process.instantiate();
-					if ( part.ramp.empty() == false )
-					{
-						Ref<Gradient> gradient;
-						gradient.instantiate();
-						PackedFloat32Array offsets;
-						PackedColorArray colors;
-						for ( const item::ColorPoint& point : part.ramp )
-						{
-							offsets.push_back( point.offset );
-							colors.push_back( Color( point.color[0], point.color[1], point.color[2], point.color[3] ) );
-						}
-						gradient->set_offsets( offsets );
-						gradient->set_colors( colors );
-						gradient->set_interpolation_mode( Gradient::InterpolationMode( part.rampInterpolation ) );
-						Ref<GradientTexture1D> texture;
-						texture.instantiate();
-						texture->set_gradient( gradient );
-						process->set_color_ramp( texture );
-					}
-					if ( part.curve.empty() == false )
-					{
-						Ref<Curve> curve;
-						curve.instantiate();
-						curve->set_min_value( part.curveMin );
-						curve->set_max_value( part.curveMax );
-						for ( const item::CurvePoint& point : part.curve )
-						{
-							curve->add_point( Vector2( point.x, point.y ), point.left, point.right, Curve::TangentMode( point.leftMode ),
-											  Curve::TangentMode( point.rightMode ) );
-						}
-						Ref<CurveTexture> texture;
-						texture.instantiate();
-						texture->set_curve( curve );
-						process->set_param_texture( ParticleProcessMaterial::PARAM_SCALE, texture );
-					}
-				}
-				particles->set_process_material( process );
-				SetFields( item::FieldKind::Emitter, particles, part.fields );
-				if ( part.drawMesh != item::kNoChunk )
-				{
-					Ref<ArrayMesh>& draw = resources.drawMeshes[uint32_t( part.drawMesh ) << 16 | part.drawMaterial];
-					if ( draw.is_null() )
-					{
-						// (Its own copy of the mesh: a draw pass's material is its mesh's.)
-						if ( const item::Mesh* arrays = std::get_if<item::Mesh>( &cooked.chunks[part.drawMesh].read ) )
-						{
-							draw = BuildMesh( *arrays );
-							if ( draw->get_surface_count() > 0 )
-							{
-								draw->surface_set_material( 0, materialOf( part.drawMaterial ) );
-							}
-						}
-					}
-					particles->set_draw_passes( 1 );
-					particles->set_draw_pass_mesh( 0, draw );
-				}
-				particles->set_cast_shadows_setting( GeometryInstance3D::ShadowCastingSetting( part.castShadow ) );
-				n = particles;
-				break;
-			}
-			case item::PartKind::Light:
-			{
-				Light3D* light = part.lightKind == 1 ? static_cast<Light3D*>( memnew( SpotLight3D ) ) : static_cast<Light3D*>( memnew( OmniLight3D ) );
-				SetFields( item::FieldKind::Light, light, part.fields );
-				n = light;
-				break;
-			}
-			case item::PartKind::Rules:
-			{
-				auto* rules = memnew( CbRules );
-				rules->set_sheet( String::utf8( part.sheet.c_str() ) );
-				n = rules;
-				break;
-			}
-			case item::PartKind::Player:
-			{
-				auto* player = memnew( AnimationPlayer );
-				Ref<AnimationLibrary>& library = resources.libraries[uint32_t( lookChunk ) << 16 | uint32_t( i )];
-				if ( library.is_null() )
-				{
-					library = BuildLibrary( part );
-				}
-				player->add_animation_library( StringName(), library );
-				n = player;
-				break;
-			}
-			default:
-				n = memnew( Node3D );
-				break;
-		}
+		Node* n = BuildPart( cooked, lookChunk, i, resources );
 		n->set_name( String::utf8( part.name.c_str() ) );
 		if ( auto* spatial = Object::cast_to<Node3D>( n ) )
 		{
@@ -2389,7 +2427,7 @@ std::shared_ptr<const ItemLook> Find( const String& scene )
 	Entry& entry = found->second;
 	if ( entry.look == nullptr )
 	{
-		entry.look = ItemLook::FromCooked( *entry.item, entry.chunk, *entry.resources );
+		entry.look = ItemLook::FromCooked( entry.item, entry.chunk, entry.resources );
 	}
 	return entry.look;
 }

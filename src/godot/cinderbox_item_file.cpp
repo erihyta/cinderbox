@@ -12,6 +12,11 @@
 #include <cmath>
 #include <functional>
 #include "look_cook.h"
+
+#include <godot_cpp/classes/animation_player.hpp>
+#include <godot_cpp/classes/mesh_instance3d.hpp>
+#include <godot_cpp/classes/node3d.hpp>
+#include <godot_cpp/classes/world3d.hpp>
 #include "pose.h"
 #include "sha256.h"
 
@@ -157,6 +162,144 @@ String CbItemFile::write_chunk( int index, const String& path ) const
 String CbItemFile::describe() const
 {
 	return FromUtf8( cb::item::Describe( m_item ) );
+}
+
+PackedStringArray CbItemFile::check_drawn_look( Node* root, const Array& steps )
+{
+	PackedStringArray out;
+	auto* spatial = Object::cast_to<Node3D>( root );
+	if ( spatial == nullptr || root->is_inside_tree() == false )
+	{
+		out.push_back( "a Node3D in the tree, please" );
+		return out;
+	}
+	cb::item::Item cooked;
+	cooked.mod = "check";
+	LookCooker cooker( cooked );
+	PackedStringArray leftOut;
+	cooker.Cook( root, "res://check.tscn", leftOut );
+	for ( const String& line : leftOut )
+	{
+		out.push_back( String( "left out: " ) + line );
+	}
+	std::vector<uint8_t> bytes;
+	auto read = std::make_shared<cb::item::Item>();
+	std::string why;
+	if ( cb::item::Cook( cooked, bytes, why, read.get() ) == false )
+	{
+		out.push_back( FromUtf8( why ) );
+		return out;
+	}
+	auto resources = std::make_shared<CookedResources>();
+	const size_t chunk = read->chunks.size() - 1;
+	std::shared_ptr<ItemLook> look = ItemLook::FromCooked( read, chunk, resources );
+	Node* built = BuildScene( *read, chunk, *resources );
+	if ( look == nullptr || built == nullptr )
+	{
+		out.push_back( "not drawn or not built" );
+		return out;
+	}
+	root->get_parent()->add_child( built );
+	DrawnItem drawn( look, spatial->get_world_3d()->get_scenario() );
+	drawn.Place( Transform3D() );
+	drawn.SetVisible( true );
+	std::vector<AnimationPlayer*> players;
+	for ( int64_t k = 0; k < steps.size(); ++k )
+	{
+		const Dictionary step = steps[k];
+		const String which = String( "step " ) + String::num_int64( k ) + String( ": " );
+		if ( step.has( "play" ) )
+		{
+			const Array a = step["play"];
+			auto* player = Object::cast_to<AnimationPlayer>( built->get_node_or_null( NodePath( String( a[0] ) ) ) );
+			if ( drawn.Play( a[0], a[1] ) == false || player == nullptr )
+			{
+				out.push_back( which + String( "it does not play" ) );
+				continue;
+			}
+			player->play( StringName( String( a[1] ) ) );
+			player->advance( 0 );
+			players.push_back( player );
+		}
+		else if ( step.has( "advance" ) )
+		{
+			drawn.Advance( double( step["advance"] ) );
+			for ( AnimationPlayer* player : players )
+			{
+				player->advance( double( step["advance"] ) );
+			}
+		}
+		else if ( step.has( "set" ) )
+		{
+			const Array a = step["set"];
+			Node* node = String( a[0] ) == String( "." ) ? built : built->get_node_or_null( NodePath( String( a[0] ) ) );
+			if ( drawn.SetPart( a[0], a[1], a[2] ) == false || node == nullptr )
+			{
+				out.push_back( which + String( "it is not set" ) );
+				continue;
+			}
+			node->set_indexed( NodePath( String( a[1] ) ).get_as_property_path(), a[2] );
+		}
+		else if ( step.has( "call" ) )
+		{
+			const Array a = step["call"];
+			Node* node = built->get_node_or_null( NodePath( String( a[0] ) ) );
+			if ( drawn.CallPart( a[0], a[1] ) == false || node == nullptr )
+			{
+				out.push_back( which + String( "it is not called" ) );
+				continue;
+			}
+			node->call( StringName( String( a[1] ) ) );
+		}
+		// Every part, drawn against built.
+		for ( const ItemLook::TreePart& part : look->Tree() )
+		{
+			Node* node = part.path == String( "." ) ? built : built->get_node_or_null( NodePath( part.path ) );
+			const Dictionary probe = drawn.Probe( part.path );
+			auto* place = Object::cast_to<Node3D>( node );
+			const String at = which + part.path + String( ": " );
+			if ( place == nullptr || probe.is_empty() )
+			{
+				continue;
+			}
+			if ( bool( probe["visible"] ) != place->is_visible() )
+			{
+				out.push_back( at + String( "shown" ) );
+			}
+			if ( part.path != String( "." ) && Transform3D( probe["transform"] ).is_equal_approx( place->get_transform() ) == false )
+			{
+				out.push_back( at + String( "its place" ) );
+			}
+			for ( const char* property : { "emitting", "light_energy", "light_color" } )
+			{
+				if ( probe.has( property ) && probe[property] != node->get( property ) )
+				{
+					const Variant a = probe[property], b = node->get( property );
+					const bool near = a.get_type() == Variant::FLOAT && Math::is_equal_approx( double( a ), double( b ) );
+					if ( near == false )
+					{
+						out.push_back( at + String( property ) + String( " " ) + String( a ) + String( ", built " ) + String( b ) );
+					}
+				}
+			}
+			if ( auto* mesh = Object::cast_to<MeshInstance3D>( node ); mesh != nullptr && probe.has( "materials" ) )
+			{
+				const Array materials = probe["materials"];
+				for ( int32_t s = 0; s < int32_t( materials.size() ); ++s )
+				{
+					Ref<Material> want = mesh->get_surface_override_material( s );
+					want = want.is_valid() ? want : mesh->get_mesh()->surface_get_material( s );
+					Ref<Material> have = materials[s];
+					if ( want.is_valid() && have.is_valid() && want->get( "emission_energy_multiplier" ) != have->get( "emission_energy_multiplier" ) )
+					{
+						out.push_back( at + String( "its material" ) );
+					}
+				}
+			}
+		}
+	}
+	built->queue_free();
+	return out;
 }
 
 Node* CbItemFile::build_scene( const String& path )
@@ -473,6 +616,7 @@ void CbItemFile::_bind_methods()
 	ClassDB::bind_method( D_METHOD( "add_looks", "skip" ), &CbItemFile::add_looks );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "cook", "project", "mod", "pack", "out" ), &CbItemFile::cook );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "build_scene", "path" ), &CbItemFile::build_scene );
+	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "check_drawn_look", "root", "steps" ), &CbItemFile::check_drawn_look );
 }
 
 } // namespace cb::gd
