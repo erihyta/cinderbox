@@ -1,5 +1,7 @@
 # Step 6.5: the sheet compiler, for real, planned
 
+**Done** (M293 to M297.6, 2026-11-26 to 29; the owner's playtest by hand 2026-11-29: nothing wrong in game).
+
 Written 2026-11-26, after step 6 (M292) and before 6b. It comes from
 [the step 6 review](step6-review.md): step 6 shipped the language, but not the compiler its plan
 described, and the shipped sheets mostly don't use step 6's own fixes. 6b makes the sheet compiler
@@ -145,7 +147,7 @@ agreeing, as in M287 and M289.
 | **M294** (**done**, 2026-11-26: as built, below the table) | **The server compiles the sheet** ([§3.2](#32-the-server-compiles-the-sheet-m294)) | no mod has a `motions/` folder; the server, `cb_sheet test` and `cb_sheet check` compile sheets against baked parts; `CbItem.use_*` gone; the tests and the bots pass |
 | **M295** (**done**, 2026-11-26: as built, below the table) | **Limits** ([§3.3](#33-limits-m295)) | `active` reads any motion; no tag dropped; `every` without a cap; reference hashes refreshed, every compiler agreeing |
 | **M296** (**done**, 2026-11-26: as built, below the table) | **The language, made regular** ([§3.4](#34-the-language-made-regular-m296)) | each change has a `.cbtest` or a golden file; `sheets.md` updated |
-| **M297** (**built**, 2026-11-27: as built, below the table; the playtest by hand is the owner's) | **Shipped sheets on the new words** ([§3.5](#35-shipped-sheets-on-the-new-words-m297)) | no `cd_*` field in brawl; no number written twice in the guns; a playtest by hand of the kit, the sword, the bat and the guns |
+| **M297** (**done**, 2026-11-29: as built, below the table; the owner's playtest by hand, nothing wrong) | **Shipped sheets on the new words** ([§3.5](#35-shipped-sheets-on-the-new-words-m297)) | no `cd_*` field in brawl; no number written twice in the guns; a playtest by hand of the kit, the sword, the bat and the guns |
 
 **M293 as built** (2026-11-26):
 

@@ -1,8 +1,8 @@
 # Step 6b: cooked items, planned
 
 Written 2026-11-26 (after step 6, M292; it comes after [step 6.5](step6.5-plan.md), M293 to M297, so its
-milestones are M298 to M305), for the owner and for whoever builds it. Nothing here is
-built yet; [ROADMAP.md step 6b](../ROADMAP.md#6b-cooked-items) is the decision (2026-11-17) and this
+milestones are M298 to M305), for the owner and for whoever builds it; **refreshed 2026-11-29**
+against the code after 6.5 (what 6.5 changed is said where it matters). Nothing here is built yet; [ROADMAP.md step 6b](../ROADMAP.md#6b-cooked-items) is the decision (2026-11-17) and this
 is the plan behind it. Where this file and the code disagree about what exists today, the code wins.
 
 **In one paragraph.** A mod's look reaches players today as a Godot resource pack: binary scenes,
@@ -45,35 +45,44 @@ done, no stranger's bytes go through a Godot loader, and nodes no longer grow wi
   M294 the parts of the scene a sheet's motions name, not motions: the server compiles the sheets), the ozz
   skeletons and clips, a character's graph. They move into the cooked item unchanged; the server
   reads them as it does today (it already never uses Godot for them).
-- **Sheets are text** (step 6, D4): the item carries the source; every reader compiles it.
+- **Sheets are text** (step 6, D4): the item carries the source; every reader compiles it. A
+  `CbRules` node names its sheet by path (M297.3: a plain `.cbsheet` file, opened in Godot's script
+  editor), and the server already compiles every motion from the sheets and the parts files (M294).
+- **What a life starts with is the server's** (M297.6: starter packs, a player's starter gear): no
+  item says it, so nothing about it is cooked.
+- **Events reach looks as they do now**: a player's own predicted events are shown at once, and
+  what its motions say about another character is the server's word (M297.1, M297.5). Cooking
+  changes what draws a reaction, not which events it hears.
 - **Items are named by SHA-256** and a server lists the ones it needs, as today.
 - **Not Steam**; the store is ours (2026-11-17).
 
 ## 2. Where it stands
 
-**What an item is today** (published zips, 2026-11-26):
+**What an item is today** (published zips, measured again 2026-11-29: the same files, smaller
+zips than the plan first said):
 
 | Mod | Files | Bytes | In it |
 |---|---|---|---|
-| gun (with the local rifle) | 73 | 210 KB | item and motion cfgs, a pack's ozz, imported `.sample` sounds and their `.import`, exported `.scn` scenes with `.remap`, sheets |
-| brawl | 58 | 141 KB | six skills' scenes, five HUD scenes, sounds, sheets |
-| sword | 22 | 106 KB | the blade, its pack, its reactions scene, four sounds |
-| melee | 17 | 83 KB | the bat, its pack, its reactions scene, two sounds |
+| gun (with the local rifle) | 73 | 88 KB | item and parts cfgs, a pack's ozz, imported `.sample` sounds and their `.import`, exported `.scn` scenes with `.remap`, sheets |
+| brawl | 58 | 51 KB | six skills' scenes, five HUD scenes, sounds, sheets |
+| sword | 22 | 41 KB | the blade, its pack, its reactions scene, four sounds |
+| melee | 17 | 28 KB | the bat, its pack, its reactions scene, two sounds |
 
 **What the mods' scenes use** (every `.tscn` under `server_mods/*/client` and `characters/*/client`):
 
 | Kind | Count | | Kind | Count |
 |---|---|---|---|---|
 | `MeshInstance3D` | 57 | | `GPUParticles3D` (+ `ParticleProcessMaterial`) | 13 |
-| `StandardMaterial3D` | 62 | | `AnimationPlayer` / `AnimationLibrary` / `Animation` | 11 / 11 / 28 |
+| `StandardMaterial3D` | 62 | | `AnimationPlayer` / `AnimationLibrary` / `Animation` (in scenes) | 11 / 11 / 8 |
 | `BoxMesh` / `QuadMesh` / `SphereMesh` / `CylinderMesh` / `TorusMesh` | 47 / 13 / 4 / 4 / 1 | | `OmniLight3D` | 2 |
 | `Node3D` / `Marker3D` / `BoneAttachment3D` | 24 / 8 / 13 | | `Gradient` / `GradientTexture1D` / `Curve` / `CurveTexture` | 3 / 3 / 2 / 1 |
 | `CollisionShape3D` / `Area3D` (+ shapes) | 19 / 2 | | HUD: `CanvasLayer`, `Label`, `PanelContainer`, `VBox`/`HBox`, `ProgressBar`, `StyleBoxFlat`, `LabelSettings` | 18, 18, 9, 13, 2, 13, 32 |
-| `CbItem`, `CbRules` (its sheet's path), `CbAnimPack` | 16, 36, 9 | | HUD: `CbFieldLabel`, `CbFieldBinding`, `CbList`, `CbKey`, `CbClick`, `CbDrag`, `CbItemIcon`, `CbPromptLabel`, `CbTextLog`, `CbTextEntry` | 53, 18, 9, 5, 3, 3, 3, 2, 1, 1 |
+| `CbItem`, `CbRules` (its sheet's path), `CbAnimPack`, `CbReaction` (by hand) | 16, 36, 9, 8 | | HUD: `CbFieldLabel`, `CbFieldBinding`, `CbList`, `CbKey`, `CbClick`, `CbDrag`, `CbItemIcon`, `CbPromptLabel`, `CbTextLog`, `CbTextEntry` | 53, 18, 9, 5, 3, 3, 3, 2, 1, 1 |
 | animation trees (`AnimationTree`, state machines, blend trees) | 10 + | | `Skeleton3D` (+ `CinderboxSkeleton`, `CbCharacter`) | 12 (+1, +1) |
 
-No mod uses a texture image yet (colours, emission and gradients only), no shader, no 3D model
-file but the critter character's. Sounds are short WAV files, imported as `.sample`.
+No mod uses a texture image yet (colours, emission and gradients only), no shader, no
+`AudioStreamPlayer3D` or `TextureRect`, no 3D model file but the critter character's. Sounds are
+short WAV files, imported as `.sample` (played by reactions' `sound` lines, not by nodes).
 
 **What reads a scene in the game today**: `ItemLook::FromScene` and `CharacterLook::FromScene`
 (`src/godot/look.h`), from a scene the pack's loader built; `CbDirector` instantiates an item's
@@ -88,7 +97,7 @@ are instantiated whole; `boot.gd` / `game.gd` check a pack (`check_mod`, hardene
 
 | Goal | Done when |
 |---|---|
-| No stranger's bytes reach a Godot loader | `load_resource_pack` and `ResourceLoader` never see a mod item; `check_mod` is deleted |
+| No stranger's bytes reach a Godot loader, but its sounds' (E2) | `load_resource_pack` and `ResourceLoader` never see a mod item; `check_mod` is deleted; a sound's WAV bytes go to Godot's `AudioStreamWAV.load_from_buffer` only after the reader's checks |
 | The reader is the boundary | every check of [§5](#5-the-reader) holds against a fuzzer in CI; a hand-made item can only be refused or drawn |
 | Nodes never grow with players | the crowd bench's node count is flat from 16 to 1023 players (`tools\crowd_client.ps1`) |
 | One drawing path | the editor's previews, the base game's own looks and mods' looks are drawn by the same code from the same cooked data |
@@ -125,7 +134,7 @@ chunk*  (kind u32, size u64, hash 32 bytes, bytes): each chunk's size and hash a
 | `mesh` | vertex arrays (positions, normals, tangents, UVs, colours, bones, weights) and indices, per surface; an AABB | `Mesh` resources inside `.scn` |
 | `material` | a fixed field list of `StandardMaterial3D` ([§7](#7-drawing-a-cooked-look)), texture references by chunk | inside `.scn` |
 | `texture` | GPU-ready blocks (E3), mips, its size | none yet (gradients, curves: small arrays, in the part that uses them) |
-| `sound` | PCM or Ogg Vorbis (E2) | `.sample` (Godot's) |
+| `sound` | a `.wav` file, whole (E2: Godot reads it, `AudioStreamWAV.load_from_buffer`, after the reader's checks) | `.sample` (Godot's) |
 | `look` | a scene's parts: a tree of kinds from a fixed list, each with named fields and a transform ([§6](#6-the-cooker)) | the `.scn` itself |
 | `hud` | a HUD scene's controls, as a fixed list ([§10](#10-huds)) | a `.scn` |
 | `tracks` | an animation's tracks on parts' fields ([§8](#8-effects-particles-lights-sounds-tracks)) | `Animation` inside `.scn` |
@@ -145,7 +154,7 @@ turns them into RenderingServer resources; nothing else parses an item.
 | hashes | each chunk's SHA-256 against the manifest |
 | meshes | vertex and index counts capped; every index below the vertex count; every float finite; arrays of the lengths the counts say; bone indices below the skeleton's count |
 | textures | a block format from the list, a size whose bytes match it and its mips, a cap on width and height |
-| sounds | PCM: a header from the list and a length; Ogg Vorbis: one decoder (stb_vorbis), fuzzed with the reader, decoded to PCM before Godot sees it |
+| sounds | a WAV's RIFF header read first: its format (PCM or IMA ADPCM), rate, channels and length against caps, the data's size against the chunk's; then Godot's loader reads it (E2; PCM chunks of our own are an optional leftover) |
 | ozz archives | ozz's own reader, fuzzed (it has a version tag and sizes) |
 | sheets | step 6's compiler, as text |
 | parts | each a kind from the fixed list; each field a name the kind has, of its type, in its range; a parent before its child; references (a mesh, a material) to chunks that exist |
@@ -196,7 +205,8 @@ instantiates an item's scene.
   code makes from cooked arrays.
 - **Lights**: RenderingServer lights, shadows only near (as bodies' are).
 - **Sounds**: a fixed pool of voices (say 32 3D players, nearest and loudest kept); a sound is
-  played from PCM our reader gave (`AudioStreamWAV` from bytes we checked).
+  made once per item from its WAV bytes (`AudioStreamWAV.load_from_buffer`, after the reader's
+  checks: E2).
 - **Tracks**: our own small player of value tracks on parts' fields and the fixed methods, sampled
   per frame for the entities in view (what `CbTrackPlayer` does for a character's effects today).
 - **`create NAME`** (a reaction's effect, `vfx/NAME.tscn`): a cooked `look` of its own, drawn for
@@ -265,7 +275,7 @@ playtest compares what is on the screen.
 
 | # | Milestone | What | Done when |
 |---|---|---|---|
-| **M298** | **The format and the reader** | `src/item/`: the `.cbitem` container, the manifest, caps and hashes, mesh, material, part, sound (PCM) and ozz chunks; `cb_item` (dump, check); the fuzz target and a deterministic run in `cb_tests` | a hand-made item of each kind of mistake is refused with why; the fuzzer runs in CI |
+| **M298** | **The format and the reader** | `src/item/`: the `.cbitem` container, the manifest, caps and hashes, mesh, material, part, sound (a WAV, its header checked) and ozz chunks; `cb_item` (dump, check); the fuzz target and a deterministic run in `cb_tests` | a hand-made item of each kind of mistake is refused with why; the fuzzer runs in CI |
 | **M299** | **Cooked simulation data** | the cooker in the extension writes `.cbitem` with every mod's simulation chunks and sheets (and today's pack inside, for the rest); Publish writes it; the server and the tests read only cooked chunks (no zip folders); `client_item.cfg` names the `.cbitem` | every mod published as `.cbitem`; every test passes reading them |
 | **M300** | **Item looks cooked** | meshes, materials, parts; `ItemLook` from cooked data; every item drawn through the RenderingServer, the viewer's own and those lying in the world too; the editor's item preview drawn the same way | a bat, held by 255 players, is no node; each shipped item, cooked, compares equal to its scene |
 | **M301** | **Characters cooked** | a character item's skinned meshes, skeleton, sockets; `CharacterLook` from cooked data; the base game's characters through the same cooker (at export) | the critter and the mannequin drawn from cooked data; the character checks pass |
