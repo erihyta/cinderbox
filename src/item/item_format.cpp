@@ -211,6 +211,8 @@ bool ChunkNameFits( ChunkKind kind, const std::string& s )
 			return RelativePath( s, ".ozz" );
 		case ChunkKind::Sheet:
 			return s.rfind( "res://", 0 ) == 0 && RelativePath( s.substr( 6 ), ".cbsheet" );
+		case ChunkKind::Pack:
+			return s == "pack.zip"; // (one an item)
 		default:
 			return AllOf( s, "_./:-", kMaxChunkName ) && s.find( ".." ) == std::string::npos;
 	}
@@ -777,6 +779,35 @@ bool ReadOzz( const std::vector<uint8_t>& bytes, std::string& why )
 	return true;
 }
 
+// --- The pack -------------------------------------------------------------------------------------
+
+bool ReadPack( const std::vector<uint8_t>& bytes, std::string& why )
+{
+	// A zip: its first record and its end record (and the end's comment reaching the chunk's end).
+	// What is in it is not read here: the game checks it (check_mod) and Godot reads it, as before
+	// M299, until M305 takes the pack out of the item.
+	auto at = [&]( size_t i, const char* signature ) { return i + 4 <= bytes.size() && std::memcmp( bytes.data() + i, signature, 4 ) == 0; };
+	if ( bytes.size() < 22 || ( at( 0, "PK\x03\x04" ) == false && at( 0, "PK\x05\x06" ) == false ) )
+	{
+		why = "not a zip";
+		return false;
+	}
+	const size_t lowest = bytes.size() > 22 + 65535 ? bytes.size() - 22 - 65535 : 0;
+	for ( size_t i = bytes.size() - 22;; --i )
+	{
+		if ( at( i, "PK\x05\x06" ) && i + 22 + size_t( bytes[i + 20] | ( bytes[i + 21] << 8 ) ) == bytes.size() )
+		{
+			return true;
+		}
+		if ( i == lowest )
+		{
+			break;
+		}
+	}
+	why = "a zip with no end record";
+	return false;
+}
+
 // --- Budgets --------------------------------------------------------------------------------------
 
 void Count( const Chunk& chunk, Budgets& b )
@@ -854,6 +885,8 @@ bool ReadChunk( Chunk& chunk, std::string& why )
 			chunk.read = sound;
 			return true;
 		}
+		case ChunkKind::Pack:
+			return ReadPack( chunk.bytes, why );
 	}
 	why = "a chunk of a kind the reader does not know";
 	return false;
@@ -879,6 +912,8 @@ const char* ChunkKindName( ChunkKind kind )
 			return "look";
 		case ChunkKind::Sound:
 			return "sound";
+		case ChunkKind::Pack:
+			return "pack";
 	}
 	return "?";
 }
@@ -971,7 +1006,7 @@ bool Read( const uint8_t* data, size_t size, Item& out, std::string& why )
 		{
 			return fail( "the manifest ends inside chunk " + std::to_string( i ) );
 		}
-		if ( kind < uint8_t( ChunkKind::SimCfg ) || kind > uint8_t( ChunkKind::Sound ) )
+		if ( kind < uint8_t( ChunkKind::SimCfg ) || kind > uint8_t( ChunkKind::Pack ) )
 		{
 			return fail( "chunk " + std::to_string( i ) + ": a kind the reader does not know (" + std::to_string( kind ) + ")" );
 		}

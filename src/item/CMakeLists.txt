@@ -1,11 +1,11 @@
 # The cooked item's reader (step 6b, M298; docs/step6b-plan.md §4, §5): plain C++, no Godot types, so
 # the game, the server, the store and the tools read an item the same way, and a fuzzer runs it alone.
 #
-#   cb_item        the format, its reader and its writer (and SHA-256, which the server's workshop
-#                  checks use too)
+#   cb_item        the format, its reader and its writer, a project folder cooked (M299), and SHA-256
+#                  (which the server's workshop checks use too)
 #   cb_item_tool   cb_item check | dump | sample
 #   cb_item_fuzz   the reader under libFuzzer (-DCB_FUZZ=ON: clang, with -DCB_SANITIZE=address,undefined)
-add_library(cb_item STATIC item_format.cpp item_sample.cpp sha256.cpp)
+add_library(cb_item STATIC item_format.cpp item_cook.cpp item_sample.cpp sha256.cpp)
 target_include_directories(cb_item PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(cb_item PRIVATE ozz_animation)
 set_target_properties(cb_item PROPERTIES POSITION_INDEPENDENT_CODE ON)

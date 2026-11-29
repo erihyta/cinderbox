@@ -68,6 +68,8 @@ enum class ChunkKind : uint8_t
 	Material = 5, // a StandardMaterial3D's fields, from a fixed list (E4)
 	Look = 6,	  // a scene's parts: a tree of kinds from a fixed list, each with its fields (E7)
 	Sound = 7,	  // a WAV file, whole (E2: Godot reads it, after the header is checked here)
+	Pack = 8,	  // a Godot pack (zip) of what is not cooked yet, named pack.zip (M299 to M305: the game
+				  // mounts it after its check_mod, as it mounted the whole item before)
 };
 const char* ChunkKindName( ChunkKind kind );
 

@@ -12,6 +12,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <sstream>
 
@@ -630,6 +631,24 @@ bool Compare( float a, const std::string& op, float b )
 						: a >= b - eps;
 }
 
+// A mod's client project (<mods>/<mod>/client) cooked in memory as Publish cooks it (M299), once a
+// process; an item with nothing in it when there is no such project.
+std::shared_ptr<const item::Item> CookedMod( const std::string& mods, const std::string& mod )
+{
+	static std::mutex mutex;
+	static std::map<std::string, std::shared_ptr<const item::Item>> cooked;
+	const std::string dir = mods + mod + "/client";
+	std::lock_guard<std::mutex> lock( mutex );
+	auto found = cooked.find( dir );
+	if ( found == cooked.end() )
+	{
+		std::string error;
+		std::shared_ptr<const item::Item> one = CookFolderItem( dir, mod, error );
+		found = cooked.emplace( dir, one != nullptr ? one : std::make_shared<const item::Item>() ).first;
+	}
+	return found->second;
+}
+
 SheetTestResult RunOne( const std::string& path, const std::string& root, const std::string& ownMod, const Test& t )
 {
 	SheetTestResult result;
@@ -664,22 +683,17 @@ SheetTestResult RunOne( const std::string& path, const std::string& root, const 
 	options.config.physicsArenaMB = 64;
 	options.modOptions = t.options;
 	options.modOptions.emplace( "chest.count", "0" );
-	options.lookItems = [mods]( const std::string& mod ) {
-		std::vector<LookItem> items;
-		ListLookItemsFolder( mods + mod + "/client", items );
-		return items;
+	// (Each mod's client project cooked in memory, as Publish cooks it, M299: read as a server reads
+	// its workshop items.)
+	auto cooked = [mods]( const std::string& mod ) { return CookedMod( mods, mod ); };
+	options.lookItems = [cooked]( const std::string& mod ) { return ListLookItems( *cooked( mod ) ); };
+	options.lookSheets = [cooked]( const std::string& mod ) { return ListSheets( *cooked( mod ) ); };
+	options.loadItemShape = [cooked]( const std::string& mod, const std::string& kind, ItemShape& shape, std::string& error,
+									  std::map<std::string, float>& properties ) {
+		return LoadItemShapeItem( *cooked( mod ), kind, shape, error, &properties );
 	};
-	options.lookSheets = [mods]( const std::string& mod ) {
-		Sheets sheets;
-		ListSheetsFolder( mods + mod + "/client", sheets );
-		return sheets;
-	};
-	options.loadItemShape = [mods]( const std::string& mod, const std::string& kind, ItemShape& shape, std::string& error,
-									std::map<std::string, float>& properties ) {
-		return LoadItemShapeFolder( mods + mod + "/client", kind, shape, error, &properties );
-	};
-	options.loadMotions = [mods]( const std::string& mod, const std::string& set, std::string& text, std::string& error ) {
-		return LoadMotionsFolder( mods + mod + "/client", set, text, error );
+	options.loadMotions = [cooked]( const std::string& mod, const std::string& set, std::string& text, std::string& error ) {
+		return LoadMotionsItem( *cooked( mod ), set, text, error );
 	};
 	if ( result.failures.empty() == false || server.Start( options ) == false )
 	{

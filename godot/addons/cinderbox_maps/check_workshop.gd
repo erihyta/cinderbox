@@ -3,10 +3,12 @@ extends SceneTree
 ##
 ##   godot --headless --path godot --script res://addons/cinderbox_maps/check_workshop.gd -- --workshop=<abs> --cache=<abs> --store=<abs>
 ##
-## (Three empty folders: it writes made-up packs into the store and fetches, subscribes and trims
+## (Three empty folders: it writes made-up items into the store and fetches, subscribes and trims
 ## them.) Each item is missing, then in the store, fetched a piece at a time into the cache, kept by
 ## subscribing; a file whose content is not its hash is refused; the cache is trimmed by age and by
-## size, the least recently used first. Exit code 0 when everything held.
+## size, the least recently used first. And a cooked item (M299: the melee mod's project, cooked with
+## a small pack): read by the item reader, its pack written where it is mounted from, as it was
+## cooked; one damaged, or cooked as another mod, is refused. Exit code 0 when everything held.
 
 const Workshop := preload("res://workshop.gd")
 const WorkshopFetch := preload("res://workshop_fetch.gd")
@@ -94,5 +96,47 @@ func _initialize() -> void:
 	_check("past the size limit, the least recently used goes", Workshop.trim_cache(now, 30, 1024 * 1024) == 1
 		and Workshop.status("big", big) == "in_store" and Workshop.status("newer", newer) == "cached")
 
+	_check_cooked()
 	print("workshop: %s" % ("ok" if _failures == 0 else "%d FAILED" % _failures))
 	quit(0 if _failures == 0 else 1)
+
+
+## A cooked item in the store, as Publish makes one: fetched, read, its pack unpacked.
+func _check_cooked() -> void:
+	var project := ProjectSettings.globalize_path("res://").path_join("../server_mods/melee/client").simplify_path()
+	var pack := Workshop.cache().path_join("made_pack.zip")
+	var zip := ZIPPacker.new()
+	zip.open(pack)
+	zip.start_file("prefabs/a.txt")
+	zip.write_file("a pack's file".to_utf8_buffer())
+	zip.close_file()
+	zip.close()
+	var cooked := Workshop.cache().path_join("made.cbitem")
+	var problem := CbItemFile.cook(project, "melee", pack, cooked)
+	_check("a project cooked with its pack", problem == "")
+	var sha := FileAccess.get_sha256(cooked)
+	var stored := Workshop.path_of(Workshop.store_folder(), "melee", sha)
+	DirAccess.make_dir_recursive_absolute(stored.get_base_dir())
+	DirAccess.copy_absolute(cooked, stored)
+	_check("fetched like any item", Workshop.fetch_now("melee", sha) == "" and Workshop.find_item("melee", sha) != "")
+	var item := CbItemFile.new()
+	_check("read by the item reader", item.open(Workshop.find_item("melee", sha)) == "" and item.get_mod() == "melee")
+	print("    %s" % item.describe().strip_edges().replace("\n", "\n    "))
+	_check("with what the server reads", item.find_chunk("simcfg", "items/melee.bat.cfg") >= 0
+		and item.find_chunk("sheet", "res://prefabs/bat.cbsheet") >= 0)
+	var unpacked: Dictionary = Workshop.unpack("melee", sha, Workshop.find_item("melee", sha))
+	_check("its pack unpacked where it is mounted from", unpacked["error"] == "" and unpacked["pack"] == Workshop.pack_path("melee", sha)
+		and FileAccess.get_sha256(unpacked["pack"]) == FileAccess.get_sha256(pack))
+	var reader := ZIPReader.new()
+	_check("... a zip of what was packed", reader.open(unpacked["pack"]) == OK and reader.get_files().has("prefabs/a.txt"))
+	reader.close()
+	_check("cooked as another mod: refused", String(Workshop.unpack("sword", sha, Workshop.find_item("melee", sha))["error"]).contains("melee"))
+	# A byte changed: the reader says what (the chunk's hash), and nothing is unpacked.
+	var bytes := FileAccess.get_file_as_bytes(cooked)
+	bytes[bytes.size() - 30] ^= 1
+	var damaged := Workshop.cache().path_join("damaged.cbitem")
+	FileAccess.open(damaged, FileAccess.WRITE).store_buffer(bytes)
+	var refused: Dictionary = Workshop.unpack("melee", "0".repeat(64), damaged)
+	print("    \"%s\"" % refused["error"])
+	_check("a damaged item: refused, nothing unpacked", String(refused["error"]).contains("hash") and refused["pack"] == "")
+	_check("an old pack (a zip): refused", String(Workshop.unpack("melee", "0".repeat(64), pack)["error"]).contains("CBIT"))

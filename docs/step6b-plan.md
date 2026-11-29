@@ -2,7 +2,7 @@
 
 Written 2026-11-26 (after step 6, M292; it comes after [step 6.5](step6.5-plan.md), M293 to M297, so its
 milestones are M298 to M305), for the owner and for whoever builds it; **refreshed 2026-11-29**
-against the code after 6.5 (what 6.5 changed is said where it matters). Nothing here is built yet; [ROADMAP.md step 6b](../ROADMAP.md#6b-cooked-items) is the decision (2026-11-17) and this
+against the code after 6.5 (what 6.5 changed is said where it matters). M298 and M299 are built (as built: [§14](#14-milestones-in-order)); [ROADMAP.md step 6b](../ROADMAP.md#6b-cooked-items) is the decision (2026-11-17) and this
 is the plan behind it. Where this file and the code disagree about what exists today, the code wins.
 
 **In one paragraph.** A mod's look reaches players today as a Godot resource pack: binary scenes,
@@ -276,7 +276,7 @@ playtest compares what is on the screen.
 | # | Milestone | What | Done when |
 |---|---|---|---|
 | **M298** (**done**, 2026-11-29: as built, below the table) | **The format and the reader** | `src/item/`: the `.cbitem` container, the manifest, caps and hashes, mesh, material, part, sound (a WAV, its header checked) and ozz chunks; `cb_item` (dump, check); the fuzz target and a deterministic run in `cb_tests` | a hand-made item of each kind of mistake is refused with why; the fuzzer runs in CI |
-| **M299** | **Cooked simulation data** | the cooker in the extension writes `.cbitem` with every mod's simulation chunks and sheets (and today's pack inside, for the rest); Publish writes it; the server and the tests read only cooked chunks (no zip folders); `client_item.cfg` names the `.cbitem` | every mod published as `.cbitem`; every test passes reading them |
+| **M299** (**done**, 2026-11-29: as built, below the table) | **Cooked simulation data** | the cooker in the extension writes `.cbitem` with every mod's simulation chunks and sheets (and today's pack inside, for the rest); Publish writes it; the server and the tests read only cooked chunks (no zip folders); `client_item.cfg` names the `.cbitem` | every mod published as `.cbitem`; every test passes reading them |
 | **M300** | **Item looks cooked** | meshes, materials, parts; `ItemLook` from cooked data; every item drawn through the RenderingServer, the viewer's own and those lying in the world too; the editor's item preview drawn the same way | a bat, held by 255 players, is no node; each shipped item, cooked, compares equal to its scene |
 | **M301** | **Characters cooked** | a character item's skinned meshes, skeleton, sockets; `CharacterLook` from cooked data; the base game's characters through the same cooker (at export) | the critter and the mannequin drawn from cooked data; the character checks pass |
 | **M302** | **Effects** | emitters, lights, sounds (the voice pool), tracks, `create` effects cooked; the reaction scenes (`vfx/`) cooked | the sword's sparks, the bat's glow, the guns' muzzle flashes and every shipped sound from cooked items |
@@ -293,6 +293,27 @@ playtest compares what is on the screen.
 | `cb_item` (dump, check) | `cb_item check FILE...` (ok, or why it is refused; exit code 1), `dump FILE`, and `sample DIR [FILE.ozz]`: items made in code, one chunk of every kind (the fuzzer's corpus) |
 | the fuzz target and a deterministic run | `cb_item_fuzz` (libFuzzer, `-DCB_FUZZ=ON`): what reads writes back the same, or it traps; CI's `fuzz-item` job (sanitizers workflow, Linux clang, address and undefined sanitizers) runs it four minutes on the sample corpus and keeps what it finds. `cb_tests item_mutations`: 20,000 items damaged at random, half as bytes, half as chunks whose hashes are made right; each read (and written back the same) or refused with why, on every platform |
 | Done when | `cb_tests item_format`: the sample (with a real ozz clip) reads back to what it was made of, byte for byte; 37 hand-made mistakes, each refused with what it says |
+
+**M299 as built** (2026-11-29):
+
+| Planned | Built |
+|---|---|
+| the cooker in the extension writes `.cbitem` with every mod's simulation chunks and sheets | `src/item/item_cook.h` (plain C++): `CookFolder` takes a client project's `items/*.cfg`, `motions/*.cfg`, `anim/<pack>/` and `characters/<name>/` (`anim.cfg`, `graph.cfg`, `hitboxes.cfg`, `.ozz`) and every `.cbsheet` (not under `bin/`, `starters/`, `placeholder/` or a dot folder: `res://PATH`), by their paths; `Cook` writes the item and reads it back with the reader. Exactly what each mod's pack carried of them (compared for all 20 projects). The extension's `CbItemFile.cook` runs it with the pack added |
+| (and today's pack inside, for the rest) | a new chunk kind, **pack** (`pack.zip`, one an item, a zip whose end record reaches the chunk's end): Godot's export, unchanged, so the game reads what it read before. The game opens an item with `CbItemFile` (the reader first), writes the pack to `user://cache/packs/<mod>/<sha256>.zip` (a name of its own process's first, then renamed: a playtest's two games unpacked the same pack at once and one read half of it) and mounts that, after `check_mod`, as it mounted the whole item before |
+| Publish writes it | `publish_mod.ps1`: `pack_mod.ps1` as before, then `cook_item.gd` (headless, in the game's project), then the hash of the cooked file names the item: `<workshop>/<mod>/<sha256>.cbitem` |
+| the server and the tests read only cooked chunks (no zip folders) | `character_item.h`: a workshop item is read once (`LoadWorkshopItem`: its hash, then the reader) and everything the server reads comes from its chunks (characters, animation packs, item bodies, motions, look items, sheets, what a republish changes); miniz is gone from it. No folder reader is left but the base game's own characters (`LoadCharacterFolder`: ours, next to `cb_server`). The tests and the editor's names cook a mod's project in memory (`CookFolderItem`) and read that |
+| `client_item.cfg` names the `.cbitem` | its hash is the cooked file's, and it says where it is kept |
+| Done when: every mod published as `.cbitem`; every test passes reading them | 20 projects published (`cb_item check`: each read; every simulation file and sheet the same bytes as the repo's, nothing else); 202 tests; 59 Godot checks; two unattended playtests (both games load every item, 0 desyncs) |
+
+**Dropped or changed, and why:**
+- **One `modItem` option for the server instead of its six readers**: it would load animation packs
+  in tests that run without them today (the rifle's pack is local only), changing what they test.
+  The six readers stay; each reads from a cooked item.
+- **The names an item reads** (the manifest's list) stay empty: they are the sheets' and the scenes'
+  names, which the cooker does not compile yet; publishing still checks them (`check_names.gd`).
+- **Sizes**: an item is two to three times its pack (gun 201 KB, the pack in it 88 KB): the
+  simulation's files are in both, and the ozz clips are not compressed (E9: no compression yet). It
+  shrinks as the looks leave the pack (M300 on) and the pack itself goes (M305).
 
 ## 15. Decisions for the owner
 

@@ -518,12 +518,19 @@ func _load_items() -> bool:
 		var mod := path.get_base_dir().get_file()
 		if _loaded_items.has(sha):
 			continue
-		var problem: String = Boot.check_mod(path)
-		if problem != "":
-			_refuse("Workshop item %s was refused: %s" % [path.get_base_dir().get_file(), problem])
+		# A cooked item (M299): read by the item reader first; its pack (what is not cooked yet) is
+		# what is mounted, after the same check as before.
+		var unpacked: Dictionary = Workshop.unpack(mod, sha, path)
+		if String(unpacked["error"]) != "":
+			_refuse("Workshop item %s was refused: %s" % [mod, unpacked["error"]])
 			return false
-		if not ProjectSettings.load_resource_pack(path, true):
-			_refuse("Workshop item %s could not be loaded" % path.get_base_dir().get_file())
+		var pack := String(unpacked["pack"])
+		var problem: String = Boot.check_mod(pack) if pack != "" else ""
+		if problem != "":
+			_refuse("Workshop item %s was refused: %s" % [mod, problem])
+			return false
+		if pack != "" and not ProjectSettings.load_resource_pack(pack, true):
+			_refuse("Workshop item %s could not be loaded" % mod)
 			return false
 		# The same mod's item from before: this one took its files' places. What was already
 		# loaded from them is loaded again.
@@ -531,7 +538,7 @@ func _load_items() -> bool:
 			if _loaded_items[old] == mod:
 				_loaded_items.erase(old)
 				replaced = true
-				_refresh_loaded(path)
+				_refresh_loaded(pack)
 		_loaded_items[sha] = mod
 		added = true
 		print("workshop item loaded: %s/%s" % [mod, path.get_file()])

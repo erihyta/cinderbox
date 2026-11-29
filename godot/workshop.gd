@@ -1,11 +1,13 @@
 extends RefCounted
 ## Where workshop items live on this machine, and where missing ones come from.
 ##
-## A server announces the items its mods need (a mod name and the SHA-256 of the item's pack). It
-## never sends them. A player has them two ways:
-##   subscribed   kept: <workshop>/<mod>/<sha256>.zip (user://workshop, or --workshop=DIR), filled
+## A server announces the items its mods need (a mod name and the SHA-256 of the item). It never
+## sends them. An item is a cooked item (step 6b, M299: <sha256>.cbitem, read by the item reader,
+## CbItemFile); until M305 it carries a Godot pack for what is not cooked yet, which `unpack` writes
+## to the cache to be mounted. A player has items two ways:
+##   subscribed   kept: <workshop>/<mod>/<sha256>.cbitem (user://workshop, or --workshop=DIR), filled
 ##                by subscribing (and by tools/publish_mod.ps1 on a developer's machine)
-##   cached       fetched on connect for a server that needs them: user://cache/<mod>/<sha256>.zip
+##   cached       fetched on connect for a server that needs them: user://cache/<mod>/<sha256>.cbitem
 ##                (or --cache=DIR), removed after CACHE_DAYS unused, or the oldest first past CACHE_BYTES
 ## Missing ones come from the store: for now a folder of the same layout (--store=DIR, or the
 ## "store" setting in player.cfg). Steam Workshop can replace this class later, with the rest of the
@@ -47,7 +49,42 @@ static func _arg(name: String, fallback: String) -> String:
 
 
 static func path_of(root: String, mod: String, sha256: String) -> String:
-	return root.path_join(mod).path_join(sha256 + ".zip")
+	return root.path_join(mod).path_join(sha256 + ".cbitem")
+
+
+## Where an item's pack is mounted from: user://cache/packs/<mod>/<sha256>.zip (the item's hash).
+static func pack_path(mod: String, sha256: String) -> String:
+	return cache().path_join("packs").path_join(mod).path_join(sha256 + ".zip")
+
+
+## Reads a found item (find_item's path) with the item reader, and writes its pack where it is mounted
+## from (pack_path; kept there while it is the same). {"pack": the pack's path ("" when the item has
+## none), "error": why the item is refused ("" when it is not)}.
+static func unpack(mod: String, sha256: String, path: String) -> Dictionary:
+	var item := CbItemFile.new()
+	var why := item.open(path)
+	if why == "" and item.get_mod() != mod:
+		why = "it was cooked as %s's item" % item.get_mod()
+	if why != "":
+		return {"pack": "", "error": why}
+	var index := item.find_chunk("pack", "pack.zip")
+	if index < 0:
+		return {"pack": "", "error": ""}
+	var pack := pack_path(mod, sha256)
+	var sha := item.get_chunk_sha256(index)
+	if FileAccess.file_exists(pack) and FileAccess.get_sha256(pack) == sha:
+		return {"pack": pack, "error": ""}
+	# Written under a name of this process's, then renamed: another game on this machine (a playtest's
+	# second) may be unpacking or checking the same pack, and never sees half of one.
+	var part := "%s.%d.part" % [pack, OS.get_process_id()]
+	why = item.write_chunk(index, part)
+	if why != "":
+		return {"pack": "", "error": why}
+	if DirAccess.rename_absolute(part, pack) == OK or (FileAccess.file_exists(pack) and FileAccess.get_sha256(pack) == sha):
+		DirAccess.remove_absolute(part)
+		return {"pack": pack, "error": ""}
+	# (One of the same name is there, not this one, and in use: this process mounts its own copy.)
+	return {"pack": part, "error": ""}
 
 
 ## The installed pack for this exact item (subscribed, or in the cache), or "" when there is none.
@@ -138,7 +175,10 @@ static func trim_cache(now := int(Time.get_unix_time_from_system()), days := CAC
 	var entries := [] # [used, key, path, size]
 	for mod in DirAccess.get_directories_at(cache()):
 		for file in DirAccess.get_files_at(cache().path_join(mod)):
-			if not file.ends_with(".zip"):
+			if file.ends_with(".zip") and mod != "packs":
+				DirAccess.remove_absolute(cache().path_join(mod).path_join(file)) # (an item from before M299: never used again)
+				continue
+			if not file.ends_with(".cbitem"):
 				continue
 			var key := "%s/%s" % [mod, file.get_basename()]
 			var path := cache().path_join(mod).path_join(file)
@@ -151,6 +191,8 @@ static func trim_cache(now := int(Time.get_unix_time_from_system()), days := CAC
 		var stale: bool = now - int(entry[0]) > days * 86400
 		if stale or kept + int(entry[3]) > limit:
 			DirAccess.remove_absolute(entry[2])
+			var parts: PackedStringArray = String(entry[1]).split("/")
+			DirAccess.remove_absolute(pack_path(parts[0], parts[1])) # (its pack, if it was mounted)
 			if index.has_section_key("used", entry[1]):
 				index.erase_section_key("used", entry[1])
 			removed += 1

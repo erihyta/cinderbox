@@ -63,7 +63,7 @@ Each runs headless and exits 0 when everything held.
 | `godot --headless --path godot --script res://addons/cinderbox_maps/check_map_breakable.gd` | A `CbBreakable`: a static template of its shapes and look, its `CbProp` children its pieces, which of them touch and which hold it up |
 | `godot --headless --path godot --script res://addons/cinderbox_maps/check_fracture.gd` | The fracture tool: the chunks fill the wall, each goes through it, the same settings give the same chunks, crowding at the focus, faces outward, convex walls cut, each chunk baked as a hull |
 | `godot --headless --path godot --script res://addons/cinderbox_maps/check_pack.gd -- PACK.zip...` | Packs the way the game checks them before loading (`boot.gd`); `tools\pack_mod.ps1` runs it on what it just packed |
-| `godot --headless --path godot --script res://addons/cinderbox_maps/check_workshop.gd -- --workshop=DIR --cache=DIR --store=DIR` | Where workshop items come from: missing, then fetched from the store into the cache a piece at a time, subscribed and trimmed (three empty folders of its own) |
+| `godot --headless --path godot --script res://addons/cinderbox_maps/check_workshop.gd -- --workshop=DIR --cache=DIR --store=DIR` | Where workshop items come from: missing, then fetched from the store into the cache a piece at a time, subscribed and trimmed (three empty folders of its own); a cooked item (M299: the melee project cooked with a small pack) fetched, read by the item reader, its pack unpacked as it was cooked; one damaged, an old zip, or cooked as another mod refused |
 
 ```sh
 # a lossy 64-player session, recorded and verified afterwards
@@ -137,6 +137,12 @@ every mod's and character's project. Not there: `check_menu` (a window and a ser
 (packs `pack_mod.ps1` makes), `check_item_preview` (a picture). A fresh checkout imports each project
 first; Godot crashes as it quits after a project's first import with the extension loaded (found
 in M269, older than it; not after a later import), so that step's exit code is not asked.
+
+**Cooked items** (M298, M299): `cb_tests item_format` (an item of every chunk kind read back byte
+for byte; 40 hand-made mistakes, each refused with what it says), `item_mutations` (20,000 damaged
+items: read and written back the same, or refused with why), `item_cook` (every client project of
+the checkout cooked and read back). The reader under libFuzzer: the sanitizers workflow's
+`fuzz-item` job, four minutes on `cb_item sample`'s corpus (`-DCB_FUZZ=ON`, Linux clang).
 
 **Sanitizers** (M270): `.github/workflows/sanitizers.yml`, Linux, Clang, on the same pushes: every
 test built with AddressSanitizer and UndefinedBehaviorSanitizer (leaks found too; undefined

@@ -43,6 +43,13 @@ std::vector<uint8_t> SampleWav( uint32_t milliseconds )
 	return out;
 }
 
+std::vector<uint8_t> EmptyZip()
+{
+	std::vector<uint8_t> zip( 22, 0 );
+	std::memcpy( zip.data(), "PK\x05\x06", 4 );
+	return zip;
+}
+
 Item SampleItem( const std::vector<uint8_t>& ozz )
 {
 	Item item;
@@ -153,6 +160,12 @@ Item SampleItem( const std::vector<uint8_t>& ozz )
 	sound.name = "assets/sfx/hit.wav";
 	sound.bytes = SampleWav( 100 );
 	item.chunks.push_back( std::move( sound ) );
+
+	Chunk pack;
+	pack.kind = ChunkKind::Pack;
+	pack.name = "pack.zip";
+	pack.bytes = EmptyZip();
+	item.chunks.push_back( std::move( pack ) );
 
 	if ( ozz.empty() == false )
 	{

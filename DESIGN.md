@@ -370,7 +370,7 @@ A server mod has two halves: its **rules** (C++ in `cb_server`) and its **look**
 players subscribe to). Characters are items too.
 
 ```
-server_mods/gun/client/  ──publish_mod.ps1──>  workshop: gun/<sha256>.zip   (players have it)
+server_mods/gun/client/  ──publish_mod.ps1──>  workshop: gun/<sha256>.cbitem   (a cooked item, M299: players have it)
                                      └──> client_item.cfg (sha256) ──build──> bin/items/gun.item
 cb_server announces "gun <sha256>" in the schema; a client without that exact item leaves and says what is missing
 ```

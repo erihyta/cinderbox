@@ -1,15 +1,17 @@
 #pragma once
 
-// The character a server's players play as, read from its workshop item.
-//
-// A character item is a Godot resource pack (zip) like any other item. Besides the character's scene
-// and meshes it carries, under characters/<name>/, the files baked from it in the editor: anim.cfg,
-// skeleton.ozz and the clips, and hitboxes.cfg. Clients mount the pack; the server opens the very
-// same file (its SHA-256 must match the item manifest) and reads only those baked files. Nothing is
-// imported or converted at runtime.
+// What the server reads of the mods' looks and of the characters players play as: from their
+// workshop items, cooked items since step 6b's M299 (src/item: <workshop>/<mod>/<sha256>.cbitem,
+// checked against the SHA-256 the item's manifest names, then by the item reader), and nothing else.
+// A mod's client project (the tests', the editor's names) is cooked in memory the same way first,
+// so everything reads cooked chunks. The files are the ones the editor baked from the scenes:
+// items/<kind>.cfg, motions/<set>.cfg, anim/<pack>/ (anim.cfg, graph.cfg, the .ozz skeleton and
+// clips), characters/<name>/ (and hitboxes.cfg), and the sheets, by the paths they have in the
+// project. Nothing is imported or converted at runtime.
 
 #include "anim_set.h"
 #include "hitboxes.h"
+#include "item_format.h"
 #include "look_item.h"
 #include "mod_schema.h"
 
@@ -31,30 +33,32 @@ struct CharacterAsset
 // The placeholder rig and its default zones.
 std::shared_ptr<const CharacterAsset> BuiltInCharacter();
 
-// Reads characters/<item.mod>/ from `zipPath`, after checking the file's SHA-256 against the item.
-// Returns null and sets `error` on failure; non-fatal problems go to `warnings`.
-std::shared_ptr<const CharacterAsset> LoadCharacterItem( const std::string& zipPath, const ModItem& item, std::string& error,
-													std::string& warnings );
+// A workshop item: <workshop>/<mod>/<sha256>.cbitem (WorkshopItemPath), its SHA-256 checked against
+// the manifest's, then read by the item reader. Null and `error` when it is not there, not the item
+// the manifest names, or refused (the reader says why).
+std::string WorkshopItemPath( const std::string& workshopDir, const ModItem& item );
+std::shared_ptr<const item::Item> LoadWorkshopItem( const std::string& workshopDir, const ModItem& item, std::string& error );
 
-// A character of a mod's look: characters/<name>/ of its workshop item (checked against the item's
-// SHA-256), or of a folder (tests, a mod's client project): baked there from a CbCharacter scene of
-// the mod's client project, as a character item's is.
-std::shared_ptr<const CharacterAsset> LoadModCharacterItem( const std::string& zipPath, const ModItem& item, const std::string& name,
-														   std::string& error, std::string& warnings );
-std::shared_ptr<const CharacterAsset> LoadModCharacterFolder( const std::string& dir, const std::string& name, std::string& error,
-															 std::string& warnings );
+// A project folder (a mod's client project) cooked in memory as Publish cooks it (item_cook.h) and
+// read back by the reader: what the tests and the editor's names read. Null and `error` when the
+// folder cannot be cooked.
+std::shared_ptr<const item::Item> CookFolderItem( const std::string& dir, const std::string& mod, std::string& error );
+
+// A character of an item: characters/<name>/ (a character item's is its mod's name; a mod's own,
+// baked there from a CbCharacter scene of its look). Null and `error` when it is not there or wrong;
+// non-fatal problems go to `warnings`.
+std::shared_ptr<const CharacterAsset> LoadCharacterItem( const item::Item& item, const std::string& name, std::string& error,
+														std::string& warnings );
 
 // A character that ships with the game (godot/characters/<name>/, which every client has in its base
-// pack): the build copies its baked files next to cb_server, into characters/<name>/.
+// pack): the build copies its baked files next to cb_server, into characters/<name>/. (The base game
+// is ours: its files are read as they are.)
 std::shared_ptr<const CharacterAsset> LoadCharacterFolder( const std::string& dir, const std::string& name, std::string& error,
 														   std::string& warnings );
 
-// A mod's animation pack: anim/<pack>/ of its workshop item (checked against the item's SHA-256), or of
-// a folder (tests, a mod's client project).
-std::shared_ptr<const anim::AnimSet> LoadAnimPackItem( const std::string& zipPath, const ModItem& item, const std::string& pack,
-													   std::string& error, std::string& warnings );
-std::shared_ptr<const anim::AnimSet> LoadAnimPackFolder( const std::string& dir, const std::string& pack, std::string& error,
-														 std::string& warnings );
+// A mod's animation pack: anim/<pack>/ of its item.
+std::shared_ptr<const anim::AnimSet> LoadAnimPackItem( const item::Item& item, const std::string& pack, std::string& error,
+													   std::string& warnings );
 
 // An item kind's body when it lies in the world, baked from its scene's CbItem into
 // items/<kind>.cfg of the mod's item:
@@ -66,38 +70,29 @@ std::shared_ptr<const anim::AnimSet> LoadAnimPackFolder( const std::string& dir,
 // says about it: "pickup.hold_seconds 0.5").
 using ItemProperties = std::map<std::string, float>;
 bool ParseItemShape( const std::string& text, ItemShape& out, std::string& error, ItemProperties* properties = nullptr );
-// From a workshop item (checked against its SHA-256), or from a folder (tests, a mod's client
-// project). False when the item has no such file, or it does not parse (then `error` says why).
-bool LoadItemShapeItem( const std::string& zipPath, const ModItem& item, const std::string& kind, ItemShape& out, std::string& error,
+// From an item: false when it has no such file, or it does not parse (then `error` says why).
+bool LoadItemShapeItem( const item::Item& item, const std::string& kind, ItemShape& out, std::string& error,
 						ItemProperties* properties = nullptr );
-bool LoadItemShapeFolder( const std::string& dir, const std::string& kind, ItemShape& out, std::string& error,
-						  ItemProperties* properties = nullptr );
 
 // A mod's motion set's parts file (M294: its sheets and the parts of its scene they name, from which
-// the server compiles the motions: sheet_parts.h): motions/<set>.cfg of its workshop item (checked
-// against its SHA-256), or of a folder (tests, a mod's client project). False when it is not there.
-bool LoadMotionsItem( const std::string& zipPath, const ModItem& item, const std::string& set, std::string& text, std::string& error );
-bool LoadMotionsFolder( const std::string& dir, const std::string& set, std::string& text, std::string& error );
+// the server compiles the motions: sheet_parts.h): motions/<set>.cfg of its item. False when it is
+// not there.
+bool LoadMotionsItem( const item::Item& item, const std::string& set, std::string& text, std::string& error );
 
-// Every item of a mod's look: each items/<kind>.cfg of its workshop item (checked against its
-// SHA-256), or of a folder (tests, a mod's client project), with its properties and its "pack" and
-// "holster" lines. In the order of their names. False when the item cannot be read.
-bool ListLookItemsItem( const std::string& zipPath, const ModItem& item, std::vector<LookItem>& out, std::string& error );
-bool ListLookItemsFolder( const std::string& dir, std::vector<LookItem>& out );
+// Every item of a mod's look: each items/<kind>.cfg of its item, with its properties and its "pack"
+// and "holster" lines, in the order of their names.
+std::vector<LookItem> ListLookItems( const item::Item& item );
 
-// Every sheet of a mod's look (M286): each *.cbsheet of its workshop item (checked against its
-// SHA-256), or of a folder (a mod's client project: its starters/ and placeholder/ left out), as
-// (path, text), in the order of their paths.
+// Every sheet of a mod's look (M286): each sheet of its item as (its path in the project, without
+// res://, as motions/<set>.cfg names it; its text), in the order of their paths.
 using Sheets = std::vector<std::pair<std::string, std::string>>;
-bool ListSheetsItem( const std::string& zipPath, const ModItem& item, Sheets& out, std::string& error );
-bool ListSheetsFolder( const std::string& dir, Sheets& out );
+Sheets ListSheets( const item::Item& item );
 
-// What of a workshop item the server reads, by file: items/*.cfg without the lines only the game
-// reads (the scene, the name, the first-person view), and everything under anim/, motions/ and
-// characters/ that is baked (.cfg, .ozz). Two items of a mod with the same parts differ in their
-// look alone: one can take the other's place while the server runs. False (and `error`) when the
-// file is not the item the manifest names.
-bool ItemServerParts( const std::string& zipPath, const ModItem& item, std::map<std::string, std::string>& parts, std::string& error );
+// What of an item the server reads, by chunk: items/*.cfg without the lines only the game reads (the
+// scene, the name, the first-person view), everything under anim/, motions/ and characters/, and
+// the sheets without their looks (react, predict, hud). Two items of a mod with the same parts
+// differ in their look alone: one can take the other's place while the server runs.
+std::map<std::string, std::string> ItemServerParts( const item::Item& item );
 
 // Where a player's workshop keeps items (the game's user:// folder), for the default --workshop.
 std::string DefaultWorkshopDir();
