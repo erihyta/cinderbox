@@ -66,7 +66,7 @@ void Compress( std::array<uint32_t, 8>& h, const uint8_t* block )
 
 } // namespace
 
-std::string Sha256Hex( const void* data, size_t size )
+void Sha256( const void* data, size_t size, uint8_t out[32] )
 {
 	std::array<uint32_t, 8> h = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 };
 	const uint8_t* bytes = static_cast<const uint8_t*>( data );
@@ -96,15 +96,26 @@ std::string Sha256Hex( const void* data, size_t size )
 		Compress( h, tail + 64 );
 	}
 
+	for ( size_t i = 0; i < 8; ++i )
+	{
+		out[4 * i] = uint8_t( h[i] >> 24 );
+		out[4 * i + 1] = uint8_t( h[i] >> 16 );
+		out[4 * i + 2] = uint8_t( h[i] >> 8 );
+		out[4 * i + 3] = uint8_t( h[i] );
+	}
+}
+
+std::string Sha256Hex( const void* data, size_t size )
+{
+	uint8_t digest[32];
+	Sha256( data, size, digest );
 	static const char* kHex = "0123456789abcdef";
 	std::string out;
 	out.reserve( 64 );
-	for ( uint32_t word : h )
+	for ( uint8_t byte : digest )
 	{
-		for ( int shift = 28; shift >= 0; shift -= 4 )
-		{
-			out.push_back( kHex[( word >> shift ) & 0xf] );
-		}
+		out.push_back( kHex[byte >> 4] );
+		out.push_back( kHex[byte & 0xf] );
 	}
 	return out;
 }

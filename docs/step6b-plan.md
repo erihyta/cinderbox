@@ -275,7 +275,7 @@ playtest compares what is on the screen.
 
 | # | Milestone | What | Done when |
 |---|---|---|---|
-| **M298** | **The format and the reader** | `src/item/`: the `.cbitem` container, the manifest, caps and hashes, mesh, material, part, sound (a WAV, its header checked) and ozz chunks; `cb_item` (dump, check); the fuzz target and a deterministic run in `cb_tests` | a hand-made item of each kind of mistake is refused with why; the fuzzer runs in CI |
+| **M298** (**done**, 2026-11-29: as built, below the table) | **The format and the reader** | `src/item/`: the `.cbitem` container, the manifest, caps and hashes, mesh, material, part, sound (a WAV, its header checked) and ozz chunks; `cb_item` (dump, check); the fuzz target and a deterministic run in `cb_tests` | a hand-made item of each kind of mistake is refused with why; the fuzzer runs in CI |
 | **M299** | **Cooked simulation data** | the cooker in the extension writes `.cbitem` with every mod's simulation chunks and sheets (and today's pack inside, for the rest); Publish writes it; the server and the tests read only cooked chunks (no zip folders); `client_item.cfg` names the `.cbitem` | every mod published as `.cbitem`; every test passes reading them |
 | **M300** | **Item looks cooked** | meshes, materials, parts; `ItemLook` from cooked data; every item drawn through the RenderingServer, the viewer's own and those lying in the world too; the editor's item preview drawn the same way | a bat, held by 255 players, is no node; each shipped item, cooked, compares equal to its scene |
 | **M301** | **Characters cooked** | a character item's skinned meshes, skeleton, sockets; `CharacterLook` from cooked data; the base game's characters through the same cooker (at export) | the critter and the mannequin drawn from cooked data; the character checks pass |
@@ -284,6 +284,16 @@ playtest compares what is on the screen.
 | **M304** | **HUDs cooked** | the `hud` chunk; our code builds the controls | every shipped HUD from cooked data |
 | **M305** | **No packs** | the pack leaves the item; `load_resource_pack` and `check_mod` go for mod content; players' own restyles are cooked items too; the store check (`cb_store`, the reader and budgets on upload) | no Godot loader sees a mod's bytes; the crowd bench's node count is flat |
 
+**M298 as built** (2026-11-29):
+
+| Planned | Built |
+|---|---|
+| `src/item/`: the container, the manifest, caps and hashes | `item_format.h` says the layout byte by byte: `CBIT`, the format version, the manifest (the engine version it was cooked for, the mod's name, each chunk's kind, name, size and SHA-256, the names it reads, the budgets), then the chunks back to back. Sizes are checked before bytes, each chunk's hash before its kind's checks, the budgets against what the chunks hold. SHA-256 moved here from `src/server` (the workshop checks use the same) |
+| mesh, material, part, sound and ozz chunks | **mesh**: surfaces of positions and what each vertex carries (normals, tangents, two UVs, colours, four bones and weights), indices, a box; counts capped, floats finite and in range, indices below the vertices, bones below the mesh's, the box holding the positions. **material**: Godot's `StandardMaterial3D`, a fixed list of 19 fields (E4), each once, in its range; a texture field is refused until there are textures (E3). **look** (the parts): node, mesh and bone parts (E7: emitters, lights and sounds come with M302), a parent before its child, names a path can use (once per parent), a mesh part's mesh and materials chunks of those kinds, no more materials than surfaces. **sound**: a WAV whose header is read first (PCM 8, 16 or 24 bits or 32-bit float, mono or stereo, 4000 to 96000 Hz, 60 s at most, whole frames: E2). **simcfg** and **sheet**: UTF-8 text, the paths of the project (a sheet's `res://`, nothing that climbs). **ozz**: ozz's archive tag (a skeleton or a clip); its whole load stays where it is today, the server's and the game's, until M299 moves them onto cooked chunks |
+| `cb_item` (dump, check) | `cb_item check FILE...` (ok, or why it is refused; exit code 1), `dump FILE`, and `sample DIR [FILE.ozz]`: items made in code, one chunk of every kind (the fuzzer's corpus) |
+| the fuzz target and a deterministic run | `cb_item_fuzz` (libFuzzer, `-DCB_FUZZ=ON`): what reads writes back the same, or it traps; CI's `fuzz-item` job (sanitizers workflow, Linux clang, address and undefined sanitizers) runs it four minutes on the sample corpus and keeps what it finds. `cb_tests item_mutations`: 20,000 items damaged at random, half as bytes, half as chunks whose hashes are made right; each read (and written back the same) or refused with why, on every platform |
+| Done when | `cb_tests item_format`: the sample (with a real ozz clip) reads back to what it was made of, byte for byte; 37 hand-made mistakes, each refused with what it says |
+
 ## 15. Decisions for the owner
 
 | # | Question | Options | Leaning |
@@ -291,15 +301,15 @@ playtest compares what is on the screen.
 | E1 | The item's shape | one `.cbitem` file / loose files named by hash with a manifest | **decided (the owner, 2026-11-27): one file** (one download, one hash to name, one place for caps); the store may serve chunks alone later |
 | E2 | Sounds | PCM (16-bit, as today's WAVs, bigger) / Ogg Vorbis (smaller, a decoder to fuzz: stb_vorbis) / both | **decided (the owner, 2026-11-27): WAV, for now**: an item carries its sounds as `.wav` files, which Godot reads (`AudioStreamWAV`): the one kind of a mod's bytes a Godot loader still reads after M305. PCM chunks read by our own reader stay an option ([ROADMAP leftovers](../ROADMAP.md#leftovers-by-area), Sounds, optional) |
 | E3 | Texture formats | desktop blocks (BC1, BC3, BC4, BC5, BC7) / those and mobile (ETC2, ASTC) | **desktop only** (no mobile build planned); no mod has a texture yet |
-| E4 | Materials | a `StandardMaterial3D` field list now, our own shipped shaders later / our shaders now | **the field list now** (Godot's own shader; the shipped-shaders plan of 2026-11-21 later) |
+| E4 | Materials | a `StandardMaterial3D` field list now, our own shipped shaders later / our shaders now | **decided (the owner, 2026-11-29): the field list now** (Godot's own `StandardMaterial3D`, built by our code from the cooked fields; our own shipped shaders after). Why not a material's own file (`.tres`, `.res`): Godot's resource loader reads any class a file names, with a `script` on it or a shader (code), and is not ours to fuzz; the fields it would end up with are the same |
 | E5 | Particles | `GPUParticles3D` cooked as emitter fields / our own particle system | **cooked fields** on Godot's particles (its shader is ours to trust) |
 | E6 | HUDs | a fixed list of controls our code builds / Godot scenes behind today's guard until a later step | **the fixed list** (the controls the mods use are few, [§2](#2-where-it-stands)) |
-| E7 | What an item's animation may move | parts' fixed fields and methods / any property | **the fixed fields**: what is not one is said by the editor |
+| E7 | What an item's animation may move | parts' fixed fields and methods / any property | **decided (the owner, 2026-11-29): the fixed fields**: what is not one is said by the editor |
 | E8 | Fuzzing | libFuzzer job in CI and a deterministic run in `cb_tests` / only the deterministic run | **decided (the owner, 2026-11-27): both** (the job on Linux clang, a few minutes; the run everywhere) |
 | E9 | Compression | none now / Zstd now | **decided (the owner, 2026-11-27): none now** (items are 1.5 to 210 KB); Zstd with the store |
 | E10 | The store's hosting and uploads | a CDN and an upload service now / the folder store and a LAN `cb_store` now, hosting with launch | **later**, with how players find servers (undecided, 2026-11-17) |
 | E11 | The map | in 6b / its own step when a mod can bring a map | **its own step** ([§12](#12-the-map)) |
-| E12 | Who builds | | Claude, as step 6 |
+| E12 | Who builds | | **decided (the owner, 2026-11-29): Claude**, as steps 6 and 6.5 |
 
 ## 16. Risks
 
