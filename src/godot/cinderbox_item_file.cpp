@@ -1,11 +1,16 @@
 #include "cinderbox_item_file.h"
 
+#include <algorithm>
+
 #include "item_cook.h"
+#include "look_cook.h"
 #include "sha256.h"
 
 #include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/file_access.hpp>
+#include <godot_cpp/classes/packed_scene.hpp>
 #include <godot_cpp/classes/project_settings.hpp>
+#include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/core/class_db.hpp>
 
 using namespace godot;
@@ -145,30 +150,116 @@ String CbItemFile::describe() const
 	return FromUtf8( cb::item::Describe( m_item ) );
 }
 
-String CbItemFile::cook( const String& project, const String& mod, const String& pack, const String& out )
+void CbItemFile::add_looks( const PackedStringArray& skip ) const
 {
+	cooked_looks::Add( std::make_shared<const cb::item::Item>( m_item ), skip );
+}
+
+Dictionary CbItemFile::cook( const String& project, const String& mod, const String& pack, const String& out )
+{
+	Dictionary result;
+	PackedStringArray leftOut;
+	result["left_out"] = leftOut;
+	result["looks"] = 0;
+	const bool running = project == String( "res://" );
 	const String folder = project.begins_with( "res://" ) || project.begins_with( "user://" ) ? ProjectSettings::get_singleton()->globalize_path( project ) : project;
 	cb::item::Item item;
 	std::string why;
 	if ( cb::item::CookFolder( Utf8( folder ), Utf8( mod ), item, why ) == false )
 	{
-		return FromUtf8( why );
+		result["error"] = FromUtf8( why );
+		return result;
 	}
+	// Its item kinds' looks (M300): each scene an items/<kind>.cfg names, loaded (the modder's own
+	// project: it is theirs) and cooked; kept to be compared with what was cooked.
+	std::vector<std::pair<String, Node*>> scenes;
+	if ( running )
+	{
+		LookCooker cooker( item );
+		const size_t files = item.chunks.size();
+		for ( size_t i = 0; i < files; ++i )
+		{
+			const cb::item::Chunk& chunk = item.chunks[i];
+			if ( chunk.kind != cb::item::ChunkKind::SimCfg || chunk.name.rfind( "items/", 0 ) != 0 )
+			{
+				continue;
+			}
+			for ( const String& line : FromUtf8( std::string( chunk.bytes.begin(), chunk.bytes.end() ) ).split( "\n" ) )
+			{
+				const String path = line.begins_with( "scene " ) ? line.substr( 6 ).strip_edges() : String();
+				if ( path.is_empty() || std::any_of( scenes.begin(), scenes.end(), [&]( const auto& s ) { return s.first == path; } ) )
+				{
+					continue;
+				}
+				Ref<PackedScene> scene = ResourceLoader::get_singleton()->load( path, "PackedScene" );
+				Node* root = scene.is_valid() ? scene->instantiate() : nullptr;
+				if ( root == nullptr )
+				{
+					leftOut.push_back( path + String( ": its scene cannot be loaded" ) );
+					continue;
+				}
+				cooker.Cook( root, Utf8( path ), leftOut );
+				scenes.emplace_back( path, root );
+			}
+		}
+	}
+	auto freeScenes = [&]() {
+		for ( auto& [path, root] : scenes )
+		{
+			memdelete( root );
+		}
+		scenes.clear();
+	};
 	if ( pack.is_empty() == false )
 	{
 		std::vector<uint8_t> bytes;
 		if ( ReadFile( pack, cb::item::kMaxChunkBytes, bytes, why ) == false )
 		{
-			return "the pack " + FromUtf8( why );
+			freeScenes();
+			result["error"] = "the pack " + FromUtf8( why );
+			return result;
 		}
 		cb::item::AddPack( item, std::move( bytes ) );
 	}
 	std::vector<uint8_t> bytes;
-	if ( cb::item::Cook( item, bytes, why ) == false )
+	cb::item::Item read;
+	if ( cb::item::Cook( item, bytes, why, &read ) == false )
 	{
-		return FromUtf8( why );
+		freeScenes();
+		result["error"] = FromUtf8( why );
+		return result;
 	}
-	return WriteFile( out, bytes.data(), bytes.size() );
+	// Each look as the game will draw it, against its scene.
+	PackedStringArray differences;
+	CookedResources resources;
+	for ( auto& [path, root] : scenes )
+	{
+		for ( size_t i = 0; i < read.chunks.size(); ++i )
+		{
+			const cb::item::Look* look = std::get_if<cb::item::Look>( &read.chunks[i].read );
+			if ( look == nullptr || FromUtf8( read.chunks[i].name ) != path )
+			{
+				continue;
+			}
+			if ( std::shared_ptr<ItemLook> drawn = ItemLook::FromCooked( read, i, resources ) )
+			{
+				for ( const String& line : CompareLook( root, *drawn, look->complete ) )
+				{
+					differences.push_back( path + String( ": " ) + line );
+				}
+			}
+		}
+	}
+	result["looks"] = int64_t( scenes.size() );
+	freeScenes();
+	result["left_out"] = leftOut;
+	if ( differences.is_empty() == false )
+	{
+		result["error"] = String( "a cooked look is not its scene: " ) + String( "; " ).join( differences );
+		return result;
+	}
+	result["error"] = WriteFile( out, bytes.data(), bytes.size() );
+	return result;
 }
 
 void CbItemFile::_bind_methods()
@@ -183,6 +274,7 @@ void CbItemFile::_bind_methods()
 	ClassDB::bind_method( D_METHOD( "find_chunk", "kind", "name" ), &CbItemFile::find_chunk );
 	ClassDB::bind_method( D_METHOD( "write_chunk", "index", "path" ), &CbItemFile::write_chunk );
 	ClassDB::bind_method( D_METHOD( "describe" ), &CbItemFile::describe );
+	ClassDB::bind_method( D_METHOD( "add_looks", "skip" ), &CbItemFile::add_looks );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "cook", "project", "mod", "pack", "out" ), &CbItemFile::cook );
 }
 

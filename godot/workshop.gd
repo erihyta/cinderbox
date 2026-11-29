@@ -57,16 +57,18 @@ static func pack_path(mod: String, sha256: String) -> String:
 	return cache().path_join("packs").path_join(mod).path_join(sha256 + ".zip")
 
 
-## Reads a found item (find_item's path) with the item reader, and writes its pack where it is mounted
-## from (pack_path; kept there while it is the same). {"pack": the pack's path ("" when the item has
-## none), "error": why the item is refused ("" when it is not)}.
-static func unpack(mod: String, sha256: String, path: String) -> Dictionary:
+## Reads a found item (find_item's path) with the item reader, keeps its looks for the game to draw
+## its items with (M300; but those of the scenes in `restyled`: a player's own mod replaces them), and
+## writes its pack where it is mounted from (pack_path; kept there while it is the same). {"pack": the
+## pack's path ("" when the item has none), "error": why the item is refused ("" when it is not)}.
+static func unpack(mod: String, sha256: String, path: String, restyled := PackedStringArray()) -> Dictionary:
 	var item := CbItemFile.new()
 	var why := item.open(path)
 	if why == "" and item.get_mod() != mod:
 		why = "it was cooked as %s's item" % item.get_mod()
 	if why != "":
 		return {"pack": "", "error": why}
+	item.add_looks(restyled)
 	var index := item.find_chunk("pack", "pack.zip")
 	if index < 0:
 		return {"pack": "", "error": ""}

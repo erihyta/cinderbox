@@ -125,6 +125,8 @@ Item SampleItem( const std::vector<uint8_t>& ozz )
 	}
 
 	Look look;
+	look.complete = true;
+	look.carried[10] = 0.05f; // (the grip a little up the handle)
 	Part root;
 	root.kind = PartKind::Node;
 	root.name = "Box";

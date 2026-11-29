@@ -1399,85 +1399,7 @@ void DrawnBody::PlaceViewArms( const Transform3D& camera, const Transform3D& lef
 	Show( m_arms, m_visible );
 }
 
-// --- ItemLook, DrawnItem ------------------------------------------------------------------------------
-
-namespace
-{
-// Whether a sheet has anything the viewer runs: a reaction, a prediction, a HUD line. A motion is
-// the simulation's.
-bool RulesDoSomething( const String& text )
-{
-	PackedStringArray errors;
-	for ( const cue::Rule& rule : cue::ParseRules( text, errors ) )
-	{
-		if ( rule.type != "motion" )
-		{
-			return true;
-		}
-	}
-	return false;
-}
-} // namespace
-
-std::shared_ptr<ItemLook> ItemLook::FromScene( Node* root )
-{
-	if ( root == nullptr )
-	{
-		return nullptr;
-	}
-	auto look = std::make_shared<ItemLook>();
-	look->m_inCarriedFrame = CbItem::CarryFrameUnder( root ).affine_inverse();
-	std::function<void( Node* )> walk = [&]( Node* n ) {
-		const String path = String( root->get_path_to( n ) );
-		if ( n != root && n->get_script().get_type() != Variant::NIL && look->m_why.is_empty() )
-		{
-			look->m_why = path + String( " has a script" );
-		}
-		if ( auto* mi = Object::cast_to<MeshInstance3D>( n ) )
-		{
-			Ref<godot::Mesh> mesh = mi->get_mesh();
-			if ( mesh.is_valid() && Shown( root, mi ) )
-			{
-				Part part;
-				part.mesh = mesh;
-				part.local = RelativeTo( root, mi );
-				for ( int s = 0; s < mesh->get_surface_count(); ++s )
-				{
-					part.surfaces.push_back( mi->get_surface_override_material( s ) );
-				}
-				part.materialOverride = mi->get_material_override();
-				part.overlay = mi->get_material_overlay();
-				part.layers = mi->get_layer_mask();
-				part.castShadows = int( mi->get_cast_shadows_setting() );
-				part.lodBias = float( mi->get_lod_bias() );
-				look->m_parts.push_back( part );
-			}
-		}
-		else if ( auto* rules = Object::cast_to<CbRules>( n ) )
-		{
-			if ( RulesDoSomething( rules->SheetText() ) && look->m_why.is_empty() )
-			{
-				look->m_why = path + String( " reacts or predicts" );
-			}
-		}
-		else if ( n == root || Object::cast_to<CollisionShape3D>( n ) != nullptr || Object::cast_to<Area3D>( n ) != nullptr ||
-				  Object::cast_to<Marker3D>( n ) != nullptr || Object::cast_to<CbMotionSet>( n ) != nullptr ||
-				  n->get_class() == String( "Node3D" ) || n->get_class() == String( "Node" ) )
-		{
-			// (The simulation's: its body, its shapes, its motions; or places and groups.)
-		}
-		else if ( look->m_why.is_empty() )
-		{
-			look->m_why = path + String( " is a " ) + n->get_class();
-		}
-		for ( int i = 0; i < n->get_child_count(); ++i )
-		{
-			walk( n->get_child( i ) );
-		}
-	};
-	walk( root );
-	return look;
-}
+// --- DrawnItem (ItemLook: look_cook.cpp) -------------------------------------------------------------
 
 DrawnItem::DrawnItem( std::shared_ptr<const ItemLook> look, const RID& scenario ) : m_look( std::move( look ) )
 {
@@ -1537,6 +1459,25 @@ void DrawnItem::Place( const Transform3D& scene )
 	}
 }
 
+void DrawnItem::Apply( size_t part )
+{
+	RenderingServer* rs = RS();
+	const ItemLook::Part& p = m_look->Parts()[part];
+	const bool casts = p.castShadows != int( RenderingServer::SHADOW_CASTING_SETTING_OFF );
+	rs->instance_set_visible( m_instances[part], m_visible && ( m_mode != Mode::kShadowOnly || casts ) );
+	rs->instance_set_layer_mask( m_instances[part], m_mode == Mode::kInView ? DrawnBody::kViewLayer : p.layers );
+	RenderingServer::ShadowCastingSetting cast = RenderingServer::ShadowCastingSetting( p.castShadows );
+	if ( m_mode == Mode::kInView || m_shadows == false )
+	{
+		cast = RenderingServer::SHADOW_CASTING_SETTING_OFF;
+	}
+	else if ( m_mode == Mode::kShadowOnly )
+	{
+		cast = RenderingServer::SHADOW_CASTING_SETTING_SHADOWS_ONLY;
+	}
+	rs->instance_geometry_set_cast_shadows_setting( m_instances[part], cast );
+}
+
 void DrawnItem::SetVisible( bool visible )
 {
 	if ( visible == m_visible )
@@ -1544,9 +1485,9 @@ void DrawnItem::SetVisible( bool visible )
 		return;
 	}
 	m_visible = visible;
-	for ( const RID& instance : m_instances )
+	for ( size_t i = 0; i < m_instances.size(); ++i )
 	{
-		RS()->instance_set_visible( instance, visible );
+		Apply( i );
 	}
 }
 
@@ -1557,11 +1498,22 @@ void DrawnItem::SetShadows( bool on )
 		return;
 	}
 	m_shadows = on;
-	const auto& parts = m_look->Parts();
-	for ( size_t i = 0; i < parts.size(); ++i )
+	for ( size_t i = 0; i < m_instances.size(); ++i )
 	{
-		RS()->instance_geometry_set_cast_shadows_setting(
-			m_instances[i], on ? RenderingServer::ShadowCastingSetting( parts[i].castShadows ) : RenderingServer::SHADOW_CASTING_SETTING_OFF );
+		Apply( i );
+	}
+}
+
+void DrawnItem::SetMode( Mode mode )
+{
+	if ( mode == m_mode )
+	{
+		return;
+	}
+	m_mode = mode;
+	for ( size_t i = 0; i < m_instances.size(); ++i )
+	{
+		Apply( i );
 	}
 }
 

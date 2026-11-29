@@ -5195,6 +5195,12 @@ void TestItemFormat()
 		{ "a material that is a sound", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.parts[1].materials = { 6 }; } ); }, {}, "no material chunk" },
 		{ "more materials than surfaces", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.parts[1].materials = { 3, 4 }; } ); }, {}, "more materials" },
 		{ "a transform not a number", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.parts[0].transform[0] = std::numeric_limits<float>::infinity(); } ); }, {}, "transform" },
+		{ "a grip far away", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.carried[9] = 1e9f; } ); }, {}, "carrying grip" },
+		{ "a look's unknown flag", [&]( Item& i ) {
+			 Chunk& c = chunkOf( i, ChunkKind::Look );
+			 c.bytes[2] = 3;
+		 },
+		  {}, "flag" },
 		{ "a sound not a WAV", [&]( Item& i ) { chunkOf( i, ChunkKind::Sound ).bytes[0] = 'X'; }, {}, "not a WAV" },
 		{ "a sound of ADPCM", [&]( Item& i ) { chunkOf( i, ChunkKind::Sound ).bytes[20] = 0x11; }, {}, "PCM" },
 		{ "a sound of 61 s", [&]( Item& i ) { chunkOf( i, ChunkKind::Sound ).bytes = SampleWav( 61000 ); }, {}, "longer than 60 s" },

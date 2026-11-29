@@ -520,7 +520,7 @@ func _load_items() -> bool:
 			continue
 		# A cooked item (M299): read by the item reader first; its pack (what is not cooked yet) is
 		# what is mounted, after the same check as before.
-		var unpacked: Dictionary = Workshop.unpack(mod, sha, path)
+		var unpacked: Dictionary = Workshop.unpack(mod, sha, path, _restyled())
 		if String(unpacked["error"]) != "":
 			_refuse("Workshop item %s was refused: %s" % [mod, unpacked["error"]])
 			return false
@@ -560,6 +560,22 @@ func _load_items() -> bool:
 		_refuse("This server's character could not be used: %s" % character_problem)
 		return false
 	return true
+
+
+## The scenes the player's own mods replace (res:// paths): their items are drawn from those scenes,
+## not from the items' cooked looks, until restyles are cooked too (M305).
+func _restyled() -> PackedStringArray:
+	var out := PackedStringArray()
+	for mod in Boot.player_mods:
+		var zip := ZIPReader.new()
+		if zip.open(mod) != OK:
+			continue
+		for file in zip.get_files():
+			var path := String(file).trim_suffix(".remap")
+			if path.ends_with(".tscn") or path.ends_with(".scn"):
+				out.append("res://" + path)
+		zip.close()
+	return out
 
 
 ## A pack was loaded over an older one of the same mod: Godot keeps what it loaded from the old

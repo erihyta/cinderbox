@@ -417,8 +417,19 @@ Node3D* CinderboxClient::CreateNode( uint64_t visual, const present::Visual& v )
 		return CreateBody( visual, v );
 	}
 	HideMapLooks();
-	// Drawn by its own node in the map's scene (a prop's meshes), copied; else a prefab.
+	// Drawn by its own node in the map's scene (a prop's meshes), copied; else a prefab. An item that
+	// only looks: one node, its look drawn where it is (M300: CbDrawnItem).
 	Node3D* node = MapLookCopy( v );
+	if ( node == nullptr && v.kind == present::VisualKind::Item )
+	{
+		if ( std::shared_ptr<const ItemLook> look = PlainItemLook( v ) )
+		{
+			auto* drawn = memnew( CbDrawnItem );
+			drawn->Setup( look );
+			drawn->set_meta( "cb_carried", look->InCarriedFrame() ); // (SceneInCarriedFrame's)
+			node = drawn;
+		}
+	}
 	Ref<PackedScene> prefab = node == nullptr ? Prefab( v ) : Ref<PackedScene>();
 	if ( prefab.is_valid() )
 	{
