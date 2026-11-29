@@ -28,6 +28,8 @@
 #include "ozz/animation/runtime/sampling_job.h"
 #include "rollback.h"
 #include "hybrid_session.h"
+#include "item_format.h"
+#include "item_sample.h"
 #include "scenario.h"
 #include "sheet_bake.h"
 #include "sheet_dump.h"
@@ -5052,6 +5054,255 @@ void TestPredictedEventsHeard()
 	std::printf( "    a press says t.a %d; the next predicted tick, given it, says t.b %d; not given it %d\n", int( saidA ), int( heardB ), int( deafB ) );
 	CHECK( saidA && heardB && saidA2 && deafB == false );
 	CHECK( aboutNobody == false && aboutNobody2 == false );
+}
+
+// M298: a cooked item, made, written, read. The sample (one chunk of every kind, and a real ozz clip)
+// reads back to what it was made of, byte for byte; each kind of mistake, hand-made, is refused with
+// why; and many thousands of items damaged at random (as bytes, and as chunks whose hashes are made
+// right) are each read or refused, never more (the fuzzer's job in CI, a short run here everywhere).
+std::vector<uint8_t> ItemOzz()
+{
+	std::ifstream in( std::string( CB_SOURCE_DIR ) + "/characters/critter/client/characters/critter/clip_0.ozz", std::ios::binary );
+	return std::vector<uint8_t>( std::istreambuf_iterator<char>( in ), std::istreambuf_iterator<char>() );
+}
+
+void TestItemFormat()
+{
+	using namespace cb::item;
+	const std::vector<uint8_t> ozz = ItemOzz();
+	CHECK( ozz.size() > 16 );
+	const Item made = SampleItem( ozz );
+	const std::vector<uint8_t> bytes = Write( made );
+	Item read;
+	std::string why;
+	CHECK( Read( bytes.data(), bytes.size(), read, why ) );
+	if ( why.empty() == false )
+	{
+		std::printf( "    %s\n", why.c_str() );
+		return;
+	}
+	CHECK( read.mod == "sample" && read.chunks.size() == made.chunks.size() && read.reads == made.reads );
+	CHECK( Write( read ) == bytes ); // (what was read writes back the same)
+	// Each chunk as it was made: its bytes, and the structs they were made of.
+	bool same = true;
+	for ( size_t i = 0; i < made.chunks.size(); ++i )
+	{
+		same = same && read.chunks[i].bytes == made.chunks[i].bytes && read.chunks[i].kind == made.chunks[i].kind && read.chunks[i].name == made.chunks[i].name;
+		if ( const Mesh* mesh = std::get_if<Mesh>( &read.chunks[i].read ) )
+		{
+			same = same && EncodeMesh( *mesh ) == made.chunks[i].bytes;
+		}
+		if ( const Material* material = std::get_if<Material>( &read.chunks[i].read ) )
+		{
+			same = same && EncodeMaterial( *material ) == made.chunks[i].bytes;
+		}
+		if ( const Look* look = std::get_if<Look>( &read.chunks[i].read ) )
+		{
+			same = same && EncodeLook( *look ) == made.chunks[i].bytes;
+		}
+	}
+	CHECK( same );
+	CHECK( read.budgets.triangles == 12 && read.budgets.vertices == 24 && read.budgets.parts == 4 && read.budgets.soundMilliseconds == 100 );
+	std::printf( "    the sample: %zu bytes, %zu chunks (an ozz clip of %zu bytes among them); read back the same\n", bytes.size(), read.chunks.size(), ozz.size() );
+
+	// Mistakes, one each: what is changed (in the item, then written; or in its bytes), and what the
+	// refusal says.
+	auto chunkOf = [&]( Item& item, ChunkKind kind ) -> Chunk& {
+		for ( Chunk& c : item.chunks )
+		{
+			if ( c.kind == kind )
+			{
+				return c;
+			}
+		}
+		return item.chunks[0];
+	};
+	auto meshOf = [&]( Item& item, const std::function<void( Mesh& )>& change ) {
+		Chunk& c = chunkOf( item, ChunkKind::Mesh );
+		Mesh m;
+		std::string ignored;
+		Item one;
+		one.mod = "x";
+		one.chunks.push_back( c );
+		const std::vector<uint8_t> b = Write( one );
+		Item back;
+		Read( b.data(), b.size(), back, ignored );
+		m = std::get<Mesh>( back.chunks[0].read );
+		change( m );
+		c.bytes = EncodeMesh( m );
+	};
+	auto lookOf = [&]( Item& item, const std::function<void( Look& )>& change ) {
+		Item back;
+		std::string ignored;
+		const std::vector<uint8_t> b = Write( item );
+		Read( b.data(), b.size(), back, ignored );
+		Chunk& c = chunkOf( item, ChunkKind::Look );
+		Look l = std::get<Look>( chunkOf( back, ChunkKind::Look ).read );
+		change( l );
+		c.bytes = EncodeLook( l );
+	};
+	auto materialOf = [&]( Item& item, const std::function<void( Material& )>& change ) {
+		Chunk& c = chunkOf( item, ChunkKind::Material );
+		Material m;
+		m.fields.push_back( { MaterialField::Metallic, { 0.5f } } );
+		change( m );
+		c.bytes = EncodeMaterial( m );
+	};
+	struct Mistake
+	{
+		const char* what;
+		std::function<void( Item& )> item;
+		std::function<void( std::vector<uint8_t>& )> bytes;
+		const char* says;
+	};
+	auto put32 = []( std::vector<uint8_t>& b, size_t at, uint32_t v ) {
+		for ( int i = 0; i < 4; ++i )
+		{
+			b[at + size_t( i )] = uint8_t( v >> ( 8 * i ) );
+		}
+	};
+	const std::vector<Mistake> mistakes = {
+		{ "not an item", {}, []( std::vector<uint8_t>& b ) { b[0] = 'X'; }, "no CBIT" },
+		{ "a newer format", {}, [&]( std::vector<uint8_t>& b ) { put32( b, 4, 2 ); }, "format 2" },
+		{ "a byte short", {}, []( std::vector<uint8_t>& b ) { b.pop_back(); }, "chunks' sizes" },
+		{ "a byte more", {}, []( std::vector<uint8_t>& b ) { b.push_back( 0 ); }, "chunks' sizes" },
+		{ "a chunk's byte changed", {}, []( std::vector<uint8_t>& b ) { b[b.size() - 10] ^= 1; }, "hash names" },
+		{ "a manifest past the end", {}, [&]( std::vector<uint8_t>& b ) { put32( b, 8, uint32_t( b.size() ) ); }, "manifest's size" },
+		{ "cooked for a newer game", []( Item& i ) { i.engineVersion = kEngineVersion + 1; }, {}, "newer game" },
+		{ "a mod's name in capitals", []( Item& i ) { i.mod = "Sample"; }, {}, "mod's name" },
+		{ "two chunks of one name", [&]( Item& i ) { i.chunks.push_back( i.chunks[0] ); }, {}, "two simcfg chunks" },
+		{ "a sheet not of the project", [&]( Item& i ) { chunkOf( i, ChunkKind::Sheet ).name = "prefabs/box.cbsheet"; }, {}, "its name" },
+		{ "a file that climbs", [&]( Item& i ) { chunkOf( i, ChunkKind::SimCfg ).name = "items/../../x.cfg"; }, {}, "its name" },
+		{ "text that is not UTF-8", [&]( Item& i ) { chunkOf( i, ChunkKind::SimCfg ).bytes.push_back( 0xC3 ); }, {}, "UTF-8" },
+		{ "text with a NUL", [&]( Item& i ) { chunkOf( i, ChunkKind::Sheet ).bytes.push_back( 0 ); }, {}, "UTF-8" },
+		{ "an index past the vertices", [&]( Item& i ) { meshOf( i, []( Mesh& m ) { m.surfaces[0].indices[5] = 24; } ); }, {}, "index past" },
+		{ "a position not a number", [&]( Item& i ) { meshOf( i, []( Mesh& m ) { m.surfaces[0].positions[4] = std::nanf( "" ); } ); }, {}, "position" },
+		{ "a bone the mesh lacks", [&]( Item& i ) { meshOf( i, []( Mesh& m ) { m.surfaces[0].bones[0] = 2; } ); }, {}, "bone the mesh" },
+		{ "a box too small", [&]( Item& i ) { meshOf( i, []( Mesh& m ) { m.surfaces[0].aabb[3] = 0.0f; } ); }, {}, "box does not hold" },
+		{ "indices not in threes", [&]( Item& i ) { meshOf( i, []( Mesh& m ) { m.surfaces[0].indices.pop_back(); } ); }, {}, "in threes" },
+		{ "a weight past 1", [&]( Item& i ) { meshOf( i, []( Mesh& m ) { m.surfaces[0].weights[0] = 2.0f; } ); }, {}, "weight" },
+		{ "a mesh's bytes cut", [&]( Item& i ) { chunkOf( i, ChunkKind::Mesh ).bytes.resize( 40 ); }, {}, "ends" },
+		{ "a field the list lacks", [&]( Item& i ) { materialOf( i, []( Material& m ) { m.fields.push_back( { MaterialField( 99 ), {} } ); } ); }, {}, "does not have" },
+		{ "a field twice", [&]( Item& i ) { materialOf( i, []( Material& m ) { m.fields.push_back( { MaterialField::Metallic, { 0.1f } } ); } ); }, {}, "twice" },
+		{ "metallic 2", [&]( Item& i ) { materialOf( i, []( Material& m ) { m.fields[0].numbers[0] = 2.0f; } ); }, {}, "out of its range" },
+		{ "an enum between its values", [&]( Item& i ) { materialOf( i, []( Material& m ) { m.fields.push_back( { MaterialField::CullMode, { 0.5f } } ); } ); }, {}, "out of its range" },
+		{ "a texture (not yet)", [&]( Item& i ) { materialOf( i, []( Material& m ) { m.fields.push_back( { MaterialField::AlbedoTexture, { 0.0f } } ); } ); }, {}, "textures" },
+		{ "a parent after its child", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.parts[1].parent = 3; } ); }, {}, "parent comes after" },
+		{ "two parts of one name", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.parts[2].name = "Model"; } ); }, {}, "name its parent has twice" },
+		{ "a name with a slash", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.parts[1].name = "Model/A"; } ); }, {}, "a name of letters" },
+		{ "a mesh part naming a material", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.parts[1].mesh = 3; } ); }, {}, "no mesh chunk" },
+		{ "a material that is a sound", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.parts[1].materials = { 6 }; } ); }, {}, "no material chunk" },
+		{ "more materials than surfaces", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.parts[1].materials = { 3, 4 }; } ); }, {}, "more materials" },
+		{ "a transform not a number", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.parts[0].transform[0] = std::numeric_limits<float>::infinity(); } ); }, {}, "transform" },
+		{ "a sound not a WAV", [&]( Item& i ) { chunkOf( i, ChunkKind::Sound ).bytes[0] = 'X'; }, {}, "not a WAV" },
+		{ "a sound of ADPCM", [&]( Item& i ) { chunkOf( i, ChunkKind::Sound ).bytes[20] = 0x11; }, {}, "PCM" },
+		{ "a sound of 61 s", [&]( Item& i ) { chunkOf( i, ChunkKind::Sound ).bytes = SampleWav( 61000 ); }, {}, "longer than 60 s" },
+		{ "an ozz that is not one", [&]( Item& i ) { chunkOf( i, ChunkKind::Ozz ).bytes.assign( 64, 7 ); }, {}, "not an ozz" },
+		{ "budgets that lie", {}, [&]( std::vector<uint8_t>& b ) {
+			 // (The manifest's last 20 bytes are the budgets: triangles first.)
+			 const uint32_t manifest = uint32_t( b[8] ) | uint32_t( b[9] ) << 8 | uint32_t( b[10] ) << 16 | uint32_t( b[11] ) << 24;
+			 put32( b, 12 + manifest - 20, 11 );
+		 },
+		  "budgets" },
+	};
+	int caught = 0;
+	for ( const Mistake& m : mistakes )
+	{
+		Item item = made;
+		if ( m.item )
+		{
+			m.item( item );
+		}
+		std::vector<uint8_t> b = Write( item );
+		if ( m.bytes )
+		{
+			m.bytes( b );
+		}
+		Item out;
+		std::string reason;
+		const bool ok = Read( b.data(), b.size(), out, reason );
+		const bool said = ok == false && reason.find( m.says ) != std::string::npos;
+		caught += said ? 1 : 0;
+		if ( said == false )
+		{
+			std::printf( "    %s: %s\n", m.what, ok ? "read" : reason.c_str() );
+		}
+	}
+	std::printf( "    %d of %zu mistakes refused, each with why\n", caught, mistakes.size() );
+	CHECK( caught == int( mistakes.size() ) );
+}
+
+void TestItemMutations()
+{
+	using namespace cb::item;
+	const Item made = SampleItem( ItemOzz() );
+	const std::vector<uint8_t> clean = Write( made );
+	uint64_t state = 0x9E3779B97F4A7C15ull;
+	auto next = [&]() {
+		state ^= state << 13;
+		state ^= state >> 7;
+		state ^= state << 17;
+		return state;
+	};
+	auto damage = [&]( std::vector<uint8_t>& b ) {
+		const int times = 1 + int( next() % 4 );
+		for ( int t = 0; t < times && b.empty() == false; ++t )
+		{
+			const size_t at = size_t( next() % b.size() );
+			switch ( next() % 5 )
+			{
+				case 0:
+					b[at] ^= uint8_t( 1u << ( next() % 8 ) );
+					break;
+				case 1:
+					b[at] = uint8_t( next() );
+					break;
+				case 2:
+					b.resize( at );
+					break;
+				case 3:
+					b.insert( b.begin() + ptrdiff_t( at ), size_t( 1 + next() % 8 ), uint8_t( next() ) );
+					break;
+				default:
+					b[at] = next() % 2 ? 0xFF : 0x00;
+					break;
+			}
+		}
+	};
+	int read = 0, refused = 0, rewritten = 0;
+	const int runs = 20000;
+	for ( int i = 0; i < runs; ++i )
+	{
+		std::vector<uint8_t> b;
+		if ( i % 2 == 0 )
+		{
+			// The file's bytes damaged: mostly a hash that no longer holds, or a manifest that does not.
+			b = clean;
+			damage( b );
+		}
+		else
+		{
+			// A chunk's bytes damaged and the item written again: its hash right, its kind's checks tried.
+			Item item = made;
+			Chunk& c = item.chunks[size_t( next() % item.chunks.size() )];
+			damage( c.bytes );
+			b = Write( item );
+		}
+		Item out;
+		std::string why;
+		if ( Read( b.data(), b.size(), out, why ) )
+		{
+			read += 1;
+			rewritten += Write( out ) == b ? 1 : 0;
+		}
+		else
+		{
+			refused += 1;
+			CHECK( why.empty() == false );
+		}
+	}
+	std::printf( "    %d damaged items: %d read (each writes back the same: %d), %d refused with why\n", runs, read, rewritten, refused );
+	CHECK( read + refused == runs && rewritten == read && refused > runs / 2 );
 }
 
 void TestMotionSteps()
@@ -15061,6 +15312,8 @@ int main( int argc, char** argv )
 		{ "motion_timers", TestMotionTimers },
 		{ "motions_meet", TestMotionsMeet },
 		{ "predicted_events_heard", TestPredictedEventsHeard },
+		{ "item_format", TestItemFormat },
+		{ "item_mutations", TestItemMutations },
 		{ "motion_steps", TestMotionSteps },
 		{ "motion_order", TestMotionOrder },
 		{ "motion_regular", TestMotionRegular },

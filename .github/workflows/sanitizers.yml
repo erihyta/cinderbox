@@ -58,3 +58,38 @@ jobs:
           else
             ctest --test-dir build/san --output-on-failure --timeout 1800
           fi
+
+  # The cooked item's reader under libFuzzer (step 6b, M298, E8): the corpus cb_item sample writes,
+  # mutated for a few minutes with the address and undefined sanitizers on. A crash, a hang, a leak
+  # or an item that reads but does not write back the same is a red job; the crashing input is kept.
+  fuzz-item:
+    name: fuzz-item
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: seanmiddleditch/gha-setup-ninja@v5
+
+      - name: Build
+        shell: bash
+        run: |
+          cmake --preset unix-clang-release -B build/fuzz -DCB_BUILD_GODOT=OFF -DCB_BUILD_TESTS=OFF -DCB_SANITIZE=address,undefined -DCB_FUZZ=ON
+          cmake --build build/fuzz --target cb_item_fuzz cb_item_tool
+
+      - name: Fuzz
+        shell: bash
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          mkdir -p corpus findings
+          build/fuzz/bin/cb_item sample corpus characters/critter/client/characters/critter/clip_0.ozz
+          build/fuzz/bin/cb_item_fuzz corpus -max_total_time=240 -timeout=10 -rss_limit_mb=2048 -artifact_prefix=findings/ -print_final_stats=1
+
+      - name: Keep what it found
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-item-findings
+          path: findings/

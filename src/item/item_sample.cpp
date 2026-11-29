@@ -1,0 +1,169 @@
+#include "item_sample.h"
+
+#include <cmath>
+#include <cstring>
+
+namespace cb::item
+{
+
+std::vector<uint8_t> SampleWav( uint32_t milliseconds )
+{
+	const uint32_t rate = 22050;
+	const uint32_t frames = rate * milliseconds / 1000;
+	std::vector<uint8_t> out;
+	auto u16 = [&]( uint16_t v ) {
+		out.push_back( uint8_t( v ) );
+		out.push_back( uint8_t( v >> 8 ) );
+	};
+	auto u32 = [&]( uint32_t v ) {
+		for ( int i = 0; i < 4; ++i )
+		{
+			out.push_back( uint8_t( v >> ( 8 * i ) ) );
+		}
+	};
+	auto tag = [&]( const char* t ) { out.insert( out.end(), t, t + 4 ); };
+	tag( "RIFF" );
+	u32( 36 + frames * 2 );
+	tag( "WAVE" );
+	tag( "fmt " );
+	u32( 16 );
+	u16( 1 );		 // PCM
+	u16( 1 );		 // mono
+	u32( rate );
+	u32( rate * 2 ); // bytes a second
+	u16( 2 );		 // a frame's bytes
+	u16( 16 );
+	tag( "data" );
+	u32( frames * 2 );
+	for ( uint32_t i = 0; i < frames; ++i )
+	{
+		const int16_t v = int16_t( 8000.0 * std::sin( 2.0 * 3.14159265358979 * 440.0 * double( i ) / double( rate ) ) );
+		u16( uint16_t( v ) );
+	}
+	return out;
+}
+
+Item SampleItem( const std::vector<uint8_t>& ozz )
+{
+	Item item;
+	item.mod = "sample";
+	auto text = [&]( ChunkKind kind, const std::string& name, const std::string& body ) {
+		Chunk c;
+		c.kind = kind;
+		c.name = name;
+		c.bytes.assign( body.begin(), body.end() );
+		item.chunks.push_back( std::move( c ) );
+	};
+	text( ChunkKind::SimCfg, "items/sample.box.cfg", "shape box\nhalf 0.1000 0.1000 0.1000\nmass 1.000\nname Box\n" );
+	text( ChunkKind::Sheet, "res://prefabs/box.cbsheet", "cbsheet 1\n\nreact on sample.used\n\tsound hit\n" );
+
+	// A box: six faces, 24 vertices, normals, uvs, skinned to two bones.
+	Mesh mesh;
+	mesh.boneCount = 2;
+	Surface s;
+	s.format = kHasNormals | kHasUv | kHasSkin;
+	const float h = 0.1f;
+	const float faces[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
+	for ( int f = 0; f < 6; ++f )
+	{
+		const float* n = faces[f];
+		// Two axes across the face.
+		const float a[3] = { n[1] != 0 ? 1.0f : 0.0f, n[0] != 0 || n[2] != 0 ? 1.0f : 0.0f, 0.0f };
+		const float b[3] = { n[1] * a[2] - n[2] * a[1], n[2] * a[0] - n[0] * a[2], n[0] * a[1] - n[1] * a[0] };
+		const float corners[4][2] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } };
+		const uint32_t base = s.vertexCount;
+		for ( const auto& c : corners )
+		{
+			for ( int k = 0; k < 3; ++k )
+			{
+				s.positions.push_back( h * ( n[k] + c[0] * a[k] + c[1] * b[k] ) );
+				s.normals.push_back( n[k] );
+			}
+			s.uv.push_back( ( c[0] + 1 ) * 0.5f );
+			s.uv.push_back( ( c[1] + 1 ) * 0.5f );
+			const uint16_t bone = s.positions[s.positions.size() - 2] > 0 ? 1 : 0;
+			s.bones.insert( s.bones.end(), { bone, 0, 0, 0 } );
+			s.weights.insert( s.weights.end(), { 1.0f, 0.0f, 0.0f, 0.0f } );
+			s.vertexCount += 1;
+		}
+		s.indices.insert( s.indices.end(), { base, base + 1, base + 2, base, base + 2, base + 3 } );
+	}
+	s.aabb = { -h, -h, -h, h, h, h };
+	mesh.surfaces.push_back( s );
+	Chunk meshChunk;
+	meshChunk.kind = ChunkKind::Mesh;
+	meshChunk.name = "meshes/box";
+	meshChunk.bytes = EncodeMesh( mesh );
+	const uint16_t meshIndex = uint16_t( item.chunks.size() );
+	item.chunks.push_back( std::move( meshChunk ) );
+
+	Material metal;
+	metal.fields.push_back( { MaterialField::AlbedoColor, { 0.16f, 0.16f, 0.18f, 1.0f } } );
+	metal.fields.push_back( { MaterialField::Metallic, { 0.6f } } );
+	metal.fields.push_back( { MaterialField::Roughness, { 0.35f } } );
+	Material glow;
+	glow.fields.push_back( { MaterialField::EmissionEnabled, { 1.0f } } );
+	glow.fields.push_back( { MaterialField::Emission, { 1.0f, 0.6f, 0.2f } } );
+	glow.fields.push_back( { MaterialField::EmissionEnergy, { 4.0f } } );
+	glow.fields.push_back( { MaterialField::Transparency, { 1.0f } } );
+	glow.fields.push_back( { MaterialField::ShadingMode, { 0.0f } } );
+	const uint16_t metalIndex = uint16_t( item.chunks.size() );
+	for ( const Material* m : { &metal, &glow } )
+	{
+		Chunk c;
+		c.kind = ChunkKind::Material;
+		c.name = m == &metal ? "materials/metal" : "materials/glow";
+		c.bytes = EncodeMaterial( *m );
+		item.chunks.push_back( std::move( c ) );
+	}
+
+	Look look;
+	Part root;
+	root.kind = PartKind::Node;
+	root.name = "Box";
+	look.parts.push_back( root );
+	Part body;
+	body.kind = PartKind::Mesh;
+	body.name = "Model";
+	body.parent = 0;
+	body.mesh = meshIndex;
+	body.materials = { metalIndex };
+	body.transform[10] = 0.1f; // (a little up)
+	look.parts.push_back( body );
+	Part hand;
+	hand.kind = PartKind::Bone;
+	hand.name = "Grip";
+	hand.parent = 0;
+	hand.bone = "RightHand";
+	look.parts.push_back( hand );
+	Part muzzle;
+	muzzle.kind = PartKind::Node;
+	muzzle.name = "Muzzle";
+	muzzle.parent = 2;
+	muzzle.transform[11] = -0.2f;
+	look.parts.push_back( muzzle );
+	Chunk lookChunk;
+	lookChunk.kind = ChunkKind::Look;
+	lookChunk.name = "looks/box";
+	lookChunk.bytes = EncodeLook( look );
+	item.chunks.push_back( std::move( lookChunk ) );
+
+	Chunk sound;
+	sound.kind = ChunkKind::Sound;
+	sound.name = "assets/sfx/hit.wav";
+	sound.bytes = SampleWav( 100 );
+	item.chunks.push_back( std::move( sound ) );
+
+	if ( ozz.empty() == false )
+	{
+		Chunk c;
+		c.kind = ChunkKind::Ozz;
+		c.name = "anim/sample.hold/skeleton.ozz";
+		c.bytes = ozz;
+		item.chunks.push_back( std::move( c ) );
+	}
+	item.reads = { { ReadKind::Event, "sample.used" }, { ReadKind::Field, "sample.charges" }, { ReadKind::ItemKind, "sample.box" } };
+	return item;
+}
+
+} // namespace cb::item
