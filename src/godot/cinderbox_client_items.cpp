@@ -1,4 +1,5 @@
 #include "cinderbox_client_parts.h"
+#include "cue_rules.h"
 
 namespace cb::gd
 {
@@ -90,14 +91,31 @@ Node3D* CinderboxClient::CookedItemNodes( const present::Visual& v )
 		return nullptr;
 	}
 	auto scene = m_itemLooks.find( m_frame.schema.itemKinds[v.itemKind] );
-	auto* node = scene != m_itemLooks.end() ? Object::cast_to<Node3D>( cooked_looks::Build( scene->second ) ) : nullptr;
-	if ( node != nullptr )
+	std::shared_ptr<const ItemLook> look = scene != m_itemLooks.end() ? cooked_looks::Find( scene->second ) : nullptr;
+	if ( look == nullptr || look->Complete() == false )
 	{
-		// (Its root is no CbItem: where the hand carries it is the look's.)
-		std::shared_ptr<const ItemLook> look = cooked_looks::Find( scene->second );
-		node->set_meta( "cb_carried", look != nullptr ? look->InCarriedFrame() : Transform3D() );
+		return nullptr;
 	}
-	return node;
+	// One node, its look drawn (its emitters, lights and animations too, M303.1), and a node for each
+	// of its rules (their reactions act on its parts by path).
+	auto* drawn = memnew( CbDrawnItem );
+	drawn->Setup( look );
+	drawn->set_meta( "cb_carried", look->InCarriedFrame() ); // (its root is no CbItem)
+	std::vector<Transform3D> places( look->Tree().size() );
+	for ( size_t i = 0; i < look->Tree().size(); ++i )
+	{
+		const ItemLook::TreePart& part = look->Tree()[i];
+		places[i] = part.parent >= 0 ? places[size_t( part.parent )] * part.local : Transform3D();
+		if ( part.kind == int( cb::item::PartKind::Rules ) && look->Plain() == false )
+		{
+			auto* rules = memnew( CbRules );
+			rules->set_name( part.path.get_file() );
+			rules->set_sheet( part.sheet );
+			rules->set_transform( places[i] );
+			drawn->add_child( rules );
+		}
+	}
+	return drawn;
 }
 
 bool CinderboxClient::DrawsWithoutNode( const present::Visual& v )

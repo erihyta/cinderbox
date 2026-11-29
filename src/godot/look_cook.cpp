@@ -1068,6 +1068,7 @@ std::shared_ptr<ItemLook> ItemLook::FromCooked( const item::Item& cooked, size_t
 		return nullptr;
 	}
 	auto look = std::make_shared<ItemLook>();
+	look->m_complete = source->complete;
 	look->m_inCarriedFrame = FromArray( source->carried ).affine_inverse();
 	look->m_why = source->complete == false ? String( "its scene does more than its cooked look holds" )
 				  : source->still == false	 ? String( "it reacts, emits, lights or plays (drawn as nodes built from its look)" )
@@ -1090,6 +1091,7 @@ std::shared_ptr<ItemLook> ItemLook::FromCooked( const item::Item& cooked, size_t
 		node.local = i == 0 ? Transform3D() : FromArray( part.transform );
 		node.visible = part.visible;
 		node.cooked = i;
+		node.sheet = String::utf8( part.sheet.c_str() );
 		look->m_tree.push_back( node );
 		if ( part.kind != item::PartKind::Mesh || shown[i] == false )
 		{

@@ -269,6 +269,8 @@ private:
 	godot::Variant m_lastSet;	// what a "while" with a value_expression set it to last
 	godot::ObjectID m_onTarget; // where a "while" set it
 	godot::ObjectID m_onPlayer; // where a "while" played its animation
+	godot::String m_onPart;		// (M303.1) the part of m_onTarget's drawn look it set, if a part
+	godot::String m_onPlayerPart;
 	godot::ObjectID m_spawned;
 };
 

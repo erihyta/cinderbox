@@ -1902,6 +1902,67 @@ Dictionary DrawnItem::Probe( const String& path ) const
 	return out;
 }
 
+bool DrawnItem::PartInLook( const String& path, Transform3D& out ) const
+{
+	const int i = NodeAt( path );
+	if ( i < 0 )
+	{
+		return false;
+	}
+	out = m_nodes[size_t( i )].global;
+	return true;
+}
+
+Variant DrawnItem::GetPart( const String& path, const String& property ) const
+{
+	const int i = NodeAt( path );
+	if ( i < 0 )
+	{
+		return Variant();
+	}
+	const Drawn& d = m_nodes[size_t( i )];
+	if ( property == String( "visible" ) )
+	{
+		return d.visible;
+	}
+	if ( property == String( "position" ) )
+	{
+		return d.position;
+	}
+	if ( property == String( "rotation" ) )
+	{
+		return d.rotation;
+	}
+	if ( property == String( "scale" ) )
+	{
+		return d.scale;
+	}
+	if ( d.holder != nullptr && ( property == String( "emitting" ) || property == String( "light_energy" ) || property == String( "light_color" ) ) )
+	{
+		return d.holder->get( property );
+	}
+	const int colon = property.find( ":" );
+	const int mesh = m_look->Tree()[size_t( i )].mesh;
+	if ( mesh >= 0 && colon > 0 )
+	{
+		const String slot = property.substr( 0, colon );
+		const int surface = slot.begins_with( "surface_material_override/" ) ? int( slot.get_slice( "/", 1 ).to_int() ) : 0;
+		const ItemLook::Part& part = m_look->Parts()[size_t( mesh )];
+		auto own = d.materials.find( surface );
+		Ref<Material> material = own != d.materials.end() ? own->second
+								 : size_t( surface ) < part.surfaces.size() && part.surfaces[size_t( surface )].is_valid() ? part.surfaces[size_t( surface )]
+																															: part.mesh->surface_get_material( surface );
+		return material.is_valid() ? material->get( property.substr( colon + 1 ) ) : Variant();
+	}
+	return Variant();
+}
+
+void DrawnItem::Stop( const String& player )
+{
+	const int i = NodeAt( player );
+	m_playing.erase( std::remove_if( m_playing.begin(), m_playing.end(), [&]( const Running& p ) { return p.node == i; } ), m_playing.end() );
+}
+
 bool DrawnItem::PartPlace( const String& path, Transform3D& out ) const
 {
 	const int i = NodeAt( path );

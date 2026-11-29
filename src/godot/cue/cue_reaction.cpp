@@ -599,6 +599,72 @@ void CbReaction::Keep( const Started& started )
 	}
 }
 
+namespace
+{
+
+// What a path names (M303.1): a node, or a part of a drawn look (the nearest node along the path that
+// draws one, and the rest of the path: a part of it).
+struct Aim
+{
+	godot::Node* node = nullptr;
+	cb::gd::PartHost* host = nullptr;
+	godot::Node* hostNode = nullptr;
+	godot::String part;
+	godot::ObjectID Id() const
+	{
+		godot::Node* n = node != nullptr ? node : hostNode;
+		return n != nullptr ? godot::ObjectID( n->get_instance_id() ) : godot::ObjectID();
+	}
+	bool Is( const godot::ObjectID& id, const godot::String& onPart ) const
+	{
+		return Id() == id && part == onPart;
+	}
+	bool Empty() const
+	{
+		return node == nullptr && host == nullptr;
+	}
+};
+
+Aim AimAt( const godot::NodePath& path, godot::Node* origin, const cue::Context& context )
+{
+	Aim aim;
+	if ( path.is_empty() )
+	{
+		return aim;
+	}
+	aim.node = cue::Resolve( path, origin, context );
+	if ( aim.node != nullptr )
+	{
+		return aim;
+	}
+	const int64_t count = path.get_name_count();
+	for ( int64_t keep = count - 1; keep >= 1; --keep )
+	{
+		godot::String prefix, rest;
+		for ( int64_t i = 0; i < count; ++i )
+		{
+			godot::String& into = i < keep ? prefix : rest;
+			into += ( into.is_empty() ? godot::String() : godot::String( "/" ) ) + godot::String( path.get_name( i ) );
+		}
+		godot::Node* base = cue::Resolve( godot::NodePath( prefix ), origin, context );
+		cb::gd::PartHost* host = base != nullptr ? cb::gd::PartHostOf( base ) : nullptr;
+		if ( host != nullptr && host->HasPart( rest ) )
+		{
+			aim.host = host;
+			aim.hostNode = base;
+			aim.part = rest;
+			return aim;
+		}
+		if ( base != nullptr )
+		{
+			break; // (a node that draws no look: the path names nothing)
+		}
+	}
+	return aim;
+}
+
+} // namespace
+
 void CbReaction::Update( const cue::Context& context )
 {
 	if ( m_when != WHEN_WHILE )
@@ -619,16 +685,16 @@ void CbReaction::Update( const cue::Context& context )
 	// Still on, but what it acts on is another node now (another item in the hand): end there first.
 	if ( on && m_on )
 	{
-		Node* target = cue::Resolve( m_target, this, context );
-		Node* player = cue::Resolve( m_player, this, context );
-		bool moved = ( m_haveOriginal && ( target == nullptr || ObjectID( target->get_instance_id() ) != m_onTarget ) ) ||
-					 ( m_onPlayer.is_valid() && ( player == nullptr || ObjectID( player->get_instance_id() ) != m_onPlayer ) );
+		const Aim target = AimAt( m_target, this, context );
+		const Aim player = AimAt( m_player, this, context );
+		bool moved = ( m_haveOriginal && ( target.Empty() || target.Is( m_onTarget, m_onPart ) == false ) ) ||
+					 ( m_onPlayer.is_valid() && ( player.Empty() || player.Is( m_onPlayer, m_onPlayerPart ) == false ) );
 		// Its scene too: a prompt above "$local@pickup.target" moves to the next item in reach.
 		if ( m_sceneParent.is_empty() == false )
 		{
 			auto* spawned = Object::cast_to<Node>( ObjectDB::get_instance( m_spawned ) );
-			Node* parent = cue::Resolve( m_sceneParent, this, context );
-			moved |= ( spawned != nullptr ? spawned->get_parent() : nullptr ) != parent;
+			const Aim parent = AimAt( m_sceneParent, this, context );
+			moved |= ( spawned != nullptr ? spawned->get_parent() : nullptr ) != ( parent.node != nullptr ? parent.node : parent.hostNode );
 		}
 		if ( moved )
 		{
@@ -650,7 +716,14 @@ void CbReaction::Update( const cue::Context& context )
 			if ( value != m_lastSet )
 			{
 				m_lastSet = value;
-				SetProperty( target, NodePath( m_property ).get_as_property_path(), value );
+				if ( PartHost* host = m_onPart.is_empty() ? nullptr : PartHostOf( target ) )
+				{
+					host->SetPart( m_onPart, m_property, value );
+				}
+				else
+				{
+					SetProperty( target, NodePath( m_property ).get_as_property_path(), value );
+				}
 			}
 		}
 	}
@@ -739,13 +812,43 @@ void CbReaction::Act( bool on, const cue::Context& context, Started* started )
 
 	// Animation: the one for on; for a "while" ending, the off one (where the on one played).
 	String animation = on ? m_animation : m_animationOff;
-	auto* player = on ? Object::cast_to<AnimationPlayer>( cue::Resolve( m_player, this, context ) )
-					  : Object::cast_to<AnimationPlayer>( ObjectDB::get_instance( m_onPlayer ) );
-	if ( on && event == false )
+	// (M303.1) A drawn look's player part: its animations played by the look.
+	Aim playerPart = on ? AimAt( m_player, this, context ) : Aim();
+	if ( on == false && m_onPlayerPart.is_empty() == false )
+	{
+		playerPart.hostNode = Object::cast_to<Node>( ObjectDB::get_instance( m_onPlayer ) );
+		playerPart.host = playerPart.hostNode != nullptr ? PartHostOf( playerPart.hostNode ) : nullptr;
+		playerPart.part = m_onPlayerPart;
+	}
+	if ( playerPart.host != nullptr )
+	{
+		if ( on && event == false )
+		{
+			m_onPlayer = playerPart.Id();
+			m_onPlayerPart = playerPart.part;
+		}
+		if ( animation.is_empty() == false )
+		{
+			playerPart.host->PlayPart( playerPart.part, animation );
+		}
+		else if ( on == false )
+		{
+			playerPart.host->StopPart( playerPart.part );
+		}
+		if ( on == false )
+		{
+			m_onPlayer = ObjectID();
+			m_onPlayerPart = String();
+		}
+	}
+	auto* player = playerPart.host != nullptr ? nullptr
+			   : on					   ? Object::cast_to<AnimationPlayer>( cue::Resolve( m_player, this, context ) )
+									   : Object::cast_to<AnimationPlayer>( ObjectDB::get_instance( m_onPlayer ) );
+	if ( on && event == false && playerPart.host == nullptr )
 	{
 		m_onPlayer = player != nullptr ? ObjectID( player->get_instance_id() ) : ObjectID();
 	}
-	if ( on == false )
+	if ( on == false && playerPart.host == nullptr )
 	{
 		m_onPlayer = ObjectID();
 	}
@@ -765,8 +868,51 @@ void CbReaction::Act( bool on, const cue::Context& context, Started* started )
 		player->stop(); // no off animation: the on one ends with the "while"
 	}
 
+	// A drawn look's part (M303.1): set, put back and called through the look.
+	Aim targetPart = on ? AimAt( m_target, this, context ) : Aim();
+	if ( on == false && m_onPart.is_empty() == false )
+	{
+		targetPart.hostNode = Object::cast_to<Node>( ObjectDB::get_instance( m_onTarget ) );
+		targetPart.host = targetPart.hostNode != nullptr ? PartHostOf( targetPart.hostNode ) : nullptr;
+		targetPart.part = m_onPart;
+	}
+	if ( targetPart.host != nullptr && refused == false )
+	{
+		PartHost* host = targetPart.host;
+		if ( m_property.is_empty() == false )
+		{
+			if ( on )
+			{
+				if ( event == false && m_haveOriginal == false )
+				{
+					m_original = host->GetPart( targetPart.part, m_property );
+					m_haveOriginal = true;
+					m_onTarget = targetPart.Id();
+					m_onPart = targetPart.part;
+				}
+				m_lastSet = Value( context, event ? host->GetPart( targetPart.part, m_property ) : m_original );
+				host->SetPart( targetPart.part, m_property, m_lastSet );
+			}
+			else if ( m_haveOriginal )
+			{
+				host->SetPart( targetPart.part, m_property, m_original );
+			}
+		}
+		if ( on && m_method.is_empty() == false )
+		{
+			host->CallPart( targetPart.part, m_method, m_methodArgs );
+		}
+	}
+	if ( on == false && targetPart.host != nullptr )
+	{
+		m_haveOriginal = false;
+		m_onTarget = ObjectID();
+		m_onPart = String();
+	}
 	// Property: set it; a "while" puts back what was there when it ends (on the node it set).
-	Node* target = on ? cue::Resolve( m_target, this, context ) : Object::cast_to<Node>( ObjectDB::get_instance( m_onTarget ) );
+	Node* target = targetPart.host != nullptr ? nullptr
+				   : on						  ? cue::Resolve( m_target, this, context )
+											  : Object::cast_to<Node>( ObjectDB::get_instance( m_onTarget ) );
 	if ( target != nullptr && m_property.is_empty() == false && refused == false )
 	{
 		NodePath path = NodePath( m_property ).get_as_property_path();
@@ -821,11 +967,38 @@ void CbReaction::Act( bool on, const cue::Context& context, Started* started )
 		}
 	}
 
-	// Where a scene and a sound go.
-	Node* parent = m_sceneParent.is_empty() ? get_parent() : cue::Resolve( m_sceneParent, this, context );
+	// Where a scene and a sound go (M303.1: a drawn look's part too: under the look, where the part is).
+	Node* parent = nullptr;
+	bool inPart = false;
+	Transform3D partFrame;
+	if ( m_sceneParent.is_empty() )
+	{
+		parent = get_parent();
+	}
+	else
+	{
+		const Aim aim = AimAt( m_sceneParent, this, context );
+		parent = aim.node != nullptr ? aim.node : aim.hostNode;
+		Transform3D global;
+		inPart = aim.host != nullptr && aim.host->PartTransform( aim.part, global, partFrame );
+	}
 	bool global = false;
 	Transform3D where;
-	auto nodeAt = [&]( const NodePath& path ) -> Node3D* { return Object::cast_to<Node3D>( cue::Resolve( path, this, context ) ); };
+	// Where a node or a drawn look's part is in the world (false: nothing there).
+	auto placeAt = [&]( const NodePath& path, Transform3D& out ) -> bool {
+		const Aim aim = AimAt( path, this, context );
+		Transform3D inHost;
+		if ( aim.host != nullptr )
+		{
+			return aim.host->PartTransform( aim.part, out, inHost );
+		}
+		if ( auto* at = Object::cast_to<Node3D>( aim.node ) )
+		{
+			out = at->get_global_transform();
+			return true;
+		}
+		return false;
+	};
 	switch ( m_place )
 	{
 		case PLACE_EVENT_POINT:
@@ -834,19 +1007,20 @@ void CbReaction::Act( bool on, const cue::Context& context, Started* started )
 			where.origin = ( m_place == PLACE_EVENT_END ? context.end : context.point ) + m_offset;
 			break;
 		case PLACE_NODE:
-			if ( Node3D* at = nodeAt( m_placeNode ) )
+			if ( Transform3D at; placeAt( m_placeNode, at ) )
 			{
 				// Where the node is and how it is turned, then (M296: its rotation too; it stays there).
 				global = true;
-				where.basis = at->get_global_transform().basis.orthonormalized();
-				where.origin = at->get_global_position() + m_offset;
+				where.basis = at.basis.orthonormalized();
+				where.origin = at.origin + m_offset;
 			}
 			break;
 		case PLACE_BEAM:
 		{
 			// A one-metre scene along its -Z, stretched from place_node (or the cue point) to the end.
-			Node3D* at = nodeAt( m_placeNode );
-			Vector3 from = ( at != nullptr ? at->get_global_position() : context.point ) + m_offset;
+			Transform3D at;
+			const bool there = placeAt( m_placeNode, at );
+			Vector3 from = ( there ? at.origin : context.point ) + m_offset;
 			Vector3 along = context.end - from;
 			real_t length = along.length();
 			if ( length > 0.01f )
@@ -902,6 +1076,10 @@ void CbReaction::Act( bool on, const cue::Context& context, Started* started )
 					if ( global )
 					{
 						spatial->set_global_transform( where );
+					}
+					else if ( inPart )
+					{
+						spatial->set_transform( partFrame * Transform3D( Basis(), m_offset ) );
 					}
 					else
 					{

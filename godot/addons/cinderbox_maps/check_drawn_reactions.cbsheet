@@ -1,0 +1,22 @@
+cbsheet 1
+
+# check_drawn_reactions.gd's item: reactions on the parts of a drawn look (M303.1).
+
+# Hot: the barrel glows while it is.
+react while thing.hot > 0
+	set Model/Barrel surface_material_override/0:emission_energy_multiplier 4.0
+
+# Swing: the animation (the flames on, the light up), and the sparks a moment later.
+react on thing.swing
+	play AnimationPlayer slash
+	after 0.1 s
+		call Model/Sparks restart
+
+# Hide: the model goes, and what is under it.
+react on thing.hide
+	set Model visible false
+
+# Flash: a scene made where the muzzle is, under the item.
+react on thing.flash
+	at Model/Muzzle attached
+		create jump for 5 s
