@@ -71,6 +71,8 @@ public:
 	// The same out of the tree, as another player's item is (M303.2): a stand-in drawn in `in`'s
 	// world, with no rules' nodes (its kind's host has them); moved on by `advance`.
 	static godot::Node* stand_in( godot::Node* root, godot::Node* in );
+	// What a drawn item draws (for checks): { meshes, parts, rules }; empty when it is none.
+	static godot::Dictionary describe_drawn( godot::Node* drawn );
 	static void advance( godot::Node* drawn, double seconds );
 	static godot::Dictionary probe_part( godot::Node* drawn, const godot::String& path );
 

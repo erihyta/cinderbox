@@ -451,6 +451,7 @@ private:
 	double m_previewTime = 0.0;
 	bool m_previewAim = false;
 	godot::ObjectID m_previewCopy; // the copy of the item's meshes in the figure's hand
+	godot::String m_previewDrawnWhy; // (M303.4) why the hand holds the scene's copy, not its cooked look: said once
 	int m_previewCopied = 0; // frames since the copy was made
 	// Where the figure's right hand holds, in the hand joint's frame: the hand socket of the
 	// character this checkout's server plays (godot/characters/<name>/anim.cfg), or the built-in

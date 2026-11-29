@@ -78,4 +78,16 @@ private:
 	godot::Transform3D m_heldFrame;
 };
 
+// One node for an item whose look is complete (M303.1): its look drawn, a CbRules node for each of
+// its rules parts (none for a look that only looks: it has no reactions), and where its scene goes in
+// the frame it is carried in ("cb_carried": SceneInCarriedFrame). What the game, the editor's
+// previews and the checks make (M303.4: the same code).
+CbDrawnItem* MakeDrawnItem( std::shared_ptr<const ItemLook> look );
+// The look's rules parts as CbRules nodes under `under`, each where its part is (a kind's host has
+// them too, M303.2).
+void AddRulesNodes( godot::Node* under, const ItemLook& look );
+// A scene cooked in memory as publish cooks it (its sheets with it) and read back by the reader: its
+// look, or null and why (a part it does not cook, or a look that is not complete).
+std::shared_ptr<ItemLook> LookOfScene( godot::Node* root, const godot::String& path, godot::String& why );
+
 } // namespace cb::gd

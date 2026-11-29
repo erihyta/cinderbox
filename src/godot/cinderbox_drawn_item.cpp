@@ -1,5 +1,13 @@
 #include "cinderbox_drawn_item.h"
 
+#include "cue_rules.h"
+#include "item_cook.h"
+#include "look_cook.h"
+
+#include <godot_cpp/variant/utility_functions.hpp>
+
+#include <functional>
+
 #include <godot_cpp/classes/world3d.hpp>
 
 using namespace godot;
@@ -162,5 +170,108 @@ void CbDrawnItem::_notification( int what )
 			break;
 	}
 }
+
+CbDrawnItem* MakeDrawnItem( std::shared_ptr<const ItemLook> look )
+{
+	if ( look == nullptr || look->Complete() == false )
+	{
+		return nullptr;
+	}
+	auto* drawn = memnew( CbDrawnItem );
+	drawn->Setup( look );
+	drawn->set_meta( "cb_carried", look->InCarriedFrame() ); // (its root is no CbItem)
+	if ( look->Plain() == false )
+	{
+		AddRulesNodes( drawn, *look );
+	}
+	return drawn;
+}
+
+void AddRulesNodes( Node* under, const ItemLook& look )
+{
+	std::vector<Transform3D> places( look.Tree().size() );
+	for ( size_t i = 0; i < look.Tree().size(); ++i )
+	{
+		const ItemLook::TreePart& part = look.Tree()[i];
+		places[i] = part.parent >= 0 ? places[size_t( part.parent )] * part.local : Transform3D();
+		if ( part.kind == int( cb::item::PartKind::Rules ) )
+		{
+			auto* rules = memnew( CbRules );
+			rules->set_name( part.path.get_file() );
+			rules->set_sheet( part.sheet );
+			rules->set_transform( places[i] );
+			under->add_child( rules );
+		}
+	}
+}
+
+std::shared_ptr<ItemLook> LookOfScene( Node* root, const String& path, String& why )
+{
+	auto utf8 = []( const String& text ) { return std::string( text.utf8().get_data() ); };
+	cb::item::Item cooked;
+	cooked.mod = "preview";
+	LookCooker cooker( cooked );
+	PackedStringArray leftOut;
+	cooker.Cook( root, utf8( path ), leftOut );
+	if ( leftOut.is_empty() == false )
+	{
+		why = String( "; " ).join( leftOut );
+		return nullptr;
+	}
+	// (Its sheets too: a rules part names one the item has.)
+	std::function<void( Node* )> sheets = [&]( Node* n ) {
+		if ( auto* rules = Object::cast_to<CbRules>( n ) )
+		{
+			cb::item::Chunk chunk;
+			chunk.kind = cb::item::ChunkKind::Sheet;
+			chunk.name = utf8( rules->get_sheet() );
+			const std::string text = utf8( rules->SheetText() );
+			chunk.bytes.assign( text.begin(), text.end() );
+			cooked.chunks.push_back( std::move( chunk ) ); // (after the look: its chunks' places stay)
+		}
+		for ( int i = 0; i < n->get_child_count(); ++i )
+		{
+			sheets( n->get_child( i ) );
+		}
+	};
+	sheets( root );
+	std::vector<uint8_t> bytes;
+	auto read = std::make_shared<cb::item::Item>();
+	std::string problem;
+	if ( cb::item::Cook( cooked, bytes, problem, read.get() ) == false )
+	{
+		why = String::utf8( problem.c_str() );
+		return nullptr;
+	}
+	size_t lookChunk = read->chunks.size();
+	for ( size_t i = 0; i < read->chunks.size(); ++i )
+	{
+		lookChunk = read->chunks[i].kind == cb::item::ChunkKind::Look ? i : lookChunk;
+	}
+	std::shared_ptr<ItemLook> look = lookChunk < read->chunks.size() ? ItemLook::FromCooked( read, lookChunk, std::make_shared<CookedResources>() ) : nullptr;
+	if ( look == nullptr )
+	{
+		why = "it has no look";
+		return nullptr;
+	}
+	if ( look->Complete() == false )
+	{
+		why = look->Why();
+		return nullptr;
+	}
+	return look;
+}
+
+namespace cooked_looks
+{
+
+Node* DrawnFromScene( Node* root, String& why )
+{
+	const String path = root != nullptr && root->get_scene_file_path().is_empty() == false ? root->get_scene_file_path() : String( "res://preview.tscn" );
+	std::shared_ptr<ItemLook> look = root != nullptr ? LookOfScene( root, path, why ) : nullptr;
+	return look != nullptr ? MakeDrawnItem( look ) : nullptr;
+}
+
+} // namespace cooked_looks
 
 } // namespace cb::gd

@@ -98,24 +98,7 @@ Node3D* CinderboxClient::CookedItemNodes( const present::Visual& v )
 	}
 	// One node, its look drawn (its emitters, lights and animations too, M303.1), and a node for each
 	// of its rules (their reactions act on its parts by path).
-	auto* drawn = memnew( CbDrawnItem );
-	drawn->Setup( look );
-	drawn->set_meta( "cb_carried", look->InCarriedFrame() ); // (its root is no CbItem)
-	std::vector<Transform3D> places( look->Tree().size() );
-	for ( size_t i = 0; i < look->Tree().size(); ++i )
-	{
-		const ItemLook::TreePart& part = look->Tree()[i];
-		places[i] = part.parent >= 0 ? places[size_t( part.parent )] * part.local : Transform3D();
-		if ( part.kind == int( cb::item::PartKind::Rules ) && look->Plain() == false )
-		{
-			auto* rules = memnew( CbRules );
-			rules->set_name( part.path.get_file() );
-			rules->set_sheet( part.sheet );
-			rules->set_transform( places[i] );
-			drawn->add_child( rules );
-		}
-	}
-	return drawn;
+	return MakeDrawnItem( look );
 }
 
 std::shared_ptr<const ItemLook> CinderboxClient::NodelessLook( const present::Visual& v )
@@ -173,20 +156,7 @@ Node* CinderboxClient::KindHost( const std::string& kind, const ItemLook& look )
 	auto* host = memnew( Node3D );
 	host->set_name( String( "kind_" ) + String::utf8( kind.c_str() ).replace( ".", "_" ) );
 	host->set_meta( "cue_host", true );
-	std::vector<Transform3D> places( look.Tree().size() );
-	for ( size_t i = 0; i < look.Tree().size(); ++i )
-	{
-		const ItemLook::TreePart& part = look.Tree()[i];
-		places[i] = part.parent >= 0 ? places[size_t( part.parent )] * part.local : Transform3D();
-		if ( part.kind == int( cb::item::PartKind::Rules ) )
-		{
-			auto* rules = memnew( CbRules );
-			rules->set_name( part.path.get_file() );
-			rules->set_sheet( part.sheet );
-			rules->set_transform( places[i] );
-			host->add_child( rules );
-		}
-	}
+	AddRulesNodes( host, look );
 	Director()->add_child( host );
 	m_kindHosts[kind] = ObjectID( host->get_instance_id() );
 	return host;

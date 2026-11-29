@@ -571,7 +571,7 @@ included; the edited scene is never touched), next to two stand-in players with 
 
 | The scene is | It goes | Found by |
 |---|---|---|
-| a held item (the bat) | `player_0/RightHand/Item`, so `^^` is player_0 | default |
+| a held item (the bat) | `player_0/RightHand/Item`, so `^^` is player_0: drawn as the game draws it (M303.4: the scene cooked in memory, one node and its sheet's reactions, held by its grip); a scene whose look does not cook whole is copied, and the panel says why | default |
 | a character | `player_0` itself | it has a `Skeleton3D` |
 | world reactions (`vfx/reactions*.tscn`) | under the World | subjects start with `$`, nothing to draw |
 

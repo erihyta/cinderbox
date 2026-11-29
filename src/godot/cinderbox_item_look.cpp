@@ -9,6 +9,7 @@
 #include "cue_director.h"
 #include "cue_names.h"
 #include "cue_prediction.h"
+#include "cue_cooked.h"
 #include "cue_rules.h"
 #include "sheet_v1.h"
 #include "events.h"
@@ -505,6 +506,20 @@ void CbItem::PreviewStage( Node3D* under, const Transform3D& handAt, bool firstP
 		{
 			copy->remove_child( extra );
 			extra->queue_free();
+		}
+		// (M303.4) Drawn as the game draws it: the scene cooked in memory, one node and its rules'
+		// nodes; the copy itself only when its look does not cook whole (said once).
+		String why;
+		if ( Node* drawn = cooked_looks::DrawnFromScene( copy, why ) )
+		{
+			memdelete( copy );
+			copy = drawn;
+			m_previewDrawnWhy = String();
+		}
+		else if ( why != m_previewDrawnWhy )
+		{
+			m_previewDrawnWhy = why;
+			UtilityFunctions::push_warning( "Item preview: the hand holds a copy of the scene, not what the game draws: ", why );
 		}
 		copy->set_name( "Item" );
 		if ( auto* spatial = Object::cast_to<Node3D>( copy ) )

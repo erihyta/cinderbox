@@ -19,6 +19,10 @@ godot::Ref<godot::AudioStream> Sound( const godot::String& path );
 bool SheetText( const godot::String& path, godot::String& text );
 // The nodes of a scene's complete cooked look (null: none: its scene is loaded as before).
 godot::Node* Build( const godot::String& scene );
+// An item's scene (a copy: the editor's, unsaved edits and all) cooked in memory and drawn as the game
+// draws it (M303.4: the previews): one node and its rules' nodes. Null, and why, when its look does not
+// cook whole.
+godot::Node* DrawnFromScene( godot::Node* root, godot::String& why );
 
 } // namespace cb::gd::cooked_looks
 

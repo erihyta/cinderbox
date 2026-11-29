@@ -3,8 +3,9 @@ extends SceneTree
 ##
 ##   godot --path server_mods/<mod>/client --script <repo>/godot/addons/cinderbox_maps/check_item_preview.gd -- --scene=res://prefabs/bat.tscn --out=<file.png> [--aim] [--view]
 ##
-## The stand-in figure should hold the item by its carrying grip. Exit code 1 when there is no figure,
-## or when what is in its hand is not exactly one copy of the item.
+## The stand-in figure should hold the item by its carrying grip, drawn as the game draws it (M303.4:
+## its scene cooked in memory). Exit code 1 when there is no figure, when what is in its hand is not
+## exactly one copy of the item, or when it is a copy of the scene and not its cooked look.
 
 var _item: Node3D
 var _out := ""
@@ -103,9 +104,18 @@ func _process(delta: float) -> bool:
 					# (What a reaction added since, a flash, is not the item's.)
 					if mesh.owner == copy or mesh.owner == null and mesh.get_parent() == copy or copy.is_ancestor_of(mesh) and mesh.scene_file_path == "" and not mesh.has_meta("cb_added"):
 						parts += 1
-	print("copies in the hand: %d, with %d meshes (the item has %d)" % [copies, parts, own])
+	# (M303.4) What the game draws: the scene cooked in memory, one node and its rules' nodes.
+	var drawn: Dictionary = CbItemFile.describe_drawn(copy) if copy != null else {}
+	if not drawn.is_empty():
+		parts = int(drawn["meshes"])
+	print("copies in the hand: %d, %s, with %d meshes (the item has %d)" % [copies,
+		"its cooked look (one node, %d rules node(s))" % drawn["rules"] if not drawn.is_empty() else "a copy of its scene", parts, own])
 	if copies != 1 or copy == null or (_cue == "" and parts != own):
 		printerr("the copy in the hand is not one copy of the item")
+		quit(1)
+		return true
+	if drawn.is_empty():
+		printerr("the hand holds a copy of the scene, not what the game draws (its cooked look): see the warning above")
 		quit(1)
 		return true
 	# An item whose other hand is at a marker: that hand is at the marker of the copy in the hand

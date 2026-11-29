@@ -1,5 +1,6 @@
 #include "cue_preview.h"
 
+#include "cue_cooked.h"
 #include "cue_paths.h"
 #include "cue_reaction.h"
 #include "cue_rules.h"
@@ -398,8 +399,26 @@ void CbCuePreviewDock::Rebuild()
 	m_player1 = ObjectID( player1->get_instance_id() );
 
 	String what = root != nullptr ? String( root->get_name() ) : String( "nothing" );
+	String drawnAs;
 	if ( copy != nullptr && mode == MODE_ITEM )
 	{
+		// (M303.4) Drawn as the game draws it: the scene cooked in memory, one node and its rules'
+		// nodes, held by its carrying grip; the copy itself only when its look does not cook whole.
+		String why;
+		if ( Node* drawn = cooked_looks::DrawnFromScene( copy, why ) )
+		{
+			memdelete( copy );
+			copy = drawn;
+			if ( auto* spatial = Object::cast_to<Node3D>( copy ) )
+			{
+				spatial->set_transform( copy->get_meta( "cb_carried", Transform3D() ) );
+			}
+			drawnAs = " Drawn as the game draws it (its cooked look).";
+		}
+		else
+		{
+			drawnAs = " A copy of the scene, not what the game draws: " + why;
+		}
 		copy->set_name( "Item" );
 		player0->get_node<Node>( "RightHand" )->add_child( copy );
 		String kind = root->get_scene_file_path().get_file().get_basename();
@@ -430,7 +449,7 @@ void CbCuePreviewDock::Rebuild()
 	OnLocal( m_local->get_selected() );
 	RefreshState();
 	m_log->set_text( String::num_int64( int64_t( m_cues.size() ) ) + " cue name(s) and " + String::num_int64( int64_t( m_names.size() ) ) +
-					 " state name(s) found." );
+					 " state name(s) found." + drawnAs );
 }
 
 void CbCuePreviewDock::CollectNames()
