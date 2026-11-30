@@ -112,15 +112,6 @@ bool CookFolder( const std::string& dir, const std::string& mod, Item& out, std:
 	return true;
 }
 
-void AddPack( Item& item, std::vector<uint8_t> bytes )
-{
-	Chunk pack;
-	pack.kind = ChunkKind::Pack;
-	pack.name = "pack.zip";
-	pack.bytes = std::move( bytes );
-	item.chunks.push_back( std::move( pack ) );
-}
-
 bool Cook( const Item& item, std::vector<uint8_t>& out, std::string& why, Item* read )
 {
 	out = Write( item );

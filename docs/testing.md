@@ -147,7 +147,9 @@ sockets); `check_look` cooks the game's own characters in memory and compares th
 gives a look drawn through the RenderingServer and the same look built as nodes the same steps and
 compares their parts after each; `check_hud_cook` (M304) cooks a HUD like the mods' in memory,
 builds it again and compares every property, and says what is not cooked (a class or a property the
-list lacks, another style box, a script); `check_drawn_reactions` (M303.1, M303.2) has reactions act on a drawn
+list lacks, another style box, a script); `check_sound_samples` (M305) gives a WAV of each kind the
+reader takes to Godot as the game does, its samples and not the file, and refuses the rest;
+`check_drawn_reactions` (M303.1, M303.2) has reactions act on a drawn
 item's parts, then on stand-ins out of the tree (one kind's reactions for each: its own state, its own
 cues, its holder's). The reader under libFuzzer: the sanitizers workflow's
 `fuzz-item` job, four minutes on `cb_item sample`'s corpus (`-DCB_FUZZ=ON`, Linux clang).

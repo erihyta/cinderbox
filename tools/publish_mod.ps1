@@ -65,8 +65,8 @@ if (-not $Workshop) {
 	$Workshop = Join-Path $env:APPDATA "Godot\app_userdata\Cinderbox\workshop"
 }
 
-$temp = Join-Path ([System.IO.Path]::GetTempPath()) "cinderbox-item-$Mod.zip"
-$packArgs = @{ Project = $project; Output = $temp }
+# The project imported and baked as for a pack, but no pack (M305: an item carries none).
+$packArgs = @{ Project = $project; NoPack = $true }
 if ($Godot) { $packArgs.Godot = $Godot }
 & (Join-Path $PSScriptRoot "pack_mod.ps1") @packArgs | Out-Host
 
@@ -75,9 +75,8 @@ if (-not $Godot) {
 }
 $cooked = Join-Path ([System.IO.Path]::GetTempPath()) "cinderbox-item-$Mod.cbitem"
 $cookItem = Join-Path $root "godot\addons\cinderbox_maps\cook_item.gd"
-& $Godot --headless --path $project --script $cookItem -- $Mod $temp $cooked | Out-Host
+& $Godot --headless --path $project --script $cookItem -- $Mod $cooked | Out-Host
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $cooked)) { throw "the item could not be cooked (see above)" }
-Remove-Item -Force $temp
 
 $sha = (Get-FileHash -Algorithm SHA256 $cooked).Hash.ToLowerInvariant()
 $itemDir = Join-Path $Workshop $Mod

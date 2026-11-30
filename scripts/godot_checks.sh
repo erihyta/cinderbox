@@ -48,7 +48,7 @@ for project in godot server_mods/*/client characters/*/client sdk; do
 done
 
 for name in anim_tree drawn_look drawn_reactions fracture grips guard hud_cook item_cues item_parts look map_bodies map_breakable map_shapes map_surfaces \
-	motion_blocks movement predictions rules sheet_editor; do
+	motion_blocks movement predictions rules sheet_editor sound_samples; do
 	run "$name" --path godot --script "res://addons/cinderbox_maps/check_$name.gd"
 done
 run keys --path godot --script res://addons/cinderbox_maps/check_keys.gd -- "--config=$(native "$tmp/keys.cfg")"
@@ -90,7 +90,7 @@ done
 for project in server_mods/*/client characters/*/client; do
 	if [[ -f "$project/project.godot" ]]; then
 		mod="$(basename "$(dirname "$project")")"
-		run "cook-${project//\//-}" --path "$project" --script "$checks/cook_item.gd" -- "$mod" "" "$(native "$tmp/$mod.cbitem")"
+		run "cook-${project//\//-}" --path "$project" --script "$checks/cook_item.gd" -- "$mod" "$(native "$tmp/$mod.cbitem")"
 	fi
 done
 

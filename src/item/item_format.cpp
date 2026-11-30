@@ -1030,7 +1030,7 @@ bool ReadLook( const std::vector<uint8_t>& bytes, Look& look, std::string& why )
 			why = which + "the look ends inside it";
 			return false;
 		}
-		if ( kind < uint8_t( PartKind::Node ) || kind > uint8_t( PartKind::Player ) )
+		if ( kind < uint8_t( PartKind::Node ) || kind > uint8_t( PartKind::Link ) )
 		{
 			why = which + "a kind the list does not have (" + std::to_string( kind ) + ")";
 			return false;
@@ -1195,6 +1195,21 @@ bool ReadLook( const std::vector<uint8_t>& bytes, Look& look, std::string& why )
 				return false;
 			}
 		}
+		else if ( part.kind == PartKind::Link )
+		{
+			part.linkMotion = b.Str8();
+			part.linkScene = b.Str16();
+			part.linkFrom = b.Str8();
+			// (A motion "set/Motion" or none; a scene of the project; a socket's name or none.)
+			const bool motion = part.linkMotion.empty() || AllOf( part.linkMotion, "_./- ", kMaxName );
+			const bool scene = part.linkScene.rfind( "res://", 0 ) == 0 && RelativePath( part.linkScene.substr( 6 ), ".tscn" );
+			const bool from = part.linkFrom.empty() || PartName( part.linkFrom );
+			if ( b.ok() == false || motion == false || scene == false || from == false )
+			{
+				why = which + "its motion, its scene (a res:// path of a .tscn) or its socket";
+				return false;
+			}
+		}
 		else if ( part.kind == PartKind::Player )
 		{
 			part.playerRoot = b.I16();
@@ -1353,6 +1368,8 @@ bool ReadWav( const std::vector<uint8_t>& bytes, Sound& sound, std::string& why 
 				return false;
 			}
 			sound.milliseconds = uint32_t( ms );
+			sound.dataOffset = uint32_t( b.at() );
+			sound.dataBytes = size;
 			data = true;
 		}
 		b.Skip( size + ( size & 1 ) > b.left() ? b.left() : size + ( size & 1 ) ); // (chunks are word aligned)
@@ -1388,32 +1405,6 @@ bool ReadOzz( const std::vector<uint8_t>& bytes, std::string& why )
 
 // --- The pack -------------------------------------------------------------------------------------
 
-bool ReadPack( const std::vector<uint8_t>& bytes, std::string& why )
-{
-	// A zip: its first record and its end record (and the end's comment reaching the chunk's end).
-	// What is in it is not read here: the game checks it (check_mod) and Godot reads it, as before
-	// M299, until M305 takes the pack out of the item.
-	auto at = [&]( size_t i, const char* signature ) { return i + 4 <= bytes.size() && std::memcmp( bytes.data() + i, signature, 4 ) == 0; };
-	if ( bytes.size() < 22 || ( at( 0, "PK\x03\x04" ) == false && at( 0, "PK\x05\x06" ) == false ) )
-	{
-		why = "not a zip";
-		return false;
-	}
-	const size_t lowest = bytes.size() > 22 + 65535 ? bytes.size() - 22 - 65535 : 0;
-	for ( size_t i = bytes.size() - 22;; --i )
-	{
-		if ( at( i, "PK\x05\x06" ) && i + 22 + size_t( bytes[i + 20] | ( bytes[i + 21] << 8 ) ) == bytes.size() )
-		{
-			return true;
-		}
-		if ( i == lowest )
-		{
-			break;
-		}
-	}
-	why = "a zip with no end record";
-	return false;
-}
 
 // --- HUDs (M304) ----------------------------------------------------------------------------------
 
@@ -1640,7 +1631,9 @@ bool ReadChunk( Chunk& chunk, std::string& why )
 			return true;
 		}
 		case ChunkKind::Pack:
-			return ReadPack( chunk.bytes, why );
+			// (M305: nothing of an item goes through a Godot loader any more.)
+			why = "a Godot pack: items carry none since M305 (publish it again)";
+			return false;
 		case ChunkKind::Hud:
 		{
 			Hud hud;
@@ -1808,6 +1801,8 @@ const char* PartKindName( PartKind kind )
 			return "rules";
 		case PartKind::Player:
 			return "player";
+		case PartKind::Link:
+			return "link";
 	}
 	return "?";
 }
@@ -2001,6 +1996,12 @@ bool Read( const uint8_t* data, size_t size, Item& out, std::string& why )
 													 ( part.drawMaterial != kNoChunk && isMaterial( part.drawMaterial ) == false ) ) )
 			{
 				return fail( chunk.name + ": " + part.name + "'s draw pass names a chunk of another kind" );
+			}
+			if ( part.kind == PartKind::Link && std::none_of( out.chunks.begin(), out.chunks.end(), [&]( const Chunk& c ) {
+					 return c.kind == ChunkKind::Look && c.name == part.linkScene;
+				 } ) )
+			{
+				return fail( chunk.name + ": " + part.name + "'s scene " + part.linkScene + " is not a look of the item" );
 			}
 			if ( part.kind == PartKind::Rules && std::none_of( out.chunks.begin(), out.chunks.end(), [&]( const Chunk& c ) {
 					 return c.kind == ChunkKind::Sheet && c.name == part.sheet;
@@ -2273,6 +2274,12 @@ std::vector<uint8_t> EncodeLook( const Look& look )
 		else if ( p.kind == PartKind::Rules )
 		{
 			o.Str16( p.sheet );
+		}
+		else if ( p.kind == PartKind::Link )
+		{
+			o.Str8( p.linkMotion );
+			o.Str16( p.linkScene );
+			o.Str8( p.linkFrom );
 		}
 		else if ( p.kind == PartKind::Player )
 		{

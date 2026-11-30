@@ -13,6 +13,7 @@
 #include "item_format.h"
 
 #include <godot_cpp/classes/node.hpp>
+#include <godot_cpp/classes/audio_stream_wav.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
@@ -40,8 +41,6 @@ public:
 	godot::String get_chunk_sha256( int index ) const;
 	// A chunk by its kind and name; -1 when the item has none.
 	int find_chunk( const godot::String& kind, const godot::String& name ) const;
-	// Writes a chunk's bytes to a file (the pack, to mount it): "" or why not.
-	godot::String write_chunk( int index, const godot::String& path ) const;
 	// What it holds, in words (cb_item dump's).
 	godot::String describe() const;
 
@@ -54,7 +53,7 @@ public:
 	// the Godot pack at `pack` inside ("": none), and writes it to `out` after reading it back with the
 	// reader and comparing each look with its scene. {"error": why not ("" when written), "left_out":
 	// what of the scenes is not cooked (their looks are not complete), "looks": how many}.
-	static godot::Dictionary cook( const godot::String& project, const godot::String& mod, const godot::String& pack, const godot::String& out );
+	static godot::Dictionary cook( const godot::String& project, const godot::String& mod, const godot::String& out );
 	// The nodes of a scene the items cooked whole (M302: the world's reactions, presentation.gd);
 	// null: none, the scene is loaded as before.
 	static godot::Node* build_scene( const godot::String& path );
@@ -77,6 +76,15 @@ public:
 	// { built: the HUD's nodes (the caller's to free), controls, styles, differences: where the built
 	// one is not the scene, left_out: why it is not cooked }.
 	static godot::Dictionary cook_hud( godot::Node* root );
+	// What the opened items hold (M305: what the game listed in the mounted packs): the cooked scenes
+	// (looks and HUDs) whose res:// paths start with `prefix`; the simulation files likewise
+	// (res://items/: the item kinds' cfgs) and one's text.
+	static godot::PackedStringArray cooked_scenes( const godot::String& prefix );
+	static godot::PackedStringArray cooked_files( const godot::String& prefix );
+	static godot::String cooked_text( const godot::String& path );
+	// A WAV file's bytes as the game plays them (M305, for checks): read by the item reader, its samples
+	// handed to Godot as an AudioStreamWAV (no WAV file reaches Godot's parser). Null when refused.
+	static godot::Ref<godot::AudioStreamWAV> sound_of_wav( const godot::PackedByteArray& wav );
 	static void advance( godot::Node* drawn, double seconds );
 	static godot::Dictionary probe_part( godot::Node* drawn, const godot::String& path );
 

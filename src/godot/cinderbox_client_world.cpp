@@ -333,7 +333,8 @@ std::shared_ptr<const CharacterLook> CinderboxClient::LookOf( const present::Vis
 	if ( character != nullptr && character->folder.is_empty() == false )
 	{
 		String scene = character->folder + String( "character.tscn" );
-		if ( ragdoll && ResourceLoader::get_singleton()->exists( character->folder + String( "ragdoll.tscn" ) ) )
+		if ( ragdoll && ( cooked_looks::Has( character->folder + String( "ragdoll.tscn" ) ) ||
+						  ResourceLoader::get_singleton()->exists( character->folder + String( "ragdoll.tscn" ) ) ) )
 		{
 			scene = character->folder + String( "ragdoll.tscn" );
 		}
@@ -475,6 +476,21 @@ Node3D* CinderboxClient::CreateNode( uint64_t visual, const present::Visual& v )
 				drawn->Setup( look );
 				drawn->set_meta( "cb_carried", look->InCarriedFrame() ); // (SceneInCarriedFrame's)
 				node = drawn;
+			}
+		}
+	}
+	// A map template's visual a mod's item brings (M305: the chest): built from its cooked look.
+	if ( node == nullptr && v.templateIndex < m_frame.templateVisuals.size() )
+	{
+		const std::string& visual = m_frame.templateVisuals[v.templateIndex];
+		const String path = m_prefabDir.path_join( String::utf8( visual.c_str() ) + String( ".tscn" ) );
+		if ( visual.empty() == false && visual[0] != '#' && cooked_looks::Has( path ) )
+		{
+			Node* built = cooked_looks::Build( path );
+			node = Object::cast_to<Node3D>( built );
+			if ( node == nullptr && built != nullptr )
+			{
+				memdelete( built );
 			}
 		}
 	}
@@ -620,11 +636,16 @@ std::shared_ptr<const AnimGraph> CinderboxClient::ServerGraph( const anim::AnimS
 
 namespace
 {
-// A folder's baked files (from a mounted item), read for anim::AnimSet::Load.
+// A folder's baked files, read for anim::AnimSet::Load: an item's (M305: its cooked files; no pack is
+// mounted), else the game's own.
 anim::FileReader ReadFrom( const String& folder )
 {
 	return [folder]( const std::string& file, std::string& bytes ) {
 		String path = folder + String::utf8( file.c_str() );
+		if ( cooked_looks::File( path, bytes ) )
+		{
+			return true;
+		}
 		if ( FileAccess::file_exists( path ) == false )
 		{
 			return false;
@@ -724,7 +745,7 @@ String CinderboxClient::use_characters()
 		{
 			problem = String::utf8( ( "character " + ToStd( name ) + ": " + error ).c_str() );
 		}
-		else if ( ResourceLoader::get_singleton()->exists( folder + "character.tscn" ) == false )
+		else if ( cooked_looks::Has( folder + "character.tscn" ) == false && ResourceLoader::get_singleton()->exists( folder + "character.tscn" ) == false )
 		{
 			problem = "character " + name + " has no " + folder + "character.tscn";
 		}

@@ -43,13 +43,6 @@ std::vector<uint8_t> SampleWav( uint32_t milliseconds )
 	return out;
 }
 
-std::vector<uint8_t> EmptyZip()
-{
-	std::vector<uint8_t> zip( 22, 0 );
-	std::memcpy( zip.data(), "PK\x05\x06", 4 );
-	return zip;
-}
-
 Item SampleItem( const std::vector<uint8_t>& ozz )
 {
 	Item item;
@@ -246,7 +239,15 @@ Item SampleItem( const std::vector<uint8_t>& ozz )
 	on.transitions = { 1, 1 };
 	burst.tracks.push_back( on );
 	player.animations.push_back( burst );
-	effect.parts = { effectRoot, sparks, flash, rules, player };
+	// A link look (M305: the grapple's rope): the sample's hook draws the effect itself as its line.
+	Part link;
+	link.kind = PartKind::Link;
+	link.name = "Rope";
+	link.parent = 0;
+	link.linkMotion = "sample.hook/Use";
+	link.linkScene = "res://vfx/sparks.tscn";
+	link.linkFrom = "RightHand";
+	effect.parts = { effectRoot, sparks, flash, rules, player, link };
 	Chunk effectChunk;
 	effectChunk.kind = ChunkKind::Look;
 	effectChunk.name = "res://vfx/sparks.tscn";
@@ -259,11 +260,12 @@ Item SampleItem( const std::vector<uint8_t>& ozz )
 	sound.bytes = SampleWav( 100 );
 	item.chunks.push_back( std::move( sound ) );
 
-	Chunk pack;
-	pack.kind = ChunkKind::Pack;
-	pack.name = "pack.zip";
-	pack.bytes = EmptyZip();
-	item.chunks.push_back( std::move( pack ) );
+	// (No pack since M305: a sound in its place keeps the chunks' indices.)
+	Chunk second;
+	second.kind = ChunkKind::Sound;
+	second.name = "assets/sfx/hit2.wav";
+	second.bytes = SampleWav( 50 );
+	item.chunks.push_back( std::move( second ) );
 
 	// A HUD (M304): a layer, a panel with its style, a label of a field with its settings, a binding
 	// that shows the panel, and the sheet's rules.

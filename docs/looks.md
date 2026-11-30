@@ -220,8 +220,8 @@ no Godot loader reading it): `CanvasLayer`, `Control`, `Label`, `Panel`, `PanelC
 `ProgressBar`, `TextureRect`, `ColorRect`, the nodes below, a `CbRules` sheet and `CbPromptLabel`;
 styles as `StyleBoxFlat`, text as `LabelSettings` (no font of its own yet). Their layout, colours,
 sizes and texts are fields of a fixed list (`item_format.cpp`, `kControlFields`): what a scene sets
-outside it (a `Button`, a tooltip, a font, a script) is said at publish, and that HUD comes from the
-mod's pack until M305. Each cooked HUD is built again at publish and compared with its scene,
+outside it (a `Button`, a tooltip, a font, a script) stops the publish, said (since M305 an item
+carries no pack to fall back on). Each cooked HUD is built again at publish and compared with its scene,
 property by property.
 
 | Node | Does |

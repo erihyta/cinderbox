@@ -84,8 +84,8 @@ enum class ChunkKind : uint8_t
 	Material = 5, // a StandardMaterial3D's fields, from a fixed list (E4)
 	Look = 6,	  // a scene's parts: a tree of kinds from a fixed list, each with its fields (E7)
 	Sound = 7,	  // a WAV file, whole (E2: Godot reads it, after the header is checked here)
-	Pack = 8,	  // a Godot pack (zip) of what is not cooked yet, named pack.zip (M299 to M305: the game
-				  // mounts it after its check_mod, as it mounted the whole item before)
+	Pack = 8,	  // a Godot pack (zip) of what was not cooked yet (M299 to M304): refused since M305, when
+				  // nothing of an item goes through a Godot loader
 	Hud = 9,	  // a HUD scene: controls of a fixed list, each with its fields (E6, M304)
 };
 const char* ChunkKindName( ChunkKind kind );
@@ -255,6 +255,7 @@ enum class PartKind : uint8_t
 	Light = 6,	 // an OmniLight3D or a SpotLight3D (M302)
 	Rules = 7,	 // a CbRules: its sheet, by its path (a sheet chunk of the item) (M302)
 	Player = 8,	 // an AnimationPlayer and its animations' value tracks (M302)
+	Link = 9,	 // a CbLinkLook: what a motion's line looks like (its motion, its scene, the socket it starts at) (M305)
 };
 
 // An emitter's gradient (its colour over its life) and curve (its scale over its life) (M302).
@@ -329,6 +330,9 @@ struct Part
 	// Player: the part its tracks' paths start at, and its animations.
 	int16_t playerRoot = -1;
 	std::vector<Animation> animations;
+	// Link (M305): the motion whose line it draws ("set/Motion", "": any), its scene (res://...tscn,
+	// a look of the item) and the socket it starts at ("": the chest).
+	std::string linkMotion, linkScene, linkFrom;
 	bool operator==( const Part& ) const = default;
 };
 inline constexpr uint16_t kNoChunk = 0xFFFF;
@@ -424,6 +428,9 @@ struct Sound
 	uint32_t rate = 44100;
 	uint16_t bitsPerSample = 16;
 	uint32_t milliseconds = 0;
+	// Where its samples are in the chunk (M305: they are what the game gives Godot, no WAV file).
+	uint32_t dataOffset = 0;
+	uint32_t dataBytes = 0;
 	bool operator==( const Sound& ) const = default;
 };
 

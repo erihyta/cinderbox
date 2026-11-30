@@ -34,6 +34,8 @@
 
 #include <map>
 #include <memory>
+#include <godot_cpp/classes/audio_stream_wav.hpp>
+
 #include <string>
 
 namespace cb::anim
@@ -114,6 +116,10 @@ godot::PackedStringArray CompareLook( godot::Node* root, const ItemLook& look, b
 
 // The cooked looks of the workshop items the game opened (CbItemFile.add_looks), by their scenes'
 // paths: a later item's takes an earlier one's place, as its pack's files do.
+// A cooked sound's samples as Godot plays them (M305): the reader found them in the WAV; Godot gets the
+// samples (16 or 8 bits; 24 bits and float made 16), never the file.
+godot::Ref<godot::AudioStreamWAV> StreamOfSound( const cb::item::Item& item, size_t chunk );
+
 namespace cooked_looks
 {
 // The item's looks, but those of the scenes in `skip` (a player's own mod replaces them: its
@@ -126,6 +132,14 @@ std::shared_ptr<const ItemLook> Find( const godot::String& scene );
 bool FindChunk( const godot::String& scene, std::shared_ptr<const cb::item::Item>& item, size_t& chunk,
 				std::shared_ptr<CookedResources>& resources );
 // (Sound, SheetText, Build: cue_cooked.h, for the cue nodes.)
+// A simulation file or an ozz archive of the items, by its res:// path (M305: what the game read from
+// a mounted pack: a character's, an animation pack's). False: none.
+bool File( const godot::String& path, std::string& bytes );
+// The items' files whose paths start with `prefix` (res://items/: their kinds).
+godot::PackedStringArray FileNames( const godot::String& prefix );
+// Whether a scene is cooked (a look or a HUD), and the cooked scenes whose paths start with `prefix`.
+bool Has( const godot::String& scene );
+godot::PackedStringArray Scenes( const godot::String& prefix );
 // (Before Godot goes: the looks hold its resources.)
 void Clear();
 } // namespace cooked_looks

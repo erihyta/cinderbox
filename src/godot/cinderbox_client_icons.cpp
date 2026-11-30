@@ -65,8 +65,10 @@ Ref<Texture2D> CinderboxClient::IconOfKind( const std::string& kind )
 		return icon.texture;
 	}
 	auto look = m_itemLooks.find( kind );
-	Ref<PackedScene> scene = look != m_itemLooks.end() ? LoadScene( look->second ) : Ref<PackedScene>();
-	auto* root = scene.is_valid() ? Object::cast_to<Node3D>( cue::Instantiate( scene ) ) : nullptr;
+	// Its cooked look's nodes (M305: no item's scene is loaded); else the scene (the game's own).
+	Node* built = look != m_itemLooks.end() ? cooked_looks::Build( look->second ) : nullptr;
+	Ref<PackedScene> scene = built == nullptr && look != m_itemLooks.end() ? LoadScene( look->second ) : Ref<PackedScene>();
+	auto* root = Object::cast_to<Node3D>( built != nullptr ? built : scene.is_valid() ? cue::Instantiate( scene ) : nullptr );
 	if ( root == nullptr )
 	{
 		icon.failed = true;

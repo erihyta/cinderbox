@@ -6,9 +6,9 @@ extends SceneTree
 ## (Three empty folders: it writes made-up items into the store and fetches, subscribes and trims
 ## them.) Each item is missing, then in the store, fetched a piece at a time into the cache, kept by
 ## subscribing; a file whose content is not its hash is refused; the cache is trimmed by age and by
-## size, the least recently used first. And a cooked item (M299: the melee mod's project, cooked with
-## a small pack): read by the item reader, its pack written where it is mounted from, as it was
-## cooked; one damaged, or cooked as another mod, is refused. Exit code 0 when everything held.
+## size, the least recently used first. And a cooked item (M299: the melee mod's project): read by
+## the item reader and used, with no pack (M305); one damaged, or cooked as another mod, or an old
+## pack, is refused. Exit code 0 when everything held.
 
 const Workshop := preload("res://workshop.gd")
 const WorkshopFetch := preload("res://workshop_fetch.gd")
@@ -101,19 +101,12 @@ func _initialize() -> void:
 	quit(0 if _failures == 0 else 1)
 
 
-## A cooked item in the store, as Publish makes one: fetched, read, its pack unpacked.
+## A cooked item in the store, as Publish makes one: fetched, read and used, no pack (M305).
 func _check_cooked() -> void:
 	var project := ProjectSettings.globalize_path("res://").path_join("../server_mods/melee/client").simplify_path()
-	var pack := Workshop.cache().path_join("made_pack.zip")
-	var zip := ZIPPacker.new()
-	zip.open(pack)
-	zip.start_file("prefabs/a.txt")
-	zip.write_file("a pack's file".to_utf8_buffer())
-	zip.close_file()
-	zip.close()
 	var cooked := Workshop.cache().path_join("made.cbitem")
-	var problem: String = CbItemFile.cook(project, "melee", pack, cooked)["error"]
-	_check("a project cooked with its pack", problem == "")
+	var problem: String = CbItemFile.cook(project, "melee", cooked)["error"]
+	_check("a project cooked", problem == "")
 	var sha := FileAccess.get_sha256(cooked)
 	var stored := Workshop.path_of(Workshop.store_folder(), "melee", sha)
 	DirAccess.make_dir_recursive_absolute(stored.get_base_dir())
@@ -124,19 +117,24 @@ func _check_cooked() -> void:
 	print("    %s" % item.describe().strip_edges().replace("\n", "\n    "))
 	_check("with what the server reads", item.find_chunk("simcfg", "items/melee.bat.cfg") >= 0
 		and item.find_chunk("sheet", "res://prefabs/bat.cbsheet") >= 0)
-	var unpacked: Dictionary = Workshop.unpack("melee", sha, Workshop.find_item("melee", sha))
-	_check("its pack unpacked where it is mounted from", unpacked["error"] == "" and unpacked["pack"] == Workshop.pack_path("melee", sha)
-		and FileAccess.get_sha256(unpacked["pack"]) == FileAccess.get_sha256(pack))
-	var reader := ZIPReader.new()
-	_check("... a zip of what was packed", reader.open(unpacked["pack"]) == OK and reader.get_files().has("prefabs/a.txt"))
-	reader.close()
-	_check("cooked as another mod: refused", String(Workshop.unpack("sword", sha, Workshop.find_item("melee", sha))["error"]).contains("melee"))
-	# A byte changed: the reader says what (the chunk's hash), and nothing is unpacked.
+	_check("and no pack (M305)", item.find_chunk("pack", "pack.zip") < 0)
+	_check("used: its looks and files kept for the game", Workshop.use("melee", Workshop.find_item("melee", sha)) == ""
+		and CbItemFile.cooked_files("res://items/").has("res://items/melee.bat.cfg")
+		and CbItemFile.cooked_text("res://items/melee.bat.cfg").contains("scene res://prefabs/bat.tscn"))
+	_check("cooked as another mod: refused", Workshop.use("sword", Workshop.find_item("melee", sha)).contains("melee"))
+	# A byte changed: the reader says what (the chunk's hash), and nothing of it is used.
 	var bytes := FileAccess.get_file_as_bytes(cooked)
 	bytes[bytes.size() - 30] ^= 1
 	var damaged := Workshop.cache().path_join("damaged.cbitem")
 	FileAccess.open(damaged, FileAccess.WRITE).store_buffer(bytes)
-	var refused: Dictionary = Workshop.unpack("melee", "0".repeat(64), damaged)
-	print("    \"%s\"" % refused["error"])
-	_check("a damaged item: refused, nothing unpacked", String(refused["error"]).contains("hash") and refused["pack"] == "")
-	_check("an old pack (a zip): refused", String(Workshop.unpack("melee", "0".repeat(64), pack)["error"]).contains("CBIT"))
+	var refused := Workshop.use("melee", damaged)
+	print("    \"%s\"" % refused)
+	_check("a damaged item: refused", refused.contains("hash"))
+	var pack := Workshop.cache().path_join("made_pack.zip")
+	var zip := ZIPPacker.new()
+	zip.open(pack)
+	zip.start_file("prefabs/a.txt")
+	zip.write_file("a pack's file".to_utf8_buffer())
+	zip.close_file()
+	zip.close()
+	_check("an old pack (a zip): refused", Workshop.use("melee", pack).contains("CBIT"))

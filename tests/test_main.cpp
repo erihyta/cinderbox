@@ -5108,8 +5108,8 @@ void TestItemFormat()
 		}
 	}
 	CHECK( same );
-	// (Parts: the looks' 14 and the HUD's 5 controls, M304.)
-	CHECK( read.budgets.triangles == 12 && read.budgets.vertices == 24 && read.budgets.parts == 19 && read.budgets.soundMilliseconds == 100 );
+	// (Parts: the looks' 15, the effect's link among them (M305), and the HUD's 5 controls, M304.)
+	CHECK( read.budgets.triangles == 12 && read.budgets.vertices == 24 && read.budgets.parts == 20 && read.budgets.soundMilliseconds == 149 );
 	std::printf( "    the sample: %zu bytes, %zu chunks (an ozz clip of %zu bytes among them); read back the same\n", bytes.size(), read.chunks.size(), ozz.size() );
 
 	// Mistakes, one each: what is changed (in the item, then written; or in its bytes), and what the
@@ -5283,9 +5283,17 @@ void TestItemFormat()
 		{ "a sound of ADPCM", [&]( Item& i ) { chunkOf( i, ChunkKind::Sound ).bytes[20] = 0x11; }, {}, "PCM" },
 		{ "a sound of 61 s", [&]( Item& i ) { chunkOf( i, ChunkKind::Sound ).bytes = SampleWav( 61000 ); }, {}, "longer than 60 s" },
 		{ "an ozz that is not one", [&]( Item& i ) { chunkOf( i, ChunkKind::Ozz ).bytes.assign( 64, 7 ); }, {}, "not an ozz" },
-		{ "a pack that is not a zip", [&]( Item& i ) { chunkOf( i, ChunkKind::Pack ).bytes.assign( 64, 7 ); }, {}, "not a zip" },
-		{ "a zip that ends wrong", [&]( Item& i ) { chunkOf( i, ChunkKind::Pack ).bytes.push_back( 0 ); }, {}, "no end record" },
-		{ "a pack by another name", [&]( Item& i ) { chunkOf( i, ChunkKind::Pack ).name = "more.zip"; }, {}, "its name" },
+		{ "a Godot pack (M305)", [&]( Item& i ) {
+			 Chunk pack;
+			 pack.kind = ChunkKind::Pack;
+			 pack.name = "pack.zip";
+			 pack.bytes.assign( 22, 0 );
+			 i.chunks.push_back( pack );
+		 },
+		  {}, "Godot pack" },
+		{ "a link to a scene not in the item", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[5].linkScene = "res://vfx/gone.tscn"; } ); }, {}, "not a look of the item" },
+		{ "a link to a scene that climbs", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[5].linkScene = "res://../x.tscn"; } ); }, {}, "its motion, its scene" },
+		{ "a link from a socket with a slash", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[5].linkFrom = "A/B"; } ); }, {}, "its motion, its scene" },
 		{ "a control of a kind not listed", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[1].kind = 99; } ); }, {}, "a kind the list does not have" },
 		{ "a control field not listed", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[1].fields.push_back( { 999, { 1 } } ); } ); }, {}, "control field the list" },
 		{ "a text that is not UTF-8", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[2].fields[1].text = "\xFF\xFE"; } ); }, {}, "a text (UTF-8" },
@@ -5391,19 +5399,23 @@ void TestItemCook()
 		}
 		CHECK( names.count( want ) == 1 );
 	}
-	// No project: said. A pack added: the item's last chunk, a zip; one that is not a zip: refused.
+	// No project: said. A pack (M299 to M304): refused since M305, whatever it holds.
 	Item none;
 	std::string why;
 	CHECK( CookFolder( ( root / "no_such_project" ).string(), "none", none, why ) == false && why.find( "no project" ) != std::string::npos );
 	Item melee;
 	std::vector<uint8_t> file;
 	CHECK( CookFolder( ( root / "server_mods" / "melee" / "client" ).string(), "melee", melee, why ) );
-	AddPack( melee, EmptyZip() );
 	Item read;
-	CHECK( Cook( melee, file, why, &read ) && read.chunks.back().kind == ChunkKind::Pack && read.chunks.back().name == "pack.zip" );
-	AddPack( melee, { 'n', 'o', 't', ' ', 'a', ' ', 'z', 'i', 'p' } );
-	CHECK( Cook( melee, file, why ) == false && file.empty() && why.find( "would be refused" ) != std::string::npos );
-	std::printf( "    a second pack: %s\n", why.c_str() );
+	CHECK( Cook( melee, file, why, &read ) &&
+		   std::none_of( read.chunks.begin(), read.chunks.end(), []( const Chunk& c ) { return c.kind == ChunkKind::Pack; } ) );
+	Chunk pack;
+	pack.kind = ChunkKind::Pack;
+	pack.name = "pack.zip";
+	pack.bytes.assign( 22, 0 );
+	melee.chunks.push_back( pack );
+	CHECK( Cook( melee, file, why ) == false && file.empty() && why.find( "Godot pack" ) != std::string::npos );
+	std::printf( "    a pack: %s\n", why.c_str() );
 }
 
 void TestItemMutations()
