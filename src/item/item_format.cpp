@@ -1524,7 +1524,9 @@ bool ReadHud( const std::vector<uint8_t>& bytes, Hud& hud, std::string& why )
 		for ( const FieldValue& v : c.fields )
 		{
 			const FieldSpec* spec = FieldOf( FieldKind::Control, v.field );
-			const size_t index = size_t( v.numbers[0] );
+			// (A resource's index: a whole number in [0, kMaxHudResources], its spec's range; any other
+			// field's numbers are not indices and may be negative.)
+			const size_t index = spec->type == kStyle || spec->type == kLabelSettings ? size_t( v.numbers[0] ) : 0;
 			if ( spec->type == kStyle && ( index >= hud.resources.size() || hud.resources[index].kind != HudResource::kStyleBoxFlat ) )
 			{
 				why = which + spec->name + " names no style box of the HUD";

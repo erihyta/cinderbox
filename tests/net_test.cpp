@@ -9126,7 +9126,9 @@ void TestHybridLossy()
 					 s.inputRepeats );
 		// (The loss the server counts includes inputs that came too late: on a slow CI runner more.)
 		CHECK( kTimingChecks == false || ( s.lossPerMille >= 5 && s.lossPerMille <= 80 ) );
-		CHECK( kTimingChecks == false || ( s.inputRepeats >= 4 && s.inputRepeats <= 5 ) );
+		// (As many as that loss asks: 4 or 5 at 3%; a slow runner's 6%, 6, which the loss bound above
+		// allows. M304.1: a fixed 4 or 5 failed on Windows runners when they counted 6%.)
+		CHECK( kTimingChecks == false || ( s.inputRepeats >= 4 && s.inputRepeats <= net::InputRepeats( 80, 12 ) ) );
 	}
 	for ( Bot& b : h.bots )
 	{
