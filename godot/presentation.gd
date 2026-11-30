@@ -28,16 +28,18 @@ func _init(owner: Node) -> void:
 
 
 func load_reactions() -> void:
+	# The items' (M305: their cooked looks, built by our code) and the game's own (its pack's).
 	var names := []
+	for path in CbItemFile.cooked_scenes("res://vfx/reactions"):
+		names.append(String(path).get_file())
 	for file in DirAccess.get_files_at("res://vfx"):
 		# Exported games list resources under their remapped names.
-		var clean: String = file.trim_suffix(".remap")
-		if clean.begins_with("reactions") and (clean.ends_with(".tscn") or clean.ends_with(".scn")):
+		var clean: String = file.trim_suffix(".remap").replace(".scn", ".tscn")
+		if clean.begins_with("reactions") and clean.ends_with(".tscn") and not names.has(clean):
 			names.append(clean)
 	names.sort()
 	for file in names:
-		# Built from the items' cooked look of it (M302); else the scene, checked first.
-		var reactions: Node = CbItemFile.build_scene("res://vfx/%s" % file.trim_suffix(".remap").replace(".scn", ".tscn"))
+		var reactions: Node = CbItemFile.build_scene("res://vfx/%s" % file)
 		if reactions == null:
 			var scene := ResourceLoader.load("res://vfx/%s" % file, "PackedScene", ResourceLoader.CACHE_MODE_REPLACE) as PackedScene
 			if scene == null:
@@ -50,29 +52,31 @@ func load_reactions() -> void:
 	load_item_kinds()
 
 
-## Items: every res://items/<kind>.cfg (baked from a scene whose root is a CbItem) says which scene
-## that kind is drawn as, what it is called and how it sits in first person.
+## Items: every items/<kind>.cfg of the items (baked from a scene whose root is a CbItem; M305: read
+## from the cooked items, not a pack) says which scene that kind is drawn as, what it is called and how
+## it sits in first person.
 func load_item_kinds() -> void:
 	var kinds := []
 	_kind_huds.clear()
-	if DirAccess.dir_exists_absolute("res://items"):
-		for file in DirAccess.get_files_at("res://items"):
-			if file.ends_with(".cfg"):
-				var kind: String = file.trim_suffix(".cfg")
-				var config := FileAccess.get_file_as_string("res://items/%s" % file)
-				game.client.add_item(kind, config)
-				kinds.append(kind)
-				# Its own HUD ("hud <scene>", "hudshows hand|carried"): shown by update_kind_huds.
-				var hud := ""
-				var carried := false
-				for line in config.split("\n"):
-					var words := line.strip_edges().split(" ", false)
-					if words.size() == 2 and words[0] == "hud":
-						hud = words[1]
-					elif words.size() == 2 and words[0] == "hudshows":
-						carried = words[1] == "carried"
-				if hud != "":
-					_kind_huds[kind] = {"scene": hud, "carried": carried, "node": null}
+	for path in CbItemFile.cooked_files("res://items/"):
+		var file := String(path).get_file()
+		if not file.ends_with(".cfg"):
+			continue
+		var kind: String = file.trim_suffix(".cfg")
+		var config := CbItemFile.cooked_text(path)
+		game.client.add_item(kind, config)
+		kinds.append(kind)
+		# Its own HUD ("hud <scene>", "hudshows hand|carried"): shown by update_kind_huds.
+		var hud := ""
+		var carried := false
+		for line in config.split("\n"):
+			var words := line.strip_edges().split(" ", false)
+			if words.size() == 2 and words[0] == "hud":
+				hud = words[1]
+			elif words.size() == 2 and words[0] == "hudshows":
+				carried = words[1] == "carried"
+		if hud != "":
+			_kind_huds[kind] = {"scene": hud, "carried": carried, "node": null}
 	kinds.sort()
 	print("items: ", kinds, "" if _kind_huds.is_empty() else ", with their own HUDs: %s" % ", ".join(_kind_huds.keys()))
 
@@ -87,10 +91,13 @@ func reload() -> void:
 	for node in item_huds:
 		node.queue_free()
 	item_huds.clear()
+	# The items' HUDs (M305: their cooked HUDs) and any of the game's own.
 	var names := []
+	for path in CbItemFile.cooked_scenes("res://ui/hud_"):
+		names.append(String(path).get_file())
 	for file in DirAccess.get_files_at("res://ui"):
 		var clean: String = file.trim_suffix(".remap")
-		if clean.begins_with("hud_") and clean.ends_with(".tscn"):
+		if clean.begins_with("hud_") and clean.ends_with(".tscn") and not names.has(clean):
 			names.append(clean)
 	names.sort()
 	for file in names:

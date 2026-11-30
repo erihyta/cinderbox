@@ -66,10 +66,18 @@ void InitializeCinderbox( ModuleInitializationLevel level )
 		}
 		cb::cue::SetMoveParameterNames( names );
 	}
-	// A sheet's "uses res://..." (M289): the project's (or a pack's) file.
+	// A sheet's "uses res://..." (M289): an item's cooked sheet (M305: no pack is mounted), else the
+	// project's file.
 	{
 		cb::sheet::SetSheetLoader( []( const std::string& path, std::string& text ) {
 			const godot::String file = godot::String::utf8( path.c_str() );
+			godot::String cooked;
+			if ( cb::gd::cooked_looks::SheetText( file, cooked ) )
+			{
+				const godot::CharString utf8 = cooked.utf8();
+				text.assign( utf8.get_data(), size_t( utf8.length() ) );
+				return true;
+			}
 			if ( file.begins_with( "res://" ) == false || godot::FileAccess::file_exists( file ) == false )
 			{
 				return false;

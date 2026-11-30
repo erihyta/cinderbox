@@ -19,9 +19,6 @@ namespace cb::item
 // not a folder, or a file cannot be read.
 bool CookFolder( const std::string& dir, const std::string& mod, Item& out, std::string& why );
 
-// A Godot pack's bytes as the item's pack chunk (pack.zip): what is not cooked yet, until M305.
-void AddPack( Item& item, std::vector<uint8_t> bytes );
-
 // The item's file: written (Write), then read back by the reader (Read: the cooker cannot write
 // what a game refuses). False and why then; `read`, when given, gets what was read.
 bool Cook( const Item& item, std::vector<uint8_t>& out, std::string& why, Item* read = nullptr );

@@ -1968,9 +1968,18 @@ void CinderboxClient::UpdateLinks()
 		}
 		if ( rope == nullptr )
 		{
-			// (Checked first, like every scene a pack brings.)
-			Ref<PackedScene> packed = ResourceLoader::get_singleton()->load( look->second.scene, "PackedScene" );
-			rope = Object::cast_to<Node3D>( cue::Instantiate( packed ) );
+			// Built from its cooked look (M305); else the game's own scene, checked first.
+			Node* built = cooked_looks::Build( look->second.scene );
+			if ( built == nullptr )
+			{
+				Ref<PackedScene> packed = ResourceLoader::get_singleton()->load( look->second.scene, "PackedScene" );
+				built = cue::Instantiate( packed );
+			}
+			rope = Object::cast_to<Node3D>( built );
+			if ( rope == nullptr && built != nullptr )
+			{
+				memdelete( built );
+			}
 			if ( rope == nullptr )
 			{
 				return;

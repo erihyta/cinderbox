@@ -578,6 +578,21 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 			part.sheet = Utf8( sheet );
 			moves = moves || RulesDoSomething( rules->SheetText() );
 		}
+		if ( auto* link = Object::cast_to<CbLinkLook>( n ) )
+		{
+			// What a motion's line looks like (M305: the grapple's rope): its motion, its scene (a look
+			// of the item), the socket it starts at.
+			if ( n == root || n->get_child_count() > 0 )
+			{
+				left.push_back( path + String( ": a link look with nodes under it, or at the scene's root" ) );
+				return;
+			}
+			part.kind = item::PartKind::Link;
+			part.linkMotion = Utf8( link->get_motion().strip_edges() );
+			part.linkScene = Utf8( link->get_scene() );
+			part.linkFrom = Utf8( link->get_from().strip_edges() );
+			moves = true;
+		}
 		if ( auto* spatial = Object::cast_to<Node3D>( n ) )
 		{
 			part.visible = spatial->is_visible();
@@ -646,7 +661,7 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 			players.emplace_back( look.parts.size(), player );
 			moves = true;
 		}
-		else if ( Object::cast_to<CbRules>( n ) != nullptr )
+		else if ( Object::cast_to<CbRules>( n ) != nullptr || Object::cast_to<CbLinkLook>( n ) != nullptr )
 		{
 		}
 		else if ( Object::cast_to<Marker3D>( n ) == nullptr && n->get_class() != String( "Node3D" ) && n->get_class() != String( "Node" ) &&
@@ -2064,6 +2079,15 @@ Node* BuildPart( const item::Item& cooked, size_t lookChunk, size_t index, Cooke
 			n = rules;
 			break;
 		}
+		case item::PartKind::Link:
+		{
+			auto* link = memnew( CbLinkLook );
+			link->set_motion( String::utf8( part.linkMotion.c_str() ) );
+			link->set_scene( String::utf8( part.linkScene.c_str() ) );
+			link->set_from( String::utf8( part.linkFrom.c_str() ) );
+			n = link;
+			break;
+		}
 		case item::PartKind::Player:
 		{
 			auto* player = memnew( AnimationPlayer );
@@ -2243,6 +2267,17 @@ PackedStringArray CompareScene( Node* scene, Node* built, const item::Look& look
 				}
 				break;
 			}
+			case item::PartKind::Link:
+			{
+				auto* m = Object::cast_to<CbLinkLook>( x );
+				auto* n = Object::cast_to<CbLinkLook>( y );
+				if ( m == nullptr || n == nullptr || m->get_motion().strip_edges() != n->get_motion() || m->get_scene() != n->get_scene() ||
+					 m->get_from().strip_edges() != n->get_from() )
+				{
+					out.push_back( which + String( "its motion, its scene or its socket" ) );
+				}
+				break;
+			}
 			case item::PartKind::Player:
 			{
 				auto* m = Object::cast_to<AnimationPlayer>( x );
@@ -2288,6 +2323,69 @@ PackedStringArray CompareScene( Node* scene, Node* built, const item::Look& look
 
 // --- The game's cooked looks ----------------------------------------------------------------------
 
+Ref<AudioStreamWAV> StreamOfSound( const item::Item& cooked, size_t chunk )
+{
+	const item::Sound* sound = chunk < cooked.chunks.size() ? std::get_if<item::Sound>( &cooked.chunks[chunk].read ) : nullptr;
+	if ( sound == nullptr )
+	{
+		return Ref<AudioStreamWAV>();
+	}
+	const std::vector<uint8_t>& bytes = cooked.chunks[chunk].bytes;
+	const uint8_t* pcm = bytes.data() + sound->dataOffset;
+	const size_t size = std::min<size_t>( sound->dataBytes, bytes.size() - std::min<size_t>( sound->dataOffset, bytes.size() ) );
+	PackedByteArray data;
+	AudioStreamWAV::Format format = AudioStreamWAV::FORMAT_16_BITS;
+	if ( sound->format == 1 && sound->bitsPerSample == 16 )
+	{
+		data.resize( int64_t( size ) );
+		std::copy( pcm, pcm + size, data.ptrw() );
+	}
+	else if ( sound->format == 1 && sound->bitsPerSample == 8 )
+	{
+		// (A WAV's 8 bits are unsigned; Godot's, signed.)
+		format = AudioStreamWAV::FORMAT_8_BITS;
+		data.resize( int64_t( size ) );
+		uint8_t* out = data.ptrw();
+		for ( size_t k = 0; k < size; ++k )
+		{
+			out[k] = uint8_t( int( pcm[k] ) - 128 );
+		}
+	}
+	else
+	{
+		// 24 bits, or 32-bit float: as 16 bits (Godot plays no other).
+		const size_t width = sound->bitsPerSample / 8;
+		const size_t samples = size / width;
+		data.resize( int64_t( samples * 2 ) );
+		uint8_t* out = data.ptrw();
+		for ( size_t k = 0; k < samples; ++k )
+		{
+			const uint8_t* in = pcm + k * width;
+			int16_t v = 0;
+			if ( sound->format == 1 )
+			{
+				v = int16_t( uint16_t( in[1] ) | uint16_t( in[2] ) << 8 ); // (24 bits: the top two bytes)
+			}
+			else
+			{
+				float f;
+				std::memcpy( &f, in, 4 );
+				f = std::isfinite( f ) ? std::clamp( f, -1.0f, 1.0f ) : 0.0f;
+				v = int16_t( std::lround( f * 32767.0f ) );
+			}
+			out[k * 2] = uint8_t( uint16_t( v ) & 0xFF );
+			out[k * 2 + 1] = uint8_t( uint16_t( v ) >> 8 );
+		}
+	}
+	Ref<AudioStreamWAV> stream;
+	stream.instantiate();
+	stream->set_format( format );
+	stream->set_mix_rate( int32_t( sound->rate ) );
+	stream->set_stereo( sound->channels == 2 );
+	stream->set_data( data );
+	return stream;
+}
+
 namespace cooked_looks
 {
 namespace
@@ -2322,6 +2420,13 @@ std::map<String, std::pair<std::shared_ptr<const item::Item>, size_t>>& Huds()
 	static std::map<String, std::pair<std::shared_ptr<const item::Item>, size_t>> huds;
 	return huds;
 }
+// The items' simulation files and ozz archives (M305: a character's and an animation pack's, which the
+// game read from the mounted pack), by their res:// paths.
+std::map<String, std::pair<std::shared_ptr<const item::Item>, size_t>>& Files()
+{
+	static std::map<String, std::pair<std::shared_ptr<const item::Item>, size_t>> files;
+	return files;
+}
 // The items' sheets' text, by path (what the server compiles too).
 std::map<String, String>& SheetTexts()
 {
@@ -2350,6 +2455,11 @@ void Add( std::shared_ptr<const item::Item> cooked, const PackedStringArray& ski
 		if ( chunk.kind == item::ChunkKind::Hud && skip.has( scene ) == false )
 		{
 			Huds()[scene] = { cooked, i };
+			continue;
+		}
+		if ( chunk.kind == item::ChunkKind::SimCfg || chunk.kind == item::ChunkKind::Ozz )
+		{
+			Files()[String( "res://" ) + scene] = { cooked, i };
 			continue;
 		}
 		if ( chunk.kind != item::ChunkKind::Look || skip.has( scene ) )
@@ -2387,12 +2497,9 @@ Ref<AudioStream> Sound( const String& path )
 	SoundEntry& entry = found->second;
 	if ( entry.stream.is_null() )
 	{
-		// The WAV the reader checked, read by Godot (E2), as samples: no lossy compression.
-		const std::vector<uint8_t>& bytes = entry.item->chunks[entry.chunk].bytes;
-		PackedByteArray buffer;
-		buffer.resize( int64_t( bytes.size() ) );
-		std::copy( bytes.begin(), bytes.end(), buffer.ptrw() );
-		entry.stream = AudioStreamWAV::load_from_buffer( buffer );
+		// Its samples, as the reader found them, handed to Godot as they are (M305: no WAV file reaches
+		// Godot's parser).
+		entry.stream = StreamOfSound( *entry.item, entry.chunk );
 		UtilityFunctions::print( "Cinderbox: ", path, " played from its item's cooked sound" ); // (once a sound)
 	}
 	return entry.stream;
@@ -2442,6 +2549,57 @@ Node* Build( const String& scene )
 	return BuildScene( *cooked, chunk, *resources );
 }
 
+bool File( const String& path, std::string& bytes )
+{
+	auto found = Files().find( path );
+	if ( found == Files().end() )
+	{
+		return false;
+	}
+	const std::vector<uint8_t>& b = found->second.first->chunks[found->second.second].bytes;
+	bytes.assign( b.begin(), b.end() );
+	return true;
+}
+
+PackedStringArray FileNames( const String& prefix )
+{
+	PackedStringArray out;
+	for ( const auto& [path, entry] : Files() )
+	{
+		if ( path.begins_with( prefix ) )
+		{
+			out.push_back( path );
+		}
+	}
+	return out;
+}
+
+bool Has( const String& scene )
+{
+	return Looks().count( scene ) != 0 || Huds().count( scene ) != 0;
+}
+
+PackedStringArray Scenes( const String& prefix )
+{
+	PackedStringArray out;
+	for ( const auto& [path, entry] : Looks() )
+	{
+		if ( path.begins_with( prefix ) )
+		{
+			out.push_back( path );
+		}
+	}
+	for ( const auto& [path, entry] : Huds() )
+	{
+		if ( path.begins_with( prefix ) )
+		{
+			out.push_back( path );
+		}
+	}
+	out.sort();
+	return out;
+}
+
 std::shared_ptr<const ItemLook> Find( const String& scene )
 {
 	auto found = Looks().find( scene );
@@ -2463,6 +2621,7 @@ void Clear()
 	Sounds().clear();
 	SheetTexts().clear();
 	Huds().clear();
+	Files().clear();
 	ClearHudDefaults();
 	FreshSlot().unref();
 	LetGoOfFreshest();

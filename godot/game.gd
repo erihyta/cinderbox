@@ -518,27 +518,17 @@ func _load_items() -> bool:
 		var mod := path.get_base_dir().get_file()
 		if _loaded_items.has(sha):
 			continue
-		# A cooked item (M299): read by the item reader first; its pack (what is not cooked yet) is
-		# what is mounted, after the same check as before.
-		var unpacked: Dictionary = Workshop.unpack(mod, sha, path, _restyled())
-		if String(unpacked["error"]) != "":
-			_refuse("Workshop item %s was refused: %s" % [mod, unpacked["error"]])
-			return false
-		var pack := String(unpacked["pack"])
-		var problem: String = Boot.check_mod(pack) if pack != "" else ""
+		# A cooked item: read by the item reader and used from what it holds (M305: nothing of it
+		# goes through a Godot loader; it carries no pack).
+		var problem := Workshop.use(mod, path, _restyled())
 		if problem != "":
 			_refuse("Workshop item %s was refused: %s" % [mod, problem])
 			return false
-		if pack != "" and not ProjectSettings.load_resource_pack(pack, true):
-			_refuse("Workshop item %s could not be loaded" % mod)
-			return false
-		# The same mod's item from before: this one took its files' places. What was already
-		# loaded from them is loaded again.
+		# The same mod's item from before: this one took its looks' places (drawn again below).
 		for old in _loaded_items.keys():
 			if _loaded_items[old] == mod:
 				_loaded_items.erase(old)
 				replaced = true
-				_refresh_loaded(pack)
 		_loaded_items[sha] = mod
 		added = true
 		print("workshop item loaded: %s/%s" % [mod, path.get_file()])
@@ -580,17 +570,6 @@ func _restyled() -> PackedStringArray:
 
 ## A pack was loaded over an older one of the same mod: Godot keeps what it loaded from the old
 ## files, so every resource of the pack that is in its cache is loaded again in place.
-func _refresh_loaded(pack: String) -> void:
-	var zip := ZIPReader.new()
-	if zip.open(pack) != OK:
-		return
-	for file in zip.get_files():
-		var path := "res://" + String(file).trim_suffix(".remap").trim_suffix(".import")
-		if ResourceLoader.has_cached(path):
-			ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE_DEEP)
-	zip.close()
-
-
 ## The connection watcher leaves with this reason.
 func _refuse(reason: String) -> void:
 	_refused = reason

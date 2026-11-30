@@ -9,7 +9,8 @@
 param(
 	[Parameter(Mandatory = $true)][string]$Project,
 	[string]$Output = "",
-	[string]$Godot = ""
+	[string]$Godot = "",
+	[switch]$NoPack # (publish_mod.ps1's: imported, baked and checked, no pack written: M305)
 )
 
 $ErrorActionPreference = "Stop"
@@ -87,6 +88,10 @@ $checkNames = Join-Path $root "godot\addons\cinderbox_maps\check_names.gd"
 if (Test-Path $checkNames) {
 	& $Godot --headless --path $Project --script $checkNames
 	if ($LASTEXITCODE -ne 0) { throw "a scene names something no mod declares (see above)" }
+}
+if ($NoPack) {
+	Write-Host "imported, baked and checked $name (no pack: the item is cooked from the project)"
+	return
 }
 & $Godot --headless --path $Project --export-pack "Mod" $Output
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Output)) { throw "export failed" }

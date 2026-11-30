@@ -158,12 +158,6 @@ int CbItemFile::find_chunk( const String& kind, const String& name ) const
 	return -1;
 }
 
-String CbItemFile::write_chunk( int index, const String& path ) const
-{
-	const cb::item::Chunk* chunk = Chunk( index );
-	return chunk != nullptr ? WriteFile( path, chunk->bytes.data(), chunk->bytes.size() ) : String( "no such chunk" );
-}
-
 String CbItemFile::describe() const
 {
 	return FromUtf8( cb::item::Describe( m_item ) );
@@ -367,6 +361,41 @@ Dictionary CbItemFile::cook_hud( Node* root )
 	return out;
 }
 
+PackedStringArray CbItemFile::cooked_scenes( const String& prefix )
+{
+	return cooked_looks::Scenes( prefix );
+}
+
+PackedStringArray CbItemFile::cooked_files( const String& prefix )
+{
+	return cooked_looks::FileNames( prefix );
+}
+
+Ref<AudioStreamWAV> CbItemFile::sound_of_wav( const PackedByteArray& wav )
+{
+	cb::item::Item one;
+	one.mod = "check";
+	cb::item::Chunk chunk;
+	chunk.kind = cb::item::ChunkKind::Sound;
+	chunk.name = "assets/sfx/check.wav";
+	chunk.bytes.assign( wav.ptr(), wav.ptr() + wav.size() );
+	one.chunks.push_back( std::move( chunk ) );
+	std::vector<uint8_t> bytes;
+	cb::item::Item read;
+	std::string why;
+	if ( cb::item::Cook( one, bytes, why, &read ) == false )
+	{
+		return Ref<AudioStreamWAV>();
+	}
+	return StreamOfSound( read, 0 );
+}
+
+String CbItemFile::cooked_text( const String& path )
+{
+	std::string bytes;
+	return cooked_looks::File( path, bytes ) ? FromUtf8( bytes ) : String();
+}
+
 Dictionary CbItemFile::describe_drawn( Node* drawn )
 {
 	Dictionary out;
@@ -423,7 +452,7 @@ void CbItemFile::add_looks( const PackedStringArray& skip ) const
 	cooked_looks::Add( std::make_shared<const cb::item::Item>( m_item ), skip );
 }
 
-Dictionary CbItemFile::cook( const String& project, const String& mod, const String& pack, const String& out )
+Dictionary CbItemFile::cook( const String& project, const String& mod, const String& out )
 {
 	Dictionary result;
 	PackedStringArray leftOut;
@@ -517,6 +546,29 @@ Dictionary CbItemFile::cook( const String& project, const String& mod, const Str
 				if ( IsHudScene( root ) )
 				{
 					cookHud( path, root );
+					continue;
+				}
+				cooker.Cook( root, Utf8( path ), leftOut );
+				scenes.emplace_back( path, root );
+			}
+		}
+		// Its other prefabs (M305: a map template's visual, the chest's): looks, as an item's are.
+		if ( DirAccess::dir_exists_absolute( "res://prefabs" ) )
+		{
+			PackedStringArray prefabs = DirAccess::get_files_at( "res://prefabs" );
+			prefabs.sort();
+			for ( const String& file : prefabs )
+			{
+				const String path = String( "res://prefabs/" ) + file;
+				if ( file.ends_with( ".tscn" ) == false || known( path ) )
+				{
+					continue;
+				}
+				Ref<PackedScene> scene = ResourceLoader::get_singleton()->load( path, "PackedScene" );
+				Node* root = scene.is_valid() ? scene->instantiate() : nullptr;
+				if ( root == nullptr )
+				{
+					leftOut.push_back( path + String( ": its scene cannot be loaded" ) );
 					continue;
 				}
 				cooker.Cook( root, Utf8( path ), leftOut );
@@ -679,17 +731,6 @@ Dictionary CbItemFile::cook( const String& project, const String& mod, const Str
 		}
 		huds.clear();
 	};
-	if ( pack.is_empty() == false )
-	{
-		std::vector<uint8_t> bytes;
-		if ( ReadFile( pack, cb::item::kMaxChunkBytes, bytes, why ) == false )
-		{
-			freeScenes();
-			result["error"] = "the pack " + FromUtf8( why );
-			return result;
-		}
-		cb::item::AddPack( item, std::move( bytes ) );
-	}
 	std::vector<uint8_t> bytes;
 	cb::item::Item read;
 	if ( cb::item::Cook( item, bytes, why, &read ) == false )
@@ -768,8 +809,8 @@ Dictionary CbItemFile::cook( const String& project, const String& mod, const Str
 			}
 		}
 	}
-	// Each sound as Godot reads it, against the stream the project imported (its rate, its channels,
-	// its length; the import may compress it, the cooked one is its samples).
+	// Each sound as the game gives it to Godot (its samples, M305), against the stream the project
+	// imported (its rate, its channels, its length; the import may compress it).
 	for ( const String& path : soundPaths )
 	{
 		for ( size_t i = 0; i < read.chunks.size(); ++i )
@@ -778,10 +819,7 @@ Dictionary CbItemFile::cook( const String& project, const String& mod, const Str
 			{
 				continue;
 			}
-			PackedByteArray buffer;
-			buffer.resize( int64_t( read.chunks[i].bytes.size() ) );
-			std::copy( read.chunks[i].bytes.begin(), read.chunks[i].bytes.end(), buffer.ptrw() );
-			Ref<AudioStreamWAV> cooked = AudioStreamWAV::load_from_buffer( buffer );
+			Ref<AudioStreamWAV> cooked = StreamOfSound( read, i );
 			Ref<AudioStreamWAV> imported = ResourceLoader::get_singleton()->load( path, "AudioStreamWAV" );
 			if ( cooked.is_null() || imported.is_null() || cooked->get_mix_rate() != imported->get_mix_rate() || cooked->is_stereo() != imported->is_stereo() ||
 				 std::fabs( cooked->get_length() - imported->get_length() ) > 0.01 || cooked->get_loop_mode() != imported->get_loop_mode() )
@@ -814,16 +852,19 @@ void CbItemFile::_bind_methods()
 	ClassDB::bind_method( D_METHOD( "get_chunk_bytes", "index" ), &CbItemFile::get_chunk_bytes );
 	ClassDB::bind_method( D_METHOD( "get_chunk_sha256", "index" ), &CbItemFile::get_chunk_sha256 );
 	ClassDB::bind_method( D_METHOD( "find_chunk", "kind", "name" ), &CbItemFile::find_chunk );
-	ClassDB::bind_method( D_METHOD( "write_chunk", "index", "path" ), &CbItemFile::write_chunk );
 	ClassDB::bind_method( D_METHOD( "describe" ), &CbItemFile::describe );
 	ClassDB::bind_method( D_METHOD( "add_looks", "skip" ), &CbItemFile::add_looks );
-	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "cook", "project", "mod", "pack", "out" ), &CbItemFile::cook );
+	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "cook", "project", "mod", "out" ), &CbItemFile::cook );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "build_scene", "path" ), &CbItemFile::build_scene );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "check_drawn_look", "root", "steps" ), &CbItemFile::check_drawn_look );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "drawn_item", "root" ), &CbItemFile::drawn_item );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "stand_in", "root", "in" ), &CbItemFile::stand_in );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "describe_drawn", "drawn" ), &CbItemFile::describe_drawn );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "cook_hud", "root" ), &CbItemFile::cook_hud );
+	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "cooked_scenes", "prefix" ), &CbItemFile::cooked_scenes );
+	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "cooked_files", "prefix" ), &CbItemFile::cooked_files );
+	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "cooked_text", "path" ), &CbItemFile::cooked_text );
+	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "sound_of_wav", "wav" ), &CbItemFile::sound_of_wav );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "advance", "drawn", "seconds" ), &CbItemFile::advance );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "probe_part", "drawn", "path" ), &CbItemFile::probe_part );
 }

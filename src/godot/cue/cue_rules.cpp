@@ -175,7 +175,9 @@ String CbRules::SheetProblem() const
 	{
 		return "the sheet " + m_sheet + " is not a .cbsheet file of this project (res://...)";
 	}
-	if ( FileAccess::file_exists( m_sheet ) == false )
+	// (An item's cooked sheet, M302: the game reads no pack since M305; else the project's file.)
+	String cooked;
+	if ( cooked_looks::SheetText( m_sheet, cooked ) == false && FileAccess::file_exists( m_sheet ) == false )
 	{
 		return "the sheet " + m_sheet + " is not there";
 	}

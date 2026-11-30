@@ -3,8 +3,8 @@ extends RefCounted
 ##
 ## A server announces the items its mods need (a mod name and the SHA-256 of the item). It never
 ## sends them. An item is a cooked item (step 6b, M299: <sha256>.cbitem, read by the item reader,
-## CbItemFile); until M305 it carries a Godot pack for what is not cooked yet, which `unpack` writes
-## to the cache to be mounted. A player has items two ways:
+## CbItemFile, and used from what it holds: `use`). Since M305 it carries no Godot pack: nothing of an
+## item goes through a Godot loader. A player has items two ways:
 ##   subscribed   kept: <workshop>/<mod>/<sha256>.cbitem (user://workshop, or --workshop=DIR), filled
 ##                by subscribing (and by tools/publish_mod.ps1 on a developer's machine)
 ##   cached       fetched on connect for a server that needs them: user://cache/<mod>/<sha256>.cbitem
@@ -52,41 +52,18 @@ static func path_of(root: String, mod: String, sha256: String) -> String:
 	return root.path_join(mod).path_join(sha256 + ".cbitem")
 
 
-## Where an item's pack is mounted from: user://cache/packs/<mod>/<sha256>.zip (the item's hash).
-static func pack_path(mod: String, sha256: String) -> String:
-	return cache().path_join("packs").path_join(mod).path_join(sha256 + ".zip")
-
-
-## Reads a found item (find_item's path) with the item reader, keeps its looks for the game to draw
-## its items with (M300; but those of the scenes in `restyled`: a player's own mod replaces them), and
-## writes its pack where it is mounted from (pack_path; kept there while it is the same). {"pack": the
-## pack's path ("" when the item has none), "error": why the item is refused ("" when it is not)}.
-static func unpack(mod: String, sha256: String, path: String, restyled := PackedStringArray()) -> Dictionary:
+## Reads a found item (find_item's path) with the item reader and keeps what it holds for the game:
+## its looks, HUDs, sounds, sheets and files (M300 to M305; but the scenes in `restyled`: a player's
+## own mod replaces them). "" when it is used, else why it is refused.
+static func use(mod: String, path: String, restyled := PackedStringArray()) -> String:
 	var item := CbItemFile.new()
 	var why := item.open(path)
 	if why == "" and item.get_mod() != mod:
 		why = "it was cooked as %s's item" % item.get_mod()
 	if why != "":
-		return {"pack": "", "error": why}
+		return why
 	item.add_looks(restyled)
-	var index := item.find_chunk("pack", "pack.zip")
-	if index < 0:
-		return {"pack": "", "error": ""}
-	var pack := pack_path(mod, sha256)
-	var sha := item.get_chunk_sha256(index)
-	if FileAccess.file_exists(pack) and FileAccess.get_sha256(pack) == sha:
-		return {"pack": pack, "error": ""}
-	# Written under a name of this process's, then renamed: another game on this machine (a playtest's
-	# second) may be unpacking or checking the same pack, and never sees half of one.
-	var part := "%s.%d.part" % [pack, OS.get_process_id()]
-	why = item.write_chunk(index, part)
-	if why != "":
-		return {"pack": "", "error": why}
-	if DirAccess.rename_absolute(part, pack) == OK or (FileAccess.file_exists(pack) and FileAccess.get_sha256(pack) == sha):
-		DirAccess.remove_absolute(part)
-		return {"pack": pack, "error": ""}
-	# (One of the same name is there, not this one, and in use: this process mounts its own copy.)
-	return {"pack": part, "error": ""}
+	return ""
 
 
 ## The installed pack for this exact item (subscribed, or in the cache), or "" when there is none.
@@ -175,9 +152,17 @@ static func trim_cache(now := int(Time.get_unix_time_from_system()), days := CAC
 		return 0
 	var index := _index()
 	var entries := [] # [used, key, path, size]
+	# (The packs items carried from M299 to M304, unpacked here to be mounted: never used again.)
+	var packs := cache().path_join("packs")
+	if DirAccess.dir_exists_absolute(packs):
+		for mod in DirAccess.get_directories_at(packs):
+			for file in DirAccess.get_files_at(packs.path_join(mod)):
+				DirAccess.remove_absolute(packs.path_join(mod).path_join(file))
+			DirAccess.remove_absolute(packs.path_join(mod))
+		DirAccess.remove_absolute(packs)
 	for mod in DirAccess.get_directories_at(cache()):
 		for file in DirAccess.get_files_at(cache().path_join(mod)):
-			if file.ends_with(".zip") and mod != "packs":
+			if file.ends_with(".zip"):
 				DirAccess.remove_absolute(cache().path_join(mod).path_join(file)) # (an item from before M299: never used again)
 				continue
 			if not file.ends_with(".cbitem"):
@@ -194,7 +179,6 @@ static func trim_cache(now := int(Time.get_unix_time_from_system()), days := CAC
 		if stale or kept + int(entry[3]) > limit:
 			DirAccess.remove_absolute(entry[2])
 			var parts: PackedStringArray = String(entry[1]).split("/")
-			DirAccess.remove_absolute(pack_path(parts[0], parts[1])) # (its pack, if it was mounted)
 			if index.has_section_key("used", entry[1]):
 				index.erase_section_key("used", entry[1])
 			removed += 1
