@@ -5288,7 +5288,7 @@ void TestItemFormat()
 		{ "a pack by another name", [&]( Item& i ) { chunkOf( i, ChunkKind::Pack ).name = "more.zip"; }, {}, "its name" },
 		{ "a control of a kind not listed", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[1].kind = 99; } ); }, {}, "a kind the list does not have" },
 		{ "a control field not listed", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[1].fields.push_back( { 999, { 1 } } ); } ); }, {}, "control field the list" },
-		{ "a text that is not UTF-8", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[2].fields[1].text = std::string( 1, char( 0xFF ) ) + char( 0xFE ); } ); }, {}, "a text (UTF-8" },
+		{ "a text that is not UTF-8", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[2].fields[1].text = "\xFF\xFE"; } ); }, {}, "a text (UTF-8" },
 		{ "a text too long", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[2].fields[1].text = std::string( 5000, 'a' ); } ); }, {}, "a text (UTF-8" },
 		{ "a style that is label settings", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[1].fields[4].numbers[0] = 1; } ); }, {}, "no style box" },
 		{ "label settings past the resources", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[2].fields[3].numbers[0] = 9; } ); }, {}, "no label settings" },
