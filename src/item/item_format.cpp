@@ -521,6 +521,207 @@ const std::vector<FieldSpec> kLightFields = {
 	{ 10, "spot_angle", 1, false, false, 0, 180 },
 };
 
+// A HUD's (M304): Godot's property names. One list for every control: a control has the ones its class
+// has. Two fields of one name are one property of different types (Range's value is a number,
+// CbKey's a text).
+constexpr float kPixels = 100000.0f;
+const std::vector<FieldSpec> kControlFields = {
+	{ 1, "layout_mode", 1, true, false, 0, 3 },
+	{ 2, "anchors_preset", 1, true, false, -1, 15 },
+	{ 3, "anchor_left", 1, false, false, -16, 16 },
+	{ 4, "anchor_top", 1, false, false, -16, 16 },
+	{ 5, "anchor_right", 1, false, false, -16, 16 },
+	{ 6, "anchor_bottom", 1, false, false, -16, 16 },
+	{ 7, "offset_left", 1, false, false, -kPixels, kPixels },
+	{ 8, "offset_top", 1, false, false, -kPixels, kPixels },
+	{ 9, "offset_right", 1, false, false, -kPixels, kPixels },
+	{ 10, "offset_bottom", 1, false, false, -kPixels, kPixels },
+	{ 11, "grow_horizontal", 1, true, false, 0, 2 },
+	{ 12, "grow_vertical", 1, true, false, 0, 2 },
+	{ 13, "size_flags_horizontal", 1, true, false, 0, 15 },
+	{ 14, "size_flags_vertical", 1, true, false, 0, 15 },
+	{ 15, "size_flags_stretch_ratio", 1, false, false, 0, 1000 },
+	{ 16, "custom_minimum_size", 2, false, false, 0, kPixels },
+	{ 17, "mouse_filter", 1, true, false, 0, 2 },
+	{ 18, "visible", 1, true, false, 0, 1 },
+	{ 19, "modulate", 4, false, true, 0, 16 },
+	{ 20, "self_modulate", 4, false, true, 0, 16 },
+	{ 21, "clip_contents", 1, true, false, 0, 1 },
+	{ 22, "rotation", 1, false, false, -1000, 1000 },
+	{ 23, "scale", 2, false, false, -1000, 1000 },
+	{ 24, "pivot_offset", 2, false, false, -kPixels, kPixels },
+	{ 25, "z_index", 1, true, false, -4096, 4096 },
+	{ 26, "layer", 1, true, false, -128, 128 },
+	{ 27, "offset", 2, false, false, -kPixels, kPixels },
+	{ 28, "follow_viewport_enabled", 1, true, false, 0, 1 },
+	{ 29, "position", 3, false, false, -kMaxCoordinate, kMaxCoordinate }, // (a 3D prompt's)
+	{ 40, "theme_override_constants/separation", 1, true, false, -4096, 4096 },
+	{ 41, "theme_override_constants/outline_size", 1, true, false, 0, 1024 },
+	{ 42, "theme_override_constants/margin_left", 1, true, false, -4096, 4096 },
+	{ 43, "theme_override_constants/margin_top", 1, true, false, -4096, 4096 },
+	{ 44, "theme_override_constants/margin_right", 1, true, false, -4096, 4096 },
+	{ 45, "theme_override_constants/margin_bottom", 1, true, false, -4096, 4096 },
+	{ 46, "theme_override_constants/h_separation", 1, true, false, -4096, 4096 },
+	{ 47, "theme_override_constants/v_separation", 1, true, false, -4096, 4096 },
+	{ 48, "theme_override_colors/font_color", 4, false, true, 0, 16 },
+	{ 49, "theme_override_colors/font_outline_color", 4, false, true, 0, 16 },
+	{ 50, "theme_override_colors/font_shadow_color", 4, false, true, 0, 16 },
+	{ 51, "theme_override_font_sizes/font_size", 1, true, false, 1, 4096 },
+	{ 52, "theme_override_styles/panel", 1, true, false, 0, kMaxHudResources, kStyle },
+	{ 53, "theme_override_styles/background", 1, true, false, 0, kMaxHudResources, kStyle },
+	{ 54, "theme_override_styles/fill", 1, true, false, 0, kMaxHudResources, kStyle },
+	{ 55, "theme_override_styles/normal", 1, true, false, 0, kMaxHudResources, kStyle },
+	{ 56, "theme_override_styles/focus", 1, true, false, 0, kMaxHudResources, kStyle },
+	{ 57, "theme_override_styles/read_only", 1, true, false, 0, kMaxHudResources, kStyle },
+	{ 70, "text", 0, false, false, 0, 0, kText },
+	{ 71, "horizontal_alignment", 1, true, false, 0, 3 },
+	{ 72, "vertical_alignment", 1, true, false, 0, 3 },
+	{ 73, "autowrap_mode", 1, true, false, 0, 3 },
+	{ 74, "label_settings", 1, true, false, 0, kMaxHudResources, kLabelSettings },
+	{ 75, "uppercase", 1, true, false, 0, 1 },
+	{ 76, "clip_text", 1, true, false, 0, 1 },
+	{ 77, "text_overrun_behavior", 1, true, false, 0, 4 },
+	{ 78, "max_lines_visible", 1, true, false, -1, 4096 },
+	{ 81, "placeholder_text", 0, false, false, 0, 0, kText },
+	{ 82, "max_length", 1, true, false, 0, 100000 },
+	{ 90, "min_value", 1, false, false, -1e9f, 1e9f },
+	{ 91, "max_value", 1, false, false, -1e9f, 1e9f },
+	{ 92, "value", 1, false, false, -1e9f, 1e9f },
+	{ 93, "step", 1, false, false, 0, 1e9f },
+	{ 94, "show_percentage", 1, true, false, 0, 1 },
+	{ 95, "fill_mode", 1, true, false, 0, 5 },
+	{ 100, "alignment", 1, true, false, 0, 2 },
+	{ 101, "vertical", 1, true, false, 0, 1 },
+	{ 102, "columns", 1, true, false, 0, 1024 },
+	{ 105, "expand_mode", 1, true, false, 0, 5 },
+	{ 106, "stretch_mode", 1, true, false, 0, 6 },
+	{ 110, "color", 4, false, true, 0, 16 },
+	// A 3D prompt's (CbPromptLabel, a Label3D).
+	{ 120, "pixel_size", 1, false, false, 0, 100 },
+	{ 121, "font_size", 1, true, false, 1, 4096 },
+	{ 122, "outline_size", 1, true, false, 0, 1024 },
+	{ 123, "outline_modulate", 4, false, true, 0, 16 },
+	{ 124, "billboard", 1, true, false, 0, 2 },
+	{ 125, "no_depth_test", 1, true, false, 0, 1 },
+	{ 126, "fixed_size", 1, true, false, 0, 1 },
+	{ 127, "double_sided", 1, true, false, 0, 1 },
+	{ 128, "width", 1, false, false, 0, kPixels },
+	// Our HUD nodes' (cinderbox_hud.h, cinderbox_text.h; CbRules).
+	{ 130, "text_format", 0, false, false, 0, 0, kText },
+	{ 131, "conditions", 0, false, false, 0, 0, kTexts },
+	{ 132, "choice_field", 0, false, false, 0, 0, kText },
+	{ 133, "choices", 0, false, false, 0, 0, kTexts },
+	{ 134, "field", 0, false, false, 0, 0, kText },
+	{ 135, "target", 0, false, false, 0, 0, kPath },
+	{ 136, "property", 0, false, false, 0, 0, kText },
+	{ 137, "multiply", 1, false, false, -1e9f, 1e9f },
+	{ 138, "add", 1, false, false, -1e9f, 1e9f },
+	{ 139, "hides", 1, true, false, 0, 1 },
+	{ 140, "of", 1, true, false, 0, 64 },
+	{ 141, "rows", 0, false, false, 0, 0, kText },
+	{ 142, "item_kind", 0, false, false, 0, 0, kText },
+	{ 143, "where", 0, false, false, 0, 0, kTexts },
+	{ 144, "sort_by", 0, false, false, 0, 0, kText },
+	{ 145, "descending", 1, true, false, 0, 1 },
+	{ 146, "max_rows", 1, true, false, 0, 4096 },
+	{ 147, "event", 0, false, false, 0, 0, kText },
+	{ 148, "seconds", 1, false, false, 0, 3600 },
+	{ 149, "nobody_text", 0, false, false, 0, 0, kText },
+	{ 150, "action", 0, false, false, 0, 0, kText },
+	{ 151, "key", 0, false, false, 0, 0, kText },
+	{ 152, "mode", 1, true, false, 0, 64 },
+	{ 153, "value", 0, false, false, 0, 0, kText },
+	{ 154, "cursor", 1, true, false, 0, 1 },
+	{ 155, "opens", 1, true, false, 0, 1 },
+	{ 156, "sets", 0, false, false, 0, 0, kTexts },
+	{ 157, "intent", 1, true, false, 0, 255 },
+	{ 158, "from", 0, false, false, 0, 0, kText },
+	{ 159, "mod_intent", 0, false, false, 0, 0, kText },
+	{ 160, "intent_a", 0, false, false, 0, 0, kText },
+	{ 161, "intent_b", 0, false, false, 0, 0, kText },
+	{ 162, "inside", 0, false, false, 0, 0, kPath },
+	{ 163, "channel", 0, false, false, 0, 0, kText },
+	{ 164, "lines", 1, true, false, 0, 4096 },
+	{ 165, "line_format", 0, false, false, 0, 0, kText },
+	{ 166, "server_format", 0, false, false, 0, 0, kText },
+	{ 167, "sheet", 0, false, false, 0, 0, kSheet },
+	{ 168, "height", 1, false, false, -100, 100 },
+	{ 169, "progress_field", 0, false, false, 0, 0, kText },
+	{ 170, "since_field", 0, false, false, 0, 0, kText },
+	{ 171, "duration_field", 0, false, false, 0, 0, kText },
+	{ 172, "bar_color", 4, false, true, 0, 16 },
+};
+
+const std::vector<FieldSpec> kStyleBoxFields = {
+	{ 1, "bg_color", 4, false, true, 0, 16 },
+	{ 2, "draw_center", 1, true, false, 0, 1 },
+	{ 3, "skew", 2, false, false, -16, 16 },
+	{ 4, "border_width_left", 1, true, false, 0, 4096 },
+	{ 5, "border_width_top", 1, true, false, 0, 4096 },
+	{ 6, "border_width_right", 1, true, false, 0, 4096 },
+	{ 7, "border_width_bottom", 1, true, false, 0, 4096 },
+	{ 8, "border_color", 4, false, true, 0, 16 },
+	{ 9, "border_blend", 1, true, false, 0, 1 },
+	{ 10, "corner_radius_top_left", 1, true, false, 0, 4096 },
+	{ 11, "corner_radius_top_right", 1, true, false, 0, 4096 },
+	{ 12, "corner_radius_bottom_right", 1, true, false, 0, 4096 },
+	{ 13, "corner_radius_bottom_left", 1, true, false, 0, 4096 },
+	{ 14, "corner_detail", 1, true, false, 1, 20 },
+	{ 15, "expand_margin_left", 1, false, false, -4096, 4096 },
+	{ 16, "expand_margin_top", 1, false, false, -4096, 4096 },
+	{ 17, "expand_margin_right", 1, false, false, -4096, 4096 },
+	{ 18, "expand_margin_bottom", 1, false, false, -4096, 4096 },
+	{ 19, "shadow_color", 4, false, true, 0, 16 },
+	{ 20, "shadow_size", 1, true, false, 0, 4096 },
+	{ 21, "shadow_offset", 2, false, false, -4096, 4096 },
+	{ 22, "anti_aliasing", 1, true, false, 0, 1 },
+	{ 23, "anti_aliasing_size", 1, false, false, 0, 10 },
+	{ 24, "content_margin_left", 1, false, false, -1, 4096 },
+	{ 25, "content_margin_top", 1, false, false, -1, 4096 },
+	{ 26, "content_margin_right", 1, false, false, -1, 4096 },
+	{ 27, "content_margin_bottom", 1, false, false, -1, 4096 },
+};
+
+const std::vector<FieldSpec> kLabelSettingsFields = {
+	{ 1, "line_spacing", 1, false, false, -1000, 1000 },
+	{ 2, "font_size", 1, true, false, 1, 4096 },
+	{ 3, "font_color", 4, false, true, 0, 16 },
+	{ 4, "outline_size", 1, true, false, 0, 1024 },
+	{ 5, "outline_color", 4, false, true, 0, 16 },
+	{ 6, "shadow_size", 1, true, false, 0, 1024 },
+	{ 7, "shadow_color", 4, false, true, 0, 16 },
+	{ 8, "shadow_offset", 2, false, false, -1000, 1000 },
+};
+
+// The controls (E6): Godot's few the mods' HUDs use, and ours.
+const std::vector<ControlKind> kControlKinds = {
+	{ 1, "Node" },
+	{ 2, "CanvasLayer" },
+	{ 3, "Control" },
+	{ 4, "Label" },
+	{ 5, "Panel" },
+	{ 6, "PanelContainer" },
+	{ 7, "MarginContainer" },
+	{ 8, "VBoxContainer" },
+	{ 9, "HBoxContainer" },
+	{ 10, "GridContainer" },
+	{ 11, "ProgressBar" },
+	{ 12, "TextureRect" },
+	{ 13, "CenterContainer" },
+	{ 14, "ColorRect" },
+	{ 32, "CbFieldLabel" },
+	{ 33, "CbFieldBinding" },
+	{ 34, "CbList" },
+	{ 35, "CbKey" },
+	{ 36, "CbClick" },
+	{ 37, "CbDrag" },
+	{ 38, "CbItemIcon" },
+	{ 39, "CbPromptLabel" },
+	{ 40, "CbTextLog" },
+	{ 41, "CbTextEntry" },
+	{ 42, "CbRules" },
+};
+
 const TrackProperty kTrackProperties[] = {
 	{ 1, "visible", 1, true, false, 0, 1 },
 	{ 2, "emitting", 1, true, false, 0, 1 },
@@ -533,7 +734,28 @@ const TrackProperty kTrackProperties[] = {
 
 const char* KindWord( FieldKind kind )
 {
-	return kind == FieldKind::Material ? "material" : kind == FieldKind::Emitter ? "emitter" : "light";
+	switch ( kind )
+	{
+		case FieldKind::Material:
+			return "material";
+		case FieldKind::Emitter:
+			return "emitter";
+		case FieldKind::Light:
+			return "light";
+		case FieldKind::Control:
+			return "control";
+		case FieldKind::StyleBox:
+			return "style box";
+		case FieldKind::LabelSettings:
+			return "label settings";
+	}
+	return "?";
+}
+
+// A text field's value: UTF-8, no longer than a HUD's text may be.
+bool HudText( const std::string& t )
+{
+	return t.size() <= kMaxHudText && Utf8( reinterpret_cast<const uint8_t*>( t.data() ), t.size() );
 }
 
 // A field list's values: u16 count, each u16 id and its channels; each field once, of the list, in
@@ -561,14 +783,45 @@ bool ReadFields( Bytes& b, FieldKind kind, std::vector<FieldValue>& out, std::st
 			why = std::string( "the " ) + KindWord( kind ) + " field " + spec->name + " twice";
 			return false;
 		}
+		FieldValue value;
+		value.field = id;
+		if ( spec->type == kText || spec->type == kPath || spec->type == kSheet )
+		{
+			value.text = b.Str16();
+			if ( b.ok() == false || HudText( value.text ) == false )
+			{
+				why = std::string( "the " ) + KindWord( kind ) + " field " + spec->name + ": a text (UTF-8, at most " + std::to_string( kMaxHudText ) + " bytes)";
+				return false;
+			}
+			out.push_back( std::move( value ) );
+			continue;
+		}
+		if ( spec->type == kTexts )
+		{
+			const uint16_t n = b.U16();
+			if ( b.ok() == false || n > kMaxHudTexts )
+			{
+				why = std::string( "the " ) + KindWord( kind ) + " field " + spec->name + ": " + std::to_string( n ) + " texts (at most " + std::to_string( kMaxHudTexts ) + ")";
+				return false;
+			}
+			for ( uint16_t k = 0; k < n; ++k )
+			{
+				value.texts.push_back( b.Str16() );
+				if ( b.ok() == false || HudText( value.texts.back() ) == false )
+				{
+					why = std::string( "the " ) + KindWord( kind ) + " field " + spec->name + ": a text (UTF-8, at most " + std::to_string( kMaxHudText ) + " bytes)";
+					return false;
+				}
+			}
+			out.push_back( std::move( value ) );
+			continue;
+		}
 		if ( spec->channels == 0 )
 		{
 			b.U16(); // (a texture chunk's index: textures come with E3)
 			why = std::string( "the material field " ) + spec->name + ": textures are not cooked yet (E3)";
 			return false;
 		}
-		FieldValue value;
-		value.field = id;
 		for ( size_t c = 0; c < spec->channels; ++c )
 		{
 			value.numbers[c] = b.F32();
@@ -601,6 +854,20 @@ void WriteFields( Out& o, FieldKind kind, const std::vector<FieldValue>& fields 
 	{
 		o.U16( v.field );
 		const FieldSpec* spec = FieldOf( kind, v.field );
+		if ( spec != nullptr && ( spec->type == kText || spec->type == kPath || spec->type == kSheet ) )
+		{
+			o.Str16( v.text );
+			continue;
+		}
+		if ( spec != nullptr && spec->type == kTexts )
+		{
+			o.U16( uint16_t( std::min<size_t>( v.texts.size(), 65535 ) ) );
+			for ( const std::string& t : v.texts )
+			{
+				o.Str16( t );
+			}
+			continue;
+		}
 		if ( spec != nullptr && spec->channels == 0 )
 		{
 			o.U16( uint16_t( v.numbers[0] ) );
@@ -1148,6 +1415,147 @@ bool ReadPack( const std::vector<uint8_t>& bytes, std::string& why )
 	return false;
 }
 
+// --- HUDs (M304) ----------------------------------------------------------------------------------
+
+// A node path from a control: names, "." and "..", climbing no higher than `depth` (the HUD's root).
+bool HudPath( const std::string& path, int depth )
+{
+	if ( path.empty() || path[0] == '/' || path.size() > kMaxChunkName )
+	{
+		return false;
+	}
+	int climbs = 0;
+	bool named = false;
+	size_t at = 0;
+	while ( at <= path.size() )
+	{
+		const size_t slash = std::min( path.find( '/', at ), path.size() );
+		const std::string part = path.substr( at, slash - at );
+		if ( part == ".." )
+		{
+			if ( named || ++climbs > depth )
+			{
+				return false; // (down, then up again; or above the root)
+			}
+		}
+		else if ( part != "." )
+		{
+			if ( PartName( part ) == false )
+			{
+				return false;
+			}
+			named = true;
+		}
+		at = slash + 1;
+	}
+	return true;
+}
+
+bool ReadHud( const std::vector<uint8_t>& bytes, Hud& hud, std::string& why )
+{
+	Bytes b( bytes.data(), bytes.size() );
+	hud = Hud{};
+	const uint16_t resources = b.U16();
+	if ( b.ok() == false || resources > kMaxHudResources )
+	{
+		why = "a HUD says " + std::to_string( resources ) + " style resources (at most " + std::to_string( kMaxHudResources ) + ")";
+		return false;
+	}
+	for ( uint16_t i = 0; i < resources; ++i )
+	{
+		HudResource r;
+		r.kind = b.U8();
+		if ( b.ok() == false || ( r.kind != HudResource::kStyleBoxFlat && r.kind != HudResource::kLabelSettings ) )
+		{
+			why = "a HUD's resource " + std::to_string( i ) + " of a kind the reader does not know";
+			return false;
+		}
+		if ( ReadFields( b, r.kind == HudResource::kStyleBoxFlat ? FieldKind::StyleBox : FieldKind::LabelSettings, r.fields, why ) == false )
+		{
+			return false;
+		}
+		hud.resources.push_back( std::move( r ) );
+	}
+	const uint16_t count = b.U16();
+	if ( b.ok() == false || count == 0 || count > kMaxControls )
+	{
+		why = "a HUD says " + std::to_string( count ) + " controls (1 to " + std::to_string( kMaxControls ) + ")";
+		return false;
+	}
+	std::vector<int> depth;
+	std::set<std::pair<int, std::string>> names;
+	for ( uint16_t i = 0; i < count; ++i )
+	{
+		Control c;
+		c.kind = b.U8();
+		c.name = b.Str8();
+		c.parent = b.I16();
+		const std::string which = "a HUD's control " + std::to_string( i ) + ": ";
+		if ( b.ok() == false )
+		{
+			why = "a HUD ends inside its controls";
+			return false;
+		}
+		if ( ControlKindOf( c.kind ) == nullptr )
+		{
+			why = which + "a kind the list does not have (" + std::to_string( c.kind ) + ")";
+			return false;
+		}
+		if ( PartName( c.name ) == false )
+		{
+			why = which + "a name of letters, digits, _, - and spaces, at most " + std::to_string( kMaxName );
+			return false;
+		}
+		if ( ( i == 0 ) != ( c.parent == -1 ) || c.parent >= int( i ) )
+		{
+			why = which + "its parent comes after it, or the root is not first";
+			return false;
+		}
+		if ( names.insert( { c.parent, c.name } ).second == false )
+		{
+			why = which + "a name its parent has twice";
+			return false;
+		}
+		if ( ReadFields( b, FieldKind::Control, c.fields, why ) == false )
+		{
+			return false;
+		}
+		depth.push_back( c.parent < 0 ? 0 : depth[size_t( c.parent )] + 1 );
+		for ( const FieldValue& v : c.fields )
+		{
+			const FieldSpec* spec = FieldOf( FieldKind::Control, v.field );
+			const size_t index = size_t( v.numbers[0] );
+			if ( spec->type == kStyle && ( index >= hud.resources.size() || hud.resources[index].kind != HudResource::kStyleBoxFlat ) )
+			{
+				why = which + spec->name + " names no style box of the HUD";
+				return false;
+			}
+			if ( spec->type == kLabelSettings && ( index >= hud.resources.size() || hud.resources[index].kind != HudResource::kLabelSettings ) )
+			{
+				why = which + spec->name + " names no label settings of the HUD";
+				return false;
+			}
+			if ( spec->type == kPath && HudPath( v.text, depth.back() ) == false )
+			{
+				why = which + spec->name + ": a path of names from it, climbing no higher than the HUD";
+				return false;
+			}
+			if ( spec->type == kSheet && ( v.text.rfind( "res://", 0 ) != 0 || RelativePath( v.text.substr( 6 ), ".cbsheet" ) == false ) )
+			{
+				why = which + "its sheet: a res:// path of a .cbsheet";
+				return false;
+			}
+		}
+		hud.controls.push_back( std::move( c ) );
+	}
+	if ( b.left() != 0 )
+	{
+		why = "bytes after a HUD's last control";
+		return false;
+	}
+	return true;
+}
+
 // --- Budgets --------------------------------------------------------------------------------------
 
 void Count( const Chunk& chunk, Budgets& b )
@@ -1167,6 +1575,10 @@ void Count( const Chunk& chunk, Budgets& b )
 	else if ( const Sound* sound = std::get_if<Sound>( &chunk.read ) )
 	{
 		b.soundMilliseconds += sound->milliseconds;
+	}
+	else if ( const Hud* hud = std::get_if<Hud>( &chunk.read ) )
+	{
+		b.parts += uint32_t( hud->controls.size() ); // (a HUD's controls count as parts)
 	}
 }
 
@@ -1227,6 +1639,16 @@ bool ReadChunk( Chunk& chunk, std::string& why )
 		}
 		case ChunkKind::Pack:
 			return ReadPack( chunk.bytes, why );
+		case ChunkKind::Hud:
+		{
+			Hud hud;
+			if ( ReadHud( chunk.bytes, hud, why ) == false )
+			{
+				return false;
+			}
+			chunk.read = std::move( hud );
+			return true;
+		}
 	}
 	why = "a chunk of a kind the reader does not know";
 	return false;
@@ -1254,6 +1676,8 @@ const char* ChunkKindName( ChunkKind kind )
 			return "sound";
 		case ChunkKind::Pack:
 			return "pack";
+		case ChunkKind::Hud:
+			return "hud";
 	}
 	return "?";
 }
@@ -1266,7 +1690,64 @@ const char* MaterialFieldName( MaterialField field )
 
 const std::vector<FieldSpec>& FieldList( FieldKind kind )
 {
-	return kind == FieldKind::Material ? kMaterialFields : kind == FieldKind::Emitter ? kEmitterFields : kLightFields;
+	switch ( kind )
+	{
+		case FieldKind::Material:
+			return kMaterialFields;
+		case FieldKind::Emitter:
+			return kEmitterFields;
+		case FieldKind::Light:
+			return kLightFields;
+		case FieldKind::Control:
+			return kControlFields;
+		case FieldKind::StyleBox:
+			return kStyleBoxFields;
+		case FieldKind::LabelSettings:
+			return kLabelSettingsFields;
+	}
+	return kLightFields;
+}
+
+std::vector<const FieldSpec*> FieldsNamed( FieldKind kind, const std::string& name )
+{
+	std::vector<const FieldSpec*> out;
+	for ( const FieldSpec& spec : FieldList( kind ) )
+	{
+		if ( name == spec.name )
+		{
+			out.push_back( &spec );
+		}
+	}
+	return out;
+}
+
+const std::vector<ControlKind>& ControlKinds()
+{
+	return kControlKinds;
+}
+
+const ControlKind* ControlKindOf( uint8_t id )
+{
+	for ( const ControlKind& k : kControlKinds )
+	{
+		if ( k.id == id )
+		{
+			return &k;
+		}
+	}
+	return nullptr;
+}
+
+const ControlKind* ControlKindNamed( const std::string& name )
+{
+	for ( const ControlKind& k : kControlKinds )
+	{
+		if ( name == k.name )
+		{
+			return &k;
+		}
+	}
+	return nullptr;
 }
 
 const FieldSpec* FieldOf( FieldKind kind, uint16_t id )
@@ -1406,7 +1887,7 @@ bool Read( const uint8_t* data, size_t size, Item& out, std::string& why )
 		{
 			return fail( "the manifest ends inside chunk " + std::to_string( i ) );
 		}
-		if ( kind < uint8_t( ChunkKind::SimCfg ) || kind > uint8_t( ChunkKind::Pack ) )
+		if ( kind < uint8_t( ChunkKind::SimCfg ) || kind > uint8_t( ChunkKind::Hud ) )
 		{
 			return fail( "chunk " + std::to_string( i ) + ": a kind the reader does not know (" + std::to_string( kind ) + ")" );
 		}
@@ -1482,6 +1963,25 @@ bool Read( const uint8_t* data, size_t size, Item& out, std::string& why )
 		out.chunks.push_back( std::move( chunk ) );
 	}
 
+	// A HUD's sheets (its CbRules controls'): sheets of the item (M304).
+	for ( const Chunk& chunk : out.chunks )
+	{
+		const Hud* hud = std::get_if<Hud>( &chunk.read );
+		for ( size_t c = 0; hud != nullptr && c < hud->controls.size(); ++c )
+		{
+			for ( const FieldValue& v : hud->controls[c].fields )
+			{
+				const FieldSpec* spec = FieldOf( FieldKind::Control, v.field );
+				if ( spec != nullptr && spec->type == kSheet && std::none_of( out.chunks.begin(), out.chunks.end(), [&]( const Chunk& other ) {
+						 return other.kind == ChunkKind::Sheet && other.name == v.text;
+					 } ) )
+				{
+					return fail( chunk.name + ": " + hud->controls[c].name + "'s sheet " + v.text + " is not in the item" );
+				}
+			}
+		}
+	}
+
 	// What chunks name: a look's meshes and materials, each a chunk of that kind, as many materials as
 	// the mesh has surfaces at most. (After every chunk is read: a look may name a later one.)
 	for ( const Chunk& chunk : out.chunks )
@@ -1552,7 +2052,7 @@ Budgets BudgetsOf( const Item& item )
 	Budgets b;
 	for ( const Chunk& chunk : item.chunks )
 	{
-		if ( std::holds_alternative<std::monostate>( chunk.read ) && ( chunk.kind == ChunkKind::Mesh || chunk.kind == ChunkKind::Look || chunk.kind == ChunkKind::Sound ) )
+		if ( std::holds_alternative<std::monostate>( chunk.read ) && ( chunk.kind == ChunkKind::Mesh || chunk.kind == ChunkKind::Look || chunk.kind == ChunkKind::Sound || chunk.kind == ChunkKind::Hud ) )
 		{
 			// (A chunk given as bytes only, the writer's: read for what it uses; one that is not right
 			// uses nothing, and the reader refuses it anyway.)
@@ -1807,6 +2307,26 @@ std::vector<uint8_t> EncodeLook( const Look& look )
 	return std::move( o.bytes );
 }
 
+std::vector<uint8_t> EncodeHud( const Hud& hud )
+{
+	Out o;
+	o.U16( uint16_t( hud.resources.size() ) );
+	for ( const HudResource& r : hud.resources )
+	{
+		o.U8( r.kind );
+		WriteFields( o, r.kind == HudResource::kStyleBoxFlat ? FieldKind::StyleBox : FieldKind::LabelSettings, r.fields );
+	}
+	o.U16( uint16_t( hud.controls.size() ) );
+	for ( const Control& c : hud.controls )
+	{
+		o.U8( c.kind );
+		o.Str8( c.name );
+		o.U16( uint16_t( c.parent ) );
+		WriteFields( o, FieldKind::Control, c.fields );
+	}
+	return std::move( o.bytes );
+}
+
 std::string Describe( const Item& item )
 {
 	std::ostringstream s;
@@ -1836,6 +2356,10 @@ std::string Describe( const Item& item )
 		else if ( const Sound* sound = std::get_if<Sound>( &c.read ) )
 		{
 			s << ", " << sound->channels << " ch " << sound->rate << " Hz " << sound->bitsPerSample << " bits, " << sound->milliseconds << " ms";
+		}
+		else if ( const Hud* hud = std::get_if<Hud>( &c.read ) )
+		{
+			s << ", " << hud->controls.size() << " controls, " << hud->resources.size() << " styles";
 		}
 		s << "\n";
 	}

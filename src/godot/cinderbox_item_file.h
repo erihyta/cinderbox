@@ -73,6 +73,10 @@ public:
 	static godot::Node* stand_in( godot::Node* root, godot::Node* in );
 	// What a drawn item draws (for checks): { meshes, parts, rules }; empty when it is none.
 	static godot::Dictionary describe_drawn( godot::Node* drawn );
+	// A HUD scene cooked in memory as publish cooks it (M304), read back and built by our code:
+	// { built: the HUD's nodes (the caller's to free), controls, styles, differences: where the built
+	// one is not the scene, left_out: why it is not cooked }.
+	static godot::Dictionary cook_hud( godot::Node* root );
 	static void advance( godot::Node* drawn, double seconds );
 	static godot::Dictionary probe_part( godot::Node* drawn, const godot::String& path );
 

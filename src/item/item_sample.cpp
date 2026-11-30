@@ -265,6 +265,47 @@ Item SampleItem( const std::vector<uint8_t>& ozz )
 	pack.bytes = EmptyZip();
 	item.chunks.push_back( std::move( pack ) );
 
+	// A HUD (M304): a layer, a panel with its style, a label of a field with its settings, a binding
+	// that shows the panel, and the sheet's rules.
+	Hud hud;
+	HudResource panelStyle;
+	panelStyle.kind = HudResource::kStyleBoxFlat;
+	panelStyle.fields = { { 1, { 0.05f, 0.05f, 0.07f, 0.88f } }, { 10, { 8 } }, { 24, { 12 } } };
+	HudResource labelSettings;
+	labelSettings.kind = HudResource::kLabelSettings;
+	labelSettings.fields = { { 2, { 18 } }, { 3, { 1, 0.85f, 0.35f, 1 } } };
+	hud.resources = { panelStyle, labelSettings };
+	auto control = [&]( const char* kind, const char* name, int16_t parent, std::vector<FieldValue> fields ) {
+		Control c;
+		c.kind = ControlKindNamed( kind )->id;
+		c.name = name;
+		c.parent = parent;
+		c.fields = std::move( fields );
+		hud.controls.push_back( std::move( c ) );
+	};
+	auto textField = []( uint16_t id, std::string t ) {
+		FieldValue v;
+		v.field = id;
+		v.text = std::move( t );
+		return v;
+	};
+	auto textsField = []( uint16_t id, std::vector<std::string> t ) {
+		FieldValue v;
+		v.field = id;
+		v.texts = std::move( t );
+		return v;
+	};
+	control( "CanvasLayer", "SampleHud", -1, { { 26, { 2 } } } );
+	control( "PanelContainer", "Panel", 0, { { 3, { 0.5f } }, { 5, { 0.5f } }, { 7, { -80 } }, { 9, { 80 } }, { 52, { 0 } } } );
+	control( "CbFieldLabel", "Charges", 1, { { 1, { 2 } }, textField( 130, "Charges {sample.charges}" ), textsField( 131, { "?sample.charges" } ), { 74, { 1 } } } );
+	control( "CbFieldBinding", "Shown", 1, { textField( 135, ".." ), textField( 136, "visible" ), textsField( 131, { "sample.charges > 0" } ) } );
+	control( "CbRules", "Rules", 0, { textField( 167, "res://prefabs/box.cbsheet" ) } );
+	Chunk hudChunk;
+	hudChunk.kind = ChunkKind::Hud;
+	hudChunk.name = "res://ui/hud_sample.tscn";
+	hudChunk.bytes = EncodeHud( hud );
+	item.chunks.push_back( std::move( hudChunk ) );
+
 	if ( ozz.empty() == false )
 	{
 		Chunk c;
