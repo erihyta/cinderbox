@@ -7,6 +7,7 @@
 #include "cinderbox_skeleton.h"
 #include "cinderbox_motion.h"	 // CbMotionSet
 #include "cue_rules.h"
+#include "hud_cook.h"
 
 #include <godot_cpp/classes/animation.hpp>
 #include <godot_cpp/classes/animation_library.hpp>
@@ -2315,6 +2316,12 @@ std::map<String, SoundEntry>& Sounds()
 	static std::map<String, SoundEntry> sounds;
 	return sounds;
 }
+// The items' HUDs (M304): built by our code each time one is shown.
+std::map<String, std::pair<std::shared_ptr<const item::Item>, size_t>>& Huds()
+{
+	static std::map<String, std::pair<std::shared_ptr<const item::Item>, size_t>> huds;
+	return huds;
+}
 // The items' sheets' text, by path (what the server compiles too).
 std::map<String, String>& SheetTexts()
 {
@@ -2338,6 +2345,11 @@ void Add( std::shared_ptr<const item::Item> cooked, const PackedStringArray& ski
 		if ( chunk.kind == item::ChunkKind::Sheet )
 		{
 			SheetTexts()[scene] = String::utf8( reinterpret_cast<const char*>( chunk.bytes.data() ), int64_t( chunk.bytes.size() ) );
+			continue;
+		}
+		if ( chunk.kind == item::ChunkKind::Hud && skip.has( scene ) == false )
+		{
+			Huds()[scene] = { cooked, i };
 			continue;
 		}
 		if ( chunk.kind != item::ChunkKind::Look || skip.has( scene ) )
@@ -2404,7 +2416,18 @@ Node* Build( const String& scene )
 	std::shared_ptr<CookedResources> resources;
 	if ( FindChunk( scene, cooked, chunk, resources ) == false )
 	{
-		return nullptr;
+		// A HUD (M304: a mod's, an item's own, a pickup's prompt): its controls, built by our code.
+		auto hud = Huds().find( scene );
+		if ( hud == Huds().end() )
+		{
+			return nullptr;
+		}
+		static std::set<String> told;
+		if ( told.insert( scene ).second )
+		{
+			UtilityFunctions::print( "Cinderbox: ", scene, " built from its item's cooked HUD" ); // (once a scene)
+		}
+		return BuildHud( *hud->second.first, hud->second.second );
 	}
 	const item::Look* look = std::get_if<item::Look>( &cooked->chunks[chunk].read );
 	if ( look == nullptr || look->complete == false || look->character )
@@ -2439,6 +2462,8 @@ void Clear()
 	Looks().clear();
 	Sounds().clear();
 	SheetTexts().clear();
+	Huds().clear();
+	ClearHudDefaults();
 	FreshSlot().unref();
 	LetGoOfFreshest();
 }

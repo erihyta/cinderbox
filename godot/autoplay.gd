@@ -491,6 +491,8 @@ func finish() -> void:
 		var most: Array = classes.keys()
 		most.sort_custom(func(a, b): return classes[a] > classes[b])
 		print("the world's nodes by class: %s" % ", ".join(most.slice(0, 8).map(func(k): return "%s %d" % [k, classes[k]])))
+		# (M304: the HUDs shown, built from their items' cooked HUDs or from a pack's scene.)
+		print("HUDs: %d built from their items' cooked HUDs, %d from packs" % [game.presentation.hud_sources["cooked"], game.presentation.hud_sources["pack"]])
 		# (M303.3: a reaction placed by hand is the editor's; the game's are its sheets' rules, no nodes.)
 		print("reactions: %d, none of them a node (CbReaction nodes in the game: %d)" % [node.get_listener_count(),
 			game.get_tree().root.find_children("*", "CbReaction", true, false).size()])

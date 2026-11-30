@@ -238,6 +238,23 @@ Cooked as a `hud` chunk: each control a kind from a fixed list (`CanvasLayer`, `
 `ProgressBar`, `TextureRect`, and our HUD nodes) with its layout, theme overrides (`StyleBoxFlat`,
 `LabelSettings` fields) and fields; our code builds the controls (E6).
 
+**As built (M304)**: chunk kind 9. Its style resources (`StyleBoxFlat`, `LabelSettings`, each a field
+list; one shared by several controls once), then its controls (a kind of the list: the plan's and
+`CenterContainer`, `ColorRect`, `Node`, our HUD nodes, `CbRules`, `CbPromptLabel`; a name; a parent
+before it; its fields). One field list for every control (`kControlFields`, Godot's property names:
+layout, anchors and offsets, size flags, minimum size, theme overrides, a label's text and settings,
+a range's values, our nodes' fields); fields hold numbers (1 to 4), a text (UTF-8, at most 4 KB),
+texts, a style or label settings by index, a node path (climbing no higher than the HUD) or a sheet of
+the item. The reader checks each (fuzzed with the sample's HUD). **The cooker** reads every property
+a node stores against its class's own default: each that differs is a field of the list, or the HUD
+is not cooked and says which (a `Button`, a tooltip, a font, a script: from the pack until M305).
+Every `res://ui/*.tscn` of a mod, an item's own HUD and a pickup's prompt (a `CbPromptLabel` scene in
+`res://vfx`) is cooked; each is built again at publish and compared with its scene, property by
+property. **The game** builds each HUD with our code (`cooked_looks::Build`: a look, or a HUD), its
+nodes owned by its root as a scene's. **Measured**: all 20 of the mods' HUD scenes cook (the gun's,
+the inventory's 39 controls, the deathmatch's 40, brawl's five skills'), nothing left out; an
+unattended playtest shows 26 HUDs, all built from their items' cooked HUDs, none from a pack.
+
 ## 11. Delivery and the store
 
 - **The game** fetches what a server names (today: from a folder store, `workshop.gd`,
@@ -281,7 +298,7 @@ playtest compares what is on the screen.
 | **M301** (**done**, 2026-11-29: as built, below the table) | **Characters cooked** | a character item's skinned meshes, skeleton, sockets; `CharacterLook` from cooked data; the base game's characters through the same cooker (at export) | the critter and the mannequin drawn from cooked data; the character checks pass |
 | **M302** (**done**, 2026-11-29: as built, below the table) | **Effects** | emitters, lights, sounds (the voice pool), tracks, `create` effects cooked; the reaction scenes (`vfx/`) cooked | the sword's sparks, the bat's glow, the guns' muzzle flashes and every shipped sound from cooked items |
 | **M303** (split in four, 2026-11-29: below the table; M303 itself **done**) | **Reactions on parts** | reactions from the compiled sheet in the mirror, per entity, on part indices and fixed fields; `CbReaction` nodes only in the editor | an item with reactions is no node in the game (a bat held by 255 players: M300's first aim, moved here); the Cue Preview runs the same code, and the editor's item preview draws the cooked look |
-| **M304** | **HUDs cooked** | the `hud` chunk; our code builds the controls | every shipped HUD from cooked data |
+| **M304** (**done**, 2026-11-30: as built, [§10](#10-huds)) | **HUDs cooked** | the `hud` chunk; our code builds the controls | every shipped HUD from cooked data |
 | **M305** | **No packs** | the pack leaves the item; `load_resource_pack` and `check_mod` go for mod content; players' own restyles are cooked items too; the store check (`cb_store`, the reader and budgets on upload) | no Godot loader sees a mod's bytes; the crowd bench's node count is flat |
 
 **M298 as built** (2026-11-29):

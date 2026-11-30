@@ -106,9 +106,9 @@ int main( int argc, char** argv )
 			Item one;
 			one.mod = whole.mod;
 			one.chunks.push_back( whole.chunks[c] );
-			if ( one.chunks.back().kind == ChunkKind::Look )
+			if ( one.chunks.back().kind == ChunkKind::Look || one.chunks.back().kind == ChunkKind::Hud )
 			{
-				continue; // (a look names its meshes and materials: not alone)
+				continue; // (a look names its meshes and materials, a HUD its sheets: not alone)
 			}
 			written += Save( dir / ( "chunk" + std::to_string( c ) + ".cbitem" ), Write( one ) ) ? 1 : 0;
 		}

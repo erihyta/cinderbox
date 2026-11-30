@@ -13,6 +13,7 @@
 #include <functional>
 #include "cinderbox_drawn_item.h"
 #include "cue_rules.h"
+#include "hud_cook.h"
 #include "look_cook.h"
 
 #include <godot_cpp/variant/utility_functions.hpp>
@@ -318,6 +319,54 @@ Node* CbItemFile::drawn_item( Node* root )
 	return drawn;
 }
 
+Dictionary CbItemFile::cook_hud( Node* root )
+{
+	Dictionary out;
+	cb::item::Item cooked;
+	cooked.mod = "check";
+	// (Its sheets: a rules control names one.)
+	std::function<void( Node* )> sheets = [&]( Node* n ) {
+		if ( auto* rules = Object::cast_to<CbRules>( n ) )
+		{
+			cb::item::Chunk chunk;
+			chunk.kind = cb::item::ChunkKind::Sheet;
+			chunk.name = Utf8( rules->get_sheet() );
+			const std::string text = Utf8( rules->SheetText() );
+			chunk.bytes.assign( text.begin(), text.end() );
+			cooked.chunks.push_back( std::move( chunk ) );
+		}
+		for ( int i = 0; i < n->get_child_count(); ++i )
+		{
+			sheets( n->get_child( i ) );
+		}
+	};
+	sheets( root );
+	PackedStringArray leftOut;
+	out["left_out"] = leftOut;
+	if ( root == nullptr || CookHud( root, "res://ui/check.tscn", cooked, leftOut ) == false )
+	{
+		out["left_out"] = leftOut;
+		return out;
+	}
+	std::vector<uint8_t> bytes;
+	cb::item::Item read;
+	std::string why;
+	if ( cb::item::Cook( cooked, bytes, why, &read ) == false )
+	{
+		leftOut.push_back( FromUtf8( why ) );
+		out["left_out"] = leftOut;
+		return out;
+	}
+	const size_t hud = read.chunks.size() - 1;
+	Node* built = BuildHud( read, hud );
+	const cb::item::Hud& cookedHud = std::get<cb::item::Hud>( read.chunks[hud].read );
+	out["built"] = built;
+	out["controls"] = int64_t( cookedHud.controls.size() );
+	out["styles"] = int64_t( cookedHud.resources.size() );
+	out["differences"] = built != nullptr ? CompareHud( root, built ) : PackedStringArray( { "it cannot be built" } );
+	return out;
+}
+
 Dictionary CbItemFile::describe_drawn( Node* drawn )
 {
 	Dictionary out;
@@ -401,6 +450,20 @@ Dictionary CbItemFile::cook( const String& project, const String& mod, const Str
 	};
 	std::vector<Character> characters;
 	std::vector<String> soundPaths;
+	// Its HUDs (M304): kept to be compared with what was cooked.
+	std::vector<std::pair<String, Node*>> huds;
+	auto cookHud = [&]( const String& path, Node* root ) {
+		if ( CookHud( root, Utf8( path ), item, leftOut ) )
+		{
+			huds.emplace_back( path, root );
+			return;
+		}
+		memdelete( root );
+	};
+	auto known = [&]( const String& path ) {
+		return std::any_of( scenes.begin(), scenes.end(), [&]( const auto& s ) { return s.first == path; } ) ||
+			   std::any_of( huds.begin(), huds.end(), [&]( const auto& s ) { return s.first == path; } );
+	};
 	if ( running )
 	{
 		LookCooker cooker( item );
@@ -450,9 +513,61 @@ Dictionary CbItemFile::cook( const String& project, const String& mod, const Str
 					leftOut.push_back( path + String( ": its scene cannot be loaded" ) );
 					continue;
 				}
+				// (A pickup's prompt is a HUD's: a 3D label of our list, M304.)
+				if ( IsHudScene( root ) )
+				{
+					cookHud( path, root );
+					continue;
+				}
 				cooker.Cook( root, Utf8( path ), leftOut );
 				scenes.emplace_back( path, root );
 			}
+		}
+		// Its HUDs (M304): every scene in res://ui (the mod's hud_*.tscn, its items' and skills' own
+		// HUDs), and any other an item names (its cfg's "hud" line).
+		std::vector<String> hudPaths;
+		if ( DirAccess::dir_exists_absolute( "res://ui" ) )
+		{
+			PackedStringArray ui = DirAccess::get_files_at( "res://ui" );
+			ui.sort();
+			for ( const String& file : ui )
+			{
+				if ( file.ends_with( ".tscn" ) )
+				{
+					hudPaths.push_back( String( "res://ui/" ) + file );
+				}
+			}
+		}
+		for ( size_t i = 0; i < files; ++i )
+		{
+			const cb::item::Chunk& chunk = item.chunks[i];
+			if ( chunk.kind != cb::item::ChunkKind::SimCfg || chunk.name.rfind( "items/", 0 ) != 0 )
+			{
+				continue;
+			}
+			for ( const String& line : FromUtf8( std::string( chunk.bytes.begin(), chunk.bytes.end() ) ).split( "\n" ) )
+			{
+				const String path = line.begins_with( "hud " ) ? line.substr( 4 ).strip_edges() : String();
+				if ( path.is_empty() == false && std::find( hudPaths.begin(), hudPaths.end(), path ) == hudPaths.end() )
+				{
+					hudPaths.push_back( path );
+				}
+			}
+		}
+		for ( const String& path : hudPaths )
+		{
+			if ( known( path ) )
+			{
+				continue;
+			}
+			Ref<PackedScene> scene = ResourceLoader::get_singleton()->load( path, "PackedScene" );
+			Node* root = scene.is_valid() ? scene->instantiate() : nullptr;
+			if ( root == nullptr )
+			{
+				leftOut.push_back( path + String( ": its scene cannot be loaded" ) );
+				continue;
+			}
+			cookHud( path, root );
 		}
 		// Its sounds (M302): every .wav of the project (res://assets/sfx/NAME.wav is what a reaction's
 		// "sound NAME" plays), as it is, when Godot imports it as it is (no loop, trim or change): the
@@ -558,6 +673,11 @@ Dictionary CbItemFile::cook( const String& project, const String& mod, const Str
 			memdelete( c.root );
 		}
 		characters.clear();
+		for ( auto& [path, root] : huds )
+		{
+			memdelete( root );
+		}
+		huds.clear();
 	};
 	if ( pack.is_empty() == false )
 	{
@@ -628,6 +748,26 @@ Dictionary CbItemFile::cook( const String& project, const String& mod, const Str
 			}
 		}
 	}
+	// Each HUD as the game builds it, against its scene, property by property (M304).
+	for ( auto& [path, root] : huds )
+	{
+		for ( size_t i = 0; i < read.chunks.size(); ++i )
+		{
+			if ( read.chunks[i].kind != cb::item::ChunkKind::Hud || FromUtf8( read.chunks[i].name ) != path )
+			{
+				continue;
+			}
+			Node* built = BuildHud( read, i );
+			for ( const String& line : built != nullptr ? CompareHud( root, built ) : PackedStringArray( { "it cannot be built" } ) )
+			{
+				differences.push_back( path + String( ": " ) + line );
+			}
+			if ( built != nullptr )
+			{
+				memdelete( built );
+			}
+		}
+	}
 	// Each sound as Godot reads it, against the stream the project imported (its rate, its channels,
 	// its length; the import may compress it, the cooked one is its samples).
 	for ( const String& path : soundPaths )
@@ -652,6 +792,7 @@ Dictionary CbItemFile::cook( const String& project, const String& mod, const Str
 	}
 	result["looks"] = int64_t( scenes.size() + characters.size() );
 	result["sounds"] = int64_t( soundPaths.size() );
+	result["huds"] = int64_t( huds.size() );
 	freeScenes();
 	result["left_out"] = leftOut;
 	if ( differences.is_empty() == false )
@@ -682,6 +823,7 @@ void CbItemFile::_bind_methods()
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "drawn_item", "root" ), &CbItemFile::drawn_item );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "stand_in", "root", "in" ), &CbItemFile::stand_in );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "describe_drawn", "drawn" ), &CbItemFile::describe_drawn );
+	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "cook_hud", "root" ), &CbItemFile::cook_hud );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "advance", "drawn", "seconds" ), &CbItemFile::advance );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "probe_part", "drawn", "path" ), &CbItemFile::probe_part );
 }

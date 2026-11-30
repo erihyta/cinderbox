@@ -9,6 +9,9 @@ extends RefCounted
 
 var game: Node
 var item_huds: Array[Node] = []
+## Where the HUDs shown came from (M304): built by our code from their items' cooked HUDs, or from
+## a pack's scene (one not cooked).
+var hud_sources := {"cooked": 0, "pack": 0}
 ## Items' own HUDs (CbItem.hud), by kind: {scene, carried, node}. Shown by update_kind_huds.
 var _kind_huds := {}
 ## The camera's shake now (view_camera.gd adds it), and how fast it fades.
@@ -91,12 +94,25 @@ func reload() -> void:
 			names.append(clean)
 	names.sort()
 	for file in names:
-		var scene := ResourceLoader.load("res://ui/%s" % file, "PackedScene", ResourceLoader.CACHE_MODE_REPLACE) as PackedScene
-		var node := CbDirector.instantiate(scene)
+		var node := _hud("res://ui/%s" % file)
 		if node:
 			game.add_child(node)
 			item_huds.append(node)
-	print("item HUDs: ", names)
+	print("item HUDs: ", names, " (built from their items' cooked HUDs: %d, from packs: %d)" % [hud_sources["cooked"], hud_sources["pack"]])
+
+
+## A HUD's nodes: built by our code from its item's cooked HUD (M304); else its scene, from the pack,
+## checked first.
+func _hud(path: String) -> Node:
+	var built: Node = CbItemFile.build_scene(path)
+	if built != null:
+		hud_sources["cooked"] += 1
+		return built
+	var scene := ResourceLoader.load(path, "PackedScene", ResourceLoader.CACHE_MODE_REPLACE) as PackedScene
+	var node: Node = CbDirector.instantiate(scene) if scene else null
+	if node != null:
+		hud_sources["pack"] += 1
+	return node
 
 
 ## An item's own HUD (CbItem.hud): shown once for the viewer's own player while it has one in the
@@ -108,8 +124,7 @@ func update_kind_huds() -> void:
 		var want: bool = game._joined and game.client.check_local_conditions(PackedStringArray([asked]))
 		var node: Node = entry["node"]
 		if want and node == null:
-			var scene := ResourceLoader.load(entry["scene"], "PackedScene") as PackedScene
-			node = CbDirector.instantiate(scene) if scene else null
+			node = _hud(entry["scene"])
 			if node:
 				game.add_child(node)
 				entry["node"] = node

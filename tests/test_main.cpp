@@ -5101,9 +5101,15 @@ void TestItemFormat()
 		{
 			same = same && EncodeLook( *look ) == made.chunks[i].bytes;
 		}
+		if ( const Hud* hud = std::get_if<Hud>( &read.chunks[i].read ) )
+		{
+			same = same && EncodeHud( *hud ) == made.chunks[i].bytes && hud->controls.size() == 5 && hud->resources.size() == 2 &&
+				   hud->controls[2].fields[1].text == "Charges {sample.charges}" && hud->controls[3].fields[2].texts.size() == 1;
+		}
 	}
 	CHECK( same );
-	CHECK( read.budgets.triangles == 12 && read.budgets.vertices == 24 && read.budgets.parts == 14 && read.budgets.soundMilliseconds == 100 );
+	// (Parts: the looks' 14 and the HUD's 5 controls, M304.)
+	CHECK( read.budgets.triangles == 12 && read.budgets.vertices == 24 && read.budgets.parts == 19 && read.budgets.soundMilliseconds == 100 );
 	std::printf( "    the sample: %zu bytes, %zu chunks (an ozz clip of %zu bytes among them); read back the same\n", bytes.size(), read.chunks.size(), ozz.size() );
 
 	// Mistakes, one each: what is changed (in the item, then written; or in its bytes), and what the
@@ -5173,6 +5179,17 @@ void TestItemFormat()
 				item.chunks[k].bytes = EncodeLook( l );
 			}
 		}
+	};
+	// (The HUD: the sample's, M304.)
+	auto hudOf = [&]( Item& item, const std::function<void( Hud& )>& change ) {
+		Item back;
+		std::string ignored;
+		const std::vector<uint8_t> b = Write( item );
+		Read( b.data(), b.size(), back, ignored );
+		Chunk& c = chunkOf( item, ChunkKind::Hud );
+		Hud h = std::get<Hud>( chunkOf( back, ChunkKind::Hud ).read );
+		change( h );
+		c.bytes = EncodeHud( h );
 	};
 	auto materialOf = [&]( Item& item, const std::function<void( Material& )>& change ) {
 		Chunk& c = chunkOf( item, ChunkKind::Material );
@@ -5269,6 +5286,19 @@ void TestItemFormat()
 		{ "a pack that is not a zip", [&]( Item& i ) { chunkOf( i, ChunkKind::Pack ).bytes.assign( 64, 7 ); }, {}, "not a zip" },
 		{ "a zip that ends wrong", [&]( Item& i ) { chunkOf( i, ChunkKind::Pack ).bytes.push_back( 0 ); }, {}, "no end record" },
 		{ "a pack by another name", [&]( Item& i ) { chunkOf( i, ChunkKind::Pack ).name = "more.zip"; }, {}, "its name" },
+		{ "a control of a kind not listed", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[1].kind = 99; } ); }, {}, "a kind the list does not have" },
+		{ "a control field not listed", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[1].fields.push_back( { 999, { 1 } } ); } ); }, {}, "control field the list" },
+		{ "a text that is not UTF-8", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[2].fields[1].text = std::string( 1, char( 0xFF ) ) + char( 0xFE ); } ); }, {}, "a text (UTF-8" },
+		{ "a text too long", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[2].fields[1].text = std::string( 5000, 'a' ); } ); }, {}, "a text (UTF-8" },
+		{ "a style that is label settings", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[1].fields[4].numbers[0] = 1; } ); }, {}, "no style box" },
+		{ "label settings past the resources", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[2].fields[3].numbers[0] = 9; } ); }, {}, "no label settings" },
+		{ "a path above the HUD", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[3].fields[0].text = "../../.."; } ); }, {}, "climbing no higher" },
+		{ "a path down and up", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[3].fields[0].text = "Charges/../.."; } ); }, {}, "climbing no higher" },
+		{ "a second root", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[2].parent = -1; } ); }, {}, "the root is not first" },
+		{ "two controls of one name", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[3].name = "Charges"; } ); }, {}, "name its parent has twice" },
+		{ "a HUD's sheet not in the item", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[4].fields[0].text = "res://ui/gone.cbsheet"; } ); }, {}, "not in the item" },
+		{ "a HUD's resource of a third kind", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.resources[0].kind = 3; } ); }, {}, "a kind the reader does not know" },
+		{ "a style field out of range", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.resources[0].fields[1].numbers[0] = 99999; } ); }, {}, "out of its range" },
 		{ "budgets that lie", {}, [&]( std::vector<uint8_t>& b ) {
 			 // (The manifest's last 20 bytes are the budgets: triangles first.)
 			 const uint32_t manifest = uint32_t( b[8] ) | uint32_t( b[9] ) << 8 | uint32_t( b[10] ) << 16 | uint32_t( b[11] ) << 24;

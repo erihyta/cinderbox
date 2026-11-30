@@ -212,7 +212,17 @@ are typed by hand, and one typed wrong used to read as 0 and say nothing. The ed
 
 ## HUD nodes
 
-The HUD reads the board too, through script-free nodes any HUD scene can use:
+The HUD reads the board too, through script-free nodes any HUD scene can use.
+
+**What a HUD is made of** (M304: a mod's HUD reaches players cooked, its controls built by our code,
+no Godot loader reading it): `CanvasLayer`, `Control`, `Label`, `Panel`, `PanelContainer`,
+`MarginContainer`, `VBoxContainer`, `HBoxContainer`, `GridContainer`, `CenterContainer`,
+`ProgressBar`, `TextureRect`, `ColorRect`, the nodes below, a `CbRules` sheet and `CbPromptLabel`;
+styles as `StyleBoxFlat`, text as `LabelSettings` (no font of its own yet). Their layout, colours,
+sizes and texts are fields of a fixed list (`item_format.cpp`, `kControlFields`): what a scene sets
+outside it (a `Button`, a tooltip, a font, a script) is said at publish, and that HUD comes from the
+mod's pack until M305. Each cooked HUD is built again at publish and compared with its scene,
+property by property.
 
 | Node | Does |
 |---|---|

@@ -27,6 +27,7 @@ add_library(cinderbox_gd SHARED
 	sheet_motions.cpp
 	cinderbox_skeleton.cpp
 	look.cpp
+	hud_cook.cpp
 	look_cook.cpp
 	object_source.cpp
 	register_types.cpp
