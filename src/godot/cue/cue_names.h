@@ -62,7 +62,7 @@ std::set<std::string> SheetNames( const godot::String& text );
 namespace cb::gd
 {
 
-// For scripts and tools (tools/pack_mod.ps1 runs check_names.gd before a look is packed).
+// For scripts and tools (tools/cook_mod.ps1 runs check_names.gd before a look is cooked).
 class CbNames : public godot::RefCounted
 {
 	GDCLASS( CbNames, godot::RefCounted )

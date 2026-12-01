@@ -59,13 +59,16 @@ jobs:
             ctest --test-dir build/san --output-on-failure --timeout 1800
           fi
 
-  # The cooked item's reader under libFuzzer (step 6b, M298, E8): the corpus cb_item sample writes,
-  # mutated for a few minutes with the address and undefined sanitizers on. A crash, a hang, a leak
-  # or an item that reads but does not write back the same is a red job; the crashing input is kept.
+  # What an item holds, under libFuzzer (tests/fuzz, docs/testing.md), with the address and undefined
+  # sanitizers on: the item reader (cb_item_fuzz, from the corpus cb_item sample writes) and what is
+  # inside an item (cb_inside_fuzz: sheets, expressions, motions, state machines, characters and
+  # animation packs, item bodies, ozz archives, from the corpus cb_inside_seeds writes of what
+  # ships), a few minutes each. A crash, a hang, a leak or an item that reads but does not write back
+  # the same is a red job; the input that did it is kept.
   fuzz-item:
     name: fuzz-item
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
 
@@ -75,9 +78,9 @@ jobs:
         shell: bash
         run: |
           cmake --preset unix-clang-release -B build/fuzz -DCB_BUILD_GODOT=OFF -DCB_BUILD_TESTS=OFF -DCB_SANITIZE=address,undefined -DCB_FUZZ=ON
-          cmake --build build/fuzz --target cb_item_fuzz cb_item_tool
+          cmake --build build/fuzz --target cb_item_fuzz cb_item_tool cb_inside_fuzz cb_inside_seeds
 
-      - name: Fuzz
+      - name: Fuzz the item reader
         shell: bash
         env:
           ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
@@ -85,7 +88,17 @@ jobs:
         run: |
           mkdir -p corpus findings
           build/fuzz/bin/cb_item sample corpus characters/critter/client/characters/critter/clip_0.ozz
-          build/fuzz/bin/cb_item_fuzz corpus -max_total_time=240 -timeout=10 -rss_limit_mb=2048 -artifact_prefix=findings/ -print_final_stats=1
+          build/fuzz/bin/cb_item_fuzz corpus -max_total_time=180 -timeout=10 -rss_limit_mb=2048 -artifact_prefix=findings/ -print_final_stats=1
+
+      - name: Fuzz what is inside an item
+        shell: bash
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          mkdir -p inside findings
+          build/fuzz/bin/cb_inside_seeds inside
+          build/fuzz/bin/cb_inside_fuzz inside -max_total_time=420 -timeout=10 -rss_limit_mb=2048 -max_len=65536 -artifact_prefix=findings/ -print_final_stats=1
 
       - name: Keep what it found
         if: failure()

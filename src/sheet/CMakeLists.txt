@@ -9,6 +9,7 @@
 #                   compiler), cb_sim_data, never a world
 add_library(cb_sheet STATIC
 	sheet_dump.cpp
+	sheet_names.cpp
 	sheet_rules.cpp
 	sheet_text.cpp
 	sheet_tree.cpp

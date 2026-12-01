@@ -155,12 +155,22 @@ a node made for that socket alone, following it as the pose moves it; only a sou
 nothing left riding along: it leaves the tree, its socket's node gone; another's item held in its
 hand puts its flash under that socket); `check_drawn_reactions` (M303.1, M303.2) has reactions act on a drawn
 item's parts, then on stand-ins out of the tree (one kind's reactions for each: its own state, its own
-cues, its holder's). The reader under libFuzzer: the sanitizers workflow's
-`fuzz-item` job, four minutes on `cb_item sample`'s corpus (`-DCB_FUZZ=ON`, Linux clang). What
+cues, its holder's). The reader and what is inside an item under libFuzzer: **Fuzzing**, below. What
 enters a store (M305.2): `cb_tests item_store` adds the sample item, refuses a damaged one and one past
 each limit (nothing written), and checks a store with files put there by hand (another mod's folder,
 a name that is not the hash, a damaged item, a stray file); `cb_store check STORE` does the same to a
 real store.
+
+**Fuzzing** (`tests/fuzz`; the sanitizers workflow's `fuzz-item` job: Linux clang, ASan and UBSan):
+
+| Target | Fed broken | First corpus | CI |
+|---|---|---|---|
+| `cb_item_fuzz` | the item reader: a `.cbitem`'s container and every chunk it decodes | `cb_item sample DIR` | 3 min |
+| `cb_inside_fuzz` | what is inside an item (`inside.h`): expressions; sheets (read, formatted, names checked); a shipped motion set with one file replaced, compiled as the server does; motions files; state machines; a shipped character or animation pack with one file replaced, loaded and every clip sampled; item bodies; ozz archives | `cb_inside_seeds DIR` (what ships) | 7 min |
+
+- The same entries run short and fixed on every machine: `cb_tests item_mutations` (20,000 damaged items) and `inside_mutations` (every seed, and 30 damaged copies of each).
+- `ozz_check`: every shipped ozz archive passes `CheckOzz`; each way a made-up one could lead ozz astray is refused, with why. `sheet_names`: misspelled names, each at its line, and expressions that are not ones.
+- Locally: `cmake -B DIR -DCB_FUZZ=ON -DCB_SANITIZE=address,undefined` (clang, Linux or macOS), then `cb_inside_seeds corpus` and `cb_inside_fuzz corpus`. On Windows (clang, no `CB_SANITIZE`): `-DCMAKE_CXX_FLAGS="-fsanitize=address -D_DISABLE_STRING_ANNOTATION -D_DISABLE_VECTOR_ANNOTATION"` (libFuzzer there is built without the STL's ASan annotations, and with the static CRT, which a fuzz build uses), and LLVM's `lib/clang/<version>/lib/windows` on `PATH` to run it.
 
 **Sanitizers** (M270): `.github/workflows/sanitizers.yml`, Linux, Clang, on the same pushes: every
 test built with AddressSanitizer and UndefinedBehaviorSanitizer (leaks found too; undefined

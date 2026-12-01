@@ -40,6 +40,13 @@ bool IsPathChar( char c )
 	return IsNameChar( c ) || c == '/' || c == '$' || c == '^' || c == '@' || c == '%';
 }
 
+// The text as an error quotes it: a long one is cut short.
+std::string Quoted( const std::string& text )
+{
+	constexpr size_t kLongest = 80;
+	return "'" + ( text.size() > kLongest ? text.substr( 0, kLongest ) + "..." : text ) + "'";
+}
+
 class Compiler
 {
 public:
@@ -52,6 +59,7 @@ public:
 	{
 		m_out.steps.clear();
 		m_out.names.clear();
+		m_out.curves.clear();
 		m_out.text = m_text;
 		Next();
 		if ( m_token.kind == Token::End && m_error.empty() )
@@ -60,19 +68,20 @@ public:
 		}
 		if ( m_error.empty() == false || Or() == false || Expect( Token::End, "" ) == false )
 		{
-			error = "'" + m_text + "': " + m_error;
+			error = Quoted( m_text ) + ": " + m_error;
 			return false;
 		}
 		// Every step pushes at most one value; a depth check keeps evaluation on a fixed stack.
 		int depth = 0, deepest = 0;
 		for ( const Step& s : m_out.steps )
 		{
-			depth += ( s.op == Op::Const || s.op == Op::Name || s.op == Op::Known ) ? 1 : ( s.op == Op::Not || s.op == Op::Negate ) ? 0 : -1;
+			// (A curve takes its value off the stack and puts its own there: no deeper.)
+			depth += ( s.op == Op::Const || s.op == Op::Name || s.op == Op::Known ) ? 1 : ( s.op == Op::Not || s.op == Op::Negate || s.op == Op::Curve ) ? 0 : -1;
 			deepest = std::max( deepest, depth );
 		}
 		if ( deepest > kMaxStack )
 		{
-			error = "'" + m_text + "' is too deeply nested";
+			error = Quoted( m_text ) + " is too deeply nested";
 			return false;
 		}
 		return true;
@@ -201,6 +210,26 @@ private:
 		++m_pos;
 	}
 
+	// One level further in (a bracket, a not, a minus sign, a curve's value): false past kMaxNesting.
+	// Every Enter has its Leave.
+	bool Enter()
+	{
+		if ( ++m_depth <= kMaxNesting )
+		{
+			return true;
+		}
+		if ( m_error.empty() )
+		{
+			m_error = "too deeply nested (more than " + std::to_string( kMaxNesting ) + " brackets, nots or minus signs inside one another)";
+		}
+		return false;
+	}
+	bool Leave( bool ok )
+	{
+		--m_depth;
+		return ok;
+	}
+
 	bool Is( const char* symbolOrWord ) const
 	{
 		return ( m_token.kind == Token::Symbol || m_token.kind == Token::Name ) && m_token.text == symbolOrWord;
@@ -232,17 +261,23 @@ private:
 		m_out.steps.push_back( step );
 	}
 
-	void EmitName( Op op, const std::string& name )
+	bool EmitName( Op op, const std::string& name )
 	{
 		Step step;
 		step.op = op;
 		auto found = std::find( m_out.names.begin(), m_out.names.end(), name );
+		if ( found == m_out.names.end() && m_out.names.size() >= kMaxNames )
+		{
+			m_error = "more than " + std::to_string( kMaxNames ) + " names";
+			return false;
+		}
 		step.name = uint16_t( found - m_out.names.begin() );
 		if ( found == m_out.names.end() )
 		{
 			m_out.names.push_back( name );
 		}
 		m_out.steps.push_back( step );
+		return true;
 	}
 
 	bool Or()
@@ -286,7 +321,7 @@ private:
 		if ( Is( "not" ) || Is( "!" ) )
 		{
 			Next();
-			if ( Not() == false )
+			if ( Leave( Enter() && Not() ) == false )
 			{
 				return false;
 			}
@@ -364,7 +399,7 @@ private:
 		if ( m_token.kind == Token::Symbol && m_token.text == "-" )
 		{
 			Next();
-			if ( Unary() == false )
+			if ( Leave( Enter() && Unary() ) == false )
 			{
 				return false;
 			}
@@ -397,7 +432,7 @@ private:
 		if ( m_token.kind == Token::Symbol && m_token.text == "(" )
 		{
 			Next();
-			return Or() && Expect( Token::Symbol, ")" );
+			return Leave( Enter() && Or() ) && Expect( Token::Symbol, ")" );
 		}
 		if ( m_token.kind == Token::Symbol && m_token.text == "?" )
 		{
@@ -407,7 +442,10 @@ private:
 			{
 				return Fail();
 			}
-			EmitName( Op::Known, m_token.text );
+			if ( EmitName( Op::Known, m_token.text ) == false )
+			{
+				return false;
+			}
 			Next();
 			return true;
 		}
@@ -423,13 +461,18 @@ private:
 			}
 			std::string name = m_token.text;
 			Next();
-			if ( Expect( Token::Symbol, "," ) == false || Or() == false || Expect( Token::Symbol, ")" ) == false )
+			if ( Expect( Token::Symbol, "," ) == false || Leave( Enter() && Or() ) == false || Expect( Token::Symbol, ")" ) == false )
 			{
 				return false;
 			}
 			Step step;
 			step.op = Op::Curve;
 			auto found = std::find( m_out.curves.begin(), m_out.curves.end(), name );
+			if ( found == m_out.curves.end() && m_out.curves.size() >= kMaxNames )
+			{
+				m_error = "more than " + std::to_string( kMaxNames ) + " curves";
+				return false;
+			}
 			step.name = uint16_t( found - m_out.curves.begin() );
 			if ( found == m_out.curves.end() )
 			{
@@ -447,9 +490,9 @@ private:
 				step.value = m_token.text == "true" ? 1.0f : 0.0f;
 				m_out.steps.push_back( step );
 			}
-			else
+			else if ( EmitName( Op::Name, m_token.text ) == false )
 			{
-				EmitName( Op::Name, m_token.text );
+				return false;
 			}
 			Next();
 			return true;
@@ -459,6 +502,7 @@ private:
 
 	const std::string& m_text;
 	Program& m_out;
+	int m_depth = 0;
 	size_t m_pos = 0;
 	Token m_token;
 	std::string m_error;

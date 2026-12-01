@@ -1,6 +1,8 @@
-// cb_sheet: the sheet compiler on the command line (M285; docs/sheets.md, Tools).
+// cb_sheet: the sheet compiler on the command line (docs/sheets.md, Tools).
 //
-//   cb_sheet check FILE...      reads each sheet; its mistakes as FILE:LINE: why. Exit code 1 if any
+//   cb_sheet check FILE...      reads each sheet; its mistakes as FILE:LINE: why. Exit code 1 if any.
+//                               Every expression is compiled, and what it names is checked against
+//                               the project's cinderbox_names.cfg (sheet_names.h) when it has one
 //   cb_sheet fmt [--check] FILE...
 //                               writes each version 1 sheet in the one style (--check: says which
 //                               are not, and changes nothing)
@@ -11,6 +13,7 @@
 // A motion block's nodes (a find's shape, a marker) are the scene's: check compiles a sheet's motions
 // against the parts its owner's bake recorded (motions/*.cfg naming it, M294), as the server does.
 
+#include "sheet_names.h"
 #include "sheet_parts.h"
 #include "sheet_rules.h"
 #include "sheet_test.h"
@@ -27,11 +30,15 @@
 namespace
 {
 
-bool Read( const std::string& path, std::string& text )
+bool Read( const std::string& path, std::string& text, bool quiet = false )
 {
 	std::ifstream in( path, std::ios::binary );
 	if ( in.good() == false )
 	{
+		if ( quiet )
+		{
+			return false;
+		}
 		std::fprintf( stderr, "%s: cannot be read\n", path.c_str() );
 		return false;
 	}
@@ -166,8 +173,18 @@ int main( int argc, char** argv )
 		}
 		if ( command == "check" )
 		{
+			// What it cannot read, its expressions, and the names they read (the project's names file,
+			// which the server's build writes there: without it, names are not checked).
+			cb::sheet::Names names;
+			{
+				std::string declared;
+				if ( Read( ( project / "cinderbox_names.cfg" ).string(), declared, true ) )
+				{
+					cb::sheet::ReadNames( declared, names );
+				}
+			}
 			cb::sheet::Strings errors;
-			cb::sheet::ParseRules( text, errors ); // (a sheet not of version 1 is said at its line 1)
+			cb::sheet::SheetMistakes( text, names, errors ); // (a sheet not of version 1 is said at its line 1)
 			// (M294) Its motions, as the server compiles them: against the parts its owner's bake recorded
 			// (motions/*.cfg naming it), so what only the bake said is said here too.
 			if ( errors.empty() )

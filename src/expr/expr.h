@@ -75,6 +75,11 @@ struct Program
 
 // Deeper nesting than this does not compile, so evaluation runs on a fixed stack.
 inline constexpr int kMaxStack = 32;
+// Brackets, nots and minus signs inside one another: more than this does not compile. The parser
+// calls itself for each, so a long run of them would otherwise use up the native stack.
+inline constexpr int kMaxNesting = 64;
+// More different names (or curves) than this in one expression does not compile.
+inline constexpr size_t kMaxNames = 4096;
 
 // False with `error` when the text is not an expression.
 bool Compile( const std::string& text, Program& out, std::string& error );

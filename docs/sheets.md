@@ -102,6 +102,8 @@ param gun.reload_seconds 1.5 s
 
 - **The editor knows a sheet's own names** as you type, with no server build; the names file
   (`cinderbox_names.cfg`, the server's build) brings the rest, the sheets' of every mod among them.
+  A name neither declares is a mistake wherever an expression reads it, a motion's values too:
+  the editor marks it, `cb_sheet check` says it and the cook refuses it.
 - A motion set's sheet (`motion_sets/`) is not in the mod's item (what it bakes to is): its names
   are declared in a sheet that is (the flight mod's in `vfx/reactions_flight.cbsheet`).
 - **Units** may follow any number: `s`, `m`, `m/s`, `deg`. They are checked against the word they
@@ -646,7 +648,7 @@ Not in version 1 (no shipped sheet said them): `side`, `wait off`. (`at here` is
 
 | Tool | |
 |---|---|
-| `cb_sheet check FILE...` | reads each sheet, its mistakes as `FILE:LINE: why`; exit code 1 if any. Its motions are compiled as the server compiles them (M294), against the parts its owner's bake recorded (`motions/*.cfg` naming it): a node a line names that the scene does not have is said too |
+| `cb_sheet check FILE...` | reads each sheet, its mistakes as `FILE:LINE: why`; exit code 1 if any. Every expression is compiled (one that is not one, or reads a curve, is a mistake) and every name it reads checked against the project's `cinderbox_names.cfg` and the sheet's own declarations (`sheet_names.h`: what the editor marks and the cook refuses, with the closest name there is). Its motions are compiled as the server compiles them, against the parts its owner's bake recorded (`motions/*.cfg` naming it): a node a line names that the scene does not have is said too |
 | `cb_sheet fmt [--check] FILE...` | writes each version 1 sheet in the one style: tabs, no spaces at the ends of lines, one blank line at most; what it means is checked to stay the same |
 | `cb_sheet test FILE.cbtest...` | (M291) runs each [sheet test](#tests) on the real server, headless; what failed as `FILE:LINE: why`; exit code 1 if any did |
 | Godot's script editor | colours, names offered, mistakes on their lines as you type; **Project > Tools > Format Sheet** (as `cb_sheet fmt`, one undo) ([looks.md](looks.md#rules-sheets)) |

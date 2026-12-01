@@ -1,6 +1,7 @@
 #include "anim_set.h"
 
 #include "joint_math.h"
+#include "ozz_check.h"
 #include "ragdoll.h"
 #include "expr.h"
 #include "detmath.h"
@@ -22,6 +23,7 @@
 #include <fstream>
 #include <map>
 #include <sstream>
+#include <type_traits>
 
 #include "ozz/base/containers/vector.h"
 #include "ozz/base/maths/simd_math.h"
@@ -373,12 +375,21 @@ std::map<std::string, std::string> ReadConfig( const std::string& text )
 	return values;
 }
 
+// An archive of ozz's, checked first (ozz_check.h: ozz's reader trusts what it reads); `why` says
+// what is wrong with one that is not loaded.
 template <typename T>
-ozz::unique_ptr<T> LoadArchive( const FileReader& read, const std::string& name )
+ozz::unique_ptr<T> LoadArchive( const FileReader& read, const std::string& name, std::string& why )
 {
 	std::string bytes;
 	if ( read( name, bytes ) == false )
 	{
+		why = "not there";
+		return nullptr;
+	}
+	const OzzKind kind = CheckOzz( bytes, why );
+	if ( kind != ( std::is_same_v<T, ozz::animation::Skeleton> ? OzzKind::Skeleton : OzzKind::Animation ) )
+	{
+		why = kind == OzzKind::None ? why : "not a " + std::string( std::is_same_v<T, ozz::animation::Skeleton> ? "skeleton" : "clip" );
 		return nullptr;
 	}
 	ozz::io::MemoryStream stream;
@@ -692,10 +703,11 @@ std::unique_ptr<AnimSet> AnimSet::Load( const FileReader& read, const std::strin
 
 	auto set = std::make_unique<AnimSet>();
 	std::string skeletonFile = cfg.count( "skeleton" ) ? cfg["skeleton"] : "skeleton.ozz";
-	set->m_skeleton = LoadArchive<ozz::animation::Skeleton>( read, skeletonFile );
+	std::string why;
+	set->m_skeleton = LoadArchive<ozz::animation::Skeleton>( read, skeletonFile, why );
 	if ( set->m_skeleton == nullptr )
 	{
-		error = "cannot load skeleton " + dir + "/" + skeletonFile;
+		error = "cannot load skeleton " + dir + "/" + skeletonFile + ": " + why;
 		return nullptr;
 	}
 
@@ -832,10 +844,10 @@ std::unique_ptr<AnimSet> AnimSet::Load( const FileReader& read, const std::strin
 		if ( key.rfind( "clip.", 0 ) == 0 )
 		{
 			std::string name = key.substr( 5 );
-			auto clip = LoadArchive<ozz::animation::Animation>( read, value );
+			auto clip = LoadArchive<ozz::animation::Animation>( read, value, why );
 			if ( clip == nullptr || clip->num_tracks() != set->m_skeleton->num_joints() )
 			{
-				warnings += "clip '" + name + "' (" + value + ") could not be loaded for this skeleton; ";
+				warnings += "clip '" + name + "' (" + value + ") could not be loaded for this skeleton" + ( clip == nullptr ? ": " + why : std::string() ) + "; ";
 				continue;
 			}
 			set->m_namedClips[name] = std::move( clip );

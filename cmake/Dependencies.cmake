@@ -4,8 +4,15 @@
 include(FetchContent)
 
 # One C runtime for everything on the MSVC ABI (godot-cpp would otherwise switch later targets to
-# the static CRT through a cache variable).
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL" CACHE STRING "" FORCE)
+# the static CRT through a cache variable): the DLL one, or in a fuzz build the static one, which
+# libFuzzer on Windows is built with.
+if(CB_FUZZ)
+	set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" CACHE STRING "" FORCE)
+	set(CB_OZZ_RT_DLL OFF)
+else()
+	set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL" CACHE STRING "" FORCE)
+	set(CB_OZZ_RT_DLL ON)
+endif()
 
 # Dependencies are downloaded and built inside each build directory (the FetchContent default,
 # <build>/_deps). Do not share this directory between presets: FetchContent also puts the
@@ -76,7 +83,7 @@ set(ozz_build_samples OFF CACHE BOOL "" FORCE)
 set(ozz_build_howtos OFF CACHE BOOL "" FORCE)
 set(ozz_build_tests OFF CACHE BOOL "" FORCE)
 set(ozz_build_postfix OFF CACHE BOOL "" FORCE)
-set(ozz_build_msvc_rt_dll ON CACHE BOOL "" FORCE) # match the rest of the project (DLL CRT)
+set(ozz_build_msvc_rt_dll ${CB_OZZ_RT_DLL} CACHE BOOL "" FORCE) # match the rest of the project's CRT
 FetchContent_Declare(ozz
 	GIT_REPOSITORY https://github.com/guillaumeblanc/ozz-animation.git
 	GIT_TAG 744eb9d99f606eda849acb0b1204f7a3dc20bca1 # 0.17.0
