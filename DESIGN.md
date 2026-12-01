@@ -547,8 +547,9 @@ knows where items are.
   drawn.
 - **The rule (2026-11-17): nodes never grow with players.** The world's keep it since M305.3 (the
   crowd bench: 226 at 255 players, 400 at 1023, the rest props up to the server's cap and the 32
-  voices). Not yet: a HUD list makes a row per entry (the deathmatch scoreboard: 6 nodes a player),
-  and the map is its scene. `CharacterLook` and `ItemLook` (`look.*`) read a
+  voices). Not yet: a HUD list makes a row per entry (the deathmatch scoreboard: 6 nodes a player; kept
+  as is, a suggested change in [ROADMAP.md](ROADMAP.md#a-thousand-in-one-crowd)), and the map is its
+  scene. `CharacterLook` and `ItemLook` (`look.*`) read a
   scene the guard instantiated when the game first needs it; the cooker will do that when an item
   is published.
 - **Camera**: third person, collides with the map; Godot yaw = simulation yaw − π.
