@@ -930,7 +930,7 @@ bool ReadTransform( Bytes& b, std::array<float, 12>& t )
 	return b.ok() && TransformFits( t );
 }
 
-bool ReadLook( const std::vector<uint8_t>& bytes, Look& look, std::string& why )
+bool ReadLook( const std::vector<uint8_t>& bytes, Look& look, std::string& why, uint32_t engineVersion )
 {
 	Bytes b( bytes.data(), bytes.size() );
 	look = Look{};
@@ -1277,6 +1277,17 @@ bool ReadLook( const std::vector<uint8_t>& bytes, Look& look, std::string& why )
 				}
 				part.animations.push_back( std::move( animation ) );
 			}
+			if ( engineVersion >= 2 )
+			{
+				// (The animation it plays when its look is shown: 255 none.)
+				const uint8_t autoplay = b.U8();
+				if ( b.ok() == false || ( autoplay != 255 && autoplay >= part.animations.size() ) )
+				{
+					why = which + "the animation it plays when shown (one of its own, or none)";
+					return false;
+				}
+				part.autoplay = autoplay == 255 ? int16_t( -1 ) : int16_t( autoplay );
+			}
 		}
 		look.parts.push_back( std::move( part ) );
 	}
@@ -1562,7 +1573,7 @@ void Count( const Chunk& chunk, Budgets& b )
 }
 
 // What a chunk is, read (its kind's checks), into chunk.read.
-bool ReadChunk( Chunk& chunk, std::string& why )
+bool ReadChunk( Chunk& chunk, std::string& why, uint32_t engineVersion )
 {
 	switch ( chunk.kind )
 	{
@@ -1599,7 +1610,7 @@ bool ReadChunk( Chunk& chunk, std::string& why )
 		case ChunkKind::Look:
 		{
 			Look look;
-			if ( ReadLook( chunk.bytes, look, why ) == false )
+			if ( ReadLook( chunk.bytes, look, why, engineVersion ) == false )
 			{
 				return false;
 			}
@@ -1939,7 +1950,7 @@ bool Read( const uint8_t* data, size_t size, Item& out, std::string& why )
 		chunk.bytes.assign( at, at + e.size );
 		at += e.size;
 		std::string reason;
-		if ( ReadChunk( chunk, reason ) == false )
+		if ( ReadChunk( chunk, reason, out.engineVersion ) == false )
 		{
 			return fail( e.name + " (" + ChunkKindName( e.kind ) + "): " + reason );
 		}
@@ -2049,7 +2060,7 @@ Budgets BudgetsOf( const Item& item )
 			copy.kind = chunk.kind;
 			copy.bytes = chunk.bytes;
 			std::string ignored;
-			if ( ReadChunk( copy, ignored ) )
+			if ( ReadChunk( copy, ignored, item.engineVersion ) )
 			{
 				Count( copy, b );
 			}
@@ -2151,7 +2162,7 @@ std::vector<uint8_t> EncodeMaterial( const Material& material )
 	return std::move( o.bytes );
 }
 
-std::vector<uint8_t> EncodeLook( const Look& look )
+std::vector<uint8_t> EncodeLook( const Look& look, uint32_t engineVersion )
 {
 	Out o;
 	o.U16( uint16_t( look.parts.size() ) );
@@ -2296,6 +2307,10 @@ std::vector<uint8_t> EncodeLook( const Look& look )
 						o.F32( k < t.transitions.size() ? t.transitions[k] : 1.0f );
 					}
 				}
+			}
+			if ( engineVersion >= 2 )
+			{
+				o.U8( p.autoplay >= 0 ? uint8_t( p.autoplay ) : uint8_t( 255 ) );
 			}
 		}
 	}

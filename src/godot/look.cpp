@@ -1486,6 +1486,17 @@ DrawnItem::DrawnItem( std::shared_ptr<const ItemLook> look, const RID& scenario 
 	{
 		Apply( i );
 	}
+	// What its players play when the look is shown (their autoplay).
+	const cb::item::Look* cooked =
+		m_look->Source() != nullptr ? std::get_if<cb::item::Look>( &m_look->Source()->chunks[m_look->SourceChunk()].read ) : nullptr;
+	for ( size_t i = 0; cooked != nullptr && i < tree.size(); ++i )
+	{
+		const cb::item::Part* part = tree[i].cooked < cooked->parts.size() ? &cooked->parts[tree[i].cooked] : nullptr;
+		if ( part != nullptr && part->kind == cb::item::PartKind::Player && part->autoplay >= 0 && size_t( part->autoplay ) < part->animations.size() )
+		{
+			Play( tree[i].path, String::utf8( part->animations[size_t( part->autoplay )].name.c_str() ) );
+		}
+	}
 }
 
 DrawnItem::~DrawnItem()

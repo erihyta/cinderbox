@@ -438,6 +438,7 @@ change brawl.combo += 1 + brawl.streak
 | tags | as many as the motions name (M295; 32 a server before, the rest dropped) |
 | motions a server runs | 65,535 (any of them read by `active`, M295; the first 64 before) |
 | `if`s a step decides | 16 |
+| brackets, nots and minus signs inside one another in an expression | 64, as written (an `if`'s too, said at its own line) |
 | steps a motion has | 64 |
 | a step's `move` values from expressions | 16 |
 | moves a player is given at once | 6 (the oldest goes) |

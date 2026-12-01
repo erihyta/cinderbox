@@ -75,14 +75,18 @@ struct Program
 
 // Deeper nesting than this does not compile, so evaluation runs on a fixed stack.
 inline constexpr int kMaxStack = 32;
-// Brackets, nots and minus signs inside one another: more than this does not compile. The parser
-// calls itself for each, so a long run of them would otherwise use up the native stack.
+// Brackets, nots and minus signs inside one another: at most kMaxNesting as a sheet is written
+// (cb_sheet check, the cook and the editor hold a sheet to it). A parser takes two more by default:
+// the sheet compiler joins an if's condition to the ones it is under as "( c ) and ...", or
+// "not ( c )" in an else. The parser calls itself for each level, so a long run of them would
+// otherwise use up the native stack.
 inline constexpr int kMaxNesting = 64;
+inline constexpr int kMaxCompiledNesting = kMaxNesting + 2;
 // More different names (or curves) than this in one expression does not compile.
 inline constexpr size_t kMaxNames = 4096;
 
-// False with `error` when the text is not an expression.
-bool Compile( const std::string& text, Program& out, std::string& error );
+// False with `error` when the text is not an expression (or nests deeper than `maxNesting`).
+bool Compile( const std::string& text, Program& out, std::string& error, int maxNesting = kMaxCompiledNesting );
 
 // A name's value: false when the reader does not know the name (it then reads as 0).
 using Reader = std::function<bool( const std::string& name, float& value )>;

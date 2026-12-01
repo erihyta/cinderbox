@@ -8,12 +8,15 @@ extends SceneTree
 ## added, gone after its lifetime. One that rides along with a node follows it as it moves, is hidden
 ## with it, and goes when it is freed; a beam is stretched from its start to the cue's end. A scene
 ## that is not drawn whole (here one with a Label3D, which no look has) is built as nodes, as before.
-## Then a crowd's worth at once (500): still no node, and what making and moving them on costs.
+## One whose animation plays by itself (its AnimationPlayer's autoplay: a light fading) is drawn, and
+## its light fades as it is shown. Then a crowd's worth at once (500): still no node, and what making
+## them costs.
 ##
 ## Exit code 1 if any of it does not happen.
 
 const JUMP := "res://vfx/jump.tscn"
 const LABEL := "user://check_drawn_effects_label.tscn"
+const FADE := "user://check_drawn_effects_fade.tscn"
 
 var _failures := 0
 var _director: CbDirector
@@ -57,6 +60,7 @@ func _initialize() -> void:
 	label.pack(root)
 	root.free()
 	ResourceSaver.save(label, LABEL)
+	ResourceSaver.save(_fade_scene(), FADE)
 
 	_director = CbDirector.new()
 	_director.auto_update = false
@@ -81,6 +85,37 @@ func _initialize() -> void:
 	label_r.place = CbReaction.PLACE_EVENT_POINT
 	var crowd := _reaction("Crowd", "t.crowd", JUMP, 0.5)
 	crowd.place = CbReaction.PLACE_EVENT_POINT
+	var fade := _reaction("Fade", "t.fade", FADE, 0.3)
+	fade.place = CbReaction.PLACE_EVENT_POINT
+
+
+# A flash whose light fades by itself: its AnimationPlayer's autoplay, 4 to 0 over 0.4 s.
+func _fade_scene() -> PackedScene:
+	var root := Node3D.new()
+	root.name = "Fade"
+	var light := OmniLight3D.new()
+	light.name = "Light"
+	light.light_energy = 4.0
+	root.add_child(light)
+	light.owner = root
+	var animation := Animation.new()
+	animation.length = 0.4
+	var track := animation.add_track(Animation.TYPE_VALUE)
+	animation.track_set_path(track, "Light:light_energy")
+	animation.track_insert_key(track, 0.0, 4.0)
+	animation.track_insert_key(track, 0.4, 0.0)
+	var library := AnimationLibrary.new()
+	library.add_animation("fade", animation)
+	var player := AnimationPlayer.new()
+	player.name = "AnimationPlayer"
+	player.add_animation_library("", library)
+	player.autoplay = "fade"
+	root.add_child(player)
+	player.owner = root
+	var scene := PackedScene.new()
+	scene.pack(root)
+	root.free()
+	return scene
 
 
 func _effect(scene: String) -> Dictionary:
@@ -116,6 +151,17 @@ func _process(delta: float) -> bool:
 			_director.cue("t.label", _p, null, {"point": Vector3(0, 0, 0)})
 			var built := _director.get_children().filter(func(n): return n.scene_file_path == LABEL)
 			_check(built.size() == 1 and _effect(LABEL).is_empty(), "a scene not drawn whole (a Label3D): built as nodes, as before")
+			_director.cue("t.fade", _p, null, {"point": Vector3(0, 2, 0)})
+			_check(_effect(FADE).get("playing", false) and _count_nodes(_director) == _nodes + built.size(), "an effect that plays by itself (its autoplay): drawn, playing")
+			var instance: Node = load(FADE).instantiate()
+			var drawn: Node3D = CbItemFile.drawn_item(instance)
+			instance.free()
+			get_root().add_child(drawn)
+			var at_start := float(CbItemFile.probe_part(drawn, "Light").get("light_energy", -1.0))
+			CbItemFile.advance(drawn, 0.2)
+			var halfway := float(CbItemFile.probe_part(drawn, "Light").get("light_energy", -1.0))
+			_check(is_equal_approx(at_start, 4.0) and is_equal_approx(halfway, 2.0), "... its light fading as it is shown (4, then 2 at 0.2 s)")
+			drawn.free()
 			_since = 0.0
 			_phase = 1
 		1:

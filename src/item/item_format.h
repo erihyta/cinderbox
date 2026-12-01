@@ -48,7 +48,9 @@ namespace cb::item
 {
 
 inline constexpr uint32_t kFormatVersion = 1;
-inline constexpr uint32_t kEngineVersion = 1;
+// The game an item is cooked for; the reader reads every one up to its own. 2: a player part says
+// the animation it plays when its look is shown (its autoplay).
+inline constexpr uint32_t kEngineVersion = 2;
 
 // The caps: what a chunk, an item and each kind of thing may be at most.
 inline constexpr uint64_t kMaxItemBytes = 64u << 20;
@@ -327,9 +329,11 @@ struct Part
 	uint8_t lightKind = 0;
 	// Rules: its sheet's path (res://...cbsheet).
 	std::string sheet;
-	// Player: the part its tracks' paths start at, and its animations.
+	// Player: the part its tracks' paths start at, its animations, and the one it plays when the look
+	// is shown (its autoplay; -1: none; an item cooked for engine version 2 on).
 	int16_t playerRoot = -1;
 	std::vector<Animation> animations;
+	int16_t autoplay = -1;
 	// Link (M305): the motion whose line it draws ("set/Motion", "": any), its scene (res://...tscn,
 	// a look of the item) and the socket it starts at ("": the chest).
 	std::string linkMotion, linkScene, linkFrom;
@@ -480,7 +484,8 @@ bool Read( const uint8_t* data, size_t size, Item& out, std::string& why );
 std::vector<uint8_t> Write( const Item& item );
 std::vector<uint8_t> EncodeMesh( const Mesh& mesh );
 std::vector<uint8_t> EncodeMaterial( const Material& material );
-std::vector<uint8_t> EncodeLook( const Look& look );
+// (`engineVersion`: the game it is cooked for: 1 has no player's autoplay.)
+std::vector<uint8_t> EncodeLook( const Look& look, uint32_t engineVersion = kEngineVersion );
 std::vector<uint8_t> EncodeHud( const Hud& hud );
 // What an item's chunks use (the manifest's budgets): the reader's sum, for the writer.
 Budgets BudgetsOf( const Item& item );

@@ -130,7 +130,7 @@ public:
 		return m_effects != nullptr ? m_effects->Count() : 0;
 	}
 	// [{ scene, transform (where it is drawn), visible, anchor (what it follows; null: it stays where it
-	// was made), part }], in the order they were made: for checks.
+	// was made), part, playing (an animation of its own) }], in the order they were made: for checks.
 	godot::Array get_effects() const
 	{
 		return m_effects != nullptr ? m_effects->Describe() : godot::Array();

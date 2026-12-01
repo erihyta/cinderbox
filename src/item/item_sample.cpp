@@ -239,6 +239,7 @@ Item SampleItem( const std::vector<uint8_t>& ozz )
 	on.transitions = { 1, 1 };
 	burst.tracks.push_back( on );
 	player.animations.push_back( burst );
+	player.autoplay = 0; // (it bursts when shown)
 	// A link look (M305: the grapple's rope): the sample's hook draws the effect itself as its line.
 	Part link;
 	link.kind = PartKind::Link;

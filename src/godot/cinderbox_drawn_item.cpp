@@ -77,6 +77,7 @@ void CbDrawnItem::Make()
 	m_drawn->SetMode( m_mode );
 	m_drawn->Place( get_global_transform() );
 	m_drawn->SetVisible( is_visible_in_tree() );
+	set_process( m_drawn->Playing() ); // (what its players play when it is shown)
 }
 
 bool CbDrawnItem::HasPart( const String& path ) const

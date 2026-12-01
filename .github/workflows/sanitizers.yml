@@ -60,25 +60,34 @@ jobs:
           fi
 
   # What an item holds, under libFuzzer (tests/fuzz, docs/testing.md), with the address and undefined
-  # sanitizers on: the item reader (cb_item_fuzz, from the corpus cb_item sample writes) and what is
-  # inside an item (cb_inside_fuzz: sheets, expressions, motions, state machines, characters and
-  # animation packs, item bodies, ozz archives, from the corpus cb_inside_seeds writes of what
-  # ships), a few minutes each. A crash, a hang, a leak or an item that reads but does not write back
-  # the same is a red job; the input that did it is kept.
+  # sanitizers on: the item reader (cb_item_fuzz) and what is inside an item (cb_inside_fuzz: sheets,
+  # expressions, motions, state machines, characters and animation packs, item bodies, ozz archives),
+  # a few minutes each. Each run starts from the inputs the runs before kept (minimized, in the
+  # Actions cache), with what ships added (cb_item sample, cb_inside_seeds). A crash, a hang, a leak
+  # or an item that reads but does not write back the same is a red job; the input that did it is
+  # kept as an artifact.
   fuzz-item:
     name: fuzz-item
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
       - uses: seanmiddleditch/gha-setup-ninja@v5
 
       - name: Build
+        id: build
         shell: bash
         run: |
           cmake --preset unix-clang-release -B build/fuzz -DCB_BUILD_GODOT=OFF -DCB_BUILD_TESTS=OFF -DCB_SANITIZE=address,undefined -DCB_FUZZ=ON
           cmake --build build/fuzz --target cb_item_fuzz cb_item_tool cb_inside_fuzz cb_inside_seeds
+
+      - name: The inputs the runs before kept
+        uses: actions/cache/restore@v4
+        with:
+          path: fuzz-corpora
+          key: fuzz-corpora-${{ github.run_id }}
+          restore-keys: fuzz-corpora-
 
       - name: Fuzz the item reader
         shell: bash
@@ -86,9 +95,10 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: |
-          mkdir -p corpus findings
-          build/fuzz/bin/cb_item sample corpus characters/critter/client/characters/critter/clip_0.ozz
-          build/fuzz/bin/cb_item_fuzz corpus -max_total_time=180 -timeout=10 -rss_limit_mb=2048 -artifact_prefix=findings/ -print_final_stats=1
+          mkdir -p fuzz-corpora/item findings
+          echo "inputs kept from the runs before: $(ls fuzz-corpora/item | wc -l)"
+          build/fuzz/bin/cb_item sample fuzz-corpora/item characters/critter/client/characters/critter/clip_0.ozz
+          build/fuzz/bin/cb_item_fuzz fuzz-corpora/item -max_total_time=180 -timeout=10 -rss_limit_mb=2048 -artifact_prefix=findings/ -print_final_stats=1
 
       - name: Fuzz what is inside an item
         shell: bash
@@ -96,9 +106,10 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: |
-          mkdir -p inside findings
-          build/fuzz/bin/cb_inside_seeds inside
-          build/fuzz/bin/cb_inside_fuzz inside -max_total_time=420 -timeout=10 -rss_limit_mb=2048 -max_len=65536 -artifact_prefix=findings/ -print_final_stats=1
+          mkdir -p fuzz-corpora/inside findings
+          echo "inputs kept from the runs before: $(ls fuzz-corpora/inside | wc -l)"
+          build/fuzz/bin/cb_inside_seeds fuzz-corpora/inside
+          build/fuzz/bin/cb_inside_fuzz fuzz-corpora/inside -max_total_time=420 -timeout=10 -rss_limit_mb=2048 -max_len=65536 -artifact_prefix=findings/ -print_final_stats=1
 
       - name: Keep what it found
         if: failure()
@@ -106,3 +117,27 @@ jobs:
         with:
           name: fuzz-item-findings
           path: findings/
+
+      # (Minimized: the fewest inputs that reach all they reached. A merge that fails keeps them all.)
+      - name: Keep the inputs for the next run
+        if: always() && steps.build.outcome == 'success'
+        shell: bash
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+        run: |
+          for t in item inside; do
+            mkdir -p "fuzz-corpora/$t" "fuzz-min/$t"
+            if build/fuzz/bin/cb_${t}_fuzz -merge=1 -timeout=10 -rss_limit_mb=2048 -max_len=65536 "fuzz-min/$t" "fuzz-corpora/$t" > "merge-$t.txt" 2>&1; then
+              rm -rf "fuzz-corpora/$t" && mv "fuzz-min/$t" "fuzz-corpora/$t"
+            else
+              tail -n 5 "merge-$t.txt"
+            fi
+            echo "$t: $(ls "fuzz-corpora/$t" | wc -l) inputs kept, $(du -sh "fuzz-corpora/$t" | cut -f1)"
+          done
+
+      - name: Save them
+        if: always() && steps.build.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: fuzz-corpora
+          key: fuzz-corpora-${{ github.run_id }}
