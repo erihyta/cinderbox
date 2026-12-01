@@ -57,4 +57,4 @@ label_settings = SubResource("Big")
 horizontal_alignment = 1
 vertical_alignment = 1
 text = "+"
-conditions = PackedStringArray("gun.magazine > 0", "!combat.dead")
+conditions = PackedStringArray("hand.gun.magazine > 0", "!combat.dead")
