@@ -26,6 +26,7 @@
 
 #include "anim_set.h"
 #include "cinderbox_item_look.h"
+#include "cinderbox_person.h"
 #include "cue_director.h"
 #include "fields.h"
 #include "look.h"
@@ -535,15 +536,9 @@ private:
 	// "{key:pickup}" -> the binding of the server's action; "{look:pickup.target}" -> what the entity
 	// whose NetId the field holds is called (an item's display name, a player's name).
 	godot::String ResolveKeysAndLooks( int64_t net_id, const godot::String& format ) const;
-	struct SocketPlace
-	{
-		godot::ObjectID node;
-		godot::String name;
-		godot::String bone;
-		godot::Transform3D local; // in the bone's frame, or in the items' hand frame
-		bool itemFrame = false;	  // a built-in hand: `local` is in AnimSet::AttachFrame's frame
-	};
-	std::map<uint64_t, std::vector<SocketPlace>> m_sockets;
+	// A player's or a ragdoll's entity, with its sockets (M305.3: out of the tree unless something
+	// rides along with it; cinderbox_person.h).
+	CbPerson* PersonOf( uint64_t visual ) const;
 	// A body's effects (CharacterLook::Effect): its nodes, placed at their bones when it is posed.
 	struct EffectPlace
 	{
@@ -553,7 +548,10 @@ private:
 	};
 	std::map<uint64_t, std::vector<EffectPlace>> m_effects;
 	void PlaceSockets( uint64_t visual );
-	godot::Node3D* SocketNode( uint32_t holderNetId, uint8_t socket ) const;
+	// A holder's socket: where it is (null: no such holder or socket), and its node, made for what
+	// goes in it (the holder in the tree then).
+	const CbPerson::Socket* SocketOf( uint32_t holderNetId, uint8_t socket, CbPerson** holder = nullptr ) const;
+	godot::Node3D* SocketNode( uint32_t holderNetId, uint8_t socket );
 	// Another player's item put away out of sight: it has no node (M260).
 	bool ItemOutOfSight( const present::Visual& v ) const;
 	// Another player's item in sight that does nothing but look so: drawn by its meshes, no node

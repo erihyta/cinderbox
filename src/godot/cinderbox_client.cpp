@@ -8,7 +8,18 @@ namespace cb::gd
 
 CinderboxClient::CinderboxClient() = default;
 
-CinderboxClient::~CinderboxClient() = default;
+CinderboxClient::~CinderboxClient()
+{
+	// (The persons out of the tree, M305.3: nothing else frees them.)
+	for ( const auto& [visual, id] : m_nodes )
+	{
+		auto* person = Object::cast_to<CbPerson>( ObjectDB::get_instance( id ) );
+		if ( person != nullptr && person->get_parent() == nullptr && person->is_queued_for_deletion() == false )
+		{
+			memdelete( person );
+		}
+	}
+}
 
 void CinderboxClient::_bind_methods()
 {
@@ -813,7 +824,6 @@ void CinderboxClient::HandleEvents()
 				m_stateHashes.erase( e.visual );
 				m_nodeCharacters.erase( e.visual );
 				m_itemHolders.erase( e.visual );
-				m_sockets.erase( e.visual );
 				m_bodies.erase( e.visual );
 				m_drawnItems.erase( e.visual );
 				m_effects.erase( e.visual );
@@ -1202,12 +1212,11 @@ void CinderboxClient::place_view_items( const Transform3D& camera, double delta 
 		m_viewStitch = camera * m_viewAimCamera.affine_inverse() * body.affine_inverse();
 		skeleton->PlaceViewRig( m_viewStitch );
 		flecs::entity local = m_mirror ? m_mirror->VisualOf( m_frame.frame.localNetId ) : flecs::entity();
-		auto places = local.is_valid() ? m_sockets.find( local.id() ) : m_sockets.end();
-		if ( places != m_sockets.end() )
+		if ( CbPerson* person = local.is_valid() ? PersonOf( local.id() ) : nullptr )
 		{
-			for ( const SocketPlace& place : places->second )
+			for ( const CbPerson::Socket& place : person->Sockets() )
 			{
-				auto* socket = Object::cast_to<Node3D>( ObjectDB::get_instance( place.node ) );
+				Node3D* socket = person->NodeOf( place ); // (the viewer's own: every socket has one)
 				Transform3D joint;
 				bool hand = place.name == String( "RightHand" ) || place.name == String( "LeftHand" );
 				if ( socket != nullptr && hand && skeleton->JointTransform( place.bone, joint, place.itemFrame, true ) )
@@ -1461,7 +1470,7 @@ bool CinderboxClient::ItemOutOfSight( const present::Visual& v ) const
 	// nothing of it plays (an item put away is silent). The viewer's own keep theirs: their
 	// predictions (a grenade's own key) are the viewer's.
 	return v.kind == present::VisualKind::Item && v.holder != 0 && v.holder != m_frame.frame.localNetId &&
-		   SocketNode( v.holder, v.socket ) == nullptr;
+		   SocketOf( v.holder, v.socket ) == nullptr;
 }
 
 void CinderboxClient::UpdateNodes()
@@ -1534,6 +1543,19 @@ void CinderboxClient::UpdateNodes()
 		Basis rotation( ToGodot( pose.rotation ) );
 		if ( v.kind == present::VisualKind::Player || v.kind == present::VisualKind::Ragdoll )
 		{
+			// Out of the tree unless something rides along with it (M305.3: cinderbox_person.h); the
+			// viewer's own, and a character with effects or tracks of its own, stay in it.
+			if ( auto* person = Object::cast_to<CbPerson>( node ) )
+			{
+				auto effects = m_effects.find( id );
+				const bool stays = ( v.kind == present::VisualKind::Player && v.netId == m_frame.frame.localNetId ) ||
+								   m_trackPlayers.count( id ) != 0 || ( effects != m_effects.end() && effects->second.empty() == false );
+				if ( stays != person->Stays() || ( stays && person->is_inside_tree() == false ) )
+				{
+					person->SetStays( stays );
+				}
+				person->Release();
+			}
 			// A dead player is its ragdoll now (if the mod left one); its own node waits unseen.
 			DrawnBody* body = BodyOf( id );
 			node->set_visible( v.dead == false );
@@ -1989,16 +2011,13 @@ void CinderboxClient::UpdateLinks()
 		}
 		seen[id] = true;
 
-		// From the socket, where the player's scene has it; else from its chest.
+		// From the socket, where the player's pose has it (M305.3: no node needed); else from its chest.
 		Vector3 from = Vector3( pose.position.x, pose.position.y + kViewPivotHeight, pose.position.z );
-		auto found = m_nodes.find( id );
-		auto* player = found != m_nodes.end() ? Object::cast_to<Node>( ObjectDB::get_instance( found->second ) ) : nullptr;
-		if ( player != nullptr && look->second.from.is_empty() == false )
+		Transform3D socket, inPerson;
+		if ( CbPerson* player = PersonOf( id );
+			 player != nullptr && look->second.from.is_empty() == false && player->PartTransform( String( look->second.from ), socket, inPerson ) )
 		{
-			if ( auto* socket = Object::cast_to<Node3D>( player->get_node_or_null( NodePath( look->second.from ) ) ) )
-			{
-				from = socket->get_global_position();
-			}
+			from = socket.origin;
 		}
 		Vector3 along = Vector3( v.linkEnd.x, v.linkEnd.y, v.linkEnd.z ) - from;
 		real_t length = along.length();

@@ -491,6 +491,17 @@ func finish() -> void:
 		var most: Array = classes.keys()
 		most.sort_custom(func(a, b): return classes[a] > classes[b])
 		print("the world's nodes by class: %s" % ", ".join(most.slice(0, 8).map(func(k): return "%s %d" % [k, classes[k]])))
+		# (M305.3: and the rest of the game's, the HUDs' mostly.)
+		var others := {}
+		var outside := 0
+		for one in game.get_tree().root.find_children("*", "", true, false):
+			if one == node or node.is_ancestor_of(one):
+				continue
+			outside += 1
+			others[one.get_class()] = int(others.get(one.get_class(), 0)) + 1
+		var most_others: Array = others.keys()
+		most_others.sort_custom(func(a, b): return others[a] > others[b])
+		print("the other nodes: %d; by class: %s" % [outside, ", ".join(most_others.slice(0, 8).map(func(k): return "%s %d" % [k, others[k]]))])
 		# (M304: the HUDs shown, built from their items' cooked HUDs or from a pack's scene.)
 		print("HUDs: %d built from their items' cooked HUDs, %d from packs" % [game.presentation.hud_sources["cooked"], game.presentation.hud_sources["pack"]])
 		# (M303.3: a reaction placed by hand is the editor's; the game's are its sheets' rules, no nodes.)

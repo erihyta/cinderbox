@@ -928,6 +928,7 @@ void Reaction::Act( bool on, const cue::Context& context, Started* started )
 	Node* parent = nullptr;
 	bool inPart = false;
 	Transform3D partFrame;
+	const bool makes = on && m_scene.is_empty() == false; // (a scene: a sound needs no node)
 	if ( m_sceneParent.is_empty() )
 	{
 		parent = Home();
@@ -944,6 +945,14 @@ void Reaction::Act( bool on, const cue::Context& context, Started* started )
 		parent = aim.node != nullptr ? aim.node : aim.hostNode;
 		Transform3D global;
 		inPart = aim.host != nullptr && aim.host->PartTransform( aim.part, global, partFrame );
+		// (A person's socket, M305.3: what rides along with it goes under a node made for it.)
+		Transform3D frame;
+		if ( Node* anchor = makes && aim.host != nullptr ? aim.host->AnchorOf( aim.part, frame ) : nullptr )
+		{
+			parent = anchor;
+			partFrame = frame;
+			inPart = true;
+		}
 	}
 	bool global = false;
 	Transform3D where;
@@ -1008,9 +1017,17 @@ void Reaction::Act( bool on, const cue::Context& context, Started* started )
 	}
 	if ( PartHost* host = parent != nullptr && parent->is_inside_tree() == false ? PartHostOf( parent ) : nullptr )
 	{
-		// A stand-in (M303.2) is out of the tree: under what holds it, where the part is.
-		Transform3D frame;
-		if ( Node* by = host->HeldBy( frame ) )
+		Transform3D frame, inHost;
+		if ( makes == false && global == false && host->PartTransform( String(), frame, inHost ) )
+		{
+			// Only a sound: heard where the part is (a voice follows nothing; M305.3: a person out of
+			// the tree stays out of it).
+			global = true;
+			where = Transform3D( Basis(), ( frame * ( inPart ? partFrame : Transform3D() ) ).xform( m_offset ) );
+		}
+		// A stand-in (M303.2) or a person (M305.3) is out of the tree: under what holds it (or in the
+		// tree now), where the part is.
+		else if ( Node* by = host->HeldBy( frame ) )
 		{
 			parent = by;
 			partFrame = frame * partFrame;

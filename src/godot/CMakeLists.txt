@@ -20,6 +20,7 @@ add_library(cinderbox_gd SHARED
 	cinderbox_text.cpp
 	cinderbox_body.cpp
 	cinderbox_drawn_item.cpp
+	cinderbox_person.cpp
 	cinderbox_item_file.cpp
 	cinderbox_item_look.cpp
 	cinderbox_map_nodes.cpp

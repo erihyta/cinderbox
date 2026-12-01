@@ -12,6 +12,7 @@
 #include <cmath>
 #include <functional>
 #include "cinderbox_drawn_item.h"
+#include "cinderbox_person.h"
 #include "cue_rules.h"
 #include "hud_cook.h"
 #include "look_cook.h"
@@ -417,10 +418,19 @@ Dictionary CbItemFile::describe_drawn( Node* drawn )
 	return out;
 }
 
-Node* CbItemFile::stand_in( Node* root, Node* in )
+Node* CbItemFile::person( Node* home )
+{
+	auto* made = memnew( CbPerson );
+	made->Setup( home, {} );
+	return made;
+}
+
+Node* CbItemFile::stand_in( Node* root, Node* in, const String& socket )
 {
 	auto* drawn = Object::cast_to<CbDrawnItem>( drawn_item( root ) );
-	auto* spatial = Object::cast_to<Node3D>( in );
+	// (Drawn in the world of what holds it: a person's home's while it is out of the tree.)
+	auto* person = Object::cast_to<CbPerson>( in );
+	auto* spatial = Object::cast_to<Node3D>( person != nullptr && person->is_inside_tree() == false ? person->Home() : in );
 	if ( drawn == nullptr || spatial == nullptr || spatial->get_world_3d().is_null() )
 	{
 		return drawn;
@@ -431,7 +441,7 @@ Node* CbItemFile::stand_in( Node* root, Node* in )
 	standIn->SetupDetached( look, spatial->get_world_3d()->get_scenario() );
 	standIn->Drawing()->Place( Transform3D() );
 	standIn->Drawing()->SetVisible( true );
-	standIn->SetHeldBy( in, Transform3D() );
+	standIn->SetHeldBy( in, socket, Transform3D() );
 	return standIn;
 }
 
@@ -876,7 +886,8 @@ void CbItemFile::_bind_methods()
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "build_scene", "path" ), &CbItemFile::build_scene );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "check_drawn_look", "root", "steps" ), &CbItemFile::check_drawn_look );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "drawn_item", "root" ), &CbItemFile::drawn_item );
-	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "stand_in", "root", "in" ), &CbItemFile::stand_in );
+	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "stand_in", "root", "in", "socket" ), &CbItemFile::stand_in, DEFVAL( String() ) );
+	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "person", "home" ), &CbItemFile::person );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "describe_drawn", "drawn" ), &CbItemFile::describe_drawn );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "cook_hud", "root" ), &CbItemFile::cook_hud );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "cooked_scenes", "prefix" ), &CbItemFile::cooked_scenes );

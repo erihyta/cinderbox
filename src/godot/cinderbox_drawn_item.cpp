@@ -1,4 +1,5 @@
 #include "cinderbox_drawn_item.h"
+#include "cinderbox_person.h"
 
 #include "cue_rules.h"
 #include "item_cook.h"
@@ -37,10 +38,23 @@ void CbDrawnItem::SetupDetached( std::shared_ptr<const ItemLook> look, const RID
 	m_drawn->SetMode( m_mode );
 }
 
-Node* CbDrawnItem::HeldBy( Transform3D& frame ) const
+Node* CbDrawnItem::HeldBy( Transform3D& frame )
 {
 	frame = m_heldFrame;
-	return is_inside_tree() ? nullptr : Object::cast_to<Node>( ObjectDB::get_instance( m_heldBy ) );
+	if ( is_inside_tree() )
+	{
+		return nullptr;
+	}
+	auto* by = Object::cast_to<Node>( ObjectDB::get_instance( m_heldBy ) );
+	if ( PartHost* holder = by != nullptr && m_heldPart.is_empty() == false ? PartHostOf( by ) : nullptr )
+	{
+		// (A person's socket, M305.3: its node, made now.)
+		Transform3D in;
+		Node* anchor = holder->AnchorOf( m_heldPart, in );
+		frame = in * m_heldFrame;
+		return anchor;
+	}
+	return by;
 }
 
 void CbDrawnItem::SetMode( DrawnItem::Mode mode )
@@ -127,7 +141,11 @@ bool CbDrawnItem::PartTransform( const String& path, Transform3D& global, Transf
 
 PartHost* PartHostOf( Node* node )
 {
-	return Object::cast_to<CbDrawnItem>( node );
+	if ( auto* drawn = Object::cast_to<CbDrawnItem>( node ) )
+	{
+		return drawn;
+	}
+	return Object::cast_to<CbPerson>( node );
 }
 
 void CbDrawnItem::_notification( int what )

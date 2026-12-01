@@ -149,7 +149,11 @@ compares their parts after each; `check_hud_cook` (M304) cooks a HUD like the mo
 builds it again and compares every property, and says what is not cooked (a class or a property the
 list lacks, another style box, a script); `check_sound_samples` (M305) gives a WAV of each kind the
 reader takes to Godot as the game does, its samples and not the file, and refuses the rest;
-`check_drawn_reactions` (M303.1, M303.2) has reactions act on a drawn
+`check_persons` (M305.3) has reactions act on persons out of the tree (a scene and a sound where a
+socket is, the person staying out; a scene riding along with it or with a socket puts it in the tree,
+a node made for that socket alone, following it as the pose moves it; only a sound: it stays out;
+nothing left riding along: it leaves the tree, its socket's node gone; another's item held in its
+hand puts its flash under that socket); `check_drawn_reactions` (M303.1, M303.2) has reactions act on a drawn
 item's parts, then on stand-ins out of the tree (one kind's reactions for each: its own state, its own
 cues, its holder's). The reader under libFuzzer: the sanitizers workflow's
 `fuzz-item` job, four minutes on `cb_item sample`'s corpus (`-DCB_FUZZ=ON`, Linux clang). What
