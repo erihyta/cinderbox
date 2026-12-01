@@ -547,7 +547,7 @@ react on item.hit if event.value > 0 and local      # when: on an event (its "if
 | `cooldown S` | a setting: not more often than every S seconds |
 | `server only` | a setting: on the server's cue only, not on a press of the viewer's that is guessed |
 | `as holder` / `actor` / `target` / `me` / `local` / `world` / PATH | a scope: whose the lines are (whose fields the condition reads, who the cue must name). An item's holder, the cue's two (world reactions), the sheet's own entity, the viewer's player, the world. With none: `me` |
-| `at point` / `end` / `beam from PATH` / PATH `[offset X Y Z]` / PATH `attached` | a scope: where what is created and heard goes: the cue's point or end (where a shot ended), a beam from a node to the end, at a node (where it is and how it is turned, then; it stays there), or **attached** to a node: it rides along with it, a child of it (`at Muzzle attached`, `at holder attached`, `at local@pickup.target attached`). With none: where the `CbRules` node is. **One way to say where** (M296): `create X under P` and `at follow` are mistakes that say to write `at P attached` |
+| `at point` / `end` / `beam from PATH` / PATH `[offset X Y Z]` / PATH `attached` | a scope: where what is created and heard goes: the cue's point or end (where a shot ended), a beam from a node to the end, at a node (where it is and how it is turned, then; it stays there), or **attached** to a node: it rides along with it (`at Muzzle attached`, `at holder attached`, `at local@pickup.target attached`): drawn following it, or, for a scene that is not drawn whole (a prompt), a child of it. With none: where the `CbRules` node is. **One way to say where** (M296): `create X under P` and `at follow` are mistakes that say to write `at P attached` |
 | `after S` | a scope: S seconds later |
 | `chance P` | a scope: only so often (0 to 1) |
 | `if actor is prop`, `if actor is bouncy_ball` (first in the `if`) | only when the subject is this kind of entity (`player`, `prop`, `static`, `ragdoll`, `item`) or comes from this template; its lines must be `as` that subject |
@@ -555,7 +555,7 @@ react on item.hit if event.value > 0 and local      # when: on an event (its "if
 | Action | Does |
 |---|---|
 | `sound NAME [volume DB] [pitch P] [jitter J] [range M] [bus NAME] [volume_by EXPRESSION]` | a sound: `NAME` is `assets/sfx/NAME.wav` of the sheet's project, or a full `res://` path. It plays where it was made (it does not follow what made it), on one of the game's 32 voices: with all of them busy, the farthest from the camera makes way for a nearer sound |
-| `create NAME [for S]` | an effect: `vfx/NAME.tscn` of the sheet's project (or a full path), where the `at` above it says, removed after S seconds |
+| `create NAME [for S]` | an effect: `vfx/NAME.tscn` of the sheet's project (or a full path), where the `at` above it says, removed after S seconds. Drawn from its look, no node (the director's effects); a scene that is not drawn whole (a HUD's prompt, a Label3D) is built as nodes |
 | `play PATH ANIMATION [off ANIMATION]` | an `AnimationPlayer` plays it (and the other when a `while` stops) |
 | `set PATH PROPERTY VALUE [blend S]`, `set PATH PROPERTY = EXPRESSION` | a property: a number, `true`, `false`, `rgb(r, g, b)`, `rgba(r, g, b, a)`, `(x, y, z)`, a word or `"text"`; or the expression's value |
 | `call PATH METHOD [ARGUMENT ...]` | a method of a node |

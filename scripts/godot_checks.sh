@@ -48,7 +48,7 @@ for project in godot server_mods/*/client characters/*/client mods_src/* sdk; do
 	fi
 done
 
-for name in anim_tree drawn_look drawn_reactions fracture grips guard hud_cook item_cues item_parts look map_bodies map_breakable map_shapes map_surfaces \
+for name in anim_tree drawn_effects drawn_look drawn_reactions fracture grips guard hud_cook item_cues item_parts look map_bodies map_breakable map_shapes map_surfaces \
 	motion_blocks movement persons predictions rules sheet_editor sound_samples; do
 	run "$name" --path godot --script "res://addons/cinderbox_maps/check_$name.gd"
 done

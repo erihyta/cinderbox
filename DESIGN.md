@@ -28,7 +28,7 @@ looks (workshop items, no scripts) <── viewer (Godot) <── ViewFrame <─
 | Authored in Godot, baked for the simulation | Maps, characters, state machines and item bodies are Godot scenes; a bake turns them into small files the server reads |
 | A viewer and its sources | The Godot viewer draws frames and does not know where they come from |
 | Mods travel like workshop items | Servers name items by SHA-256; the game connection never carries mod files. An item is cooked: read by our own reader, what is inside it by our compilers, never by a Godot loader |
-| Nodes never grow with players | Every visual that comes with an entity is drawn through the RenderingServer; nodes are a fixed set (the HUD's frame, menus, the camera) and fixed pools. Decided 2026-11-17: bodies since M260; items, effects, lists and the map are still nodes ([ROADMAP.md](ROADMAP.md#6b-cooked-items)) |
+| Nodes never grow with players | Every visual that comes with an entity is drawn through the RenderingServer; nodes are a fixed set (the HUD's frame, menus, the camera) and fixed pools. Decided 2026-11-17. Drawn so: bodies, players' entities, other players' items, effects. Still nodes: HUD lists' rows, a grapple's rope, the map |
 
 ## Stack
 
@@ -542,10 +542,13 @@ knows where items are.
 - **Nodes**: a prop or a static is a node (its cooked look built, or its prefab, checked by the
   scene guard). A player or a ragdoll is a **person** (`cinderbox_person.h`, M305.3): an entity out
   of the tree, its sockets places the pose puts, its body drawn by its character's look through the
-  RenderingServer and posed by the ozz pose (`look.h`, M260); it goes into the tree only while
-  something rides along with it (the viewer's own always). Another player's item is its look, drawn,
-  and a stand-in its kind's reactions act for (M303.2); one put away out of sight is neither sent nor
-  drawn.
+  RenderingServer and posed by the ozz pose (`look.h`, M260); it goes into the tree only while an
+  item that is a node rides in one of its sockets (the viewer's own always). Another player's item is
+  its look, drawn, and a stand-in its kind's reactions act for (M303.2); one put away out of sight is
+  neither sent nor drawn. What a reaction creates is drawn from its look too (`drawn_effects.cpp`,
+  the director's effects): where it happened, or following what it rides along with, a person's
+  socket or a stand-in's part included, which stay out of the tree; only a scene that is not drawn
+  whole (a pickup's prompt) is built as nodes.
 - **The rule (2026-11-17): nodes never grow with players.** The world's keep it since M305.3 (the
   crowd bench: 226 at 255 players, 400 at 1023, the rest props up to the server's cap and the 32
   voices). Not yet: a HUD list makes a row per entry (the deathmatch scoreboard: 6 nodes a player; kept

@@ -408,7 +408,7 @@ it what the simulation shows.
 World (CbDirector)
 ├── player_0                       an entity: state {combat.health, inventory.slot, ...}
 │   ├── (the character's scene)
-│   ├── RightHand, LeftHand, Head  sockets, on every rig: places the pose puts; a node under the entity once something rides along with one (M305.3)
+│   ├── RightHand, LeftHand, Head  sockets, on every rig: places the pose puts; a node under the entity only while an item that is a node is in one
 │   │   └── Item                   the held item, an entity too: state {melee.hot}
 │   │       ├── Barrel, Sparks
 │   │       ├── GlowWhileHot       CbReaction  while melee.hot          set Barrel emission = 4

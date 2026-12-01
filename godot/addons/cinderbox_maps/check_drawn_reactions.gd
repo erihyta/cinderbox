@@ -6,11 +6,11 @@ extends SceneTree
 ##   godot --headless --path godot --script res://addons/cinderbox_maps/check_drawn_reactions.gd
 ##
 ## A bat-like item (check_drawn_reactions.cbsheet): while hot its barrel glows, and stops when it is
-## not; a swing plays its animation (the flames on); a hide hides its model; a flash makes a scene
-## at its muzzle, under the item (and a sound there, on the director's voices). Then the same item as
-## another player's is (M303.2): stand-ins out of the tree, their kind's reactions under one host
-## node acting for each: the one whose state says hot glows, a swing plays on the one it is at, a
-## flash goes under what holds it, its holder's cue hides it (not one put away, nor another's).
+## not; a swing plays its animation (the flames on); a hide hides its model; a flash draws a scene
+## at its muzzle, following it, no node (and a sound there, on the director's voices). Then the same
+## item as another player's is (M303.2): stand-ins out of the tree, their kind's reactions under one
+## host node acting for each: the one whose state says hot glows, a swing plays on the one it is at,
+## a flash follows its muzzle, its holder's cue hides it (not one put away, nor another's).
 ## Exit code 1 if any of it does not happen.
 
 var _failures := 0
@@ -120,10 +120,11 @@ func _process(delta: float) -> bool:
 			_check(bool(CbItemFile.probe_part(_drawn, "Model/Flames").get("emitting", false)), "a swing plays its animation: the flames are on")
 			_director.cue("thing.flash", _drawn, null, {})
 		7:
-			var made := _drawn.get_children().filter(func(n): return n is GPUParticles3D)
-			_check(made.size() == 1, "a flash is made under the item")
-			if made.size() == 1:
-				_check((made[0] as Node3D).position.is_equal_approx(Vector3(0, 0, -0.5)), "... where its muzzle is")
+			var effects: Array = _director.get_effects()
+			var flash: Dictionary = effects[-1] if not effects.is_empty() else {}
+			_check(flash.get("anchor") == _drawn and flash.get("part") == "Model/Muzzle" and _drawn.get_child_count() == 1, "a flash is drawn following the muzzle, no node made")
+			if not flash.is_empty():
+				_check((flash.transform as Transform3D).origin.is_equal_approx(_drawn.global_transform * Vector3(0, 0, -0.5)), "... where its muzzle is")
 			_director.cue("thing.hide", _drawn, null, {})
 		8:
 			_check(not bool(CbItemFile.probe_part(_drawn, "Model").get("visible", true)), "a hide hides its model")
@@ -193,13 +194,14 @@ func _stand_in_steps() -> void:
 		103:
 			_check(bool(CbItemFile.probe_part(a, "Model/Flames").get("emitting", false)), "a swing at it plays its animation")
 			_check(not bool(CbItemFile.probe_part(b, "Model/Flames").get("emitting", true)), "... and not the others'")
-			_made_before = _director.get_children().filter(func(n): return n is GPUParticles3D).size()
+			_made_before = _director.get_child_count()
 			_director.cue("thing.flash", a, null, {})
 		104:
-			var made := _director.get_children().filter(func(n): return n is GPUParticles3D)
-			_check(made.size() == _made_before + 1, "a flash is made under what holds it (here the director)")
-			if made.size() == _made_before + 1:
-				_check((made[-1] as Node3D).position.is_equal_approx(Vector3(0, 0, -0.5)), "... where its muzzle is")
+			var effects: Array = _director.get_effects()
+			var flash: Dictionary = effects[-1] if not effects.is_empty() else {}
+			_check(flash.get("anchor") == a and flash.get("part") == "Model/Muzzle" and _director.get_child_count() == _made_before, "a flash follows the stand-in's muzzle, no node made")
+			if not flash.is_empty():
+				_check((flash.transform as Transform3D).origin.is_equal_approx(Vector3(0, 0, -0.5)), "... where its muzzle is drawn")
 			_director.cue("thing.held", _holder, null, {})
 		105:
 			_check(not _shown(a), "its holder's cue hides its model (\"^^\" is its holder)")

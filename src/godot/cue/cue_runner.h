@@ -35,6 +35,7 @@ struct Started
 {
 	uint64_t reaction = 0;				// its runner (Reaction::Id)
 	std::vector<godot::ObjectID> nodes; // the scene and the sound it added: freed
+	std::vector<uint64_t> effects;		// the effects it drew (the director's): taken away
 	godot::ObjectID voice;				// (M303.2) the voice its sound played on: stopped while still its
 	int64_t voicePlay = 0;
 	godot::ObjectID player; // the animation it played: stopped while it still plays,
@@ -262,6 +263,7 @@ private:
 		godot::String onPart;	  // (M303.1) the part of onTarget's drawn look it set, if a part
 		godot::String onPlayerPart;
 		godot::ObjectID spawned;
+		uint64_t effect = 0; // a "while"'s drawn scene (the director's effects)
 		double lastFired = -1e9;
 		godot::Ref<godot::Tween> tween;
 	};

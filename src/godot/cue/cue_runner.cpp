@@ -474,6 +474,13 @@ void Reaction::TakeBack( const Started& started )
 			node->queue_free();
 		}
 	}
+	if ( Effects* effects = started.effects.empty() || m_director == nullptr ? nullptr : m_director->GetEffects() )
+	{
+		for ( uint64_t effect : started.effects )
+		{
+			effects->Remove( effect );
+		}
+	}
 	if ( auto* voice = Object::cast_to<Node>( ObjectDB::get_instance( started.voice ) );
 		 voice != nullptr && int64_t( voice->get_meta( "cb_voice", 0 ) ) == started.voicePlay )
 	{
@@ -616,7 +623,15 @@ void Reaction::Update( const cue::Context& context )
 		{
 			auto* spawned = Object::cast_to<Node>( ObjectDB::get_instance( R().spawned ) );
 			const Aim parent = AimAt( m_sceneParent, m_origin, context );
-			moved |= ( spawned != nullptr ? spawned->get_parent() : nullptr ) != ( parent.node != nullptr ? parent.node : parent.hostNode );
+			Node* now = parent.node != nullptr ? parent.node : parent.hostNode;
+			if ( Effects* effects = R().effect != 0 && m_director != nullptr ? m_director->GetEffects() : nullptr )
+			{
+				moved |= effects->AnchorOf( R().effect ) != ( now != nullptr ? ObjectID( now->get_instance_id() ) : ObjectID() );
+			}
+			else
+			{
+				moved |= ( spawned != nullptr ? spawned->get_parent() : nullptr ) != now;
+			}
 		}
 		if ( moved )
 		{
@@ -667,6 +682,10 @@ void Reaction::Forget( uint64_t self )
 	if ( auto* spawned = Object::cast_to<Node>( ObjectDB::get_instance( run->second.spawned ) ) )
 	{
 		spawned->queue_free();
+	}
+	if ( Effects* effects = run->second.effect != 0 && m_director != nullptr ? m_director->GetEffects() : nullptr )
+	{
+		effects->Remove( run->second.effect );
 	}
 	m_runs.erase( run );
 }
@@ -928,7 +947,13 @@ void Reaction::Act( bool on, const cue::Context& context, Started* started )
 	Node* parent = nullptr;
 	bool inPart = false;
 	Transform3D partFrame;
-	const bool makes = on && m_scene.is_empty() == false; // (a scene: a sound needs no node)
+	// A scene drawn from its look (the director's effects) needs no node, nor does a sound: only a
+	// scene built as nodes does.
+	auto* director = Object::cast_to<CbDirector>( context.director );
+	Effects* effects = director != nullptr && on && m_scene.is_empty() == false ? director->GetEffects() : nullptr;
+	const bool drawn = effects != nullptr && effects->Drawn( m_scene );
+	const bool makes = on && m_scene.is_empty() == false && drawn == false;
+	String followPart; // (what a drawn scene follows: the parent, and its part when it is a part host)
 	if ( m_sceneParent.is_empty() )
 	{
 		parent = Home();
@@ -943,6 +968,7 @@ void Reaction::Act( bool on, const cue::Context& context, Started* started )
 	{
 		const Aim aim = AimAt( m_sceneParent, m_origin, context );
 		parent = aim.node != nullptr ? aim.node : aim.hostNode;
+		followPart = aim.host != nullptr ? aim.part : String();
 		Transform3D global;
 		inPart = aim.host != nullptr && aim.host->PartTransform( aim.part, global, partFrame );
 		// (A person's socket, M305.3: what rides along with it goes under a node made for it.)
@@ -1010,20 +1036,29 @@ void Reaction::Act( bool on, const cue::Context& context, Started* started )
 		}
 		case PLACE_FOLLOW:
 			parent = Subject( context );
+			followPart = String();
 			break;
 		case PLACE_PARENT:
 		default:
 			break;
 	}
+	// What a drawn scene goes with: where it happened, or what it follows (taken before a part host
+	// out of the tree is traded for what holds it, or a sound is put where the part is).
+	const bool stays = global;
+	Node* follow = global ? nullptr : parent;
+	const Transform3D placed = where;
 	if ( PartHost* host = parent != nullptr && parent->is_inside_tree() == false ? PartHostOf( parent ) : nullptr )
 	{
 		Transform3D frame, inHost;
-		if ( makes == false && global == false && host->PartTransform( String(), frame, inHost ) )
+		if ( makes == false && host->PartTransform( String(), frame, inHost ) )
 		{
-			// Only a sound: heard where the part is (a voice follows nothing; M305.3: a person out of
-			// the tree stays out of it).
-			global = true;
-			where = Transform3D( Basis(), ( frame * ( inPart ? partFrame : Transform3D() ) ).xform( m_offset ) );
+			// A sound, or a scene drawn: no node needed. A sound is heard where the part is (a voice
+			// follows nothing), or where it happened; a person or a stand-in out of the tree stays out.
+			if ( global == false )
+			{
+				global = true;
+				where = Transform3D( Basis(), ( frame * ( inPart ? partFrame : Transform3D() ) ).xform( m_offset ) );
+			}
 		}
 		// A stand-in (M303.2) or a person (M305.3) is out of the tree: under what holds it (or in the
 		// tree now), where the part is.
@@ -1039,10 +1074,26 @@ void Reaction::Act( bool on, const cue::Context& context, Started* started )
 		parent = context.director != nullptr ? context.director : parent; // stays where it happened
 	}
 
-	// Scene: added under the parent; a cue's goes after its lifetime, a "while"'s when it ends.
+	// Scene: drawn where it happened or following what it rides along with (no node), or added under
+	// the parent; a cue's goes after its lifetime, a "while"'s when it ends.
 	if ( m_scene.is_empty() == false )
 	{
-		if ( on )
+		if ( on && drawn )
+		{
+			const uint64_t made = stays		   ? effects->Make( m_scene, placed, nullptr, String(), event ? m_sceneLifetime : 0.0 )
+								  : follow != nullptr ? effects->Make( m_scene, Transform3D( Basis(), m_offset ), follow, followPart,
+																	   event ? m_sceneLifetime : 0.0 )
+													  : 0;
+			if ( made != 0 && event == false )
+			{
+				R().effect = made;
+			}
+			else if ( made != 0 && started != nullptr )
+			{
+				started->effects.push_back( made );
+			}
+		}
+		else if ( on )
 		{
 			// Built from the items' cooked look of it (M302); else the scene, checked first (a scene with
 			// anything but listed nodes and data is not added).
@@ -1112,10 +1163,18 @@ void Reaction::Act( bool on, const cue::Context& context, Started* started )
 				}
 			}
 		}
-		else if ( auto* spawned = Object::cast_to<Node>( ObjectDB::get_instance( R().spawned ) ) )
+		else
 		{
-			spawned->queue_free();
-			R().spawned = ObjectID();
+			if ( auto* spawned = Object::cast_to<Node>( ObjectDB::get_instance( R().spawned ) ) )
+			{
+				spawned->queue_free();
+				R().spawned = ObjectID();
+			}
+			if ( Effects* own = R().effect != 0 && director != nullptr ? director->GetEffects() : nullptr )
+			{
+				own->Remove( R().effect );
+			}
+			R().effect = 0;
 		}
 	}
 

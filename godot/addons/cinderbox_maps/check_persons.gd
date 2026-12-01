@@ -1,10 +1,9 @@
 extends SceneTree
-## Checks persons (step 6b, M305.3): a player's or a ragdoll's entity is out of the tree, its
-## sockets places the pose puts, so the crowd's nodes do not grow with its players. Reactions find
-## it by its id and place things at its sockets; what rides along with it puts it in the tree (a
-## socket's node made for what goes under that), and it leaves the tree once nothing does. An item
-## another player holds (a stand-in, M303.2) puts what rides along with it under its holder's
-## socket the same way.
+## Checks persons: a player's or a ragdoll's entity is out of the tree, its sockets places the pose
+## puts, so the crowd's nodes do not grow with its players. Reactions find it by its id and place
+## things at its sockets. What a reaction creates is drawn (the director's effects, no node): where
+## it happened, or following the person or its socket as the pose moves it, and the person stays out
+## of the tree. An item another player holds (a stand-in) has its flash follow its muzzle the same way.
 ##
 ##   godot --headless --path godot --script res://addons/cinderbox_maps/check_persons.gd
 ##
@@ -20,11 +19,11 @@ var _stand_in: Node3D
 var _item: Node3D
 var _frame := 0
 var _since := 0.0
-var _made := 0
+var _nodes := 0
 
 
 func _check(ok: bool, what: String) -> void:
-	print("  %-66s %s" % [what, "ok" if ok else "FAIL"])
+	print("  %-70s %s" % [what, "ok" if ok else "FAIL"])
 	if not ok:
 		_failures += 1
 
@@ -49,6 +48,21 @@ func _initialize() -> void:
 	_director.add_entity(_b, "player", "", 9)
 
 
+# The last effect drawn (its description), or an empty one.
+func _last() -> Dictionary:
+	var effects: Array = _director.get_effects()
+	return effects[-1] if not effects.is_empty() else {}
+
+
+# The director's voices that are playing now.
+func _playing_voices() -> int:
+	return _director.get_children(true).filter(func(n): return n is AudioStreamPlayer3D and n.playing).size()
+
+
+func _at(effect: Dictionary, where: Vector3) -> bool:
+	return not effect.is_empty() and (effect.transform as Transform3D).origin.is_equal_approx(where)
+
+
 func _process(delta: float) -> bool:
 	_frame += 1
 	if _frame > 10:
@@ -56,42 +70,42 @@ func _process(delta: float) -> bool:
 	match _frame:
 		2:
 			_check(not _a.is_inside_tree() and not _b.is_inside_tree(), "two persons: entities of the director's, out of the tree")
-			_made = _director.get_child_count()
+			_nodes = _director.get_child_count()
 			_director.cue("person.swing", _a, null, {})
 		3:
-			var made: Array = _director.get_children().slice(_made)
-			_check(made.size() == 1, "a swing makes its scene, under the world (it stays where it was made)")
-			if made.size() == 1:
-				_check((made[0] as Node3D).global_position.is_equal_approx(Vector3(2, 0, 0) + HAND), "... where the hand's socket is")
+			var swing := _last()
+			_check(_director.get_effect_count() == 1 and swing.get("anchor") == null, "a swing draws its scene, no node (it stays where it was made)")
+			_check(_at(swing, Vector3(2, 0, 0) + HAND), "... where the hand's socket is")
 			_check(_director.get_voice_count() == 1, "... and its sound on a voice")
-			_check(not _a.is_inside_tree() and _a.get_child_count() == 0, "... the person still out of the tree, no node of it made")
+			_check(not _a.is_inside_tree() and _a.get_child_count() == 0 and _director.get_child_count() == _nodes, "... the person still out of the tree, no node made")
 			_director.cue("person.mark", _a, null, {})
 		4:
-			_check(_a.is_inside_tree() and _a.get_parent() == _director, "what rides along with it puts it in the tree, under the world")
-			_check(_a.get_child_count() == 1 and (_a.get_child(0) as Node3D).position.is_zero_approx(), "... the scene under it, where it is")
+			var mark := _last()
+			_check(mark.get("anchor") == _a and _at(mark, Vector3(2, 0, 0)), "what rides along with it is drawn where it is, following it")
+			_check(not _a.is_inside_tree() and _director.get_child_count() == _nodes, "... and it stays out of the tree")
+			_a.position = Vector3(3, 0, 0)
+			_check(_at(_last(), Vector3(3, 0, 0)), "... and it follows the person as it moves")
 			_director.cue("person.grip", _a, null, {})
 		5:
-			var hand: Node3D = _a.get_socket_node("RightHand")
-			_check(hand != null and hand.get_parent() == _a and hand.get_child_count() == 1, "a scene riding along with a socket: a node made for the socket")
-			_check(_a.get_socket_node("Hip") == null, "... and for no other socket")
+			var grip := _last()
+			_check(grip.get("anchor") == _a and grip.get("part") == "RightHand" and _at(grip, Vector3(3, 0, 0) + HAND), "a scene riding along with a socket: drawn where the socket is")
+			_check(_a.get_socket_node("RightHand") == null and not _a.is_inside_tree(), "... no node made for the socket, the person out of the tree")
 			_a.place_socket("RightHand", Transform3D(Basis(), HAND + Vector3(0, 0.5, 0)))
-			if hand != null and hand.get_child_count() == 1:
-				_check((hand.get_child(0) as Node3D).global_position.is_equal_approx(Vector3(2, 0.5, 0) + HAND), "... and it follows the hand as the pose moves it")
-			_check(not _a.release(), "nothing is let go of while something rides along")
+			_check(_at(_last(), Vector3(3, 0.5, 0) + HAND), "... and it follows the hand as the pose moves it")
 			_director.cue("person.call", _b, null, {})
 		6:
 			_check(not _b.is_inside_tree(), "only a sound riding along: the person stays out of the tree")
-			_check(_director.get_voice_count() == 2, "... the sound plays on a voice")
+			_check(_playing_voices() >= 1, "... the sound plays on a voice")
 		_ when _since > 0.6 and _frame < 1000:
-			# (The scenes' lifetimes are over: nothing rides along any more.)
-			_check(_a.release() and not _a.is_inside_tree(), "once nothing rides along, it leaves the tree")
-			_check(_a.get_socket_node("RightHand") == null, "... and its socket's node goes")
+			# (The effects' lifetimes are over.)
+			_check(_director.get_effect_count() == 0, "their time over, the effects are gone")
+			_check(not _a.is_inside_tree() and _director.get_child_count() == _nodes, "... and the person never went into the tree")
 			_stand_in_held()
 			_frame = 1000
 		1002:
-			var hand: Node3D = _a.get_socket_node("RightHand")
-			_check(_a.is_inside_tree() and hand != null, "another's item held in its hand: its flash puts the person in the tree")
-			_check(hand != null and hand.get_child_count() == 1, "... the flash under the hand's socket")
+			var flash := _last()
+			_check(flash.get("anchor") == _stand_in and flash.get("part") == "Model/Muzzle", "another's item held in its hand: its flash drawn at its muzzle")
+			_check(not _a.is_inside_tree() and _a.get_socket_node("RightHand") == null, "... the person still out of the tree")
 			_check(_failures == 0, "all of it")
 			_director.remove_stand_in(_stand_in)
 			_stand_in.free()
@@ -103,8 +117,8 @@ func _process(delta: float) -> bool:
 	return false
 
 
-## An item another player holds, its look drawn and no node (M303.2), its kind's reactions under a
-## host: check_drawn_reactions's item, held in the person's right hand.
+## An item another player holds, its look drawn and no node, its kind's reactions under a host:
+## check_drawn_reactions's item, held in the person's right hand.
 func _stand_in_held() -> void:
 	_item = Node3D.new()
 	_item.name = "Thing"

@@ -45,6 +45,9 @@ void CbDirector::_bind_methods()
 	ClassDB::bind_method( D_METHOD( "remove_stand_in", "self" ), &CbDirector::remove_stand_in );
 	ClassDB::bind_method( D_METHOD( "get_stand_in_count" ), &CbDirector::get_stand_in_count );
 	ClassDB::bind_method( D_METHOD( "get_voice_count" ), &CbDirector::get_voice_count );
+	ClassDB::bind_method( D_METHOD( "get_effect_count" ), &CbDirector::get_effect_count );
+	ClassDB::bind_method( D_METHOD( "get_effects" ), &CbDirector::get_effects );
+	ClassDB::bind_method( D_METHOD( "clear_effects" ), &CbDirector::clear_effects );
 	ClassDB::bind_method( D_METHOD( "set_ticks", "tick", "confirmed" ), &CbDirector::set_ticks );
 	ClassDB::bind_method( D_METHOD( "set_answer_ticks", "value" ), &CbDirector::set_answer_ticks );
 	ClassDB::bind_method( D_METHOD( "get_answer_ticks" ), &CbDirector::get_answer_ticks );
@@ -695,12 +698,30 @@ void CbDirector::update()
 	}
 }
 
-void CbDirector::_process( double )
+void CbDirector::_process( double delta )
 {
+	if ( m_effects != nullptr )
+	{
+		m_effects->Advance( delta );
+	}
 	if ( m_autoUpdate )
 	{
 		update();
 	}
+}
+
+void CbDirector::_exit_tree()
+{
+	m_effects.reset(); // (drawn in the world it was in)
+}
+
+Effects* CbDirector::GetEffects()
+{
+	if ( m_effects == nullptr && is_inside_tree() )
+	{
+		m_effects = NewEffects( this );
+	}
+	return m_effects.get();
 }
 
 } // namespace cb::gd

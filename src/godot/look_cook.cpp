@@ -2617,6 +2617,7 @@ std::shared_ptr<const ItemLook> Find( const String& scene )
 
 void Clear()
 {
+	ClearEffectLooks();
 	Looks().clear();
 	Sounds().clear();
 	SheetTexts().clear();

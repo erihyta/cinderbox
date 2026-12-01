@@ -50,6 +50,24 @@
 				How many guesses taken back the server answered after all, within two seconds (the cue then played in full, late). More than none says [member answer_ticks] is too short.
 			</description>
 		</method>
+		<method name="get_effect_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				How many effects its reactions' [code]create[/code] drew and are still there. A scene whose look is drawn whole (an item's cooked look, or a scene of the game's own, cooked in memory the first time) is drawn through the RenderingServer, with no node: where it happened, or following what it rides along with (a node, or a part of a drawn look, a person or a stand-in, which stay out of the tree). Any other scene is built as nodes.
+			</description>
+		</method>
+		<method name="get_effects" qualifiers="const">
+			<return type="Array" />
+			<description>
+				The effects drawn now, in the order they were made: [code]{ scene, transform, visible, anchor, part }[/code] each ([code]anchor[/code]: what it follows, or null when it stays where it was made). For checks.
+			</description>
+		</method>
+		<method name="clear_effects">
+			<return type="void" />
+			<description>
+				Takes away every effect drawn.
+			</description>
+		</method>
 		<method name="pending_predictions">
 			<return type="Array" />
 			<description>

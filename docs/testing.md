@@ -149,11 +149,11 @@ compares their parts after each; `check_hud_cook` (M304) cooks a HUD like the mo
 builds it again and compares every property, and says what is not cooked (a class or a property the
 list lacks, another style box, a script); `check_sound_samples` (M305) gives a WAV of each kind the
 reader takes to Godot as the game does, its samples and not the file, and refuses the rest;
-`check_persons` (M305.3) has reactions act on persons out of the tree (a scene and a sound where a
-socket is, the person staying out; a scene riding along with it or with a socket puts it in the tree,
-a node made for that socket alone, following it as the pose moves it; only a sound: it stays out;
-nothing left riding along: it leaves the tree, its socket's node gone; another's item held in its
-hand puts its flash under that socket); `check_drawn_reactions` (M303.1, M303.2) has reactions act on a drawn
+`check_persons` has reactions act on persons out of the tree: what they create is drawn where a socket
+is, or following the person or its socket as it moves, and the person stays out of the tree, a held
+item's flash too; `check_drawn_effects`: an effect drawn with no node, where a cue happened or
+following a node (moved, hidden, freed), a beam stretched, a scene not drawn whole built as nodes, 500
+at once; `check_drawn_reactions` (M303.1, M303.2) has reactions act on a drawn
 item's parts, then on stand-ins out of the tree (one kind's reactions for each: its own state, its own
 cues, its holder's). The reader and what is inside an item under libFuzzer: **Fuzzing**, below. What
 enters a store (M305.2): `cb_tests item_store` adds the sample item, refuses a damaged one and one past

@@ -67,12 +67,22 @@ func _reaction(name: String) -> CbReaction:
 	return r
 
 
-func _marks() -> int:
+# The scene's effects: drawn (the director's, no node: following `anchor`, or where they happened
+# for null) or nodes under `parents`.
+func _scenes(anchor: Object, parents: Array) -> int:
 	var count := 0
-	for child in _world.get_children() + _p1.get_node("Head").get_children():
-		if child.scene_file_path == SCENE and not child.is_queued_for_deletion():
+	for effect in _world.get_effects():
+		if effect.scene == SCENE and effect.anchor == anchor:
 			count += 1
+	for parent in parents:
+		for child in parent.get_children():
+			if child.scene_file_path == SCENE and not child.is_queued_for_deletion():
+				count += 1
 	return count
+
+
+func _marks() -> int:
+	return _scenes(null, [_world, _p1.get_node("Head")])
 
 
 func _sounded() -> bool:
@@ -293,20 +303,21 @@ var _wait_until := 0
 
 
 func _effect_scenes() -> int:
-	var count := 0
+	return _scenes(_effects, [_effects])
+
+
+func _clear_effect_scenes() -> void:
+	_world.clear_effects()
 	for child in _effects.get_children():
-		if child.scene_file_path == SCENE and not child.is_queued_for_deletion():
-			count += 1
-	return count
+		if child.scene_file_path == SCENE:
+			child.free()
 
 
 func _take_back_start() -> void:
 	# What the checks above left waiting goes first (a second without an answer).
 	OS.delay_msec(1100)
 	_world.pending_predictions()
-	for child in _effects.get_children():
-		if child.scene_file_path == SCENE:
-			child.free()
+	_clear_effect_scenes()
 	var counted_before: int = _world.get_taken_back_count()
 	_world.taken_back.connect(func(cue): _taken.append(cue))
 	var guess := CbPrediction.new()
@@ -387,9 +398,7 @@ func _take_back_step() -> bool:
 			_wait_until = Time.get_ticks_msec() + 200
 		2:
 			_check("answered: its delay acts", _effect_scenes() == 2)
-			for child in _effects.get_children():
-				if child.scene_file_path == SCENE:
-					child.free()
+			_clear_effect_scenes()
 			# Taken back after its delay acted: what the delay added goes too.
 			_world.set_ticks(300, 290)
 			_world.press("kick")
