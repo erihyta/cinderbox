@@ -746,6 +746,7 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Persons stay out of the tree**: an effect on a socket no longer makes a node for the socket, and a sound at a held item's part no longer pulls its holder into the tree (found on the way).
 - **The director's effects** (`get_effect_count`, `get_effects`, `clear_effects`): moved on each frame, gone after their lifetime, when what they follow goes, when a guess is taken back or a `while` ends.
 - **Measured** (`check_drawn_effects`): 500 effects made in 13 ms drawn, 150 ms as nodes; no node added.
+- **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
 

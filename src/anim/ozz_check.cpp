@@ -201,6 +201,11 @@ bool Keys( const Stream& s, const char* what, uint32_t tracks, const uint8_t* ti
 		{
 			return fail( "do not follow one another in their tracks" );
 		}
+		// (Sampling divides by how far apart a key and its previous are: never back in time.)
+		if ( F32At( timepoints, ratio( k ) ) < F32At( timepoints, ratio( k - back ) ) )
+		{
+			return fail( "go back in time in a track" );
+		}
 		trackOf[k] = trackOf[k - back];
 		latest[trackOf[k]] = k;
 	}
@@ -322,7 +327,7 @@ bool Animation( Bytes& b, std::string& why )
 	for ( uint32_t p = 0; p < points; ++p )
 	{
 		const float at = F32At( timepoints, p );
-		if ( ( at >= before && at <= 1.0f ) == false )
+		if ( ( at >= before && at <= 1.0f ) == false || std::signbit( at ) )
 		{
 			why = "an ozz clip whose time points do not run from 0 to 1";
 			return false;
