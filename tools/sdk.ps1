@@ -151,13 +151,16 @@ if ($Update) {
 }
 
 # The extension alone, into every project that has a copy of it (each mod's and character's look,
-# and the SDK): after the extension was built again, so their editors know the nodes as they are now.
+# the player mods' projects in mods_src, and the SDK): after the extension was built again, so their
+# editors (and their cooks) know the nodes as they are now.
 if ($Extensions) {
 	$projects = @($sdk)
 	foreach ($parent in @("server_mods", "characters")) {
 		$projects += Get-ChildItem (Join-Path $root $parent) -Directory -ErrorAction SilentlyContinue |
 			ForEach-Object { Join-Path $_.FullName "client" } | Where-Object { Test-Path (Join-Path $_ "project.godot") }
 	}
+	$projects += Get-ChildItem (Join-Path $root "mods_src") -Directory -ErrorAction SilentlyContinue |
+		ForEach-Object { $_.FullName } | Where-Object { Test-Path (Join-Path $_ "project.godot") }
 	foreach ($project in $projects) {
 		Extension $project
 		Write-Host "extension -> $project"

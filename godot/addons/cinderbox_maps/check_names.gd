@@ -1,6 +1,6 @@
 extends SceneTree
 ## Checks the names a project's scenes use against what the server's mods declare, run inside that
-## project by tools/pack_mod.ps1 before a look is packed:
+## project by tools/cook_mod.ps1 before a look is cooked:
 ##
 ##   godot --headless --path server_mods/<mod>/client --script <repo>/godot/addons/cinderbox_maps/check_names.gd
 ##

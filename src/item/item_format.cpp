@@ -650,6 +650,8 @@ const std::vector<FieldSpec> kControlFields = {
 	{ 170, "since_field", 0, false, false, 0, 0, kText },
 	{ 171, "duration_field", 0, false, false, 0, 0, kText },
 	{ 172, "bar_color", 4, false, true, 0, 16 },
+	// (M305.1: a restyle of the game's own HUD keeps the names its script finds, %Stats.)
+	{ 180, "unique_name_in_owner", 1, true, false, 0, 1 },
 };
 
 const std::vector<FieldSpec> kStyleBoxFields = {

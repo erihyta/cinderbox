@@ -2,13 +2,12 @@
 
 // A cooked item (step 6b, M299, M300; src/item), for the game's scripts and for publishing.
 //
-// The game opens each workshop item a server names with it (workshop.gd): the item reader checks
-// everything before anything of it is used. Until M305 an item carries a Godot pack for what is not
-// cooked yet; the game writes that chunk to its cache and mounts it, after check_mod, as it mounted
-// the whole item before M299. Publishing cooks an item with it (cook: cook_item.gd, run by
-// tools/publish_mod.ps1): the project's simulation files and sheets (item_cook.h), its item kinds'
-// looks (M300: look_cook.h) and the pack Godot exported. The game keeps an item's looks
-// (add_looks), and draws an item from its look when the look is complete.
+// The game opens each workshop item a server names with it (workshop.gd), and each of the player's own
+// mods (boot.gd, M305.1): the item reader checks everything before anything of it is used, and what it
+// holds is used from it (add_looks: looks, HUDs, sounds, sheets, files); nothing of it goes through a
+// Godot loader (M305: an item carries no pack). Cooking makes one (cook: cook_item.gd, run by
+// tools/cook_mod.ps1): the project's simulation files and sheets (item_cook.h), its looks (look_cook.h),
+// HUDs (hud_cook.h) and sounds, each compared with its scene.
 
 #include "item_format.h"
 
@@ -82,6 +81,8 @@ public:
 	static godot::PackedStringArray cooked_scenes( const godot::String& prefix );
 	static godot::PackedStringArray cooked_files( const godot::String& prefix );
 	static godot::String cooked_text( const godot::String& path );
+	// A cooked sound, as the game plays it (null: none of that path).
+	static godot::Ref<godot::AudioStream> cooked_sound( const godot::String& path );
 	// A WAV file's bytes as the game plays them (M305, for checks): read by the item reader, its samples
 	// handed to Godot as an AudioStreamWAV (no WAV file reaches Godot's parser). Null when refused.
 	static godot::Ref<godot::AudioStreamWAV> sound_of_wav( const godot::PackedByteArray& wav );

@@ -392,8 +392,15 @@ Ref<AudioStreamWAV> CbItemFile::sound_of_wav( const PackedByteArray& wav )
 
 String CbItemFile::cooked_text( const String& path )
 {
+	// (A simulation file, or a sheet.)
 	std::string bytes;
-	return cooked_looks::File( path, bytes ) ? FromUtf8( bytes ) : String();
+	String sheet;
+	return cooked_looks::File( path, bytes ) ? FromUtf8( bytes ) : cooked_looks::SheetText( path, sheet ) ? sheet : String();
+}
+
+Ref<AudioStream> CbItemFile::cooked_sound( const String& path )
+{
+	return cooked_looks::Sound( path );
 }
 
 Dictionary CbItemFile::describe_drawn( Node* drawn )
@@ -573,6 +580,17 @@ Dictionary CbItemFile::cook( const String& project, const String& mod, const Str
 				}
 				cooker.Cook( root, Utf8( path ), leftOut );
 				scenes.emplace_back( path, root );
+			}
+		}
+		// A map's scene is not cooked yet (its own step, E11): a restyle of one is said, not shipped.
+		if ( DirAccess::dir_exists_absolute( "res://maps" ) )
+		{
+			for ( const String& file : DirAccess::get_files_at( "res://maps" ) )
+			{
+				if ( file.ends_with( ".tscn" ) )
+				{
+					leftOut.push_back( String( "res://maps/" ) + file + String( ": maps are not cooked (a step of their own, E11)" ) );
+				}
 			}
 		}
 		// Its HUDs (M304): every scene in res://ui (the mod's hud_*.tscn, its items' and skills' own
@@ -864,6 +882,7 @@ void CbItemFile::_bind_methods()
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "cooked_scenes", "prefix" ), &CbItemFile::cooked_scenes );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "cooked_files", "prefix" ), &CbItemFile::cooked_files );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "cooked_text", "path" ), &CbItemFile::cooked_text );
+	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "cooked_sound", "path" ), &CbItemFile::cooked_sound );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "sound_of_wav", "wav" ), &CbItemFile::sound_of_wav );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "advance", "drawn", "seconds" ), &CbItemFile::advance );
 	ClassDB::bind_static_method( "CbItemFile", D_METHOD( "probe_part", "drawn", "path" ), &CbItemFile::probe_part );

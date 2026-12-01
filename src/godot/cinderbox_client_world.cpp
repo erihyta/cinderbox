@@ -479,12 +479,19 @@ Node3D* CinderboxClient::CreateNode( uint64_t visual, const present::Visual& v )
 			}
 		}
 	}
-	// A map template's visual a mod's item brings (M305: the chest): built from its cooked look.
-	if ( node == nullptr && v.templateIndex < m_frame.templateVisuals.size() )
+	// A prefab a cooked item brings (M305: a map template's visual, the chest's) or a player's mod
+	// restyles (M305.1: a prop's box): built from its cooked look.
+	if ( node == nullptr )
 	{
-		const std::string& visual = m_frame.templateVisuals[v.templateIndex];
+		std::string visual = v.templateIndex < m_frame.templateVisuals.size() ? m_frame.templateVisuals[v.templateIndex] : std::string();
+		if ( visual.empty() || visual[0] == '#' )
+		{
+			visual = v.kind == present::VisualKind::Static ? "static_box"
+					 : v.kind == present::VisualKind::Prop	? ( v.shape == ShapeKind::Sphere ? "prop_sphere" : "prop_box" )
+															: "";
+		}
 		const String path = m_prefabDir.path_join( String::utf8( visual.c_str() ) + String( ".tscn" ) );
-		if ( visual.empty() == false && visual[0] != '#' && cooked_looks::Has( path ) )
+		if ( visual.empty() == false && cooked_looks::Has( path ) )
 		{
 			Node* built = cooked_looks::Build( path );
 			node = Object::cast_to<Node3D>( built );

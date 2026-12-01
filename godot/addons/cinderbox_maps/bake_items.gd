@@ -9,7 +9,7 @@ extends SceneTree
 ## reads the body from that file in the mod's workshop item; the game finds the scene by it. So the
 ## item drawn in the editor is the item in the game.
 ##
-## Saving the scene in the editor does the same; tools\pack_mod.ps1 runs this before packing, so the
+## Saving the scene in the editor does the same; tools\cook_mod.ps1 runs this before cooking, so the
 ## item that is published was baked from the scenes it has now. The files are committed with the
 ## mod, so tests and servers built from source have them too. Exit code 1 if an item does not bake.
 
