@@ -538,14 +538,17 @@ knows where items are.
 
 - **Threads**: a source simulates on its own thread and publishes frames; the main thread takes the
   newest and extrapolates the interpolation alpha. Input is latched until the source consumed it.
-- **Nodes**: each visual is a prefab instance (checked by the scene guard). A player or a ragdoll is
-  an entity node with its sockets, its body drawn by its character's look through the
-  RenderingServer and posed by the ozz pose (`look.h`, M260). Another player's item that only looks
-  is its meshes; one put away out of sight is neither sent nor drawn.
-- **The rule (2026-11-17): nodes never grow with players.** Today bodies keep it; an item with
-  reactions keeps its scene, effects and sounds are nodes, a list makes a row per entry, and the
-  map is its scene: each moves to the RenderingServer, fixed pools or rows in view with the cooked
-  items ([ROADMAP.md](ROADMAP.md#6b-cooked-items)). `CharacterLook` and `ItemLook` (`look.*`) read a
+- **Nodes**: a prop or a static is a node (its cooked look built, or its prefab, checked by the
+  scene guard). A player or a ragdoll is a **person** (`cinderbox_person.h`, M305.3): an entity out
+  of the tree, its sockets places the pose puts, its body drawn by its character's look through the
+  RenderingServer and posed by the ozz pose (`look.h`, M260); it goes into the tree only while
+  something rides along with it (the viewer's own always). Another player's item is its look, drawn,
+  and a stand-in its kind's reactions act for (M303.2); one put away out of sight is neither sent nor
+  drawn.
+- **The rule (2026-11-17): nodes never grow with players.** The world's keep it since M305.3 (the
+  crowd bench: 226 at 255 players, 400 at 1023, the rest props up to the server's cap and the 32
+  voices). Not yet: a HUD list makes a row per entry (the deathmatch scoreboard: 6 nodes a player),
+  and the map is its scene. `CharacterLook` and `ItemLook` (`look.*`) read a
   scene the guard instantiated when the game first needs it; the cooker will do that when an item
   is published.
 - **Camera**: third person, collides with the map; Godot yaw = simulation yaw − π.

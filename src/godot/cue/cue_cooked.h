@@ -43,15 +43,24 @@ public:
 	virtual void StopPart( const godot::String& player ) = 0;
 	// Where a part is: in the world, and in the host's own frame.
 	virtual bool PartTransform( const godot::String& path, godot::Transform3D& global, godot::Transform3D& inHost ) const = 0;
-	// Out of the tree (a stand-in, M303.2): the node it is held under and where it is in that
-	// node's frame; null when it is a node of its own.
-	virtual godot::Node* HeldBy( godot::Transform3D& frame ) const
+	// Out of the tree (a stand-in, M303.2; a person, M305.3): the node in the tree what rides along
+	// with it goes under, and where it is in that node's frame; null when it is a node of its own.
+	virtual godot::Node* HeldBy( godot::Transform3D& frame )
 	{
 		(void)frame;
 		return nullptr;
 	}
+	// The node in the tree what rides along with a part goes under, made for it if it takes one (a
+	// person's socket, M305.3), and where the part is in that node's frame; null when the part has
+	// none of its own (HeldBy, and the part's place, then).
+	virtual godot::Node* AnchorOf( const godot::String& part, godot::Transform3D& frame )
+	{
+		(void)part;
+		(void)frame;
+		return nullptr;
+	}
 };
-// The node's parts, when it is such a node (null otherwise).
+// The node's parts, when it is such a node (CbDrawnItem, CbPerson; null otherwise).
 PartHost* PartHostOf( godot::Node* node );
 
 } // namespace cb::gd

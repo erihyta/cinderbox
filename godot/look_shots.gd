@@ -45,9 +45,10 @@ func _plan_places() -> void:
 	var positions: Array[Vector3] = []
 	var nodes: Array[Node3D] = []
 	for id in client.get_players():
+		# (Another player's entity is out of the tree, M305.3: where it is comes from the client.)
 		var node: Node3D = client.get_entity_node(id)
-		if node != null and node.is_visible_in_tree():
-			positions.append(node.global_position)
+		if node != null and node.visible:
+			positions.append(client.get_bone_position(id, ""))
 			nodes.append(node)
 	_places.clear()
 	if positions.is_empty():
@@ -61,9 +62,9 @@ func _plan_places() -> void:
 		if positions[i].distance_to(middle) < positions[nearest].distance_to(middle):
 			nearest = i
 	var body: Node3D = nodes[nearest]
-	var at := body.global_position
-	var facing := body.global_transform.basis.z.normalized() # (a character faces +Z)
-	var right := -body.global_transform.basis.x.normalized()
+	var at := positions[nearest]
+	var facing := body.transform.basis.z.normalized() # (a character faces +Z; the world is not turned)
+	var right := -body.transform.basis.x.normalized()
 	_places.append(["crowd", _looking(middle + Vector3(0, 9, 12), middle + Vector3(0, 1, 0))])
 	_places.append(["front", _looking(at + facing * 2.4 + Vector3(0, 1.3, 0), at + Vector3(0, 1.0, 0))])
 	_places.append(["side", _looking(at + right * 2.4 + Vector3(0, 1.3, 0), at + Vector3(0, 1.0, 0))])

@@ -211,6 +211,12 @@ Node* Resolve( const NodePath& path, Node* origin, const Context& context )
 	{
 		return found;
 	}
+	// (An entity the client keeps out of the tree, a person (M305.3), is the world's too: nothing of a
+	// scene's is out of it, and nothing leads from it to anything but its own.)
+	if ( found != nullptr && found->get_parent() == nullptr && found->is_inside_tree() == false && found->has_meta( kEntityMeta ) )
+	{
+		return found;
+	}
 	if ( found != nullptr && context.director != nullptr && found != context.director && context.director->is_ancestor_of( found ) == false )
 	{
 		return nullptr;

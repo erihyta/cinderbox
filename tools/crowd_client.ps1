@@ -57,7 +57,7 @@ if ($Live) {
 		-RedirectStandardOutput (Join-Path $Out "server.log") -RedirectStandardError (Join-Path $Out "server.err.log")
 	try {
 		Start-Sleep -Seconds 3
-		& $Godot @game "--host=127.0.0.1" "--port=$port" "--name=measured" 2>&1 | Select-String -Pattern "^(frames|the client|the game|events a|its source|autoplay done|nodes|the world)"
+		& $Godot @game "--host=127.0.0.1" "--port=$port" "--name=measured" 2>&1 | Select-String -Pattern "^(frames|the client|the game|events a|its source|autoplay done|nodes|the world|the other)" | ForEach-Object { $_.Line }
 	} finally {
 		if (-not $serverProc.HasExited) { Stop-Process -Id $serverProc.Id -Force }
 	}
@@ -70,4 +70,4 @@ if ($Again -or -not (Test-Path $view)) {
 	& $server --port (Get-Random -Minimum 27900 -Maximum 28900) @fight --bench ($Seconds + 5) --record-view $view | Select-String -Pattern "game in"
 }
 Write-Host "== the game, playing $view"
-& $Godot @game "--view=$view" 2>&1 | Select-String -Pattern "^(frames|the client|the game|events a|its source|autoplay done|nodes|the world)"
+& $Godot @game "--view=$view" 2>&1 | Select-String -Pattern "^(frames|the client|the game|events a|its source|autoplay done|nodes|the world|the other)" | ForEach-Object { $_.Line }

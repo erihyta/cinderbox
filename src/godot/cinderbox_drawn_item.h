@@ -36,15 +36,16 @@ public:
 	void Setup( std::shared_ptr<const ItemLook> look );
 	// A stand-in (M303.2): drawn now in `scenario`, out of any tree; whoever made it places it and
 	// moves its animations on (Drawing()), and says where it is held (SetHeldBy: the node it is
-	// under in the world, and its scene in that node's frame): what a reaction makes "attached" goes
-	// there.
+	// under in the world, or a part of one (a person's socket, M305.3: its node made when it is
+	// needed), and its scene in that frame): what a reaction makes "attached" goes there.
 	void SetupDetached( std::shared_ptr<const ItemLook> look, const godot::RID& scenario );
-	void SetHeldBy( godot::Node* by, const godot::Transform3D& frame )
+	void SetHeldBy( godot::Node* by, const godot::String& part, const godot::Transform3D& frame )
 	{
 		m_heldBy = by != nullptr ? godot::ObjectID( by->get_instance_id() ) : godot::ObjectID();
+		m_heldPart = part;
 		m_heldFrame = frame;
 	}
-	godot::Node* HeldBy( godot::Transform3D& frame ) const override;
+	godot::Node* HeldBy( godot::Transform3D& frame ) override;
 	DrawnItem* Drawing()
 	{
 		return m_drawn.get();
@@ -75,6 +76,7 @@ private:
 	std::unique_ptr<DrawnItem> m_drawn;
 	DrawnItem::Mode m_mode = DrawnItem::Mode::kWorld;
 	godot::ObjectID m_heldBy;
+	godot::String m_heldPart;
 	godot::Transform3D m_heldFrame;
 };
 

@@ -67,8 +67,13 @@ public:
 	// is now (DrawnItem::Probe's).
 	static godot::Node* drawn_item( godot::Node* root );
 	// The same out of the tree, as another player's item is (M303.2): a stand-in drawn in `in`'s
-	// world, with no rules' nodes (its kind's host has them); moved on by `advance`.
-	static godot::Node* stand_in( godot::Node* root, godot::Node* in );
+	// world, with no rules' nodes (its kind's host has them); moved on by `advance`. Held by `in`, or
+	// by its socket of that name (a person's, M305.3).
+	static godot::Node* stand_in( godot::Node* root, godot::Node* in, const godot::String& socket = godot::String() );
+	// For the checks (M305.3): a person, as another player's entity is (cinderbox_person.h): out of the
+	// tree, going under `home` while something rides along with it; its sockets given with
+	// add_socket(name, placed), moved with place_socket, let go of with release().
+	static godot::Node* person( godot::Node* home );
 	// What a drawn item draws (for checks): { meshes, parts, rules }; empty when it is none.
 	static godot::Dictionary describe_drawn( godot::Node* drawn );
 	// A HUD scene cooked in memory as publish cooks it (M304), read back and built by our code:

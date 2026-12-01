@@ -381,12 +381,12 @@ DrawnBody* CinderboxClient::BodyOf( uint64_t visual ) const
 
 Node3D* CinderboxClient::CreateBody( uint64_t visual, const present::Visual& v )
 {
-	// The entity: a node of its own, for what names it (reactions, scripts, the camera) and for its
-	// sockets, which hold its items. Nothing of the character's scene is in the tree: the body is
-	// its look's, drawn through the RenderingServer (look.h).
-	auto* node = memnew( Node3D );
+	// The entity: what names it (reactions, scripts, the camera) and holds its sockets. Nothing of
+	// the character's scene is in the tree: the body is its look's, drawn through the
+	// RenderingServer (look.h). The entity is out of the tree too unless something rides along with
+	// it (M305.3: cinderbox_person.h); the viewer's own and a character with effects stay in it.
+	auto* node = memnew( CbPerson );
 	node->set_name( EntityName( v ) );
-	Director()->add_child( node );
 	m_nodes[visual] = node->get_instance_id();
 	m_stateHashes.erase( visual );
 	Director()->add_entity( node, String( KindName( v.kind ) ), TemplateName( v.templateIndex ), int64_t( v.netId ) );
@@ -405,6 +405,25 @@ Node3D* CinderboxClient::CreateBody( uint64_t visual, const present::Visual& v )
 		}
 		m_bodies[visual] = std::move( body );
 	}
+	// Its sockets: places the pose puts ("^^/RightHand/Item" is the same path on every rig, once a
+	// socket has a node for what is in it).
+	std::vector<CbPerson::Socket> sockets;
+	if ( look != nullptr )
+	{
+		for ( const CharacterLook::Socket& s : look->Sockets() )
+		{
+			CbPerson::Socket place;
+			place.name = s.name;
+			place.bone = s.bone;
+			place.local = s.local;
+			place.itemFrame = s.itemFrame;
+			sockets.push_back( place );
+		}
+	}
+	node->Setup( Director(), std::move( sockets ) );
+	const bool stays = ( v.kind == present::VisualKind::Player && v.netId == m_frame.frame.localNetId ) ||
+					   ( look != nullptr && ( look->Effects().empty() == false || look->Tracks().is_valid() ) );
+	node->SetStays( stays );
 	// Its effects, at their bones, and the tracks that play them (only a character that has some).
 	std::vector<EffectPlace>& effects = m_effects[visual];
 	effects.clear();
@@ -428,27 +447,6 @@ Node3D* CinderboxClient::CreateBody( uint64_t visual, const present::Visual& v )
 			node->add_child( tracks );
 			tracks->setup( look->Tracks(), node );
 			m_trackPlayers[visual] = tracks->get_instance_id();
-		}
-	}
-	// Its sockets: children of the entity, placed from the pose ("^^/RightHand/Item" is the same path
-	// on every rig).
-	std::vector<SocketPlace>& places = m_sockets[visual];
-	places.clear();
-	if ( look != nullptr )
-	{
-		for ( const CharacterLook::Socket& s : look->Sockets() )
-		{
-			auto* socket = memnew( CbSocket );
-			socket->set_name( s.name );
-			socket->set_bone( s.bone );
-			node->add_child( socket );
-			SocketPlace place;
-			place.node = socket->get_instance_id();
-			place.name = s.name;
-			place.bone = s.bone;
-			place.local = s.local;
-			place.itemFrame = s.itemFrame;
-			places.push_back( place );
 		}
 	}
 	return node;

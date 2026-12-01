@@ -34,7 +34,7 @@ What a world reaction adds to the [reaction fields](#reactions):
 |---|---|
 | `subject_kind`, `subject_template` | only for a player / prop / static / ragdoll / item, or entities from one map template |
 | `cooldown` | shortest gap between two firings (twenty props landing at once play one sound) |
-| `place`, `place_node`, `offset` | where its scene and sound go: under its parent, at the cue's **point** or **end**, a **beam** from `place_node` (or the point) to the end, **at** `place_node` (a socket: `$at/RightHand`, `$at/Head`), or **following** the subject |
+| `place`, `place_node`, `offset` | where its scene and sound go: under its parent, at the cue's **point** or **end**, a **beam** from `place_node` (or the point) to the end, **at** `place_node` (a socket: `$at/RightHand`, `$at/Head`: where the pose has it, node or not), or **following** the subject |
 | `sound`, `volume_db`, `pitch_scale`, `pitch_jitter`, `bus`, `max_distance` | a sound, once per firing |
 | `shake`, `shake_time`, `flash_color`, `flash_time` | camera shake and a full-screen flash: the viewer's, so pair them with `is_local` or subject `local` |
 | a `scene` a reaction adds | is an effect: nothing in it casts a shadow, whatever its scene says. Its lights light the world as usual |
@@ -408,7 +408,7 @@ it what the simulation shows.
 World (CbDirector)
 ├── player_0                       an entity: state {combat.health, inventory.slot, ...}
 │   ├── (the character's scene)
-│   ├── RightHand, LeftHand, Head  sockets: children of the entity in the game, on every rig
+│   ├── RightHand, LeftHand, Head  sockets, on every rig: places the pose puts; a node under the entity once something rides along with one (M305.3)
 │   │   └── Item                   the held item, an entity too: state {melee.hot}
 │   │       ├── Barrel, Sparks
 │   │       ├── GlowWhileHot       CbReaction  while melee.hot          set Barrel emission = 4

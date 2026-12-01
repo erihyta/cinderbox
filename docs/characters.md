@@ -218,8 +218,10 @@ be shot where it is not.
 The game does not put a character's scene in its world (M260). It reads the scene once, as its
 **look**, and draws every body of that character with it through the RenderingServer: one skeleton
 and one instance per mesh, the bones set from the pose. There is no node per bone, mesh or socket
-attachment, and nothing of the scene runs. So a crowd of a few hundred costs little more than its
-meshes.
+attachment, and nothing of the scene runs. The player's entity (a **person**, M305.3) is out of the
+tree too: its sockets are places the pose puts, and it goes into the tree only while something rides
+along with it (an item that is a node in a socket, a scene a reaction attaches; the viewer's own
+player always). So a crowd of a few hundred costs little more than its meshes, and adds no nodes.
 
 | In the scene | In the game |
 |---|---|

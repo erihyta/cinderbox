@@ -8,6 +8,7 @@
 #include "cinderbox_map_nodes.h"
 #include "cinderbox_body.h"
 #include "cinderbox_drawn_item.h"
+#include "cinderbox_person.h"
 #include "cinderbox_item_file.h"
 #include "look_cook.h"
 #include "cinderbox_item_look.h"
@@ -102,6 +103,7 @@ void InitializeCinderbox( ModuleInitializationLevel level )
 	GDREGISTER_CLASS( cb::gd::CbNames );
 	GDREGISTER_CLASS( cb::gd::CbItemFile );
 	GDREGISTER_INTERNAL_CLASS( cb::gd::CbDrawnItem );
+	GDREGISTER_INTERNAL_CLASS( cb::gd::CbPerson );
 	GDREGISTER_CLASS( cb::gd::CbTrackPlayer );
 	// Map authoring: inert marker nodes plus the baker they are baked with.
 	GDREGISTER_ABSTRACT_CLASS( cb::gd::CbBody );

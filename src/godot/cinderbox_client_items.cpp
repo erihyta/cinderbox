@@ -8,9 +8,9 @@ namespace cb::gd
 
 void CinderboxClient::PlaceSockets( uint64_t visual )
 {
-	auto it = m_sockets.find( visual );
+	CbPerson* person = PersonOf( visual );
 	DrawnBody* body = BodyOf( visual );
-	if ( it == m_sockets.end() || body == nullptr )
+	if ( person == nullptr || body == nullptr )
 	{
 		return;
 	}
@@ -26,31 +26,37 @@ void CinderboxClient::PlaceSockets( uint64_t visual )
 		}
 	}
 	// From the pose itself, so what a socket holds is where the server's pose has the bone; in the
-	// entity's frame (the sockets are its children: they move with it). The viewer's own hands in
-	// first person are where the view draws them (the view's pose), and where the body's pose has
-	// them is kept for the shadow of what they hold.
+	// entity's frame (what is in a socket rides along with it). The viewer's own hands in first
+	// person are where the view draws them (the view's pose), and where the body's pose has them is
+	// kept for the shadow of what they hold.
 	const bool view = m_firstPersonVisual == visual;
 	const Transform3D pose = body->Look().PoseInRoot();
-	for ( const SocketPlace& place : it->second )
+	for ( CbPerson::Socket& place : person->Sockets() )
 	{
-		auto* socket = Object::cast_to<Node3D>( ObjectDB::get_instance( place.node ) );
 		Transform3D joint;
-		if ( socket == nullptr || body->JointTransform( place.bone, joint, place.itemFrame ) == false )
+		if ( body->JointTransform( place.bone, joint, place.itemFrame ) == false )
 		{
 			continue;
 		}
+		Node3D* socket = person->NodeOf( place );
 		const bool hand = place.name == String( "RightHand" ) || place.name == String( "LeftHand" );
 		if ( view && hand )
 		{
-			m_trueSockets[socket->get_instance_id()] = body->PoseGlobal() * joint * place.local;
+			if ( socket != nullptr )
+			{
+				m_trueSockets[socket->get_instance_id()] = body->PoseGlobal() * joint * place.local;
+			}
 			if ( body->JointTransform( place.bone, joint, place.itemFrame, true ) )
 			{
-				socket->set_transform( pose * joint * place.local );
+				person->PlaceSocket( place, pose * joint * place.local );
 			}
 			continue;
 		}
-		m_trueSockets.erase( socket->get_instance_id() );
-		socket->set_transform( pose * joint * place.local );
+		if ( socket != nullptr )
+		{
+			m_trueSockets.erase( socket->get_instance_id() );
+		}
+		person->PlaceSocket( place, pose * joint * place.local );
 	}
 }
 
@@ -199,7 +205,7 @@ bool CinderboxClient::DrawsWithoutNode( const present::Visual& v )
 	// In another player's socket (not the viewer's own: its view model and predictions are nodes'),
 	// and its look only looks, or is cooked whole (M303.2: its reactions act for a stand-in).
 	return v.kind == present::VisualKind::Item && v.holder != 0 && v.holder != m_frame.frame.localNetId &&
-		   SocketNode( v.holder, v.socket ) != nullptr && NodelessLook( v ) != nullptr;
+		   SocketOf( v.holder, v.socket ) != nullptr && NodelessLook( v ) != nullptr;
 }
 
 void CinderboxClient::UpdateDrawnItem( uint64_t visual, const present::Visual& v, NodelessItem& nodeless )
@@ -217,7 +223,8 @@ void CinderboxClient::UpdateDrawnItem( uint64_t visual, const present::Visual& v
 		m_drawnItems.erase( visual );
 		return;
 	}
-	Node3D* socket = SocketNode( v.holder, v.socket );
+	CbPerson* person = nullptr;
+	const CbPerson::Socket* socket = SocketOf( v.holder, v.socket, &person );
 	flecs::entity holder = socket != nullptr ? m_mirror->VisualOf( v.holder ) : flecs::entity();
 	const DrawnBody* body = holder.is_valid() ? BodyOf( holder.id() ) : nullptr;
 	if ( body == nullptr )
@@ -230,13 +237,14 @@ void CinderboxClient::UpdateDrawnItem( uint64_t visual, const present::Visual& v
 	// Where its socket is on the body (the socket's place, as the pose put it), and the scene in
 	// it as a node of it would be (SceneInSocket).
 	const Transform3D inSocket = v.socket <= kSocketLeftHand ? item.Look().InCarriedFrame() : Transform3D();
-	item.Place( body->Global() * socket->get_transform() * inSocket );
+	item.Place( body->Global() * socket->placed * inSocket );
 	if ( CbDrawnItem* standIn = nodeless.StandIn() )
 	{
-		// Where what its reactions make "attached" goes, who holds it (its node, made again with
-		// its character), and its animations moved on.
-		standIn->SetHeldBy( socket, inSocket );
-		Node* holderNode = get_entity_node( int64_t( v.holder ) );
+		// Where what its reactions make "attached" goes (its holder's socket: a node made for it
+		// then, M305.3), who holds it (its entity, made again with its character), and its
+		// animations moved on.
+		standIn->SetHeldBy( person, socket->name, inSocket );
+		Node* holderNode = person;
 		if ( ObjectID( holderNode != nullptr ? holderNode->get_instance_id() : 0 ) != nodeless.holderNode )
 		{
 			nodeless.holderNode = holderNode != nullptr ? ObjectID( holderNode->get_instance_id() ) : ObjectID();
@@ -252,31 +260,36 @@ void CinderboxClient::UpdateDrawnItem( uint64_t visual, const present::Visual& v
 	item.SetShadows( m_eyeKnown == false || m_eye.distance_squared_to( body->Global().origin ) < kShadowDistance * kShadowDistance );
 }
 
-Node3D* CinderboxClient::SocketNode( uint32_t holderNetId, uint8_t socket ) const
+CbPerson* CinderboxClient::PersonOf( uint64_t visual ) const
+{
+	auto it = visual != 0 ? m_nodes.find( visual ) : m_nodes.end();
+	return it != m_nodes.end() ? Object::cast_to<CbPerson>( ObjectDB::get_instance( it->second ) ) : nullptr;
+}
+
+const CbPerson::Socket* CinderboxClient::SocketOf( uint32_t holderNetId, uint8_t socket, CbPerson** holder ) const
 {
 	if ( socket >= m_frame.schema.sockets.size() )
 	{
 		return nullptr;
 	}
-	flecs::entity holder = m_mirror ? m_mirror->VisualOf( holderNetId ) : flecs::entity();
-	if ( holder.is_valid() == false )
+	flecs::entity visual = m_mirror ? m_mirror->VisualOf( holderNetId ) : flecs::entity();
+	CbPerson* person = visual.is_valid() ? PersonOf( visual.id() ) : nullptr;
+	if ( person == nullptr )
 	{
 		return nullptr;
 	}
-	auto it = m_sockets.find( holder.id() );
-	if ( it == m_sockets.end() )
+	if ( holder != nullptr )
 	{
-		return nullptr;
+		*holder = person;
 	}
-	String name = String::utf8( m_frame.schema.sockets[socket].c_str() );
-	for ( const SocketPlace& place : it->second )
-	{
-		if ( place.name == name )
-		{
-			return Object::cast_to<Node3D>( ObjectDB::get_instance( place.node ) );
-		}
-	}
-	return nullptr; // this character has no such socket
+	return person->Find( String::utf8( m_frame.schema.sockets[socket].c_str() ) ); // (null: this character has no such socket)
+}
+
+Node3D* CinderboxClient::SocketNode( uint32_t holderNetId, uint8_t socket )
+{
+	CbPerson* person = nullptr;
+	const CbPerson::Socket* place = SocketOf( holderNetId, socket, &person );
+	return place != nullptr ? person->SocketNode( place->name ) : nullptr;
 }
 
 void CinderboxClient::PlaceItem( uint32_t holderNetId, Node3D* socket, Node3D* item )
@@ -555,8 +568,8 @@ void CinderboxClient::UpdateItem( uint64_t visual, const present::Visual& v, con
 	}
 	drawnWith = v.holder;
 	// In its holder's socket (the holder's node may have been rebuilt since).
-	Node3D* socket = SocketNode( v.holder, v.socket );
-	if ( ( socket == nullptr && ItemOutOfSight( v ) ) || ( socket != nullptr && DrawsWithoutNode( v ) ) )
+	const CbPerson::Socket* place = SocketOf( v.holder, v.socket );
+	if ( ( place == nullptr && ItemOutOfSight( v ) ) || ( place != nullptr && DrawsWithoutNode( v ) ) )
 	{
 		// Another's, put away out of sight: no node until it is in sight again (M260).
 		if ( String( node->get_name() ) == String( "Item" ) )
@@ -571,6 +584,8 @@ void CinderboxClient::UpdateItem( uint64_t visual, const present::Visual& v, con
 		m_itemHolders.erase( visual );
 		return;
 	}
+	// (A node for the socket, its holder in the tree while this is in it: M305.3.)
+	Node3D* socket = place != nullptr ? SocketNode( v.holder, v.socket ) : nullptr;
 	if ( socket == nullptr )
 	{
 		// Stowed out of sight (or this character has no such socket): the hand's "Item" is free for
