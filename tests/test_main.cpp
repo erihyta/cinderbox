@@ -32,10 +32,13 @@
 #include "item_cook.h"
 #include "item_sample.h"
 #include "item_store.h"
+#include "inside.h"
+#include "ozz_check.h"
 #include "sha256.h"
 #include "scenario.h"
 #include "sheet_bake.h"
 #include "sheet_dump.h"
+#include "sheet_names.h"
 #include "sheet_parts.h"
 #include "sheet_rules.h"
 #include "sheet_v1.h"
@@ -5499,6 +5502,303 @@ void TestItemStore()
 	fs::remove_all( store, ec );
 }
 
+// ozz's archives, checked before ozz reads them (ozz_check.h): every one that ships passes; each
+// way a made-up one could lead ozz astray is refused, with why.
+void TestOzzCheck()
+{
+	namespace fs = std::filesystem;
+	auto load = []( const fs::path& path ) {
+		std::ifstream in( path, std::ios::binary );
+		return std::vector<uint8_t>( std::istreambuf_iterator<char>( in ), std::istreambuf_iterator<char>() );
+	};
+	int skeletons = 0, clips = 0, refused = 0;
+	for ( const char* dir : { "characters", "godot/characters", "server_mods" } )
+	{
+		std::error_code ec;
+		for ( fs::recursive_directory_iterator it( fs::path( CB_SOURCE_DIR ) / dir, ec ), end; it != end; it.increment( ec ) )
+		{
+			if ( it->path().extension() != ".ozz" )
+			{
+				continue;
+			}
+			const std::vector<uint8_t> bytes = load( it->path() );
+			std::string why;
+			const anim::OzzKind kind = anim::CheckOzz( bytes.data(), bytes.size(), why );
+			skeletons += kind == anim::OzzKind::Skeleton ? 1 : 0;
+			clips += kind == anim::OzzKind::Animation ? 1 : 0;
+			if ( kind == anim::OzzKind::None )
+			{
+				refused += 1;
+				std::printf( "    refused: %s: %s\n", it->path().string().c_str(), why.c_str() );
+			}
+		}
+	}
+	std::printf( "    shipped: %d skeletons and %d clips pass, %d refused\n", skeletons, clips, refused );
+	CHECK( skeletons >= 3 && clips >= 20 && refused == 0 );
+
+	const std::string critter = std::string( CB_SOURCE_DIR ) + "/characters/critter/client/characters/critter/";
+	const std::vector<uint8_t> skeleton = load( critter + "skeleton.ozz" );
+	const std::vector<uint8_t> clip = load( critter + "clip_0.ozz" );
+	auto put32 = []( std::vector<uint8_t>& b, size_t at, uint32_t v ) {
+		for ( int i = 0; i < 4; ++i )
+		{
+			b[at + size_t( i )] = uint8_t( v >> ( 8 * i ) );
+		}
+	};
+	auto put16 = []( std::vector<uint8_t>& b, size_t at, uint16_t v ) {
+		b[at] = uint8_t( v );
+		b[at + 1] = uint8_t( v >> 8 );
+	};
+	auto get32 = []( const std::vector<uint8_t>& b, size_t at ) {
+		return uint32_t( b[at] ) | uint32_t( b[at + 1] ) << 8 | uint32_t( b[at + 2] ) << 16 | uint32_t( b[at + 3] ) << 24;
+	};
+	auto refuses = []( const std::vector<uint8_t>& b, const char* saying ) {
+		std::string why;
+		const bool no = anim::CheckOzz( b.data(), b.size(), why ) == anim::OzzKind::None && why.find( saying ) != std::string::npos;
+		if ( no == false )
+		{
+			std::printf( "    not refused as \"%s\": %s\n", saying, why.c_str() );
+		}
+		return no;
+	};
+	// A skeleton: endianness 1, its tag (13), version 2, joints, the names' length, the names, the
+	// parents (16 bits each), the rest poses.
+	{
+		const size_t joints = 18, chars = 22, names = 26;
+		const uint32_t count = get32( skeleton, joints ), length = get32( skeleton, chars );
+		const size_t parents = names + length;
+		std::vector<uint8_t> b = skeleton;
+		put16( b, parents + 2, 5 ); // joint 1's parent: joint 5, after it
+		CHECK( refuses( b, "parent" ) );
+		b = skeleton;
+		b[names + length - 1] = 'x'; // the last name runs on
+		CHECK( refuses( b, "does not end" ) );
+		b = skeleton;
+		put32( b, joints, 5000 );
+		CHECK( refuses( b, "joints" ) );
+		b = skeleton;
+		put32( b, chars, 0x7fffffff );
+		CHECK( refuses( b, "names" ) );
+		b = skeleton;
+		b.pop_back();
+		CHECK( refuses( b, "size" ) );
+		b = skeleton;
+		b.push_back( 0 );
+		CHECK( refuses( b, "size" ) );
+		b = skeleton;
+		put32( b, parents + count * 2, 0x7fc00000 ); // a rest pose's first float: not a number
+		CHECK( refuses( b, "rest pose" ) );
+		b = skeleton;
+		b[0] = 0;
+		CHECK( refuses( b, "little-endian" ) );
+	}
+	// A clip: endianness, its tag (14), version 7, duration, tracks, the name's length, time points,
+	// the three streams' keys, their seek frames' entries and descriptions; then the name, the time
+	// points, and each stream: its keys' time points, how far back each one's previous is, the
+	// (empty) seek frames, the interval, the keys.
+	{
+		const size_t duration = 19, tracks = 23, points = 31, keys = 35, frames = 47;
+		const uint32_t n = get32( clip, tracks ), t = get32( clip, points ), k = get32( clip, keys );
+		const uint32_t padded = ( n + 3 ) / 4 * 4;
+		const size_t timepoints = 71, ratios = timepoints + t * 4, previouses = ratios + k * ( t > 255 ? 2 : 1 );
+		const size_t values = previouses + k * 2 + 4;
+		std::vector<uint8_t> b = clip;
+		put32( b, frames, 2 ); // seek frames: the bake makes none
+		CHECK( refuses( b, "seek frames" ) );
+		b = clip;
+		put16( b, previouses + 2 * ( 2 * padded ), 0 ); // the first chained key follows nothing
+		CHECK( refuses( b, "follow" ) );
+		b = clip;
+		put16( b, previouses + 2 * ( 2 * padded ), uint16_t( 2 * padded ) ); // ... or a first key
+		CHECK( refuses( b, "follow" ) );
+		b = clip;
+		b[ratios + 3] = uint8_t( t ); // a key at a time point past the last
+		CHECK( refuses( b, "time point" ) );
+		b = clip;
+		b[ratios] = uint8_t( t - 1 ); // a track's first key not at 0
+		CHECK( refuses( b, "time 0" ) );
+		b = clip;
+		put32( b, timepoints + 4, 0x3f800000 + 1 ); // a time point past 1
+		CHECK( refuses( b, "from 0 to 1" ) );
+		b = clip;
+		put32( b, duration, 0xbf800000 ); // -1 s
+		CHECK( refuses( b, "duration" ) );
+		b = clip;
+		put32( b, tracks, 0 );
+		CHECK( refuses( b, "tracks" ) );
+		b = clip;
+		put16( b, values, 0x7e00 ); // a translation that is not a number
+		CHECK( refuses( b, "not numbers" ) );
+		b = clip;
+		b.resize( b.size() - 3 );
+		CHECK( refuses( b, "size" ) );
+		// A rotation key whose three parts are all at their largest: no rotation.
+		b = clip;
+		const uint32_t kt = k, kr = get32( clip, keys + 4 );
+		const size_t rotationValues = values + kt * 6 + kr * ( t > 255 ? 2 : 1 ) + kr * 2 + 4;
+		put16( b, rotationValues, 0xfff8 );
+		put16( b, rotationValues + 2, 0xffff );
+		put16( b, rotationValues + 4, 0xffff );
+		CHECK( refuses( b, "not rotations" ) );
+	}
+}
+
+// A sheet's expressions and the names they read (sheet_names.h), as cb_sheet check, the cook and the
+// editor say them: each at its line, once.
+void TestSheetNames()
+{
+	sheet::Names names;
+	CHECK( sheet::ReadNames( "cinderbox_names\t1\nmod\tfrag\nmod\tcombat\nfield\tfrag.push\tfloat\tglobal\nfield\tfrag.radius\tfloat\tglobal\n"
+							 "field\tcombat.health\tint\tentity\nevent\tfrag.blast\nevent\tcombat.hurt\nitem\tfrag.grenade\nstatus\tstunned\n",
+							 names ) );
+	CHECK( names.known && names.Has( "event", "footstep" ) && names.declared.count( "frag.push" ) == 1 );
+	sheet::Names none;
+	CHECK( sheet::ReadNames( "not a names file\n", none ) == false && none.known == false );
+
+	const std::string sheet = "cbsheet 1\n"							 // 1
+							  "field frag.own float\n"				 // 2
+							  "react on frag.blsat\n"				 // 3: an event
+							  "\tas actor\n"						 // 4
+							  "\t\tsound jump\n"					 // 5
+							  "\t\tsound jump volume_by frag.pusj\n" // 6: a value
+							  "react while combat.helth < 5\n"		 // 7: a condition
+							  "\tsound jump\n"						 // 8
+							  "hud Bar\n"							 // 9
+							  "\tbind value = frag.raduis\n"		 // 10: a HUD line
+							  "motion Blast on frag.blast if frag.own > frag.pushh\n" // 11: its if, the sheet's own field fine
+							  "\tif frag.pusx > 0\n"				 // 12: an if in it (said at its lines)
+							  "\t\temit combat.hurt value frag.pusk\n" // 13: an emit's value
+							  "\tapply stunnd for 1 s\n"			 // 14: a status
+							  "\tbreak radius frag.radiu speed frag.push seconds 2\n" // 15: a break
+							  "\tfind Blast bodies\n"				 // 16
+							  "\t\timpulse 6 * frag.pusj along away\n" // 17: an impulse in a find
+							  "\tlaunch new frag.grenad speed 4\n";	 // 18: an item kind
+	const auto problems = sheet::SheetProblems( sheet, names );
+	auto at = [&]( int line, const char* saying ) {
+		for ( const auto& [l, why] : problems )
+		{
+			if ( l == line && why.find( saying ) != std::string::npos )
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	for ( const auto& [line, why] : problems )
+	{
+		std::printf( "    line %d: %s\n", line, why.c_str() );
+	}
+	CHECK( at( 3, "frag.blsat" ) && at( 3, "did you mean frag.blast" ) );
+	CHECK( at( 6, "frag.pusj" ) && at( 7, "combat.helth" ) && at( 10, "frag.raduis" ) );
+	CHECK( at( 11, "frag.pushh" ) && at( 11, "frag.own" ) == false && at( 13, "frag.pusx" ) );
+	CHECK( at( 13, "frag.pusk" ) && at( 14, "stunnd" ) && at( 15, "frag.radiu" ) && at( 15, "frag.push\"" ) == false );
+	CHECK( at( 17, "frag.pusj" ) && at( 18, "frag.grenad" ) );
+	// Said once, though the reaction is a rule for each of its sounds.
+	CHECK( std::count_if( problems.begin(), problems.end(), []( const auto& p ) { return p.first == 3; } ) == 1 );
+
+	// Without names: the expressions are still compiled.
+	const std::string broken = "cbsheet 1\n"
+							   "react while combat.health <\n"
+							   "\tsound jump\n"
+							   "react on combat.hurt if curve(Falloff, 2) > 0\n"
+							   "\tsound jump\n"
+							   "hud Bar\n"
+							   "\tbind value = " +
+							   std::string( 10000, '(' ) + "1" + std::string( 10000, ')' ) + "\n";
+	const auto said = sheet::SheetProblems( broken, none );
+	for ( const auto& [line, why] : said )
+	{
+		std::printf( "    line %d: %.100s\n", line, why.c_str() );
+	}
+	auto saidAt = [&]( int line, const char* saying ) {
+		return std::any_of( said.begin(), said.end(), [&]( const auto& p ) { return p.first == line && p.second.find( saying ) != std::string::npos; } );
+	};
+	CHECK( saidAt( 2, "unexpected end" ) && saidAt( 4, "no curves" ) && saidAt( 7, "nested" ) && said.size() == 3 );
+	// Every sheet that ships says nothing more than it did (its own mistakes only: every_mistake).
+	sheet::Strings mistakes;
+	std::ifstream in( std::string( CB_SOURCE_DIR ) + "/tests/sheets/every_word.cbsheet", std::ios::binary );
+	const std::string words( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
+	sheet::SheetMistakes( words, none, mistakes );
+	for ( const std::string& m : mistakes )
+	{
+		std::printf( "    every_word: %s\n", m.c_str() );
+	}
+	CHECK( mistakes.empty() );
+}
+
+// What is inside an item, fed broken (tests/fuzz/inside.h): every input made of what ships, and
+// copies of each damaged a few ways, read or refused, never more (the fuzzer's job in CI; a short,
+// fixed run here, on every machine and under the sanitizers).
+void TestInsideMutations()
+{
+	const std::vector<std::vector<uint8_t>> seeds = fuzz::InsideSeeds();
+	uint64_t state = 0x2545F4914F6CDD1Dull;
+	auto next = [&]() {
+		state ^= state << 13;
+		state ^= state >> 7;
+		state ^= state << 17;
+		return state;
+	};
+	std::map<char, int> runs;
+	const auto start = std::chrono::steady_clock::now();
+	for ( const std::vector<uint8_t>& seed : seeds )
+	{
+		fuzz::Inside( seed.data(), seed.size() );
+		runs[char( seed[0] )] += 1;
+		// (Its head kept: what it is, and which shipped set.)
+		const size_t head = seed[0] == 'm' || seed[0] == 'a' ? 3 : 1;
+		for ( int copy = 0; copy < 30 && seed.size() > head; ++copy )
+		{
+			std::vector<uint8_t> b = seed;
+			const int times = 1 + int( next() % 4 );
+			for ( int t = 0; t < times && b.size() > head; ++t )
+			{
+				const size_t at = head + size_t( next() % ( b.size() - head ) );
+				switch ( next() % 6 )
+				{
+					case 0:
+						b[at] ^= uint8_t( 1u << ( next() % 8 ) );
+						break;
+					case 1:
+						b[at] = uint8_t( next() );
+						break;
+					case 2:
+						b.resize( at );
+						break;
+					case 3:
+						b.insert( b.begin() + ptrdiff_t( at ), size_t( 1 + next() % 8 ), uint8_t( next() ) );
+						break;
+					case 4:
+					{
+						// A run of the same byte: brackets, tabs, a word said again and again.
+						const char* const runsOf = "(\t !-";
+						b.insert( b.begin() + ptrdiff_t( at ), size_t( 64 + next() % 512 ), uint8_t( runsOf[next() % 5] ) );
+						break;
+					}
+					default:
+						b[at] = next() % 2 ? 0xFF : 0x00;
+						break;
+				}
+			}
+			fuzz::Inside( b.data(), b.size() );
+			runs[char( seed[0] )] += 1;
+		}
+	}
+	const double seconds = std::chrono::duration<double>( std::chrono::steady_clock::now() - start ).count();
+	std::string each;
+	int total = 0;
+	for ( const auto& [kind, count] : runs )
+	{
+		each += std::string( each.empty() ? "" : ", " ) + kind + " " + std::to_string( count );
+		total += count;
+	}
+	std::printf( "    %zu seeds, %d runs (%s) in %.1f s: none crashed\n", seeds.size(), total, each.c_str(), seconds );
+	for ( char kind : { 'e', 's', 'm', 'c', 'g', 'a', 'i', 'o' } )
+	{
+		CHECK( runs[kind] > 0 );
+	}
+}
+
 void TestItemMutations()
 {
 	using namespace cb::item;
@@ -10514,6 +10814,46 @@ void TestExpr()
 			deep = "1 + (" + deep + ")";
 		}
 		CHECK( fails( deep.c_str(), "nested" ) );
+	}
+	{
+		// Brackets, nots and minus signs inside one another: 64 at most, so a long run of them is
+		// refused instead of using up the parser's stack (10,000 brackets once crashed it).
+		auto nest = []( const std::string& open, const std::string& close, int times ) {
+			std::string text;
+			for ( int i = 0; i < times; ++i )
+			{
+				text += open;
+			}
+			text += "1";
+			for ( int i = 0; i < times; ++i )
+			{
+				text += close;
+			}
+			return text;
+		};
+		CHECK( fails( nest( "(", ")", expr::kMaxNesting ).c_str() ) == false && fails( nest( "(", ")", expr::kMaxNesting + 1 ).c_str(), "nested" ) );
+		CHECK( fails( nest( "(", ")", 10000 ).c_str(), "nested" ) && fails( nest( "(", ")", 100000 ).c_str(), "nested" ) );
+		CHECK( fails( nest( "not ", "", 100000 ).c_str(), "nested" ) && fails( nest( "!", "", 100000 ).c_str(), "nested" ) );
+		CHECK( fails( nest( "-", "", 100000 ).c_str(), "nested" ) && fails( nest( "curve(c, ", ")", 100000 ).c_str(), "nested" ) );
+		CHECK( value( nest( "not ", "", expr::kMaxNesting ).c_str() ) == 1.0f && value( nest( "-", "", expr::kMaxNesting ).c_str() ) == 1.0f );
+		// An error quotes a long text cut short.
+		expr::Program program;
+		std::string error;
+		CHECK( expr::Compile( nest( "(", ")", 10000 ), program, error ) == false && error.size() < 300 );
+		// A curve keeps the stack as deep as it was: values held under a run of curves still count.
+		std::string held = "1";
+		for ( int i = 0; i < 31; ++i )
+		{
+			held = "1 + (" + held + ")";
+		}
+		std::string curves = "curve(c, 1)";
+		for ( int i = 0; i < 8; ++i )
+		{
+			curves = "curve(c, 1) * (" + curves + ")";
+		}
+		std::string deeper = held;
+		deeper.replace( deeper.find( "(1)" ), 3, "(1 + (" + curves + "))" );
+		CHECK( fails( deeper.c_str(), "nested" ) );
 	}
 
 	// The state machine compiles the same text and gets the same answers: one grammar, two readers.
@@ -15581,6 +15921,9 @@ int main( int argc, char** argv )
 		{ "predicted_events_heard", TestPredictedEventsHeard },
 		{ "item_format", TestItemFormat },
 		{ "item_mutations", TestItemMutations },
+		{ "ozz_check", TestOzzCheck },
+		{ "sheet_names", TestSheetNames },
+		{ "inside_mutations", TestInsideMutations },
 		{ "item_cook", TestItemCook },
 		{ "item_store", TestItemStore },
 		{ "motion_steps", TestMotionSteps },

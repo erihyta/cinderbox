@@ -27,7 +27,7 @@ looks (workshop items, no scripts) <── viewer (Godot) <── ViewFrame <─
 | Clients present, they do not decide | A client never runs a rule; it draws what mods publish, with looks made of data |
 | Authored in Godot, baked for the simulation | Maps, characters, state machines and item bodies are Godot scenes; a bake turns them into small files the server reads |
 | A viewer and its sources | The Godot viewer draws frames and does not know where they come from |
-| Mods travel like workshop items | Servers name items by SHA-256; the game connection never carries mod files. Today an item is a Godot pack; decided (2026-11-17): cooked items read by our own reader ([ROADMAP.md](ROADMAP.md#6b-cooked-items)) |
+| Mods travel like workshop items | Servers name items by SHA-256; the game connection never carries mod files. An item is cooked: read by our own reader, what is inside it by our compilers, never by a Godot loader |
 | Nodes never grow with players | Every visual that comes with an entity is drawn through the RenderingServer; nodes are a fixed set (the HUD's frame, menus, the camera) and fixed pools. Decided 2026-11-17: bodies since M260; items, effects, lists and the map are still nodes ([ROADMAP.md](ROADMAP.md#6b-cooked-items)) |
 
 ## Stack
@@ -400,9 +400,10 @@ cb_server announces "gun <sha256>" in the schema; a client without that exact it
 - **What the guard does hold**: a scene with no script still cannot act (no `HTTPRequest`, `Timer`
   or wired signal is instantiated): every scene the game shows is instantiated through it
   (`cue::Instantiate`). The editor's item preview instantiates the mod's own reactions without it.
-- **Honest limit**: neither check makes Godot's resource parsers or ozz's archive reader safe
-  against deliberately malformed files; nor is what a client reads from a server checked that way
-  yet ([ROADMAP.md](ROADMAP.md#before-launch)).
+- **Honest limit**: what a client reads from a server is not fuzzed yet
+  ([ROADMAP.md](ROADMAP.md#before-launch)). An item's bytes are: the reader, its sheets and
+  simulation files, and ozz's archives, which our code checks whole before ozz reads them
+  (`ozz_check.h`).
 
 ## Characters and animation
 

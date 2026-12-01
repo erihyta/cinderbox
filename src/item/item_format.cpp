@@ -1,10 +1,6 @@
 #include "item_format.h"
+#include "ozz_check.h"
 #include "sha256.h"
-
-#include "ozz/animation/runtime/animation.h"
-#include "ozz/animation/runtime/skeleton.h"
-#include "ozz/base/io/archive.h"
-#include "ozz/base/io/stream.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1388,21 +1384,9 @@ bool ReadWav( const std::vector<uint8_t>& bytes, Sound& sound, std::string& why 
 
 bool ReadOzz( const std::vector<uint8_t>& bytes, std::string& why )
 {
-	// ozz's own archive: its tag says which object it is. (Loading it whole is the server's and the
-	// game's, with ozz's reader, as today; M299 moves that onto the cooked chunk.)
-	ozz::io::MemoryStream stream;
-	if ( stream.Write( bytes.data(), bytes.size() ) != bytes.size() || stream.Seek( 0, ozz::io::Stream::kSet ) != 0 )
-	{
-		why = "an ozz archive that cannot be read";
-		return false;
-	}
-	ozz::io::IArchive archive( &stream );
-	if ( archive.TestTag<ozz::animation::Skeleton>() == false && archive.TestTag<ozz::animation::Animation>() == false )
-	{
-		why = "not an ozz skeleton or animation";
-		return false;
-	}
-	return true;
+	// ozz's own archive, a skeleton or a clip, checked whole before ozz's reader may read it (the
+	// server's and the game's: anim_set.cpp, which checks it again).
+	return anim::CheckOzz( bytes.data(), bytes.size(), why ) != anim::OzzKind::None;
 }
 
 // --- The pack -------------------------------------------------------------------------------------
