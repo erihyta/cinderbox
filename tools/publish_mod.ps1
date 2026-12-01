@@ -4,6 +4,8 @@
 #   powershell -ExecutionPolicy Bypass -File tools\publish_mod.ps1 -Character critter [-Workshop DIR]
 #   powershell -ExecutionPolicy Bypass -File tools\publish_mod.ps1 -All [-Workshop DIR]
 #       (every server mod with a client project, then every character; it stops at one that fails)
+#   ... [-Store DIR]   also adds it to a store (a folder players fetch from) with cb_store, which
+#                      refuses what the item reader or the store's limits refuse (M305.2)
 #
 # 1. Cooks server_mods\<mod>\client, or characters\<name>\client (a Godot project) with
 #    cook_mod.ps1: imported, baked first (item bodies, characters, animation packs, motions: what the
@@ -25,6 +27,7 @@ param(
 	[string]$Character = "",
 	[string]$Workshop = "",
 	[string]$Godot = "",
+	[string]$Store = "",
 	[switch]$All
 )
 
@@ -35,6 +38,7 @@ if ($All) {
 	$pass = @{}
 	if ($Workshop) { $pass.Workshop = $Workshop }
 	if ($Godot) { $pass.Godot = $Godot }
+	if ($Store) { $pass.Store = $Store }
 	$published = @()
 	foreach ($kind in @("server_mods", "characters")) {
 		foreach ($dir in (Get-ChildItem (Join-Path $root $kind) -Directory | Sort-Object Name)) {
@@ -64,7 +68,7 @@ if (-not $Workshop) {
 }
 
 if (-not $Godot) {
-	$Godot = Join-Path $env:LOCALAPPDATA "cinderbox-build	ools\godot\Godot_v4.7.2-stable_win64_console.exe"
+	$Godot = Join-Path $env:LOCALAPPDATA "cinderbox-build\tools\godot\Godot_v4.7.2-stable_win64_console.exe"
 }
 # Imported, baked, checked and cooked (cook_mod.ps1; no pack since M305).
 $cooked = Join-Path ([System.IO.Path]::GetTempPath()) "cinderbox-item-$Mod.cbitem"
@@ -92,6 +96,14 @@ if (Test-Path $builds) {
 			Write-Host "  server in $bin now announces it"
 		}
 	}
+}
+
+if ($Store) {
+	# Into the store too, through its check (the item reader, the store's limits).
+	$cbStore = Get-ChildItem $builds -Recurse -Filter "cb_store.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+	if (-not $cbStore) { throw "no cb_store.exe in $builds (cmake --build --preset clang-release)" }
+	& $cbStore.FullName add $Store $item | Out-Host
+	if ($LASTEXITCODE -ne 0) { throw "the store refused it (see above)" }
 }
 
 Write-Host "published ${Mod}: $sha"

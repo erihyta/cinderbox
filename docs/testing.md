@@ -152,7 +152,11 @@ reader takes to Godot as the game does, its samples and not the file, and refuse
 `check_drawn_reactions` (M303.1, M303.2) has reactions act on a drawn
 item's parts, then on stand-ins out of the tree (one kind's reactions for each: its own state, its own
 cues, its holder's). The reader under libFuzzer: the sanitizers workflow's
-`fuzz-item` job, four minutes on `cb_item sample`'s corpus (`-DCB_FUZZ=ON`, Linux clang).
+`fuzz-item` job, four minutes on `cb_item sample`'s corpus (`-DCB_FUZZ=ON`, Linux clang). What
+enters a store (M305.2): `cb_tests item_store` adds the sample item, refuses a damaged one and one past
+each limit (nothing written), and checks a store with files put there by hand (another mod's folder,
+a name that is not the hash, a damaged item, a stray file); `cb_store check STORE` does the same to a
+real store.
 
 **Sanitizers** (M270): `.github/workflows/sanitizers.yml`, Linux, Clang, on the same pushes: every
 test built with AddressSanitizer and UndefinedBehaviorSanitizer (leaks found too; undefined

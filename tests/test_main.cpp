@@ -31,6 +31,8 @@
 #include "item_format.h"
 #include "item_cook.h"
 #include "item_sample.h"
+#include "item_store.h"
+#include "sha256.h"
 #include "scenario.h"
 #include "sheet_bake.h"
 #include "sheet_dump.h"
@@ -5416,6 +5418,85 @@ void TestItemCook()
 	melee.chunks.push_back( pack );
 	CHECK( Cook( melee, file, why ) == false && file.empty() && why.find( "Godot pack" ) != std::string::npos );
 	std::printf( "    a pack: %s\n", why.c_str() );
+}
+
+// M305.2: what enters a store. The sample item is added at <mod>/<sha256>.cbitem (twice: the same);
+// one the reader refuses, or past a limit, is refused with why and nothing is written; a store's
+// files are checked again: one damaged, one in another mod's folder, one not named by its hash and a
+// stray file are each said.
+void TestItemStore()
+{
+	using namespace cb::item;
+	namespace fs = std::filesystem;
+	const fs::path store = fs::temp_directory_path() / "cb_test_item_store";
+	std::error_code ec;
+	fs::remove_all( store, ec );
+	const std::vector<uint8_t> good = Write( SampleItem( ItemOzz() ) );
+	const StoreLimits limits;
+	std::string path, why;
+	CHECK( AddToStore( store.string(), good, limits, path, why ) && why.empty() );
+	const fs::path placed = store / "sample" / ( cb::Sha256Hex( good.data(), good.size() ) + ".cbitem" );
+	CHECK( fs::exists( placed ) && fs::path( path ) == placed );
+	CHECK( AddToStore( store.string(), good, limits, path, why ) ); // (the same again: kept once)
+	std::printf( "    added: %s\n", fs::relative( placed, store ).generic_string().c_str() );
+
+	// Refused, nothing written: a byte changed (the reader), and past each kind of limit.
+	auto files = [&]() {
+		size_t n = 0;
+		for ( const auto& e : fs::recursive_directory_iterator( store, ec ) )
+		{
+			n += e.is_regular_file() ? 1 : 0;
+		}
+		return n;
+	};
+	std::vector<uint8_t> damaged = good;
+	damaged[damaged.size() - 40] ^= 1;
+	CHECK( AddToStore( store.string(), damaged, limits, path, why ) == false && why.find( "item reader" ) != std::string::npos );
+	std::printf( "    damaged: %s\n", why.c_str() );
+	struct Small
+	{
+		StoreLimits limits;
+		const char* says;
+	};
+	std::vector<Small> small( 5 );
+	small[0].limits.triangles = 5, small[0].says = "triangles";
+	small[1].limits.vertices = 5, small[1].says = "vertices";
+	small[2].limits.soundMilliseconds = 10, small[2].says = "sound";
+	small[3].limits.parts = 3, small[3].says = "parts";
+	small[4].limits.bytes = 100, small[4].says = "bytes";
+	for ( const Small& s : small )
+	{
+		const bool refused = AddToStore( ( store / "other" ).string(), good, s.limits, path, why ) == false && why.find( s.says ) != std::string::npos;
+		CHECK( refused );
+		if ( refused == false )
+		{
+			std::printf( "    past %s: %s\n", s.says, why.c_str() );
+		}
+	}
+	CHECK( files() == 1 && fs::exists( store / "other" ) == false );
+
+	// The store checked again: what was added holds; what was put there by hand is said.
+	size_t items = 0;
+	CHECK( CheckStore( store.string(), limits, items ).empty() && items == 1 );
+	fs::create_directories( store / "melee" );
+	fs::copy_file( placed, store / "melee" / placed.filename(), ec ); // another mod's folder
+	fs::copy_file( placed, store / "sample" / "0000.cbitem", ec ); // not named by its hash
+	{
+		std::ofstream( store / "sample" / ( cb::Sha256Hex( damaged.data(), damaged.size() ) + ".cbitem" ), std::ios::binary )
+			.write( reinterpret_cast<const char*>( damaged.data() ), std::streamsize( damaged.size() ) );
+		std::ofstream( store / "sample" / "notes.txt" ) << "a stray file";
+	}
+	const std::vector<std::string> problems = CheckStore( store.string(), limits, items );
+	auto said = [&]( const char* what ) {
+		return std::any_of( problems.begin(), problems.end(), [&]( const std::string& p ) { return p.find( what ) != std::string::npos; } );
+	};
+	CHECK( problems.size() == 4 && items == 4 && said( "cooked as sample's item" ) && said( "not its hash" ) && said( "item reader" ) &&
+		   said( "not an item" ) );
+	for ( const std::string& p : problems )
+	{
+		std::printf( "    %s\n", p.c_str() );
+	}
+	fs::remove_all( store, ec );
 }
 
 void TestItemMutations()
@@ -15501,6 +15582,7 @@ int main( int argc, char** argv )
 		{ "item_format", TestItemFormat },
 		{ "item_mutations", TestItemMutations },
 		{ "item_cook", TestItemCook },
+		{ "item_store", TestItemStore },
 		{ "motion_steps", TestMotionSteps },
 		{ "motion_order", TestMotionOrder },
 		{ "motion_regular", TestMotionRegular },
