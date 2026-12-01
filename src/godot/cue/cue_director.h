@@ -18,6 +18,7 @@
 // holds them when it enters its tree. "While" reactions are checked every frame
 // (update(), called from _process unless auto_update is off); cue reactions when a cue comes.
 
+#include "cue_cooked.h"
 #include "cue_paths.h"
 
 #include <godot_cpp/classes/audio_stream.hpp>
@@ -121,6 +122,28 @@ public:
 		return int64_t( m_voices.size() );
 	}
 
+	// The effects its reactions make (cue_cooked.h: drawn from their looks, no node), made when one
+	// first is; moved on every frame, and let go of when it leaves the tree.
+	Effects* GetEffects();
+	int64_t get_effect_count() const
+	{
+		return m_effects != nullptr ? m_effects->Count() : 0;
+	}
+	// [{ scene, transform (where it is drawn), visible, anchor (what it follows; null: it stays where it
+	// was made), part }], in the order they were made: for checks.
+	godot::Array get_effects() const
+	{
+		return m_effects != nullptr ? m_effects->Describe() : godot::Array();
+	}
+	// Every effect taken away (a world started over).
+	void clear_effects()
+	{
+		if ( m_effects != nullptr )
+		{
+			m_effects->Clear();
+		}
+	}
+
 	// The guard (cue_guard.h), for scripts that instantiate looks themselves.
 	// Why a scene must not be used ("" when it may): it has a node class that is not listed, a
 	// script, a signal connection, a path that leaves it, an animation that calls an unlisted method.
@@ -138,6 +161,7 @@ public:
 	}
 
 	void _process( double delta ) override;
+	void _exit_tree() override;
 
 	// For reactions and predictions.
 	void Register( Reaction* reaction );
@@ -200,6 +224,7 @@ private:
 	void ForStandIns( godot::Node* host, bool all, const godot::Node* at, const godot::Node* other, const Act& act );
 	std::vector<godot::ObjectID> m_voices;
 	int64_t m_voicePlays = 0;
+	std::unique_ptr<Effects> m_effects;
 	bool m_dirty = true;
 	std::vector<uint64_t> m_whiles;
 	std::unordered_map<godot::String, std::vector<uint64_t>, StringHash> m_byCue;

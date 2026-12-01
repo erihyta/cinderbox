@@ -1,6 +1,6 @@
 cbsheet 1
 
-# check_persons.gd's reactions, on persons out of the tree (M305.3).
+# check_persons.gd's reactions, on persons out of the tree.
 
 # Swing: a scene and a sound where the hand's socket is; they stay where they were made, and the
 # person stays out of the tree.
@@ -10,13 +10,13 @@ react on person.swing
 			create jump for 0.3 s
 			sound jump
 
-# Mark: a scene that rides along with the person: it goes into the tree for it.
+# Mark: a scene that rides along with the person: drawn following it, the person out of the tree.
 react on person.mark
 	as actor
 		at actor attached
 			create jump for 0.3 s
 
-# Grip: a scene that rides along with the hand's socket: a node is made for the socket.
+# Grip: a scene that rides along with the hand's socket: drawn where the pose puts the hand.
 react on person.grip
 	as actor
 		at actor/RightHand attached

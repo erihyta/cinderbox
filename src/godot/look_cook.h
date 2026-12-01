@@ -142,6 +142,8 @@ bool Has( const godot::String& scene );
 godot::PackedStringArray Scenes( const godot::String& prefix );
 // (Before Godot goes: the looks hold its resources.)
 void Clear();
+// The looks of the effects no item has, cooked in memory (drawn_effects.cpp): let go of with the rest.
+void ClearEffectLooks();
 } // namespace cooked_looks
 
 } // namespace cb::gd

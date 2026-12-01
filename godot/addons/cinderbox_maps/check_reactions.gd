@@ -249,7 +249,11 @@ func _initialize() -> void:
 	prompt.scene_parent = NodePath("$local@pickup.target")
 
 
+# A scene a reaction made: drawn (the director's effects, no node) or nodes.
 func _sparks_at(where: Vector3) -> bool:
+	for effect in _world.get_effects():
+		if effect.scene == "user://check_reaction_spark.tscn" and (effect.transform as Transform3D).origin.is_equal_approx(where):
+			return true
 	for child in _world.get_children():
 		if child.scene_file_path == "user://check_reaction_spark.tscn" and (child as Node3D).global_position.is_equal_approx(where):
 			return true
@@ -257,6 +261,9 @@ func _sparks_at(where: Vector3) -> bool:
 
 
 func _has_prompt(node: Node) -> bool:
+	for effect in _world.get_effects():
+		if effect.scene == _prompt_scene and effect.anchor == node:
+			return true
 	for child in node.get_children():
 		if child.scene_file_path == _prompt_scene and not child.is_queued_for_deletion():
 			return true
@@ -347,6 +354,9 @@ func _process(_delta: float) -> bool:
 		_check("queue_free is refused", _item.get_node_or_null("Barrel") != null)
 	if _frames > 4:
 		var left := 0
+		for effect in _world.get_effects():
+			if effect.scene == "user://check_reaction_spark.tscn":
+				left += 1
 		for child in _world.get_children():
 			if child.scene_file_path == "user://check_reaction_spark.tscn":
 				left += 1

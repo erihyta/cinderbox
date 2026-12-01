@@ -6,9 +6,13 @@
 
 #include <godot_cpp/classes/audio_stream.hpp>
 #include <godot_cpp/classes/node.hpp>
+#include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
 #include <godot_cpp/variant/string.hpp>
+
+#include <cstdint>
+#include <memory>
 
 namespace cb::gd::cooked_looks
 {
@@ -62,5 +66,36 @@ public:
 };
 // The node's parts, when it is such a node (CbDrawnItem, CbPerson; null otherwise).
 PartHost* PartHostOf( godot::Node* node );
+
+// The effects a director's reactions make (`create`). A scene whose look is drawn whole (an item's
+// cooked look, or a scene of the game's own cooked in memory the first time) is drawn through the
+// RenderingServer, with no node: in the world where it happened, or following what it rides along
+// with (a node of the tree, or a part of a drawn look, a person or a stand-in, where the part is
+// drawn, without putting it in the tree). Any other scene is built as nodes, as before (a HUD's
+// prompt). Defined with the drawn looks (drawn_effects.cpp).
+class Effects
+{
+public:
+	virtual ~Effects() = default;
+	// Whether the scene is drawn so (its look made the first time it is asked for).
+	virtual bool Drawn( const godot::String& scene ) = 0;
+	// Draws the scene: at `where` in the world (`anchor` null), or following `anchor` (its `part`,
+	// when it is a part host; "" its root) at `where` in its frame. It goes when its `lifetime` is
+	// over (0: when it is taken away), or when what it follows does. 0: it is not drawn.
+	virtual uint64_t Make( const godot::String& scene, const godot::Transform3D& where, godot::Node* anchor, const godot::String& part,
+						   double lifetime ) = 0;
+	virtual void Remove( uint64_t effect ) = 0;
+	// What it follows (none: it stays where it was made, or it is gone).
+	virtual godot::ObjectID AnchorOf( uint64_t effect ) const = 0;
+	// Each frame: animations moved on, those that follow placed, those whose time is up gone.
+	virtual void Advance( double seconds ) = 0;
+	virtual int64_t Count() const = 0;
+	// Every one taken away.
+	virtual void Clear() = 0;
+	// For checks: [{ scene, transform, visible, anchor, part }] of each, in the order they were made.
+	virtual godot::Array Describe() const = 0;
+};
+// The effects of a world (drawn in its scenario).
+std::unique_ptr<Effects> NewEffects( godot::Node3D* world );
 
 } // namespace cb::gd
