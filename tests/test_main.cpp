@@ -5618,6 +5618,12 @@ void TestOzzCheck()
 		b[ratios] = uint8_t( t - 1 ); // a track's first key not at 0
 		CHECK( refuses( b, "time 0" ) );
 		b = clip;
+		b[ratios + 2 * padded] = 0; // a later key at time 0, before the one it follows
+		CHECK( refuses( b, "back in time" ) );
+		b = clip;
+		put32( b, timepoints, 0x80000000 ); // the first time point -0
+		CHECK( refuses( b, "from 0 to 1" ) );
+		b = clip;
 		put32( b, timepoints + 4, 0x3f800000 + 1 ); // a time point past 1
 		CHECK( refuses( b, "from 0 to 1" ) );
 		b = clip;
