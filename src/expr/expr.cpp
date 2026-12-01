@@ -50,8 +50,8 @@ std::string Quoted( const std::string& text )
 class Compiler
 {
 public:
-	Compiler( const std::string& text, Program& out )
-		: m_text( text ), m_out( out )
+	Compiler( const std::string& text, Program& out, int maxNesting )
+		: m_text( text ), m_out( out ), m_maxNesting( maxNesting )
 	{
 	}
 
@@ -210,17 +210,17 @@ private:
 		++m_pos;
 	}
 
-	// One level further in (a bracket, a not, a minus sign, a curve's value): false past kMaxNesting.
+	// One level further in (a bracket, a not, a minus sign, a curve's value): false past the limit.
 	// Every Enter has its Leave.
 	bool Enter()
 	{
-		if ( ++m_depth <= kMaxNesting )
+		if ( ++m_depth <= m_maxNesting )
 		{
 			return true;
 		}
 		if ( m_error.empty() )
 		{
-			m_error = "too deeply nested (more than " + std::to_string( kMaxNesting ) + " brackets, nots or minus signs inside one another)";
+			m_error = "too deeply nested (more than " + std::to_string( m_maxNesting ) + " brackets, nots or minus signs inside one another)";
 		}
 		return false;
 	}
@@ -502,6 +502,7 @@ private:
 
 	const std::string& m_text;
 	Program& m_out;
+	int m_maxNesting = kMaxCompiledNesting;
 	int m_depth = 0;
 	size_t m_pos = 0;
 	Token m_token;
@@ -510,9 +511,9 @@ private:
 
 } // namespace
 
-bool Compile( const std::string& text, Program& out, std::string& error )
+bool Compile( const std::string& text, Program& out, std::string& error, int maxNesting )
 {
-	Compiler compiler( text, out );
+	Compiler compiler( text, out, maxNesting );
 	return compiler.Compile( error );
 }
 

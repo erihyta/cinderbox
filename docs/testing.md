@@ -165,8 +165,10 @@ real store.
 
 | Target | Fed broken | First corpus | CI |
 |---|---|---|---|
-| `cb_item_fuzz` | the item reader: a `.cbitem`'s container and every chunk it decodes | `cb_item sample DIR` | 3 min |
-| `cb_inside_fuzz` | what is inside an item (`inside.h`): expressions; sheets (read, formatted, names checked); a shipped motion set with one file replaced, compiled as the server does; motions files; state machines; a shipped character or animation pack with one file replaced, loaded and every clip sampled; item bodies; ozz archives | `cb_inside_seeds DIR` (what ships) | 7 min |
+| `cb_item_fuzz` | the item reader: a `.cbitem`'s container and every chunk it decodes | `cb_item sample DIR`, and the inputs the runs before kept | 3 min |
+| `cb_inside_fuzz` | what is inside an item (`inside.h`): expressions; sheets (read, formatted, names checked); a shipped motion set with one file replaced, compiled as the server does; motions files; state machines; a shipped character or animation pack with one file replaced, loaded and every clip sampled; item bodies; ozz archives | `cb_inside_seeds DIR` (what ships), and the inputs the runs before kept | 7 min |
+
+- Each CI run starts where the last one ended: the corpora are kept in the Actions cache (`fuzz-corpora-*`), minimized after each run (`-merge=1`: the fewest inputs that reach all they reached).
 
 - The same entries run short and fixed on every machine: `cb_tests item_mutations` (20,000 damaged items) and `inside_mutations` (every seed, and 30 damaged copies of each).
 - `ozz_check`: every shipped ozz archive passes `CheckOzz`; each way a made-up one could lead ozz astray is refused, with why. `sheet_names`: misspelled names, each at its line, and expressions that are not ones.

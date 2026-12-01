@@ -1,5 +1,7 @@
 #include "sheet_rules.h"
 
+#include "expr.h"
+
 #include "sheet_text.h"
 #include "sheet_tree.h"
 
@@ -864,6 +866,20 @@ private:
 		m_bad = true;
 	}
 
+	// An if's condition as written, held to the language's limits here, at its own line: the lines
+	// under it carry it joined to the ones it is under, which the parser gives two more levels.
+	bool Condition( int number, const std::string& condition )
+	{
+		expr::Program program;
+		std::string why;
+		if ( expr::Compile( condition, program, why, expr::kMaxNesting ) )
+		{
+			return true;
+		}
+		Fail( number, "if: " + why );
+		return false;
+	}
+
 	bool Head()
 	{
 		const int number = m_block.line.number;
@@ -975,6 +991,11 @@ private:
 				if ( w.size() < 2 )
 				{
 					Fail( number, "if EXPRESSION" );
+					continue;
+				}
+				if ( Condition( number, RestFrom( line, w[1] ) ) == false )
+				{
+					lastIf = &node;
 					continue;
 				}
 				frames.push_back( { RestFrom( line, w[1] ), false } );
@@ -1655,6 +1676,11 @@ private:
 					if ( w.size() < 2 )
 					{
 						Fail( number, "if EXPRESSION" );
+						continue;
+					}
+					if ( Condition( number, RestFrom( line, w[1] ) ) == false )
+					{
+						lastIf = &node;
 						continue;
 					}
 					frames.push_back( { RestFrom( line, w[1] ), false } );

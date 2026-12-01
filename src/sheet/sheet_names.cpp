@@ -146,8 +146,10 @@ void CheckRead( const Names& names, const std::string& written, const std::strin
 	}
 }
 
-// An expression's names. `compiled`: also what is not an expression, and a curve, are said.
-void CheckExpression( const Names& names, const std::string& text, const std::string& property, Strings& out, bool compiled )
+// An expression's names. `compiled`: also what is not an expression, and a curve, are said; it nests
+// `limit` levels at most (as written, or joined by the sheet compiler: expr.h).
+void CheckExpression( const Names& names, const std::string& text, const std::string& property, Strings& out, bool compiled,
+					  int limit = expr::kMaxNesting )
 {
 	if ( Trimmed( text ).empty() )
 	{
@@ -155,7 +157,7 @@ void CheckExpression( const Names& names, const std::string& text, const std::st
 	}
 	expr::Program program;
 	std::string error;
-	if ( expr::Compile( text, program, error ) == false )
+	if ( expr::Compile( text, program, error, limit ) == false )
 	{
 		if ( compiled )
 		{
@@ -258,13 +260,16 @@ struct Found
 	}
 };
 
-// An expression of a sheet's: compiled, and its names checked when they are known.
-void Expressions( const Names& names, const Value& value, const std::string& property, int line, const Found& found )
+// An expression of a sheet's: compiled, and its names checked when they are known. `limit`: as written
+// (most), or an if's conditions joined by the sheet compiler (expr.h), each held to the limit as
+// written at its own line already.
+void Expressions( const Names& names, const Value& value, const std::string& property, int line, const Found& found,
+				  int limit = expr::kMaxNesting )
 {
 	Strings problems;
 	for ( const std::string& text : TextsOf( value ) )
 	{
-		CheckExpression( names, text, property, problems, true );
+		CheckExpression( names, text, property, problems, true, limit );
 	}
 	found.At( line, problems );
 }
@@ -289,7 +294,7 @@ void Statements( const Names& names, const List& statements, int line, const Fou
 		const std::string verb = statement.Has( "verb" ) ? statement.At( "verb" ).AsString() : kind;
 		for ( const char* key : { "guard", "only" } )
 		{
-			Expressions( names, statement.At( key ), "if", at, found );
+			Expressions( names, statement.At( key ), "if", at, found, expr::kMaxCompiledNesting );
 		}
 		for ( const char* key : { "value", "radius", "speed", "seconds" } )
 		{

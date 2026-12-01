@@ -1740,9 +1740,9 @@ bool TrackTarget( const String& target )
 
 void CookPlayer( AnimationPlayer* player, item::Part& part, const String& path, PackedStringArray& left )
 {
-	if ( String( player->get_autoplay() ).is_empty() == false || player->get_speed_scale() != 1.0 )
+	if ( player->get_speed_scale() != 1.0 )
 	{
-		left.push_back( path + String( ": its autoplay or speed" ) );
+		left.push_back( path + String( ": its speed" ) );
 	}
 	const PackedStringArray names = player->get_animation_list();
 	for ( const String& name : names )
@@ -1796,6 +1796,16 @@ void CookPlayer( AnimationPlayer* player, item::Part& part, const String& path, 
 			out.tracks.push_back( std::move( track ) );
 		}
 		part.animations.push_back( std::move( out ) );
+	}
+	// The animation it plays when the look is shown (an effect's light fading, a glow pulsing).
+	const std::string autoplay = Utf8( player->get_autoplay() );
+	for ( size_t a = 0; a < part.animations.size() && autoplay.empty() == false; ++a )
+	{
+		part.autoplay = part.animations[a].name == autoplay ? int16_t( a ) : part.autoplay;
+	}
+	if ( autoplay.empty() == false && part.autoplay < 0 )
+	{
+		left.push_back( path + String( ": its autoplay, " ) + player->get_autoplay() + String( " (none of its animations)" ) );
 	}
 }
 
@@ -2097,6 +2107,10 @@ Node* BuildPart( const item::Item& cooked, size_t lookChunk, size_t index, Cooke
 				library = BuildLibrary( part );
 			}
 			player->add_animation_library( StringName(), library );
+			if ( part.autoplay >= 0 && size_t( part.autoplay ) < part.animations.size() )
+			{
+				player->set_autoplay( String::utf8( part.animations[size_t( part.autoplay )].name.c_str() ) );
+			}
 			n = player;
 			break;
 		}
@@ -2284,9 +2298,9 @@ PackedStringArray CompareScene( Node* scene, Node* built, const item::Look& look
 				auto* n = Object::cast_to<AnimationPlayer>( y );
 				if ( m == nullptr || n == nullptr || m->get_node_or_null( m->get_root_node() ) == nullptr ||
 					 InFrameOf( scene, m->get_node_or_null( m->get_root_node() ) ) != InFrameOf( built, n->get_node_or_null( n->get_root_node() ) ) ||
-					 m->get_animation_list() != n->get_animation_list() )
+					 m->get_animation_list() != n->get_animation_list() || String( m->get_autoplay() ) != String( n->get_autoplay() ) )
 				{
-					out.push_back( which + String( "its root or its animations" ) );
+					out.push_back( which + String( "its root, its animations or its autoplay" ) );
 					break;
 				}
 				for ( const String& name : m->get_animation_list() )

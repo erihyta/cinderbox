@@ -59,7 +59,7 @@
 		<method name="get_effects" qualifiers="const">
 			<return type="Array" />
 			<description>
-				The effects drawn now, in the order they were made: [code]{ scene, transform, visible, anchor, part }[/code] each ([code]anchor[/code]: what it follows, or null when it stays where it was made). For checks.
+				The effects drawn now, in the order they were made: [code]{ scene, transform, visible, anchor, part, playing }[/code] each ([code]anchor[/code]: what it follows, or null when it stays where it was made; [code]playing[/code]: an animation of its own plays, its autoplay). For checks.
 			</description>
 		</method>
 		<method name="clear_effects">

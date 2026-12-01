@@ -215,6 +215,7 @@ public:
 			one["transform"] = at;
 			one["visible"] = visible;
 			one["anchor"] = ObjectDB::get_instance( e.anchor ); // (null: it stays where it was made)
+			one["playing"] = e.drawn->Playing();
 			one["part"] = e.part;
 			out.push_back( one );
 		}

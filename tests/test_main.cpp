@@ -5089,6 +5089,37 @@ void TestItemFormat()
 	}
 	CHECK( read.mod == "sample" && read.chunks.size() == made.chunks.size() && read.reads == made.reads );
 	CHECK( Write( read ) == bytes ); // (what was read writes back the same)
+	{
+		// The effect's player bursts when it is shown (its autoplay, engine version 2); an item cooked
+		// for version 1, before players said so, is read as it was: nothing plays by itself.
+		Item old = read;
+		old.engineVersion = 1;
+		bool found = false;
+		for ( Chunk& c : old.chunks )
+		{
+			if ( const Look* look = std::get_if<Look>( &c.read ); look != nullptr && c.name == "res://vfx/sparks.tscn" )
+			{
+				CHECK( look->parts[4].kind == PartKind::Player && look->parts[4].autoplay == 0 );
+				c.bytes = EncodeLook( *look, 1 );
+				found = true;
+			}
+		}
+		const std::vector<uint8_t> oldBytes = Write( old );
+		Item back;
+		std::string oldWhy;
+		CHECK( found && Read( oldBytes.data(), oldBytes.size(), back, oldWhy ) && back.engineVersion == 1 );
+		for ( const Chunk& c : back.chunks )
+		{
+			if ( const Look* look = std::get_if<Look>( &c.read ); look != nullptr && c.name == "res://vfx/sparks.tscn" )
+			{
+				CHECK( look->parts[4].autoplay == -1 && look->parts[4].animations.size() == 1 );
+			}
+		}
+		if ( oldWhy.empty() == false )
+		{
+			std::printf( "    version 1: %s\n", oldWhy.c_str() );
+		}
+	}
 	// Each chunk as it was made: its bytes, and the structs they were made of.
 	bool same = true;
 	for ( size_t i = 0; i < made.chunks.size(); ++i )
@@ -5279,6 +5310,7 @@ void TestItemFormat()
 		{ "a key after the end", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[4].animations[0].tracks[0].times[1] = 9.0f; } ); }, {}, "past the animation's end" },
 		{ "a track into a path with ..", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[4].animations[0].tracks[0].target = "../Sparks"; } ); }, {}, "a track's part" },
 		{ "a player rooted nowhere", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[4].playerRoot = 40; } ); }, {}, "root is no part" },
+		{ "a player playing none of its animations", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[4].autoplay = 7; } ); }, {}, "plays when shown" },
 		{ "a look's unknown flag", [&]( Item& i ) {
 			 Chunk& c = chunkOf( i, ChunkKind::Look );
 			 c.bytes[2] = 8;
@@ -5720,6 +5752,48 @@ void TestSheetNames()
 		return std::any_of( said.begin(), said.end(), [&]( const auto& p ) { return p.first == line && p.second.find( saying ) != std::string::npos; } );
 	};
 	CHECK( saidAt( 2, "unexpected end" ) && saidAt( 4, "no curves" ) && saidAt( 7, "nested" ) && said.size() == 3 );
+
+	// 64 levels as written, wherever an expression goes: a motion's if, its else and a find's if (which
+	// the compiler joins to the ones they are under) too; 65 is said at the if's own line.
+	{
+		auto deep = []( int levels ) { return std::string( size_t( levels ), '(' ) + "1" + std::string( size_t( levels ), ')' ) + " > 0"; };
+		auto sheetOf = [&]( int levels ) {
+			const std::string d = deep( levels );
+			return "cbsheet 1\n"
+				   "motion Go on use if " + d + "\n"	   // 2
+				   "\tif " + d + "\n"					   // 3
+				   "\t\tif " + d + "\n"				   // 4
+				   "\t\t\temit x.a\n"					   // 5
+				   "\telse\n"							   // 6
+				   "\t\temit x.b\n"					   // 7
+				   "\tfind Blast bodies\n"				   // 8
+				   "\t\tif " + d + "\n"				   // 9
+				   "\t\t\timpulse 1 along up\n"		   // 10
+				   "react while " + d + "\n"			   // 11
+				   "\tsound jump\n"					   // 12
+				   "hud Bar\n"							   // 13
+				   "\tshow if " + d + "\n";			   // 14
+		};
+		const auto at64 = sheet::SheetProblems( sheetOf( expr::kMaxNesting ), none );
+		for ( const auto& [line, why] : at64 )
+		{
+			std::printf( "    64 deep, line %d: %.120s\n", line, why.c_str() );
+		}
+		CHECK( at64.empty() );
+		const auto at65 = sheet::SheetProblems( sheetOf( expr::kMaxNesting + 1 ), none );
+		auto deepAt = [&]( int line ) {
+			return std::any_of( at65.begin(), at65.end(), [&]( const auto& p ) { return p.first == line && p.second.find( "more than 64" ) != std::string::npos; } );
+		};
+		for ( const auto& [line, why] : at65 )
+		{
+			std::printf( "    65 deep, line %d: %.120s\n", line, why.c_str() );
+		}
+		// (The motion is left out at its first mistake's if: what is under that if is not read further.)
+		CHECK( deepAt( 3 ) && deepAt( 9 ) && deepAt( 11 ) && deepAt( 14 ) );
+		const auto head = sheet::SheetProblems( "cbsheet 1\nmotion Go on use if " + deep( expr::kMaxNesting + 1 ) + "\n\temit x.a\n", none );
+		CHECK( head.size() == 1 && head[0].first == 2 && head[0].second.find( "more than 64" ) != std::string::npos );
+		CHECK( std::none_of( at65.begin(), at65.end(), []( const auto& p ) { return p.first == 5 || p.first == 7 || p.first == 10; } ) );
+	}
 	// Every sheet that ships says nothing more than it did (its own mistakes only: every_mistake).
 	sheet::Strings mistakes;
 	std::ifstream in( std::string( CB_SOURCE_DIR ) + "/tests/sheets/every_word.cbsheet", std::ios::binary );
@@ -10837,7 +10911,15 @@ void TestExpr()
 			}
 			return text;
 		};
-		CHECK( fails( nest( "(", ")", expr::kMaxNesting ).c_str() ) == false && fails( nest( "(", ")", expr::kMaxNesting + 1 ).c_str(), "nested" ) );
+		// As a sheet is written, 64 at most; a parser takes two more (what the sheet compiler adds,
+		// joining an if's condition to the ones it is under).
+		auto written = [&]( const std::string& text ) {
+			expr::Program program;
+			std::string error;
+			return expr::Compile( text, program, error, expr::kMaxNesting ) || error.find( "nested" ) == std::string::npos;
+		};
+		CHECK( written( nest( "(", ")", expr::kMaxNesting ) ) && written( nest( "(", ")", expr::kMaxNesting + 1 ) ) == false );
+		CHECK( fails( nest( "(", ")", expr::kMaxCompiledNesting ).c_str() ) == false && fails( nest( "(", ")", expr::kMaxCompiledNesting + 1 ).c_str(), "nested" ) );
 		CHECK( fails( nest( "(", ")", 10000 ).c_str(), "nested" ) && fails( nest( "(", ")", 100000 ).c_str(), "nested" ) );
 		CHECK( fails( nest( "not ", "", 100000 ).c_str(), "nested" ) && fails( nest( "!", "", 100000 ).c_str(), "nested" ) );
 		CHECK( fails( nest( "-", "", 100000 ).c_str(), "nested" ) && fails( nest( "curve(c, ", ")", 100000 ).c_str(), "nested" ) );
