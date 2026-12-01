@@ -470,6 +470,7 @@ beforehand, or fetched when they connect.
 | Subscribed items | kept: `user://workshop/<mod>/<sha256>.cbitem` (`%APPDATA%\Godot\app_userdata\Cinderbox\workshop`, or `--workshop=DIR`) |
 | Cached items | fetched on connect: `user://cache/<mod>/<sha256>.cbitem` (or `--cache=DIR`); at start, what was not used for 30 days goes, then the least recently used past 2 GB (and the packs items carried until M305, once unpacked to `user://cache/packs/`) |
 | The workshop store | where missing items come from: for now a folder of the same layout (`--store=DIR`, or Settings > Workshop store). `godot/workshop.gd` is the one place a real store plugs in: Cinderbox's own, not Steam ([ROADMAP.md](../ROADMAP.md#6b-cooked-items)) |
+| Into a store | only through its check (M305.2): `cb_store add STORE FILE.cbitem` (or `publish_mod.ps1 -Store DIR`) reads it with the item reader and holds it to the store's limits (16 MB, 100,000 triangles, 200,000 vertices, 2 minutes of sound, 4096 parts; `--max-...` to set them), then writes it at `<mod>/<sha256>.cbitem`; what it refuses never reaches the store. `cb_store check STORE` checks every file there again |
 | What the server announces | the hash from `bin/items/<mod>.item` (the build copies `client_item.cfg` there; `--items DIR` to use another folder) |
 
 Joining a server from the menu:
