@@ -152,7 +152,10 @@ func _ready() -> void:
 
 	# Everything a mod can replace goes through the guard (CbDirector.instantiate): a scene with
 	# anything but listed node classes and data is refused, and null comes back.
-	hud = CbDirector.instantiate(load("res://ui/hud.tscn") as PackedScene)
+	# (A player's restyle of it is cooked, M305.1: built by our code; else the game's own scene.)
+	hud = CbItemFile.build_scene("res://ui/hud.tscn")
+	if hud == null:
+		hud = CbDirector.instantiate(load("res://ui/hud.tscn") as PackedScene)
 	if hud:
 		add_child(hud)
 
@@ -520,7 +523,7 @@ func _load_items() -> bool:
 			continue
 		# A cooked item: read by the item reader and used from what it holds (M305: nothing of it
 		# goes through a Godot loader; it carries no pack).
-		var problem := Workshop.use(mod, path, _restyled())
+		var problem := Workshop.use(mod, path)
 		if problem != "":
 			_refuse("Workshop item %s was refused: %s" % [mod, problem])
 			return false
@@ -533,9 +536,10 @@ func _load_items() -> bool:
 		added = true
 		print("workshop item loaded: %s/%s" % [mod, path.get_file()])
 	if added:
-		# The player's own mods come last, so they can restyle what an item ships.
+		# The player's own mods come last, so their looks take the place of what an item ships
+		# (M305.1: cooked items too, laid over the server's).
 		for mod in Boot.player_mods:
-			ProjectSettings.load_resource_pack(mod, true)
+			Boot.use_mod(mod)
 	# Also when the items were loaded by an earlier visit: this scene has not shown them yet.
 	if added or (not _presented and not paths.is_empty()):
 		presentation.reload()
@@ -552,24 +556,6 @@ func _load_items() -> bool:
 	return true
 
 
-## The scenes the player's own mods replace (res:// paths): their items are drawn from those scenes,
-## not from the items' cooked looks, until restyles are cooked too (M305).
-func _restyled() -> PackedStringArray:
-	var out := PackedStringArray()
-	for mod in Boot.player_mods:
-		var zip := ZIPReader.new()
-		if zip.open(mod) != OK:
-			continue
-		for file in zip.get_files():
-			var path := String(file).trim_suffix(".remap")
-			if path.ends_with(".tscn") or path.ends_with(".scn"):
-				out.append("res://" + path)
-		zip.close()
-	return out
-
-
-## A pack was loaded over an older one of the same mod: Godot keeps what it loaded from the old
-## files, so every resource of the pack that is in its cache is loaded again in place.
 ## The connection watcher leaves with this reason.
 func _refuse(reason: String) -> void:
 	_refused = reason

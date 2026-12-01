@@ -1,5 +1,5 @@
 extends SceneTree
-## Bakes the characters of an item's project, run inside that project by tools/pack_mod.ps1:
+## Bakes the characters of an item's project, run inside that project by tools/cook_mod.ps1:
 ##
 ##   godot --headless --path characters/critter/client --script <repo>/godot/addons/cinderbox_maps/bake_characters.gd
 ##

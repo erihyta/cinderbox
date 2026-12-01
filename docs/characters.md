@@ -148,7 +148,7 @@ godot --headless --path godot --script res://addons/cinderbox_maps/make_critter.
 ### Making a character
 
 1. Make an item project: `characters/<name>/client/` with `project.godot` and a "Mod" export
-   preset (copy `characters/critter/client`). `tools\pack_mod.ps1` copies the Cinderbox viewer extension into
+   preset (copy `characters/critter/client`). `tools\cook_mod.ps1` copies the Cinderbox viewer extension into
    it; do that once (or copy `godot/cinderbox.gdextension` and `godot/bin`) before opening it in
    the editor.
 2. Import the model with Godot's humanoid retargeting: in the import dialog, Skeleton3D → Retarget

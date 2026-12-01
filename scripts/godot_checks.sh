@@ -6,10 +6,11 @@
 #
 # The build dir is for cb_server: a view file for check_object_source. Every check that needs no
 # running game is run: the ones that take no arguments, the keys page and the workshop in folders of
-# their own, the pack validator's hostile packs, the viewer reading a view file, and the names of
-# every mod's and character's project (written there by the server's build), and every mod's committed bakes
-# (its items and motions baked again: unchanged). Not here: check_menu (a window and a
-# server), check_pack (packs pack_mod.ps1 makes), check_item_preview (a picture to look at).
+# their own, the viewer reading a view file, every mod's, character's and player mod's project cooked
+# (and the example player mod used: check_restyle), the names of every mod's and character's project
+# (written there by the server's build), and every mod's committed bakes (its items and motions baked
+# again: unchanged). Not here: check_menu (a window and a server), check_item_preview (a picture to
+# look at).
 # Exit code 1 if any check failed; each failure's output is printed.
 
 set -uo pipefail
@@ -41,7 +42,7 @@ run() {
 # A fresh checkout has no import cache (.godot): the projects import what they hold first. (Godot
 # crashes as it quits after a project's first import with this extension loaded, M269, not after a
 # later one: the import is done by then, so its exit code is not asked.)
-for project in godot server_mods/*/client characters/*/client sdk; do
+for project in godot server_mods/*/client characters/*/client mods_src/* sdk; do
 	if [[ -f "$project/project.godot" ]]; then
 		timeout 900 "$godot" --headless --path "$project" --import > "$tmp/import.txt" 2>&1 || true
 	fi
@@ -55,7 +56,6 @@ run keys --path godot --script res://addons/cinderbox_maps/check_keys.gd -- "--c
 mkdir -p "$tmp/workshop" "$tmp/cache" "$tmp/store"
 run workshop --path godot --script res://addons/cinderbox_maps/check_workshop.gd -- "--workshop=$(native "$tmp/workshop")" \
 	"--cache=$(native "$tmp/cache")" "--store=$(native "$tmp/store")"
-run mod_validator --path godot --script res://addons/cinderbox_maps/check_mod_validator.gd
 
 server="$build/bin/cb_server"
 [[ -f "$server.exe" ]] && server="$server.exe"
@@ -93,6 +93,14 @@ for project in server_mods/*/client characters/*/client; do
 		run "cook-${project//\//-}" --path "$project" --script "$checks/cook_item.gd" -- "$mod" "$(native "$tmp/$mod.cbitem")"
 	fi
 done
+# A player's own mod (M305.1): cooked the same way, then used as the game uses it.
+for project in mods_src/*; do
+	if [[ -f "$project/project.godot" ]]; then
+		mod="$(basename "$project")"
+		run "cook-${project//\//-}" --path "$project" --script "$checks/cook_item.gd" -- "$mod" "$(native "$tmp/$mod.cbitem")"
+	fi
+done
+run restyle --path godot --script res://addons/cinderbox_maps/check_restyle.gd -- "$(native "$tmp/example_neon.cbitem")" "$(native "$tmp/restyle")"
 
 # (Not the SDK's: its starters name MODNAME, which a new mod's name replaces.)
 for project in server_mods/*/client characters/*/client; do

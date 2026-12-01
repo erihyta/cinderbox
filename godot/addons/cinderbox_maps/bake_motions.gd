@@ -1,5 +1,5 @@
 extends SceneTree
-## Bakes the motions of a mod's project, run inside that project by tools/pack_mod.ps1:
+## Bakes the motions of a mod's project, run inside that project by tools/cook_mod.ps1:
 ##
 ##   godot --headless --path server_mods/<mod>/client --script <repo>/godot/addons/cinderbox_maps/bake_motions.gd
 ##

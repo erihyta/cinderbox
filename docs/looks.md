@@ -600,45 +600,36 @@ The mode can be picked by hand, and **Reload** copies the scene again after edit
 
 ## Client mods
 
-Client mods are cosmetic Godot resource packs (`.zip`). A mod can replace or add:
+Client mods (restyles) are cooked items (`.cbitem`, M305.1), like workshop items: made with
+`tools\cook_mod.ps1 -Project mods_src\<name>`, read by the game's own item reader and built with its
+own code. A mod can replace or add:
 - entity visuals in `prefabs/`;
 - effects in `vfx/`, and world reactions as `vfx/reactions_<name>.tscn`;
-- sounds and other shared files in `assets/`;
+- sounds in `assets/`;
 - the HUD in `ui/`;
-- map visuals in `maps/` (the scene named after the map the server runs);
 - a character's scene and baked files in `characters/<name>/`: what that player sees of it. The server poses and hit-tests with its own files, and every simulation runs the state machine the server's schema carries.
 
-A player's own packs load after a server's items and replace their files, and nothing lets a server refuse them yet.
+A player's own mods are used after a server's items and take the place of what they ship, and
+nothing lets a server refuse them yet. A map's scene (`maps/`) is not cooked yet.
 
-Client mods and workshop items may not contain code, and a scene without code cannot act like code.
-Two checks:
+Neither a client mod nor a workshop item can hold code: what is cooked is data of fixed lists
+(meshes, materials' fields, parts, controls, samples, sheets), built by our code. A scene the game
+still loads itself (the base game's own, from its pack) is checked by the scene guard first:
 
-| When | What | Checked by |
-|---|---|---|
-| Before a pack loads | only known kinds of files in these folders (and Godot's converted copies of them, each named by the redirect of the file it is a copy of); binary resources only, never compressed, naming no script type, script file or script class, their external resources plain files in these folders; redirects with no escape (`\`) and no object | `boot.gd`; `check_mod_validator.gd` runs it on real packs and hostile ones |
-| Before a scene is used | only listed node classes (meshes, particles, lights, sounds, animation, UI controls, an `Area3D` a sheet's find reads, the `Cb*` nodes: never an `HTTPRequest`, a `Window`, a `Timer`, a viewport; a `Camera3D` is accepted and taken out of the instance, so a look never takes the view), no script, no signal wired to a method, no node path that leaves the scene, animations that call only listed methods | the scene guard (`src/godot/cue/cue_guard.h`); `check_guard.gd` |
-
-A scene the guard refuses is not instantiated (a warning says what it found); the game draws its
-plain stand-in instead. Gameplay stays in the simulation and in the server's mods, so a pack cannot
-change it.
-
-**Why text resources are refused** (M262): Godot decodes escapes in a text resource before it
-reads it, so a script type spelled with an escape passed the first check's search of the bytes
-(found in M261.9), and Godot runs a built-in script while it loads the resource, before the scene
-guard sees anything. Godot's export writes binary resources, so a packed look has none. No check
-promises that Godot's own parsers are safe against a deliberately malformed binary file: until mod
-content becomes cooked items ([ROADMAP.md](../ROADMAP.md#6b-cooked-items)), install packs only from
-people you trust.
+| What | Checked by |
+|---|---|
+| only listed node classes (meshes, particles, lights, sounds, animation, UI controls, an `Area3D` a sheet's find reads, the `Cb*` nodes: never an `HTTPRequest`, a `Window`, a `Timer`, a viewport; a `Camera3D` is accepted and taken out of the instance, so a look never takes the view), no script, no signal wired to a method, no node path that leaves the scene, animations that call only listed methods | the scene guard (`src/godot/cue/cue_guard.h`); `check_guard.gd` |
 
 1. Create a Godot project under `mods_src/<name>`. Copy `mods_src/example_neon` as a starting point.
 2. Put your files at the same paths the game uses, for example `vfx/prop_spawn.tscn`.
-3. List them in the project's "Mod" export preset.
-4. Run `tools\pack_mod.ps1 -Project mods_src\<name>` to create `mods\<name>.zip`.
+3. Run `tools\cook_mod.ps1 -Project mods_src\<name>` to create `mods\<name>.cbitem` (what cannot be
+   cooked stops it, said).
 
-The game loads packs from these places, in this order:
+The game uses mods from these places, in this order:
 1. `<game folder>/mods`
 2. `user://mods`
 3. each `--mods=DIR`
 
-Within a folder, packs load in alphabetical order, and a later pack overrides an earlier one.
+Within a folder, mods are used in alphabetical order, and a later one takes the place of an earlier
+one. A `.zip` there (a client mod before M305.1) is not used: a warning says to cook it again.
 [mods_src/README.md](../mods_src/README.md) lists the files the game looks up.

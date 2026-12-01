@@ -379,7 +379,7 @@ cb_server announces "gun <sha256>" in the schema; a client without that exact it
 |---|---|---|
 | The pack validator | before a pack is loaded | an allowlist: known kinds of files in known folders; binary resources only (no text resource: Godot decodes escapes in them); redirects with no escape and no object, each to a converted file of the pack named for its own file; every converted file named by one; no scripts, native libraries, nested packs, script types or script classes in resources; a resource's external resources plain files in the moddable folders, by path and by id |
 | The scene guard (`cue_guard.*`) | before a scene is instantiated | listed node classes only, no scripts, no signal connections, node paths that stay in the scene, animations and reactions that call only listed methods, advance expressions cleared |
-| Baked files | at pack time | `pack_mod.ps1` bakes item bodies and characters from the scenes that ship, so an item is never stale |
+| Baked files | at cook time | `cook_mod.ps1` bakes item bodies and characters from the scenes that ship, so an item is never stale |
 
 - **Identity is the content hash**: every player on a server sees the same look; an update is a new
   item.

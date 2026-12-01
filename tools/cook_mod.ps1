@@ -1,23 +1,28 @@
-# Packs a mod project into a .zip resource pack the client loads from its mods folders.
+# Cooks a mod project into a cooked item (.cbitem, step 6b): what the game uses of a mod, read by our
+# own item reader, built and drawn by our code. A player's own mod (a restyle: mods_src/<name>) goes
+# to mods\<name>.cbitem, which the game uses from its mods folders over what it and the server's items
+# ship; tools\publish_mod.ps1 cooks a server mod's look with it into the workshop.
 #
-#   powershell -ExecutionPolicy Bypass -File tools\pack_mod.ps1 -Project mods_src\example_neon [-Output mods\example_neon.zip]
+#   powershell -ExecutionPolicy Bypass -File tools\cook_mod.ps1 -Project mods_src\example_neon [-Output mods\example_neon.cbitem] [-Mod name]
 #
-# The mod project needs an export preset named "Mod" (see mods_src/example_neon/export_presets.cfg)
-# listing the files to pack. Godot converts and imports everything the same way as for the game.
-# The game refuses packs with scripts or files outside prefabs/, vfx/, ui/, maps/, assets/.
+# The project is imported, its items, characters, animation packs and motions baked, the names its
+# scenes use checked against what the server's mods declare, and then cooked (cook_item.gd): every
+# look, HUD and sound compared with its scene. What cannot be cooked stops it, said: there is no pack
+# to fall back on (M305). Until M305.1 this was pack_mod.ps1, which made a Godot pack.
 
 param(
 	[Parameter(Mandatory = $true)][string]$Project,
 	[string]$Output = "",
-	[string]$Godot = "",
-	[switch]$NoPack # (publish_mod.ps1's: imported, baked and checked, no pack written: M305)
+	[string]$Mod = "",
+	[string]$Godot = ""
 )
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $Project = (Resolve-Path $Project).Path
 $name = Split-Path -Leaf $Project
-if (-not $Output) { $Output = Join-Path $root "mods\$name.zip" }
+if (-not $Mod) { $Mod = $name }
+if (-not $Output) { $Output = Join-Path $root "mods\$name.cbitem" }
 New-Item -ItemType Directory -Force (Split-Path -Parent $Output) | Out-Null
 $Output = [System.IO.Path]::GetFullPath($Output)
 
@@ -89,30 +94,7 @@ if (Test-Path $checkNames) {
 	& $Godot --headless --path $Project --script $checkNames
 	if ($LASTEXITCODE -ne 0) { throw "a scene names something no mod declares (see above)" }
 }
-if ($NoPack) {
-	Write-Host "imported, baked and checked $name (no pack: the item is cooked from the project)"
-	return
-}
-& $Godot --headless --path $Project --export-pack "Mod" $Output
-if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Output)) { throw "export failed" }
-
-# Godot adds the mod project's own settings and caches; loaded over the game they would replace
-# the game's files, so they are removed.
-$projectFiles = @("project.binary", ".godot/uid_cache.bin", ".godot/global_script_class_cache.cfg",
-	".godot/extension_list.cfg", "cinderbox.gdextension")
-Add-Type -AssemblyName System.IO.Compression
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$zip = [System.IO.Compression.ZipFile]::Open($Output, [System.IO.Compression.ZipArchiveMode]::Update)
-foreach ($entry in @($zip.Entries)) {
-	if ($projectFiles -contains $entry.FullName) { $entry.Delete() }
-}
-Write-Host "packed ${Output}:"
-$zip.Entries | ForEach-Object { Write-Host "  $($_.FullName)" }
-$zip.Dispose()
-
-# The game's own check of a pack, now rather than when a player joins.
-$checkPack = Join-Path $root "godot\addons\cinderbox_maps\check_pack.gd"
-if (Test-Path $checkPack) {
-	& $Godot --headless --path (Join-Path $root "godot") --script $checkPack -- $Output
-	if ($LASTEXITCODE -ne 0) { throw "the game would refuse this pack (see above)" }
-}
+$cookItem = Join-Path $root "godot\addons\cinderbox_maps\cook_item.gd"
+& $Godot --headless --path $Project --script $cookItem -- $Mod $Output | Out-Host
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Output)) { throw "the item could not be cooked (see above)" }
+Write-Host "cooked ${Output}"

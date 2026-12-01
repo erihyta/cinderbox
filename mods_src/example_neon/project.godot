@@ -1,6 +1,6 @@
 ; Example Cinderbox mod: neon prop-spawn sparks and glowing box props.
-; Author content under the moddable folders (prefabs/, vfx/, ui/, maps/, assets/) using the same
-; paths as the game, then pack it: tools/pack_mod.ps1 -Project mods_src/example_neon
+; Author content under the folders the game looks in (prefabs/, vfx/, ui/, assets/) at the same
+; paths as the game, then cook it: tools/cook_mod.ps1 -Project mods_src/example_neon
 
 config_version=5
 

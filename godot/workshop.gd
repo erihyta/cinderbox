@@ -53,20 +53,20 @@ static func path_of(root: String, mod: String, sha256: String) -> String:
 
 
 ## Reads a found item (find_item's path) with the item reader and keeps what it holds for the game:
-## its looks, HUDs, sounds, sheets and files (M300 to M305; but the scenes in `restyled`: a player's
-## own mod replaces them). "" when it is used, else why it is refused.
-static func use(mod: String, path: String, restyled := PackedStringArray()) -> String:
+## its looks, HUDs, sounds, sheets and files (M300 to M305; a player's own mods are laid over them
+## after, boot.gd). "" when it is used, else why it is refused.
+static func use(mod: String, path: String) -> String:
 	var item := CbItemFile.new()
 	var why := item.open(path)
 	if why == "" and item.get_mod() != mod:
 		why = "it was cooked as %s's item" % item.get_mod()
 	if why != "":
 		return why
-	item.add_looks(restyled)
+	item.add_looks(PackedStringArray())
 	return ""
 
 
-## The installed pack for this exact item (subscribed, or in the cache), or "" when there is none.
+## The installed item of this exact hash (subscribed, or in the cache), or "" when there is none.
 static func find_item(mod: String, sha256: String) -> String:
 	for root in [folder(), cache()]:
 		var path := path_of(root, mod, sha256)
