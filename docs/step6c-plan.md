@@ -3,9 +3,9 @@
 Added 2026-12-02, right after 6b, from the owner's language review
 ([Rules sheet language review](https://claude.ai/artifact/4P4SrbH9AEfUTMLWF6Rwzf): 37 shipped sheets
 read without the manual) and the chat it came from
-([claude.ai/share/f9156712…](https://claude.ai/share/f9156712-61d7-43be-8370-a6bed9b9fdf8), whose last
-part proposes a redesigned language: **not read yet**, as the shared page is drawn by JavaScript; its
-design goes in [§3](#3-the-design) once its text is here).
+([claude.ai/share/f9156712…](https://claude.ai/share/f9156712-61d7-43be-8370-a6bed9b9fdf8)), whose end
+writes the gun, the rifle, the telekinesis and a physics gun in a language made up from scratch, told
+not to keep ours ([§3](#3-the-chats-language)).
 
 **Why now**: modders will copy the shipped sheets, and 4c writes the owner's weapons on them. A
 spelling changed after that is a change for everyone; changed now, it is the 37 sheets and a
@@ -49,7 +49,8 @@ Its suspected bugs, checked:
 
 ## 2. What the review proposes
 
-From its "How to make it better". Each is a decision; the right column is my recommendation.
+From its "How to make it better". Each is a decision; the right column is my recommendation. With
+[D1](#4-the-choice)'s B (the chat's language), nearly all of them come with its shape.
 
 | # | Change | Kind | Recommendation |
 |---|---|---|---|
@@ -79,25 +80,196 @@ From its "How to make it better". Each is a decision; the right column is my rec
 | L24 | A toggle in one motion: `change flight.on = not flight.on` | semantics | yes (a change's value an expression) |
 
 Not language: **a physics gun** (freezing a body, turning it, the mouse while a key is held, the
-wheel as actions) is four engine changes; it goes to [4c](../ROADMAP.md#4c-the-slice-continued) or
-later, as the owner says.
+wheel as actions) is four engine changes ([§3](#3-the-chats-language) writes one).
 
-## 3. The design
+## 3. The chat's language
 
-To come: the redesigned language at the end of the review's chat, read and set beside §2. The owner
-chooses between them, or what of each.
+The owner asked for the gun and the telekinesis "without this language: do not stay loyal to it", then
+a physics gun in the result. What came back (indentation restored from the chat's PDF; the physics gun
+summarized):
 
-## 4. Milestones
+```
+item Gun                                   # Pistol and Rifle extend it
+    tune                                   # a variant may change any of these
+        capacity 10   fire_interval 0.2 s   damage 10 hp   range 80 m
+        reload_time 1.5 s   kill_push 6 m/s   prop_push 4 m/s
+    assets                                 # a variant may swap these
+        flash          muzzle_flash  for 0.3 s
+        shot_sound     gunshot       -5 dB   range 70 m
+        tracer         tracer        for 0.06 s
+        hit_player     body_hit -8 dB range 40 m,   hit_puff for 1 s
+    state                                  # per copy: a half-empty gun put away stays so
+        rounds     int  = capacity
+        reloading  bool = false
+    input
+        fire    = primary
+        reload  = key R
+    events
+        shot(from: point, to: point, hit: hit?)     # hit is none on a miss
+        dry
+        reload_started
+    routine shoot
+        rounds -= 1
+        let hit = ray from camera along aim, up to range, hits players and props,
+                  as the shooter saw it    # lag compensation, stated
+        emit shot(muzzle, hit.point or aim at range, hit)
+    ability Fire
+        starts when fire pressed and rounds > 0 and not reloading
+        cooldown fire_interval
+        do shoot
+    ability Reload
+        starts when reload pressed and rounds < capacity and not reloading
+        do
+            reloading = true
+            emit reload_started
+            wait reload_time, also while put away
+            rounds = capacity
+            reloading = false
+    server                                 # only the server's copy; the rest is predicted
+        on shot where hit is player
+            damage hit.player by damage
+            if hit.player died: push hit.player along aim at kill_push
+    look                                   # presentation only; cannot change state
+        on shot
+            at muzzle, attached:  flash
+            at muzzle:            shot_sound
+            beam tracer from shot.from to shot.to
+        on shot where hit is player    at hit.point: hit_player
+        on shot where hit is player, seen by shooter only: hit_marker
 
-Numbers follow M308. Each: its sheets converted, the golden files and every check passing, the
-manual and the editor's words (completions, colours, the VS Code grammar) with it.
+item Rifle extends Gun
+    tune
+        capacity 30   fire_interval 0.1 s   damage 14 hp   range 120 m
+    replace ability Fire                   # automatic
+        runs while fire held and rounds > 0 and not reloading
+        every fire_interval, first one now
+            do shoot
+
+skill Telekinesis
+    tune
+        pull_range 18 m   pull_radius 0.4 m   pull_speed 14 m/s   pull_time 0.6 s
+        pull_cooldown 4 s   reach 6 m   grab_radius 3 m   grab_max 8   hold_speed 12 m/s
+        break_radius 2 m   throw_speed 30 m/s   strike_window 2 s   impact_damage 0.8 hp per m/s
+    from brawl                             # declared once in the brawl kit, used here
+        status pulled
+        tag attack, guard
+    input
+        pull_or_throw = primary
+        hold          = secondary
+    state
+        held  set of bodies = {}
+    define anchor = point along aim at reach, stopped by level      # recomputed every tick
+    events
+        pulled(target: player)
+        struck(target: player, by: body, speed: m/s)
+    ability Pull
+        tag attack
+        starts when pull_or_throw pressed and held is empty
+        blocked while owner has tag guard or status pulled
+        cooldown pull_cooldown             # spent on a miss too
+        do
+            let target = sweep sphere pull_radius from eye along aim, up to pull_range, first player
+            if target
+                emit pulled(target)
+                give target status pulled for pull_time
+                move target toward owner at pull_speed for pull_time
+    ability Hold
+        runs while hold held
+        blocked while owner has status pulled
+        each tick
+            break level within break_radius of anchor
+            held += loose bodies within grab_radius of anchor, up to grab_max total
+            move held toward anchor at hold_speed
+        on end
+            release held
+    ability Throw
+        tag attack
+        starts when pull_or_throw pressed and held is not empty
+        blocked while owner has tag guard or status pulled
+        do
+            for each body in held
+                launch body along aim at throw_speed
+                for strike_window, when body touches a player p
+                    emit struck(p, body, body.speed)
+            release held
+            stop Hold until hold pressed again    # so it does not catch what it just threw
+    server
+        on struck: damage struck.target by struck.speed × impact_damage
+    look
+        while Hold   at anchor:  effect tk_orb
+        on pulled    at target:  sound tk_pull  range 40 m
+```
+
+**The physics gun** (Garry's Mod's: hold to grab a prop, the wheel pushes or pulls it, E and the mouse
+turn it, Shift snaps the angle, right button freezes it, R unfreezes, R twice unfreezes all of
+yours): the same sections; `push = wheel` an axis (notches this tick); a status `held_by_physgun` (one
+holder a body); `state on owner` (a player's list of frozen bodies, kept when the gun is dropped);
+`define can_grab(b) = b is prop and b lacks status held_by_physgun and (b.creator is owner or owner is
+admin)`; `Grab` (`on start` a ray, a grip in the body's frame; `each tick` `move target so grip
+reaches goal, up to follow_speed, accel follow_accel` and `turn target toward goal_turn ..., up to
+turn_speed`; `on end` its status taken: it keeps its velocity, so a flick throws it); `Rotate`
+(`capture mouse, camera holds still`; `mouse.x`, `mouse.y`); `Freeze`, `Unfreeze`, `UnfreezeAll`
+(`starts when unfreeze pressed twice within double_tap`); no server section (it is all physics every
+simulation agrees on). Players cannot be grabbed (who controls one while held is its own question).
+
+### Its rules
+
+- **Fixed sections**: `tune`, `assets`, `state`, `input`, `events`, abilities, `server`, `look`. A
+  reader knows where each kind of thing is, and a variant (`extends`) overrides a section by name.
+- **Two ways to start an ability**: `starts when C` (once, on the tick C turns true; a press is
+  `fire pressed`) and `runs while C`. No other.
+- **Who decides is in the structure**: everything is predicted; only `server` is authoritative.
+- **Every query result has a name** (`let target = …`, `held`); a query never decides whether its
+  ability happens: a miss is `if target` being false.
+- **Lifetimes written out**: `on end`, `release held`, `stop Hold until …`, `wait …, also while put
+  away`.
+- **Time is a step**: `wait`, `every`, `each tick`, `for TIME`; indentation only means "for each" or
+  "if".
+- **Units on every quantity**, damage (`hp`) and rates (`per m/s`) too; **events carry named fields**
+  (`hit is player`, `struck.speed`); **shared names come from one place** (`from brawl`).
+
+### Against today's language
+
+| The chat's | Today | What it takes |
+|---|---|---|
+| sections (`tune`, `assets`, `state`, `input`, `events`) | declarations anywhere (`param`, `field`, `event`, `action`), assets inline in each reaction | the front end only: they lower to today's declarations and reactions |
+| `item X extends Y`, `replace ability` | `uses res://…`, `replace motion`, a param silently overriding | the front end only |
+| `ability`, `starts when` / `runs while`, `do`, `each tick` | `motion X on use / on press / when / while` | the front end, and `on end` (new: lines when an ability ends) |
+| `let x = sweep …, first player` + `if x` | a `cast`, which decides whether the motion happens | the simulation: a query's result named, a miss an `if` (the review's L12) |
+| `held set of bodies`, `held += …`, `for each body in held`, `release held` | `grab` holds what it finds while its motion is on | the simulation: a set kept in a player's state across abilities |
+| `start Reload`, `stop Hold until hold pressed again` | `end` (its own), `cancels` (starting, it ends others); nothing starts another | the simulation: two lines |
+| `routine shoot`, `define anchor`, `define can_grab(b)` | `let` (text put in place, without parameters) | the front end: routines and defines put in place, with parameters |
+| events with named fields (`shot(from, to, hit)`) | an event says its two entities and one value (and, to the look, a point and an end) | the simulation and the wire: an event's fields by name, from a fixed set of kinds (point, entity, number) |
+| `server` (`damage hit.player by damage`) | the mod's C++ hears the event | a choice (below): today's line between sheets and C++ moves |
+| `ray …, as the shooter saw it` | lag compensation in the gun mod's C++ | the simulation's queries rewound on the server: large |
+| `look`, `assets` | `react on …` with each asset written in it | the front end only |
+| HUDs | `hud` blocks | not in the chat: a `hud` section, `text … else …` |
+| a physics gun's freeze, turn, mouse, wheel | none | the engine: the review's four changes |
+
+## 4. The choice
+
+| # | Decision | Options | Recommendation |
+|---|---|---|---|
+| D1 | The language | **A**: today's, with the review's fixes (§2) · **B**: the chat's, as version 2, compiled to today's rules | **B**: it carries nearly every fix of §2 in its shape (one place per kind, two ways to start, named results, time as a step, units, named event fields, `from brawl`), and most of it is the front end, which lowers to the rules the simulation and the game run today |
+| D2 | `server` in a sheet | in 6c · later, with [step 10](../ROADMAP.md#10-server-rules-in-luau) (rules without a compiler) | **later**: 6c keeps the line at events (the review called it a strength); the mod's C++ hears them. A sheet's `server` section then calls what step 10 decides |
+| D3 | `as the shooter saw it` | in 6c · later | **later**: the gun's hit test stays the mod's (lag compensated in C++) |
+| D4 | The physics gun | the last milestone of 6c · 4c · later | **the last of 6c**: the language's test, as the review set it; its four engine changes with it |
+| D5 | Converting the 37 sheets | a converter · by hand | **by hand** (the shapes differ too much for a converter worth keeping); version 1 goes once all are converted |
+| D6 | The review's §1 bugs (the throw, the rifle's hit by damage, the uppercut's `until`) | fixed in version 1 now · in the conversion | **in the conversion**: each sheet is rewritten anyway |
+
+## 5. Milestones
+
+Numbers follow M308. Each: the golden files and every check passing, the manual and the editor's
+words (completions, colours, the VS Code grammar) with it. Written for B; A would be the review's §2
+in three milestones instead.
 
 | # | Milestone | What | Done when |
 |---|---|---|---|
-| M309 | **The spec on one page** | the rules §1 found in the manual, at the top of `sheets.md` in one page: triggers, steps and blocks, what each query gives and for how long, units, where every name comes from, the tick snapshot, a field's owner, whose `if local`; the true bugs of §1 fixed or the owner's to keep | a reader finds each of §1's answers on the one page |
-| M310 | **One spelling per idea** | the spelling changes chosen (L2 to L5, L7, L10, L11, L13, L14, L18, L20 to L23): `cbsheet 2`, a converter from version 1 (`cb_sheet convert`), every sheet converted | every shipped sheet is version 2, read the same (the golden files' rules unchanged where the meaning is) |
-| M311 | **What the language could not say** | the semantics chosen (L1, L6, L9, L12, L17, L24) | the telekinesis throw uses what Hold held; dash strike is one motion |
-| M312 | **Names in one place** | L8, L15, L19 (and L16 if copies remain) | every sheet can be checked alone against its mod's names sheet |
+| M309 | **Version 2, specified** | the chat's language made whole: every construct of version 1 given its place (motion sets, world reactions, HUDs, a mod's names, statuses, tags, grabs, links, items' own motions), on one page with a table from version 1; the owner reads it before anything is built | every one of the 37 sheets can be written in it on paper |
+| M310 | **The front end** | `cbsheet 2` read to today's rules: sections, abilities, `extends`, routines and defines, `look` and `hud`; `cb_sheet check`, the cook, the editor's marks and completions for it | a version 2 sheet beside its version 1 compiles to the same rules (the golden files) |
+| M311 | **What it needs of the simulation** | a query's named result and a miss as `if`; a set of bodies kept across abilities; `on end`; `start` and `stop … until`; events with named fields (the wire too) | the telekinesis written as in §3 plays as it is meant to (the throw takes what Hold held) |
+| M312 | **Every sheet in version 2** | the 37 sheets rewritten by hand, §1's bugs fixed on the way; version 1 removed | no version 1 sheet ships; the owner's playtest finds nothing changed that was not meant to |
+| M313 | **The physics gun** | freezing a body (every simulation on the same tick), turning one (an angular `steer`), the mouse in the input stream while a key holds, the wheel as an axis; a `physgun` mod written in version 2 | the chat's physics gun, played by hand |
 
-**Done when** every shipped sheet is version 2, the one-page spec answers the review's questions, and
-the owner's playtest finds nothing changed that was not meant to.
+**Done when** no version 1 sheet ships, the one-page spec answers the review's questions, and the
+physics gun is a mod.
