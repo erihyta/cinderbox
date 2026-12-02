@@ -83,7 +83,8 @@ Which steps launch needs: [the road](#the-road).
 | 6 | [Sheets improved](#6-sheets-improved) | **done** (M283 to M292, 2026-11-21 and 22): one compiler, plain C++ (M283); the `.cbsheet` file, a resource, and the editor's Sheet screen (M284); version 1, one spelling, every sheet converted (M285); names and numbers declared in the sheet (M286); timers, `wait for X or S` anywhere, emit values, an item's own fields in its motions, the guns' rounds and the bat's heat in their sheets (M287); how skills meet: tags, blocked by, cancels, shared cooldowns, tap and hold, statuses (M288); one sheet for many items: uses, replace, let (M289); where and on what: points, players first, grab, toward, thrown marks, an if for each thing found; telekinesis (M290); sheet tests (.cbtest, cb_sheet test, in CI), Format and mistakes in the Sheet screen, a VS Code grammar (M291); rows a mod publishes for a CbList (the shop's offers written once), version 0 refused, a blast's cover and a shove by momentum (the frag), curves postponed (M292). **Step 6 done** (2026-11-22); what it left: [leftovers](#leftovers-by-area), Sheets and HUDs | yes: the sheet's format settled, with a version |
 | 6.5 | [The sheet compiler, for real](#65-the-sheet-compiler-for-real) | **done** (M293 to M297.6, 2026-11-26 to 29; the owner's playtest 2026-11-29: nothing wrong): from [the step 6 review](docs/step6-review.md); [the plan](docs/step6.5-plan.md), M293 to M297. M293 done: one front end (a sheet read as a tree), version 0 and the converter gone, every rule the same. M294 done: the server compiles every mod's motions from its sheets. M295 done: no limit that shrinks as mods are added (`active` any motion, any number of tags, `every` uncapped). M296 done: one way to say where (`at P attached`), tags declared and checked, `down`, `per second`, `steer`, a field from a param, a HUD reads a motion's cooldown, `item.ruled` derived. M297 built: the shipped sheets on the new words (brawl's `cd_*` fields gone, the bots ask the motions; the guns' numbers once; units; lets); the playtest by hand is the owner's. M297.1 to M297.3: a player's own shot shown at once again; the pistol declares its second use; a sheet a text file again, opened in the script editor (the Sheet tab gone) | yes: 6b makes the sheet compiler the reader for strangers' content |
 | 6b | [Cooked items](#6b-cooked-items) | **its milestones done** (M298 to M306, 2026-11-29 to 2026-12-01: [HISTORY](docs/HISTORY.md), [the plan](docs/step6b-plan.md)): an item is cooked and read by our own reader alone, no Godot loader sees a mod's bytes, what is inside an item is fuzzed; the step closes when the owner says. A HUD list's rows still grow with players (kept as is: a suggested change under [A thousand in one crowd](#a-thousand-in-one-crowd)) | yes: before anyone else's items reach players |
-| 4c | [The slice, continued](#4c-the-slice-continued) | after 6b: what step 4 left, the owner's weapons on the new sheets | yes |
+| 6c | [The sheet language, settled](#6c-the-sheet-language-settled) | **next** (added 2026-12-02): the owner's language review, checked; one spelling per idea, a one-page spec, every sheet converted ([the plan](docs/step6c-plan.md)) | yes: before modders copy the shipped sheets |
+| 4c | [The slice, continued](#4c-the-slice-continued) | after 6c: what step 4 left, the owner's weapons on the new sheets | yes |
 | 4b | [The alpha](#4b-the-alpha) | after 4c: strangers on one official server, official items only | yes, before 9 to 11 |
 | 7 | [Timing from the clip](#7-timing-from-the-clip) | when the slice asks | as far as the slice needs |
 | 8 | [Body parts with priorities](#8-body-parts-with-priorities) | when the slice asks | as far as the slice needs |
@@ -545,9 +546,24 @@ controls).
 - Once no mod content is a Godot pack, nothing a stranger made reaches GDScript, so removing it from
   the shipped game is not needed for content (postponed: [step 0](#0-decisions)).
 
+### 6c. The sheet language, settled
+
+**The plan (2026-12-02): [docs/step6c-plan.md](docs/step6c-plan.md)**, from the owner's
+[language review](https://claude.ai/artifact/4P4SrbH9AEfUTMLWF6Rwzf) and the redesign at the end of
+its chat (to be read into the plan).
+
+**Why**: the review read the 37 shipped sheets without the manual. The design holds; what a reader
+cannot follow is a rule the sheet does not show (most are in the manual, which is long) and the same
+idea spelled several ways (`on` a trigger and a subject, `for` a subject and a time, three ways to
+wait). Modders will copy these sheets and 4c writes the owner's weapons on them: changed now, it is
+37 sheets and a converter.
+
+**Done when** every shipped sheet is version 2, a one-page spec answers the review's questions, and
+the owner's playtest finds nothing changed that was not meant to.
+
 ### 4c. The slice, continued
 
-Step 4 goes on where M281 left it (paused for steps 5, 6 and 6b, 2026-11-21), its outline's rows
+Step 4 goes on where M281 left it (paused for steps 5, 6, 6b and 6c, 2026-11-21), its outline's rows
 not done: teammates not shoved (row 7, if it comes back), the owner's weapons and skills on the new
 sheets (row 8; telekinesis among them), played by hand every week (row 10). Also from step 4: the
 walls restored (each round, and some seconds after a wall's last hit, the rubble cleared: proposed
