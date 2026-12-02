@@ -1,11 +1,4 @@
-[gd_scene format=3]
-
-; Telekinesis (M290): slot 6. Select it; the left button pulls a player to you (or, while the right
-; button holds bodies, throws them), the right button held breaks walls loose 6 m along your look and
-; holds up to 8 loose bodies there. All of it is its sheet's (telekinesis.cbsheet), predicted; the
-; damage of what it throws is the brawl mod's (brawl.tk.struck).
-;   Telekinesis  CbItem   once a press (the left button), its slot's key selects it
-;     Rules      CbRules  telekinesis.cbsheet: Pull, Hold, Throw
+[gd_scene format=3 uid="uid://dbj0g7e6woqni"]
 
 [sub_resource type="SphereShape3D" id="Body"]
 radius = 0.08
@@ -21,18 +14,18 @@ material = SubResource("Mat")
 radius = 0.08
 height = 0.16
 
-[node name="Telekinesis" type="CbItem"]
+[node name="Telekinesis" type="CbItem" unique_id=948014706]
 kind = "brawl.telekinesis"
 display_name = "Telekinesis"
 use = 1
 slot = 6
 mass = 0.5
 
-[node name="Body" type="CollisionShape3D" parent="."]
+[node name="Body" type="CollisionShape3D" parent="." unique_id=200500246]
 shape = SubResource("Body")
 
-[node name="Mesh" type="MeshInstance3D" parent="."]
+[node name="Mesh" type="MeshInstance3D" parent="." unique_id=1887305588]
 mesh = SubResource("Mesh")
 
-[node name="Rules" type="CbRules" parent="."]
+[node name="Rules" type="CbRules" parent="." unique_id=1085873727]
 sheet = "res://prefabs/telekinesis.cbsheet"
