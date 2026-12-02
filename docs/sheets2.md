@@ -38,8 +38,8 @@ reactions                                   # what the viewer sees and hears; ch
 | Who a line acts on | named on the line: `push target along facing by 6 m/s`, `steer owner …`. No default subject |
 | Numbers | a unit on every quantity: `m`, `m/s`, `m/s²`, `s`, `kg`, `°`, `°/s`, `dB`, `hp`; rates `per second`. Counts, fractions and multipliers have none |
 | Words | one word, one meaning ([below](#words)): `at` is always a place, `by` adds, `to` sets |
-| Names | a bare name is this mod's (`rounds` is `gun.rounds`); another mod's is written whole and imported (`from combat: health, dead`) |
-| Events | declared with named fields: `event shot(hit: entity?, at: point)`; a reaction reads `shot.hit`, `if hit is player` |
+| Names | a dot means "inside", as in Luau: `combat.hurt` (a mod's), `target.health` (an entity's field), `Hold.active` (an ability's), `shot.hit` (an event's). A bare name is this mod's or imported (`from combat: health, dead`) |
+| Events | declared with named fields: `event shot(hit: entity?, hit_point: point)`; a reaction reads `shot.hit`, `if hit is player` |
 | A variant | `item Rifle extends Gun`: its `tuning` and `assets` lines replace the base's by name; `replace ability Fire` replaces one whole |
 
 ## A file
@@ -54,7 +54,7 @@ SECTIONS
 |---|---|---|
 | `item NAME` | abilities that come with an item (a weapon, a skill in a slot, a throwable): the sheet of its scene's `CbRules`. A sheet that only others extend is an item too (`item Gun`) | an item's sheet |
 | `player NAME` | abilities every player has (dash, flight): a `CbMotionSet`'s sheet | a motion set's sheet |
-| `common NAME` | what all of a mod's files have in common: its statuses, tags, events, fields on players and the world, inputs. One a mod | declarations repeated in each sheet, or in a reactions sheet |
+| `common NAME` | what several of a mod's files share: its fields on players and the world, inputs, events, tags, statuses, assets, defines and routines. Never an ability, `tuning` or `reactions` (a mistake). One a mod | declarations repeated in each sheet, or in a reactions sheet |
 | `reactions NAME` | the viewer's reactions to a mod's events, not about one item (the hurt flash, the blast's sound) | a `vfx/reactions_*.cbsheet` |
 | `hud NAME` | a HUD scene's lines | a `ui/*_hud.cbsheet` |
 
@@ -62,30 +62,39 @@ SECTIONS
 Right after the kind line come the `from MOD: NAME, …` lines (what it reads of other mods), then its
 sections in this order: `tuning`, `assets`, `state`, `inputs`, `events`, `tags`, `statuses`, `define`s
 and `routine`s, abilities, `reactions`. A `reactions` file has its reactions alone, a `hud` file its
-`control`s alone.
+`control`s alone; a `common` file's sections are all its mod's files' too, without an import.
 
 ## Names
 
+- **A dot means "inside"**, as in Luau: a mod's name (`combat.hurt`, `brawl.tk.struck`), an
+  entity's field (`target.health`), an ability's state (`Hold.active`), an event's field
+  (`shot.hit`), a value a query gives what it found (`b.distance`).
 - A bare name is the file's mod's: in the gun mod `rounds` is `gun.rounds`, `capacity` is
-  `gun.capacity`, `shot` is `gun.shot`. What the mod's C++ reads is the same name.
-- A name may always be written whole (`flight.on`), and must be when its bare form is a word of the
-  language (`on`).
-- Another mod's name is written whole, `combat.health`, and the file says where it comes from:
-  `from combat: health, dead` (a mod's `common` file, or what its C++ declares). Every name a file
-  reads is then known when the file is checked alone.
+  `gun.capacity`. What the mod's C++ reads is the same name. It may always be written whole
+  (`flight.on`), and must be when its bare form is a word of the language (`on`).
+- Another mod's name is written whole, `combat.health`, or imported once and then bare:
+  `from combat: health, dead` (from the mod's `common` file, or what its C++ declares). Every name a
+  file reads is then known when the file is checked alone.
+- **The first word says what a dotted name is**: a mod, a name's first part (`tk` in `tk.pulled`), a
+  local (`owner`, `item`, `holder`, `local`, a query's result, a loop's, an event's field), an
+  ability or an event. A local or an ability named like a mod or a name's first part is a mistake, so
+  `combat.health` and `target.health` never need guessing.
 - The engine's own need no import: inputs `use`, `jump`, `sprint`, `crouch`; values `grounded`,
-  `speed`, `vertical_speed`, `airborne_time`, `linked`, `link_distance`, `local`; events `spawned`,
+  `speed`, `vertical_speed`, `airborne_time`, `linked`, `link_distance`; the viewer's player `local`
+  (`if holder is local`); events `spawned`,
   `destroying`, `jumped`, `landed`, `footstep`, `impact`; items' `expired`.
 - An ability is named by its file: `Hold` in its own file; `brawl.uppercut.Rise` elsewhere (a mod, a
   file, an ability). Its state: `Hold.active`, `Rise.ready`, `Rise.cooldown` (seconds left),
   `Rise.uses`, `Pull.lasts`.
-- An entity's field: `health of target` (`combat.health of target` from another mod). An entity's
-  kind: `target is player`, `target is prop`, `target is bouncy_ball` (a template).
+- An entity's field: `target.health` (imported or the mod's own), or whole: `target.combat.health`.
+  A field that names an entity is one too: `local.pickup.target` (the entity the local player's
+  `pickup.target` names). Bare, a field is the file's own: an item's `state` in an item, its owner's
+  `state of owner`. An entity's kind: `target is player`, `target is prop`, `target is bouncy_ball`
+  (a template).
 - What a query finds or an event names: a `player`, a `body` (an entity that is not a player: a prop,
   an item lying about), an `entity` (either).
-- Paths, one form for each kind: a part of a scene `/` (`holder/Head`, `Model/Barrel`), a property
-  `:` (`modulate:r`), the entity a field names `@` (`local@pickup.target`), a name `.`
-  (`combat.health`), a key's label in a text `{key:slot3}`.
+- Paths, one form for each kind: inside `.` (above), a part of a scene `/` (`holder/Head`,
+  `Model/Barrel`), a property `:` (`modulate:r`), a key's label in a text `{key:slot3}`.
 
 ## Words
 
@@ -101,7 +110,7 @@ searched for it (version 1's `on`, `for`, `replace` and `uses` each had two). Th
 | `for` | a time: `for 0.3 s`; and `for each` | a condition (`wait until C`), who (`as carrier`) |
 | `every` | again and again: `every tick`, `every 0.1 s` | |
 | `on` | when an event happens: `on item.hit`, `starts on landed`, `on start`, `on end` | where state lives (`state of owner`), a place |
-| `of` | whose, or measured from what: `health of target`, `state of owner`, `within 2 m of anchor` | |
+| `of` | whose, or measured from what: `state of owner`, `within 2 m of anchor` | a field (`target.health`) |
 | `if`, `when`, `while`, `until` | only if C; the tick C turns true; as long as C; up to the tick C holds | |
 | `from` | another mod's names: `from combat: hurt` | a place (`between A and B`) |
 
@@ -162,13 +171,13 @@ end point; its fields name them:
 events
     event pulled(target: player)                              # who was pulled
     event struck(target: player)                              # who the thrown body struck
-    event shot(hit: entity?, at: point, end: point)           # hit none on a miss
+    event shot(hit: entity?, muzzle: point, hit_point: point) # hit none on a miss
 ```
 
 A field's kind: `player`, `body`, `entity`, `point`, a whole number with its unit (`hp`), and `?`
 when it may be none. The compiler gives each field one of the event's places (the other entity, the
 number, the point, the end), so nothing on the wire changes. An event a mod's C++ declares keeps the
-places' own names, `actor` (who it is said at), `target`, `value`, `point`, `end`, as its C++ fills
+places' own names, `actor` (who it is said at), `target`, `value`, `point`, `end_point`, as its C++ fills
 them (`item.hit`: the shooter, what was hit, the damage, where). *Version 1: `event`, `event.value`,
 `event.strength`.*
 
@@ -176,6 +185,7 @@ them (`item.hit`: the shooter, what was hit, the damage, where). *Version 1: `ev
 
 `tags attack, punch, guard` and `statuses pulled, stunned`: what abilities are (and are blocked by),
 and the timed flags a player has. In a `common` file, for all the mod's files; in an item, for its own.
+An event's field is never named like a word of the language (`end`, `at`, `on`): a reaction reads it bare.
 
 ### `define` and `routine`
 
@@ -189,7 +199,8 @@ routine shoot
 
 A `define` is an expression or a place, a `routine` lines; both are put in place where they are used,
 with their arguments: a routine by its name as a line (`shoot`), or `do shoot` as an ability's whole
-`do`. Neither is a value kept anywhere. *Version 1: `let`.*
+`do`. Neither is a value kept anywhere. A `common` file's are its mod's files' (a hitbox, a combo's
+lines). *Version 1: `let`.*
 
 ## Abilities
 
@@ -269,7 +280,7 @@ held += bodies in sphere grab_radius at anchor                             # a s
 **A query never decides whether its ability happens (new).** The dash strike is one ability again;
 a miss is the `else` of `if target`. Its cooldown is spent either way.
 
-A set kept across abilities (`state of owner`: `held set of bodies, max 8`) takes what is added until
+A set kept across abilities (a field of a plural type: `held bodies, max 8` in `state of owner`) takes what is added until
 it is full (16 at most); `release held` lets them go with the speed they have; `held is empty`
 (**new**).
 
@@ -316,7 +327,7 @@ reactions
         at Muzzle, attached:  flash
         at Muzzle:            shot_sound
     on item.reach
-        beam tracer between Muzzle and end
+        beam tracer between Muzzle and end_point
     on item.hit if target is player         at point: hit_player
     on item.hit if target is player, seen by holder only      at holder/Head: hit_marker
     while Hold.active                       at anchor: effect tk_orb
@@ -330,7 +341,7 @@ reactions
 | `on EVENT [if C]` | an event said at the item's holder (in an item), or anyone (in a `reactions` file) | `react on EVENT if C` |
 | `while C` | while it holds; what it set is put back, what it made taken away, after | `react while C` |
 | `seen by ROLE only` | only on the screen of the event's ROLE (`holder`, `actor`, `target`, a named field) | `if local` (its subject unsaid) |
-| `at PLACE[, attached]` | where: a part of the item's scene (`Muzzle`), a part of a player (`holder/Head`), an event's point (`point`, `end`, `at`); `attached`: it rides along | `at …` |
+| `at PLACE[, attached]` | where: a part of the item's scene (`Muzzle`), a part of a player (`holder/Head`), an event's point (`point`, `end_point`, a named field); `attached`: it rides along | `at …` |
 | `beam ASSET between PLACE and PLACE` | stretched from the first to the second | `at beam from …` |
 | `after T`, `chance P`, `cooldown T` | later; only so often | the same |
 | `server only` | only on the event the server says, not on one predicted | the same |
@@ -467,7 +478,7 @@ reactions
     on item.use
         at Muzzle, attached:  flash
         at Muzzle:            shot_sound
-    on item.reach                                         beam tracer between Muzzle and end
+    on item.reach                                         beam tracer between Muzzle and end_point
     on item.hit if target is player                       at point: hit_player
     on item.hit if target is not player                   at point: hit_prop
     on item.hit if target is player, seen by holder only  at holder/Head: hit_marker
@@ -496,7 +507,7 @@ tuning
     throw_speed 30 m/s   strike_window 2 s
 
 state of owner
-    held  set of bodies, max grab_max
+    held  bodies, max grab_max            # a set
 
 inputs
     pull_or_throw = use
@@ -597,7 +608,7 @@ from frag: radius, push, break_radius, rubble_seconds
 inputs
     throw = use
 
-define falloff(b) = (distance of b < radius) * (1 - distance of b / radius)    # 1 at the middle, 0 from radius
+define falloff(b) = (b.distance < radius) * (1 - b.distance / radius)    # 1 at the middle, 0 from radius
 
 ability Throwing
     starts when throw pressed
@@ -620,7 +631,7 @@ ability Blast
             push b up by momentum 6 kg * 0.35 * push * falloff(b), max 12 m/s
 ```
 
-`distance of b` is how far b is from the query's middle (the item, here).
+`b.distance` is how far b is from the query's middle (the item, here).
 
 ```
 cbsheet 2
@@ -702,11 +713,11 @@ on combat.killed, seen by target only      flash rgba(0.6, 0, 0, 0.55) for 1.2 s
 | `impulse`, `force`, `steer`, `move`, `apply`, `change` | `push`, `force`, `steer`, `movement`, `give … status`, `=` / `+=` |
 | `speed S` / `strength A` / `top S` | `speed V` / `accel A` / `max V` |
 | `active M`, `ready M`, `cooldown M` | `M.active`, `M.ready`, `M.cooldown` |
-| `combat.health of target` | the same |
+| `combat.health of target`, `local@pickup.target` | `target.combat.health` (or `target.health`, imported), `local.pickup.target` |
 | `react on E if C` / `react while C`, a reactions sheet | `reactions`: `on E if C` / `while C`, a `reactions` file |
 | `as actor`, `as target`, `if local` | the event's fields by name; `seen by ROLE only` |
 | `event.value`, `event.strength` | the event's fields by name |
-| `at beam from PATH` | `beam ASSET between PATH and end` |
+| `at beam from PATH`, `at end` | `beam ASSET between PATH and end_point`, `at end_point` |
 | `play PATH A off B` | `play PATH A else B` |
 | `server only`, `predict A as E` | `server only`, `predict E when C` |
 | `hud PATH`, two `text … if` lines | `control PATH`, `text … if … else …` |
@@ -733,17 +744,18 @@ Choices made in writing this, any of which can go another way:
 
 1. **A skill is an `item`** (the chat said `skill`): to the engine a skill is an item in a slot, and two
    words for one thing is what the review counted against version 1.
-2. **`common NAME` files** hold a mod's shared names; its other files see them without an import.
-   Another mod's names need `from MOD: …`.
+2. **`common NAME` files** hold what several of a mod's files share (fields, inputs, events, tags,
+   statuses, assets, defines, routines; never abilities); its other files see them without an import.
+   Another mod's names need `from MOD: …` or to be written whole.
 3. **`starts on EVENT`** is a third way to start (the chat had two): the dash strike's second half and
    the frag's blast start on an event, which a condition (`when`) would miss when it is said twice in a
    row.
 4. **`wait until X or T` goes on either way**: version 1's `within` + `timeout` ended the motion after a
    missed strike; now the motion waits for its next step (the sword's `done`) as after a strike.
 5. **`every T` acts at once**, then every T (as today; the chat wrote it out: `first one now`).
-6. **Field access stays `health of target`** (the chat wrote `target.health`): dotted names are
-   already a mod's (`combat.health`), and `combat.health of target` reads without guessing which dot
-   is which.
+6. **Fields are dotted, `target.health`** (the owner's choice, 2026-12-02: Luau's way, and the chat's).
+   A dot means "inside" everywhere (`Hold.active` and `shot.hit` already were); the first word says
+   whether it is a mod, and nothing may be named like one.
 7. **The events a mod's C++ declares keep their names and places** (`item.use`, `item.hit`'s
    `actor`, `target`, `value`): no mod's C++ changes in 6c. Named fields are for events a sheet
    declares; giving the C++'s names too is a later, small change to each declaration.
