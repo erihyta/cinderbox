@@ -113,6 +113,7 @@ searched for it (version 1's `on`, `for`, `replace` and `uses` each had two). Th
 | `of` | whose, or measured from what: `state of owner`, `within 2 m of anchor` | a field (`target.health`) |
 | `if`, `when`, `while`, `until` | only if C; the tick C turns true; as long as C; up to the tick C holds | |
 | `from` | another mod's names: `from combat: hurt` | a place (`between A and B`) |
+| `?`, `none` | may hold nothing (`body?`); the nothing it holds (`grabbed = none`) | an empty set (`held is empty`) |
 
 **A physical line says whether it adds or sets.** `by` adds to what the body had; `to` sets it.
 `launch` and `throw` set the speed it leaves with; `force` adds an acceleration every tick; `steer`
@@ -145,7 +146,17 @@ name a file in place (`sound tk_pull, range 40 m`).
 ### `state`
 
 Fields, each with a type and a start: `rounds int = capacity`, `reloading bool = false`,
-`reload_left timer` (a number that counts down to 0 by itself, a second a second). Whose they are:
+`reload_left timer`.
+
+| Type | Holds | Starts |
+|---|---|---|
+| `int`, `float`, `bool` | a number, yes or no | `0`, `false`, or `= VALUE` |
+| `timer` | a number that counts down to 0 by itself, a second a second | `0` |
+| `player?`, `body?`, `entity?` | **one, or none** (**new** in a sheet; the C++'s `pickup.target` is one) | `none` |
+| `players`, `bodies`, `entities` `, max N` | **a set**: none or more, at most N (16) (**new**) | empty |
+
+An entity's field becomes `none` (and a set loses it) when the entity goes: a prop broken, a player
+gone. A singular without `?` is a mistake: nothing can be in it at the start. Whose they are:
 
 | Line | Whose | Version 1 |
 |---|---|---|
@@ -280,9 +291,14 @@ held += bodies in sphere grab_radius at anchor                             # a s
 **A query never decides whether its ability happens (new).** The dash strike is one ability again;
 a miss is the `else` of `if target`. Its cooldown is spent either way.
 
-A set kept across abilities (a field of a plural type: `held bodies, max 8` in `state of owner`) takes what is added until
-it is full (16 at most); `release held` lets them go with the speed they have; `held is empty`
-(**new**).
+**One, or none.** A query's `first` gives a `player?` (or `body?`, `entity?`), like a field of that
+type: `grabbed = first body along aim, within reach` keeps it. Both are tested the same way:
+`if grabbed`, `if not grabbed`; `grabbed = none` empties it. A line acting on none does nothing, and a
+field read through none is that field's start value: the simulation never stops on it.
+
+A set kept across abilities (a field of a plural type: `held bodies, max 8` in `state of owner`)
+takes what is added until it is full; `held -= b` takes one out; `release held` empties it (what it
+held keeps the speed it has); `held is empty` (**new**).
 
 ### Places and directions
 
@@ -315,7 +331,7 @@ Every line says whom it acts on.
 | `break level within R of PLACE, speed V, gone after T` | breakable walls near a place lose their pieces, which fly off at V | `break radius R speed V seconds T` |
 | `link with hook, reel V [, alone]` | a rope to what the line holds | `link reel V alone` |
 | `give WHO status S for T` | a timed status | `apply S for T on WHO` |
-| `release SET`, `remove item` | let go; the item takes itself away | `remove self` |
+| `release SET`, `X = none`, `remove item` | a set emptied; one made none; the item takes itself away | `remove self` |
 
 ## `reactions`
 
@@ -558,6 +574,24 @@ reactions
 Throw takes what Hold holds, and Hold does not take it back (the review's bug); the brawl mod's C++
 hears `tk.struck` and hurts, as today.
 
+One and a set side by side, as the physics gun (M313) will keep them:
+
+```
+state
+    grabbed  body?                          # what it holds: one, or none
+state of owner
+    frozen   bodies, max 16                 # what its player froze: kept when the gun is dropped
+
+ability Grab
+    runs while use held
+    on start
+        grabbed = first body along aim, within reach
+    every tick
+        steer grabbed toward goal, speed follow_speed, accel follow_accel   # nothing when none
+    on end
+        grabbed = none
+```
+
 ```
 cbsheet 2
 item Fist
@@ -768,3 +802,6 @@ Choices made in writing this, any of which can go another way:
     every kind of file holds abilities), `common` (not `mod`: every file is a mod's; not `shared`: a
     field's `shared` is taken), `reactions` (not `look`: the engine's look is an item's cooked
     drawing, and the aim was `look` too), `predict` and `server only` kept from version 1.
+11. **One, or none, is `?`** (`grabbed body?`), as Luau writes an optional type (`Part?`), and as an
+    event's field already was; the nothing is `none` (Luau says `nil`: `none` reads right to whoever
+    does not know Luau). A set is a plural type and is empty, never none.
