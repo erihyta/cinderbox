@@ -246,26 +246,25 @@ simulation agrees on). Players cannot be grabbed (who controls one while held is
 | HUDs | `hud` blocks | not in the chat: a `hud` section, `text … else …` |
 | a physics gun's freeze, turn, mouse, wheel | none | the engine: the review's four changes |
 
-## 4. The choice
+## 4. The choice (decided by the owner, 2026-12-02)
 
-| # | Decision | Options | Recommendation |
-|---|---|---|---|
-| D1 | The language | **A**: today's, with the review's fixes (§2) · **B**: the chat's, as version 2, compiled to today's rules | **B**: it carries nearly every fix of §2 in its shape (one place per kind, two ways to start, named results, time as a step, units, named event fields, `from brawl`), and most of it is the front end, which lowers to the rules the simulation and the game run today |
-| D2 | `server` in a sheet | in 6c · later, with [step 10](../ROADMAP.md#10-server-rules-in-luau) (rules without a compiler) | **later**: 6c keeps the line at events (the review called it a strength); the mod's C++ hears them. A sheet's `server` section then calls what step 10 decides |
-| D3 | `as the shooter saw it` | in 6c · later | **later**: the gun's hit test stays the mod's (lag compensated in C++) |
-| D4 | The physics gun | the last milestone of 6c · 4c · later | **the last of 6c**: the language's test, as the review set it; its four engine changes with it |
-| D5 | Converting the 37 sheets | a converter · by hand | **by hand** (the shapes differ too much for a converter worth keeping); version 1 goes once all are converted |
-| D6 | The review's §1 bugs (the throw, the rifle's hit by damage, the uppercut's `until`) | fixed in version 1 now · in the conversion | **in the conversion**: each sheet is rewritten anyway |
+| # | Decision | Decided |
+|---|---|---|
+| D1 | The language | **the chat's, as version 2**, compiled to today's rules (not the review's fixes on today's spelling) |
+| D2 | `server` in a sheet | **no**: a sheet has no server section; the line stays at events, which the mod's C++ hears |
+| D3 | `as the shooter saw it` (lag compensation in a sheet's ray) | **no**: the gun's hit test stays the mod's C++ |
+| D4 | The physics gun | **the last milestone of 6c** |
+| D5 | Converting the sheets | **by hand**; version 1 goes once all are converted |
+| D6 | The review's bugs (the throw, the rifle's hit by damage, the uppercut's `until`) | **fixed in the conversion** |
 
 ## 5. Milestones
 
 Numbers follow M308. Each: the golden files and every check passing, the manual and the editor's
-words (completions, colours, the VS Code grammar) with it. Written for B; A would be the review's §2
-in three milestones instead.
+words (completions, colours, the VS Code grammar) with it.
 
 | # | Milestone | What | Done when |
 |---|---|---|---|
-| M309 | **Version 2, specified** | the chat's language made whole: every construct of version 1 given its place (motion sets, world reactions, HUDs, a mod's names, statuses, tags, grabs, links, items' own motions), on one page with a table from version 1; the owner reads it before anything is built | every one of the 37 sheets can be written in it on paper |
+| M309 (**written** 2026-12-02: [sheets2.md](sheets2.md); the owner reads it) | **Version 2, specified** | the chat's language made whole: every construct of version 1 given its place (motion sets, world reactions, HUDs, a mod's names, statuses, tags, grabs, links, items' own motions), on one page with a table from version 1; the owner reads it before anything is built | every one of the 37 sheets can be written in it on paper |
 | M310 | **The front end** | `cbsheet 2` read to today's rules: sections, abilities, `extends`, routines and defines, `look` and `hud`; `cb_sheet check`, the cook, the editor's marks and completions for it | a version 2 sheet beside its version 1 compiles to the same rules (the golden files) |
 | M311 | **What it needs of the simulation** | a query's named result and a miss as `if`; a set of bodies kept across abilities; `on end`; `start` and `stop … until`; events with named fields (the wire too) | the telekinesis written as in §3 plays as it is meant to (the throw takes what Hold held) |
 | M312 | **Every sheet in version 2** | the 37 sheets rewritten by hand, §1's bugs fixed on the way; version 1 removed | no version 1 sheet ships; the owner's playtest finds nothing changed that was not meant to |
