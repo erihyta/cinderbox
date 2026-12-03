@@ -1,36 +1,59 @@
 cinderbox_motions	3
 motion	Pull
 when	event	brawl.telekinesis.used
-if	( not motion.Hold )
+if	( (brawl.tk.held.1 == 0 and brawl.tk.held.2 == 0 and brawl.tk.held.3 == 0 and brawl.tk.held.4 == 0 and brawl.tk.held.5 == 0 and brawl.tk.held.6 == 0 and brawl.tk.held.7 == 0 and brawl.tk.held.8 == 0) )
 cooldown	4
 tags	attack
 blocked	guard	pulled
-duration	0.6
+entities	brawl.tk.held.1	brawl.tk.held.2	brawl.tk.held.3	brawl.tk.held.4	brawl.tk.held.5	brawl.tk.held.6	brawl.tk.held.7	brawl.tk.held.8
 probe	18	0
+probe_optional
 holds	players
 probe_shape	0.4	0	0	0
 hold_emit	brawl.tk.pulled
 hold_apply	pulled	0.6
 force	hit	move	velocity	60	14	0	0
+for	0.6
 toward	owner
 motion	Hold
 when	while
 if	( held.use2 ) and ( brawl.telekinesis )
 blocked	pulled
+entities	brawl.tk.held.1	brawl.tk.held.2	brawl.tk.held.3	brawl.tk.held.4	brawl.tk.held.5	brawl.tk.held.6	brawl.tk.held.7	brawl.tk.held.8
+force	@*brawl.tk.held	move	velocity	40	12	0	0
+toward	look	6
+every	tick
 break	2	2	0	look	6
-find	bodies	0	8	facing	grab
+find	bodies	0	16	facing
 point	look	6
 shape	3	0	0	0
-force	found	move	velocity	40	12	0	0
-toward	look	6
+keep	brawl.tk.held
 endfind
+atend
+change	brawl.tk.held.1	=	0
+change	brawl.tk.held.2	=	0
+change	brawl.tk.held.3	=	0
+change	brawl.tk.held.4	=	0
+change	brawl.tk.held.5	=	0
+change	brawl.tk.held.6	=	0
+change	brawl.tk.held.7	=	0
+change	brawl.tk.held.8	=	0
 motion	Throw
 when	event	brawl.telekinesis.used
-if	( motion.Hold )
+if	( (brawl.tk.held.1 != 0 or brawl.tk.held.2 != 0 or brawl.tk.held.3 != 0 or brawl.tk.held.4 != 0 or brawl.tk.held.5 != 0 or brawl.tk.held.6 != 0 or brawl.tk.held.7 != 0 or brawl.tk.held.8 != 0) )
 tags	attack
-find	bodies	0	8	facing
-point	look	6
-shape	3	0	0	0
+blocked	guard	pulled
+entities	brawl.tk.held.1	brawl.tk.held.2	brawl.tk.held.3	brawl.tk.held.4	brawl.tk.held.5	brawl.tk.held.6	brawl.tk.held.7	brawl.tk.held.8
+findset	brawl.tk.held
 impulse	found	30	look	none
 marks	brawl.tk.struck	2
 endfind
+change	brawl.tk.held.1	=	0
+change	brawl.tk.held.2	=	0
+change	brawl.tk.held.3	=	0
+change	brawl.tk.held.4	=	0
+change	brawl.tk.held.5	=	0
+change	brawl.tk.held.6	=	0
+change	brawl.tk.held.7	=	0
+change	brawl.tk.held.8	=	0
+stop	Hold	pressed.use2

@@ -2559,6 +2559,7 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 						one.stowed = held->stowed != 0;
 						one.board = GetBoard( carried );
 						one.board.values.resize( m_config.fields );
+						one.changed = ForgetGone( one.board );
 						for ( uint16_t timer : m_motions->entityTimers )
 						{
 							const float left = size_t( timer ) < one.board.values.size() ? BoardToFloat( one.board.values[timer] ) : 0.0f;
@@ -2573,8 +2574,9 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 					}
 				}
 				Blackboard board = GetBoard( e );
-				// Its timers count down first (M287: a field "timer", a second a second, to 0).
-				bool timersRan = false;
+				// Its timers count down first (M287: a field "timer", a second a second, to 0), and a field
+				// naming an entity that is gone is emptied.
+				bool timersRan = ForgetGone( board );
 				for ( uint16_t timer : m_motions->entityTimers )
 				{
 					if ( size_t( timer ) < board.values.size() )
@@ -5647,6 +5649,8 @@ Simulation::MotionEnd Simulation::ResolveEnd( flecs::entity self, const Transfor
 			break;
 		case MotionTarget::Kind::Found:
 			break; // (a find's: RunFind)
+		case MotionTarget::Kind::Set:
+			break; // (each of a set's: ApplyMotionEffects)
 		case MotionTarget::Kind::Hit:
 		{
 			b3Vec3 at = {};
@@ -6391,15 +6395,50 @@ void Simulation::ActOnFound( flecs::entity e, Character& c, const Transform& t, 
 			}
 		}
 	}
-	// The owner's fields, once for each thing found; and its item's (M287).
+	// The owner's fields, once for each thing found; and its item's (M287). What it found kept in a set
+	// of the owner's, or taken out of it.
 	bool anyChange = false;
 	for ( const MotionFind::Change& change : find.changes )
 	{
 		anyChange = anyChange || OnlyHolds( bits, change.only );
 	}
+	for ( const MotionFind::Keep& keep : find.keeps )
+	{
+		anyChange = anyChange || ( keep.set >= 0 && OnlyHolds( bits, keep.only ) );
+	}
 	if ( anyChange )
 	{
 		Blackboard board = GetBoard( e );
+		board.values.resize( m_config.fields );
+		for ( const MotionFind::Keep& keep : find.keeps )
+		{
+			if ( keep.set < 0 || size_t( keep.set ) >= m.sets.size() || OnlyHolds( bits, keep.only ) == false || target.netId == 0 )
+			{
+				continue;
+			}
+			const std::vector<uint16_t>& fields = m.sets[size_t( keep.set )];
+			bool has = false;
+			for ( uint16_t field : fields )
+			{
+				const bool it = field < board.values.size() && uint32_t( board.values[field] ) == target.netId;
+				has = has || it;
+				if ( it && keep.add == false )
+				{
+					board.values[field] = 0;
+				}
+			}
+			if ( keep.add && has == false && Threw( e, target.netId ) == false )
+			{
+				for ( uint16_t field : fields )
+				{
+					if ( field < board.values.size() && board.values[field] == 0 )
+					{
+						board.values[field] = int32_t( target.netId );
+						break;
+					}
+				}
+			}
+		}
 		flecs::entity item = MotionItemOf( selfId, m );
 		Blackboard itemBoard = item.is_valid() ? GetBoard( item ) : Blackboard{};
 		itemBoard.values.resize( m_config.fields );
@@ -6461,15 +6500,40 @@ void Simulation::ActOnFound( flecs::entity e, Character& c, const Transform& t, 
 }
 
 void Simulation::RunFind( flecs::entity e, Character& c, const Transform& t, const PlayerInput& in, const Motion& m, const MotionFind& find,
-						  const MotionEnd& self, const MotionEnd& hit, const AnimGraphInputs& motionValues, uint32_t sayer )
+						  const MotionEnd& self, const MotionEnd& hit, const AnimGraphInputs& motionValues, uint32_t sayer, const Blackboard* board )
 {
 	sayer = sayer != 0 ? sayer : e.get<NetId>().value;
+	std::vector<Found> targets;
+	if ( find.fromSet >= 0 || find.pieces.empty() )
+	{
+		// What a set of the player's holds (as the tick found it), in the order of its fields.
+		const Blackboard own = board != nullptr ? *board : GetBoard( e );
+		for ( uint16_t field : find.fromSet >= 0 && size_t( find.fromSet ) < m.sets.size() ? m.sets[size_t( find.fromSet )] : std::vector<uint16_t>() )
+		{
+			const uint32_t netId = field < own.values.size() ? uint32_t( own.values[field] ) : 0u;
+			Found f;
+			f.netId = netId;
+			f.end = netId != 0 ? EndOf( e, t, FindEntity( netId ) ) : MotionEnd{};
+			const bool player = f.end.kind == MotionEnd::Kind::Player;
+			if ( ( player == false && f.end.kind != MotionEnd::Kind::Body ) || ( player && ( find.who & kProbeHoldsPlayers ) == 0 ) ||
+				 ( player == false && ( find.who & kProbeHoldsBodies ) == 0 ) )
+			{
+				continue;
+			}
+			f.distance = b3Distance( f.end.point, t.position );
+			targets.push_back( f );
+		}
+		for ( const Found& target : targets )
+		{
+			ActOnFound( e, c, t, in, m, find, self, hit, motionValues, sayer, target, t.position );
+		}
+		return;
+	}
 	FindPlace where;
 	if ( PlaceOfFind( e, c, t, in, m, find, motionValues, where ) == false )
 	{
 		return; // (at where a cast holds: it holds nothing)
 	}
-	std::vector<Found> targets;
 	FindAll( e, t, find, where, targets );
 	for ( const Found& target : targets )
 	{
@@ -6666,6 +6730,33 @@ void Simulation::ApplyForce( const Motion& m, const MotionEffect& effect, const 
 			PushEnd( other, c, b3MulSV( -change * target.mass / other.mass, direction ) );
 		}
 	}
+}
+
+bool Simulation::ForgetGone( Blackboard& board ) const
+{
+	bool any = false;
+	for ( uint16_t slot : m_motions ? m_motions->entitySlots : std::vector<uint16_t>() )
+	{
+		if ( slot < board.values.size() && board.values[slot] != 0 && FindEntity( uint32_t( board.values[slot] ) ).is_valid() == false )
+		{
+			board.values[slot] = 0;
+			any = true;
+		}
+	}
+	return any;
+}
+
+bool Simulation::Threw( flecs::entity e, uint32_t body ) const
+{
+	const ThrownMarks* thrown = e.try_get<ThrownMarks>();
+	for ( int k = 0; thrown != nullptr && k < kThrownMarks; ++k )
+	{
+		if ( thrown->list[k].body == body && thrown->list[k].untilTick > m_globals.tick )
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 void Simulation::MarkThrown( flecs::entity e, uint32_t body, const MotionEffect& effect )
@@ -7112,7 +7203,7 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 		bool still = false;
 		for ( const MotionActive& on : active )
 		{
-			still = still || ( on.index == grab->motion && state.slots[on.index].step == grab->step );
+			still = still || ( on.ending == false && on.index == grab->motion && state.slots[on.index].step == grab->step );
 		}
 		if ( still == false )
 		{
@@ -7125,11 +7216,17 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 	{
 		const Motion& m = m_motions->list[on.index];
 		const MotionSlot slot = state.slots[on.index];
-		// What the motion's probe holds on to: its effects wait for it to take hold.
+		// Stopped this tick by a motion after it: what it was to do this tick, it does not.
+		if ( on.ending == false && on.started == false && ( slot.flags & kSlotHalted ) != 0 && slot.untilTick <= m_globals.tick )
+		{
+			continue;
+		}
+		// What the motion's probe holds on to: its effects wait for it to take hold (an optional one's
+		// act at once, those on what it holds when it does).
 		const MotionHold* found = e.try_get<MotionHold>();
 		MotionHold hold = found != nullptr ? *found : MotionHold{};
 		const bool holds = hold.on != 0 && hold.motion == on.index && hold.missed == 0;
-		if ( m.probe && ( holds == false || m_globals.tick < hold.holdTick ) )
+		if ( m.probe && m.probeOptional == false && ( holds == false || m_globals.tick < hold.holdTick ) )
 		{
 			continue;
 		}
@@ -7163,7 +7260,7 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 		{
 			continue;
 		}
-		if ( on.started )
+		if ( on.started && on.ending == false )
 		{
 			KeepMoveValues( e, on.index, m.steps[slot.step], slot, values );
 		}
@@ -7176,7 +7273,32 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 			{
 				continue;
 			}
-			const MotionEnd target = ResolveEnd( e, t, effect.target, holds ? &hold : nullptr, board );
+			// A force that lasts some seconds from when its step starts: then no more.
+			if ( effect.kind == MotionEffect::Kind::Force && effect.seconds > 0.0f &&
+				 m_globals.tick - std::min( m_globals.tick, MotionStepStart( slot ) ) >= uint32_t( effect.seconds * float( m_config.tickRate ) + 0.5f ) )
+			{
+				continue;
+			}
+			// On every entity of a set (as the tick found it), or on one end.
+			std::vector<MotionEnd> ends;
+			if ( effect.target.kind == MotionTarget::Kind::Set )
+			{
+				for ( uint16_t field : effect.target.known && effect.target.slot < m.sets.size() ? m.sets[effect.target.slot] : std::vector<uint16_t>() )
+				{
+					const uint32_t netId = field < board.values.size() ? uint32_t( board.values[field] ) : 0u;
+					const MotionEnd member = netId != 0 ? EndOf( e, t, FindEntity( netId ) ) : MotionEnd{};
+					if ( member.kind == MotionEnd::Kind::Player || member.kind == MotionEnd::Kind::Body )
+					{
+						ends.push_back( member );
+					}
+				}
+			}
+			else
+			{
+				ends.push_back( ResolveEnd( e, t, effect.target, holds ? &hold : nullptr, board ) );
+			}
+			for ( const MotionEnd& target : ends )
+			{
 			if ( target.kind == MotionEnd::Kind::None )
 			{
 				continue;
@@ -7319,9 +7441,9 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 					PushEnd( target, c, b3MulSV( -impulse * theirs, toward ) );
 				}
 			}
+			}
 		}
 		};
-		runEffects( m.steps[slot.step].effects, on.started );
 		// Its step's walls and finds, when the step starts; its repeat's, each time it happens.
 		auto runOnce = [&]( const MotionStep& step ) {
 			RunBreaks( m, step, slot, t.position, values, e, &in );
@@ -7329,10 +7451,18 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 			{
 				if ( find.grab == false && MotionGuardHolds( slot, find.guard ) )
 				{
-					RunFind( e, c, t, in, m, find, self, hit, values, 0 );
+					RunFind( e, c, t, in, m, find, self, hit, values, 0, &board );
 				}
 			}
 		};
+		// What it does when it ends: once.
+		if ( on.ending )
+		{
+			runEffects( m.onEnd.effects, true );
+			runOnce( m.onEnd );
+			continue;
+		}
+		runEffects( m.steps[slot.step].effects, on.started );
 		if ( on.started )
 		{
 			runOnce( m.steps[slot.step] );

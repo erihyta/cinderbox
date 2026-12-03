@@ -36,5 +36,5 @@ ability Finisher
 ability ComboOver
 	runs while combo_left <= 0 and combo > 0
 	as carrier
-	every tick
+	on start
 		combo = 0

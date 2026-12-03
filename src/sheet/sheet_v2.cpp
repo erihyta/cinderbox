@@ -464,6 +464,10 @@ struct FieldDecl
 	std::string name, whole, type, where, start;
 	bool shared = false, privately = false;
 	int line = 0;
+	// An entity (player?, body?, entity?: one, or none), or a set of them (players, bodies, entities,
+	// max N: its fields WHOLE.1 to WHOLE.N), each a whole number holding a NetId.
+	std::string holds; // player, body, entity; "": a value
+	int count = 0;	   // a set's most; 0: one, or none
 };
 
 struct Input
@@ -505,6 +509,7 @@ struct Ctx
 		Reaction,
 		Predict,
 		Hud,
+		Cast, // under a let's if (or while): what its line holds is `loop`
 	};
 	In in = In::Ability;
 	std::string loop;		// in a for each: its name
@@ -562,6 +567,13 @@ private:
 	void Ability( const AbilityRef& a );
 	void Steps( const std::vector<Node>& nodes, int depth, const Ctx& ctx );
 	void ForEach( const Node& node, int depth, const Ctx& ctx );
+	bool QueryFind( std::string query, int at, std::string& find );
+	void Let( const std::vector<Node>& nodes, size_t& k, int depth, const Ctx& ctx );
+	const FieldDecl* SetOf( const std::string& name ) const;
+	const FieldDecl* EntityFieldOf( const std::string& name ) const;
+	std::string EntitiesLine() const;
+	int PartOf( const Node& node ) const;
+	int m_part = 0; // in a runs while ability's every tick: 1 its lasting lines, 2 its once lines; 0 all
 	void Act( const Node& node, int depth, const Ctx& ctx );
 	void Reaction( const Node& node );
 	void Predict( const Node& node, const std::string& head, const Strings& parts );
@@ -970,9 +982,55 @@ void Reader::Section( const File& file, const Node& node )
 			one.where = where;
 			one.name = f[0].text;
 			bool ok = f.size() >= 2 && IsDotted( one.name );
-			if ( ok && ( EndsWith( f[1].text, "?" ) || f[1].text == "players" || f[1].text == "bodies" || f[1].text == "entities" ) )
+			const std::string type = f.size() >= 2 ? f[1].text : std::string();
+			if ( ok && ( type == "player" || type == "body" || type == "entity" ) )
 			{
-				Fail( one.line, "a field that holds an entity, or a set of them: not yet (the simulation does not keep them yet)" );
+				Fail( one.line, "one entity, or none, is " + type + "? (it starts none: nothing can be in it then)" );
+				continue;
+			}
+			if ( ok && ( EndsWith( type, "?" ) || type == "players" || type == "bodies" || type == "entities" || type == "players," || type == "bodies," ||
+						 type == "entities," ) )
+			{
+				// NAME player?|body?|entity?, or NAME players|bodies|entities, max N
+				const std::string what = EndsWith( type, "," ) ? type.substr( 0, type.size() - 1 ) : type;
+				one.holds = EndsWith( what, "?" ) ? what.substr( 0, what.size() - 1 ) : what == "players" ? "player" : what == "bodies" ? "body" : "entity";
+				one.type = "int";
+				const Strings parts = CommaParts( From( line.line.code, WordsOf( line.line.code ), 1 ) );
+				const bool set = EndsWith( what, "?" ) == false;
+				const bool holdsOk = one.holds == "player" || one.holds == "body" || one.holds == "entity";
+				if ( set && parts.size() == 2 && BeginsWith( parts[1], "max " ) )
+				{
+					const std::string most = Strip( parts[1].substr( 4 ) );
+					const Tuned* t = TunedOf( most );
+					const std::string number = t != nullptr ? t->number : most;
+					one.count = IsValidInt( number ) ? int( ToInt( number ) ) : 0;
+				}
+				if ( holdsOk == false || ( set && ( one.count < 1 || one.count > 16 ) ) || ( set == false && parts.size() != 1 ) )
+				{
+					Fail( one.line, set ? "NAME players|bodies|entities, max N: a set, at most N (1 to 16; a number, or a tuning name)"
+										: "NAME player?|body?|entity?: one, or none" );
+					continue;
+				}
+				if ( where != "player" )
+				{
+					Fail( one.line, "an entity, or a set of them, is its owner's for now (state of owner)" );
+					continue;
+				}
+				if ( IsWord( one.name ) )
+				{
+					Fail( one.line, "\"" + one.name + "\" is a word of the language: write it whole (" + m_mod + "." + one.name + ")" );
+					continue;
+				}
+				one.whole = DeclaredWhole( one.name );
+				auto it = std::find_if( m_fields.begin(), m_fields.end(), [&]( const FieldDecl& x ) { return x.whole == one.whole; } );
+				if ( it != m_fields.end() )
+				{
+					*it = one;
+				}
+				else
+				{
+					m_fields.push_back( one );
+				}
 				continue;
 			}
 			ok = ok && ( f[1].text == "int" || f[1].text == "float" || f[1].text == "bool" || f[1].text == "timer" );
@@ -1278,6 +1336,70 @@ const Input* Reader::InputOf( const std::string& name ) const
 	return nullptr;
 }
 
+const FieldDecl* Reader::SetOf( const std::string& name ) const
+{
+	for ( const FieldDecl& f : m_fields )
+	{
+		if ( f.count > 0 && ( f.name == name || f.whole == name ) )
+		{
+			return &f;
+		}
+	}
+	return nullptr;
+}
+
+const FieldDecl* Reader::EntityFieldOf( const std::string& name ) const
+{
+	for ( const FieldDecl& f : m_fields )
+	{
+		if ( f.holds.empty() == false && f.count == 0 && ( f.name == name || f.whole == name ) )
+		{
+			return &f;
+		}
+	}
+	return nullptr;
+}
+
+// The fields of the sheet that keep entities: emptied when theirs is gone (each ability says them).
+std::string Reader::EntitiesLine() const
+{
+	std::string out;
+	for ( const FieldDecl& f : m_fields )
+	{
+		for ( int k = 1; k <= f.count; ++k )
+		{
+			out += ( out.empty() ? "" : ", " ) + f.whole + "." + std::to_string( k );
+		}
+		if ( f.holds.empty() == false && f.count == 0 )
+		{
+			out += ( out.empty() ? "" : ", " ) + f.whole;
+		}
+	}
+	return out.empty() ? out : "entities " + out;
+}
+
+// Whether a line of a runs while ability lasts (1: it acts every tick at the motion's level: a steer, a
+// force, a movement, a link, a change per second) or happens once (2: every tick, after every tick);
+// an if or an else, what its lines are (both: 3).
+int Reader::PartOf( const Node& node ) const
+{
+	const std::string verb = node.Verb();
+	if ( verb == "if" || verb == "else" )
+	{
+		int out = 0;
+		for ( const Node& one : node.under )
+		{
+			out |= PartOf( one );
+		}
+		return out;
+	}
+	if ( verb == "steer" || verb == "force" || verb == "movement" || verb == "link" || EndsWith( node.line.code, " per second" ) )
+	{
+		return 1;
+	}
+	return 2;
+}
+
 bool Reader::IsAbility( const std::string& name ) const
 {
 	return std::any_of( m_abilities.begin(), m_abilities.end(), [&]( const AbilityRef& a ) { return a.name == name; } );
@@ -1527,7 +1649,20 @@ std::string Reader::Expr( const std::string& text, const Ctx& ctx, int line )
 				out += id;
 				continue;
 			}
-			if ( ctx.in == Ctx::In::Find && id == ctx.loop )
+			if ( what == "empty" && SetOf( id ) != nullptr )
+			{
+				// Every field of the set 0 (or one not 0).
+				const FieldDecl* set = SetOf( id );
+				std::string all;
+				for ( int f = 1; f <= set->count; ++f )
+				{
+					all += ( f > 1 ? ( negated ? " or " : " and " ) : "" ) + set->whole + "." + std::to_string( f ) + ( negated ? " != 0" : " == 0" );
+				}
+				out += "(" + all + ")";
+				i = k;
+				continue;
+			}
+			if ( ( ctx.in == Ctx::In::Find || ctx.in == Ctx::In::Cast ) && id == ctx.loop )
 			{
 				if ( what != "player" )
 				{
@@ -1566,7 +1701,11 @@ std::string Reader::NameIn( const std::string& id, const Ctx& ctx, int line )
 	}
 	if ( id == "none" )
 	{
-		Fail( line, "none: not yet (a field that holds an entity)" );
+		return "0"; // (a field that holds an entity: none)
+	}
+	if ( SetOf( id ) != nullptr )
+	{
+		Fail( line, id + " is a set: read as " + id + " is empty (or is not empty), gone through with for each" );
 		return "0";
 	}
 	const Strings parts = Split( id, "." );
@@ -1579,7 +1718,7 @@ std::string Reader::NameIn( const std::string& id, const Ctx& ctx, int line )
 		{
 			return "event." + id;
 		}
-		if ( ctx.in == Ctx::In::Find && id == ctx.loop )
+		if ( ( ctx.in == Ctx::In::Find || ctx.in == Ctx::In::Cast ) && id == ctx.loop )
 		{
 			Fail( line, id + " alone is no value: " + id + ".FIELD, " + id + ".distance, or " + id + " is player" );
 			return "0";
@@ -1618,9 +1757,9 @@ std::string Reader::NameIn( const std::string& id, const Ctx& ctx, int line )
 		}
 		return parts.back() + " " + ability;
 	}
-	if ( ctx.in == Ctx::In::Find && first == ctx.loop )
+	if ( ( ctx.in == Ctx::In::Find || ctx.in == Ctx::In::Cast ) && first == ctx.loop )
 	{
-		if ( rest == "distance" || rest == "reach" )
+		if ( ( rest == "distance" || rest == "reach" ) && ctx.in == Ctx::In::Find )
 		{
 			return rest;
 		}
@@ -1717,6 +1856,8 @@ void Reader::Ability( const AbilityRef& a )
 	Strings settings;
 	const Node* steps = nullptr; // do, every tick or every T
 	std::string stepsKind;
+	const Node* onStart = nullptr; // (a runs while ability's)
+	const Node* onEnd = nullptr;
 	Ctx ctx;
 	for ( const Node& line : node.under )
 	{
@@ -1949,14 +2090,13 @@ void Reader::Ability( const AbilityRef& a )
 		}
 		if ( verb == "on" && w.size() == 2 && ( w[1].text == "start" || w[1].text == "end" ) )
 		{
-			Fail( at, "on " + w[1].text + ": not yet (" + ( w[1].text == "start" ? std::string( "a do's first lines are when it starts" )
-																									: std::string( "lines when an ability ends" ) ) +
-						  ")" );
-			continue;
-		}
-		if ( verb == "while" )
-		{
-			Fail( at, "while NAME (a line that flies, and what it holds): not yet" );
+			const Node*& into = w[1].text == "start" ? onStart : onEnd;
+			if ( into != nullptr || line.under.empty() )
+			{
+				Fail( at, into != nullptr ? "an ability has one on " + w[1].text : "on " + w[1].text + ": its lines go under it" );
+				continue;
+			}
+			into = &line;
 			continue;
 		}
 		Fail( at, "\"" + verb + "\" is not an ability's line: starts, runs, as, tags, blocked by, cancels, cooldown, charges, lasts, ends when, do, every tick, every T" );
@@ -1968,8 +2108,13 @@ void Reader::Ability( const AbilityRef& a )
 	}
 	if ( steps != nullptr && ( ( stepsKind == "tick" ) != ctx.whileAbility ) )
 	{
-		Fail( steps->line.number, ctx.whileAbility ? "a runs while ability's lines are every tick (it has no steps)"
+		Fail( steps->line.number, ctx.whileAbility ? "a runs while ability's lines are on start, every tick and on end (it has no steps)"
 												   : "every tick is a runs while ability's (here a lasting line acts while its step lasts: do)" );
+		return;
+	}
+	if ( onStart != nullptr && ctx.whileAbility == false )
+	{
+		Fail( onStart->line.number, "on start is a runs while ability's (a do's first lines are when it starts)" );
 		return;
 	}
 	Emit( 0, "motion " + a.name + " " + trigger, triggerLine );
@@ -1978,20 +2123,179 @@ void Reader::Ability( const AbilityRef& a )
 		const size_t cut = s.find( '\x1f' );
 		Emit( 1, s.substr( 0, cut ), std::atoi( s.c_str() + cut + 1 ) );
 	}
-	if ( steps == nullptr )
+	if ( const std::string entities = EntitiesLine(); entities.empty() == false )
+	{
+		Emit( 1, entities, number );
+	}
+	if ( ctx.whileAbility )
+	{
+		// On start: once, when it starts (a while motion's own once lines). Every tick: its lasting lines
+		// (and changes per second) at the motion's level, its once lines after "every tick".
+		if ( onStart != nullptr )
+		{
+			for ( const Node& one : onStart->under )
+			{
+				if ( PartOf( one ) != 2 )
+				{
+					Fail( one.line.number, "on start happens once: a lasting line (steer, force, movement, link, per second) goes under every tick" );
+				}
+			}
+			m_part = 2;
+			Steps( onStart->under, 1, ctx );
+		}
+		if ( steps != nullptr )
+		{
+			m_part = 1;
+			Steps( steps->under, 1, ctx );
+			bool once = false;
+			for ( const Node& one : steps->under )
+			{
+				once = once || ( PartOf( one ) & 2 ) != 0;
+			}
+			if ( once )
+			{
+				Emit( 1, "every tick", steps->line.number );
+				m_part = 2;
+				Steps( steps->under, 1, ctx );
+			}
+		}
+		m_part = 0;
+	}
+	else if ( steps != nullptr )
+	{
+		if ( stepsKind == "every" )
+		{
+			const std::vector<Word> w = WordsOf( steps->line.code );
+			std::string seconds;
+			if ( Seconds( From( steps->line.code, w, 1 ), steps->line.number, seconds ) )
+			{
+				Emit( 1, "every " + seconds, steps->line.number );
+			}
+		}
+		Steps( steps->under, 1, ctx );
+	}
+	if ( onEnd != nullptr )
+	{
+		// On end: once, when it ends, whatever ends it.
+		for ( const Node& one : onEnd->under )
+		{
+			if ( PartOf( one ) != 2 || one.Verb() == "wait" || one.Verb() == "let" )
+			{
+				Fail( one.line.number, "on end happens once: no lasting line, wait or let" );
+			}
+		}
+		Emit( 1, "atend", onEnd->line.number );
+		Ctx end = ctx;
+		end.whileAbility = false;
+		Steps( onEnd->under, 1, end );
+	}
+}
+
+// let X = first WHAT along aim|facing[, sphere R], within D: a line thrown at once, the ability happening
+// either way: the lines of the if X right after it are what it does to what the line holds, its else's
+// what it does when it holds nothing. let X = line along aim within D, speed V, holds level|bodies|players:
+// a line that flies, the lines of the while X right after it acting while it holds. (A cast.)
+void Reader::Let( const std::vector<Node>& nodes, size_t& k, int depth, const Ctx& ctx )
+{
+	const Node& node = nodes[k];
+	const std::string& code = node.line.code;
+	const int at = node.line.number;
+	const std::vector<Word> w = WordsOf( code );
+	const char* usage = "let X = first player|body|entity along aim|facing[, sphere R], within D (then if X), or let X = line along aim within D, speed V, "
+						"holds level|bodies|players (then while X)";
+	if ( w.size() < 5 || w[2].text != "=" || IsName( w[1].text ) == false )
+	{
+		Fail( at, usage );
+		return;
+	}
+	const std::string name = w[1].text;
+	// (target may be one: an ability has no other)
+	if ( ( name != "target" && ( IsWord( name ) || IsRole( name ) ) ) || m_mods.count( name ) != 0 || m_own.count( name ) != 0 || IsAbility( name ) )
+	{
+		Fail( at, "\"" + name + "\" is taken: a let's name is its own (target, hook)" );
+		return;
+	}
+	if ( ctx.in != Ctx::In::Ability || ctx.whileAbility || node.under.empty() == false )
+	{
+		Fail( at, ctx.whileAbility ? std::string( "let in a runs while ability: not yet (a line is thrown when an ability starts)" ) : std::string( usage ) );
+		return;
+	}
+	const Strings parts = CommaParts( From( code, w, 3 ) );
+	const std::vector<Word> q = WordsOf( parts[0] );
+	const bool first = q.size() == 4 && q[0].text == "first" && q[2].text == "along" && ( q[3].text == "aim" || q[3].text == "facing" );
+	const bool flies = q.size() >= 5 && q[0].text == "line" && q[1].text == "along" && q[2].text == "aim" && q[3].text == "within";
+	if ( first == false && flies == false )
+	{
+		Fail( at, usage );
+		return;
+	}
+	std::string shape = "ray", range, speed, holds;
+	if ( first )
+	{
+		const std::string& what = q[1].text;
+		holds = what == "player" ? "players" : what == "body" ? "bodies" : what == "entity" ? "bodies players" : "";
+		if ( holds.empty() )
+		{
+			Fail( at, "first player, first body or first entity" );
+			return;
+		}
+	}
+	else if ( Amount( From( parts[0], q, 4 ), Q::Distance, ctx, at, range ) == false )
 	{
 		return;
 	}
-	if ( stepsKind == "every" )
+	for ( size_t p = 1; p < parts.size(); ++p )
 	{
-		const std::vector<Word> w = WordsOf( steps->line.code );
-		std::string seconds;
-		if ( Seconds( From( steps->line.code, w, 1 ), steps->line.number, seconds ) )
+		const std::vector<Word> o = WordsOf( parts[p] );
+		std::string v;
+		if ( first && o.size() >= 2 && o[0].text == "sphere" && Amount( From( parts[p], o, 1 ), Q::Distance, ctx, at, v ) )
 		{
-			Emit( 1, "every " + seconds, steps->line.number );
+			shape = "sphere " + v;
+		}
+		else if ( first && o.size() >= 2 && o[0].text == "within" && Amount( From( parts[p], o, 1 ), Q::Distance, ctx, at, v ) )
+		{
+			range = v;
+		}
+		else if ( flies && o.size() >= 2 && o[0].text == "speed" && Amount( From( parts[p], o, 1 ), Q::Speed, ctx, at, v ) )
+		{
+			speed = v;
+		}
+		else if ( flies && o.size() >= 2 && o[0].text == "holds" )
+		{
+			holds = From( parts[p], o, 1 );
+		}
+		else
+		{
+			Fail( at, "\"" + parts[p] + "\": " + usage );
+			return;
 		}
 	}
-	Steps( steps->under, 1, ctx );
+	if ( range.empty() || ( flies && ( speed.empty() || holds.empty() ) ) )
+	{
+		Fail( at, first ? std::string( "let X = first ...: within D, how far its line reaches" ) : std::string( "let X = line ...: its speed and what it holds" ) );
+		return;
+	}
+	const std::string block = first ? "if" : "while";
+	if ( k + 1 >= nodes.size() || nodes[k + 1].line.code != block + " " + name || nodes[k + 1].under.empty() )
+	{
+		Fail( at, "let " + name + " ...: what it does to what its line holds goes under " + block + " " + name + ", right after it" );
+		return;
+	}
+	Emit( depth, "cast " + shape + " range " + range + ( flies ? " speed " + speed : std::string() ) + " holds " + holds +
+					 ( first && q[3].text == "facing" ? " along facing" : "" ) + ( first ? " optional" : "" ),
+		  at );
+	Ctx inside = ctx;
+	inside.in = Ctx::In::Cast;
+	inside.loop = name;
+	k += 1;
+	Steps( nodes[k].under, depth + 1, inside );
+	if ( first && k + 1 < nodes.size() && nodes[k + 1].Verb() == "else" )
+	{
+		// What it does when the line holds nothing.
+		k += 1;
+		Emit( depth, "if not holding", nodes[k].line.number );
+		Steps( nodes[k].under, depth + 1, ctx );
+	}
 }
 
 void Reader::Steps( const std::vector<Node>& nodes, int depth, const Ctx& ctx )
@@ -2004,6 +2308,21 @@ void Reader::Steps( const std::vector<Node>& nodes, int depth, const Ctx& ctx )
 		const std::vector<Word> w = WordsOf( code );
 		const std::string verb = w[0].text;
 		const bool block = verb == "if" || verb == "else" || verb == "for" || verb == "every";
+		if ( m_part != 0 && ( verb == "if" || verb == "else" ) )
+		{
+			// (An if and its else where either has lines of this part.)
+			const bool pairedElse = verb == "if" && k + 1 < nodes.size() && nodes[k + 1].Verb() == "else";
+			const bool pairedIf = verb == "else" && k > 0 && nodes[k - 1].Verb() == "if";
+			const int mask = PartOf( node ) | ( pairedElse ? PartOf( nodes[k + 1] ) : 0 ) | ( pairedIf ? PartOf( nodes[k - 1] ) : 0 );
+			if ( ( mask & m_part ) == 0 )
+			{
+				continue;
+			}
+		}
+		else if ( m_part != 0 && ( PartOf( node ) & m_part ) == 0 )
+		{
+			continue;
+		}
 		if ( block == false && node.under.empty() == false )
 		{
 			Fail( node.under[0].line.number, "nothing goes under \"" + verb + "\": only if, else, for each and every T have lines under them" );
@@ -2092,9 +2411,21 @@ void Reader::Steps( const std::vector<Node>& nodes, int depth, const Ctx& ctx )
 			Emit( depth, "end", at );
 			continue;
 		}
-		if ( verb == "start" || verb == "stop" || verb == "let" )
+		if ( verb == "start" || verb == "stop" )
 		{
-			Fail( at, verb + ": not yet" + ( verb == "let" ? std::string( " (a query's named result; for each X in ... is here)" ) : std::string() ) );
+			// start ABILITY, stop ABILITY [until CONDITION]: another of this file's
+			const bool until = w.size() >= 4 && w[2].text == "until";
+			if ( w.size() < 2 || IsAbility( w[1].text ) == false || ( verb == "start" && w.size() != 2 ) || ( verb == "stop" && w.size() != 2 && until == false ) )
+			{
+				Fail( at, verb == "start" ? "start ABILITY: one of this file's" : "stop ABILITY [until CONDITION]: one of this file's" );
+				continue;
+			}
+			Emit( depth, verb + " " + w[1].text + ( until ? " until " + Expr( From( code, w, 3 ), ctx, at ) : std::string() ), at );
+			continue;
+		}
+		if ( verb == "let" )
+		{
+			Let( nodes, k, depth, ctx );
 			continue;
 		}
 		if ( w.size() == 1 && m_routines.count( verb ) != 0 )
@@ -2128,21 +2459,40 @@ void Reader::ForEach( const Node& node, int depth, const Ctx& ctx )
 		Fail( at, "\"" + loop + "\" is taken: a for each's name is its own (p, b)" );
 		return;
 	}
-	std::string query = From( code, w, 4 );
+	std::string find;
+	const FieldDecl* set = SetOf( Strip( From( code, w, 4 ) ) );
+	if ( set != nullptr )
+	{
+		find = "find set " + set->whole; // (what the set holds, as the tick found it)
+	}
+	else if ( QueryFind( From( code, w, 4 ), at, find ) == false )
+	{
+		return;
+	}
+	Emit( depth, find, at );
+	Ctx inside = ctx;
+	inside.in = Ctx::In::Find;
+	inside.loop = loop;
+	Steps( node.under, depth + 1, inside );
+}
+
+// A query of what is in a shape (players in sphere 3 m at anchor, ...) as a find's line.
+bool Reader::QueryFind( std::string query, int at, std::string& find )
+{
 	if ( const Define* d = DefineOf( Strip( query ) ) )
 	{
 		query = d->body;
 	}
 	const Strings parts = CommaParts( query );
 	const std::vector<Word> q = WordsOf( parts[0] );
-	const char* usage = "for each X in players|bodies|entities in SHAPE [at PLACE], [turned to aim | not turned], [in sight], [max N], [players first]; SHAPE: "
+	const char* usage = "players|bodies|entities in SHAPE [at PLACE], [turned to aim | not turned], [in sight], [max N], [players first]; SHAPE: "
 						"sphere R, box across X up Y ahead Z, capsule R H, or an Area3D of the scene by name";
 	if ( q.size() < 3 || ( q[0].text != "players" && q[0].text != "bodies" && q[0].text != "entities" ) || q[1].text != "in" )
 	{
 		Fail( at, q.size() >= 1 && q[0].text == "first" ? std::string( "a query's first: not yet" ) : std::string( usage ) );
-		return;
+		return false;
 	}
-	std::string find = "find ";
+	find = "find ";
 	size_t k = 2;
 	auto metres = [&]( const std::string& text, std::string& out ) { return Amount( text, Q::Distance, Ctx(), at, out ); };
 	if ( q[k].text == "sphere" && k + 1 < q.size() )
@@ -2151,7 +2501,7 @@ void Reader::ForEach( const Node& node, int depth, const Ctx& ctx )
 		const size_t unit = k + 2 < q.size() && q[k + 2].text == "m" ? 1 : 0;
 		if ( metres( parts[0].substr( q[k + 1].start, q[k + 1 + unit].end - q[k + 1].start ), r ) == false )
 		{
-			return;
+			return false;
 		}
 		find += "sphere " + r;
 		k += 2 + unit;
@@ -2166,7 +2516,7 @@ void Reader::ForEach( const Node& node, int depth, const Ctx& ctx )
 			std::string v;
 			if ( metres( parts[0].substr( q[k + 1].start, q[k + 1 + unit].end - q[k + 1].start ), v ) == false )
 			{
-				return;
+				return false;
 			}
 			( q[k].text == "across" ? across : q[k].text == "up" ? up : ahead ) = v;
 			k += 2 + unit;
@@ -2187,7 +2537,7 @@ void Reader::ForEach( const Node& node, int depth, const Ctx& ctx )
 				{
 					Fail( at, "capsule R H: its radius and its height (capsule 0.5 m 2 m)" );
 				}
-				return;
+				return false;
 			}
 			k += 1 + unit;
 		}
@@ -2207,14 +2557,14 @@ void Reader::ForEach( const Node& node, int depth, const Ctx& ctx )
 	{
 		if ( PlaceAt( parts[0].substr( q[k + 1 < q.size() ? k + 1 : k].start ), at, place ) == false )
 		{
-			return;
+			return false;
 		}
 		k = q.size();
 	}
 	if ( k != q.size() )
 	{
 		Fail( at, usage );
-		return;
+		return false;
 	}
 	for ( size_t p = 1; p < parts.size(); ++p )
 	{
@@ -2244,24 +2594,20 @@ void Reader::ForEach( const Node& node, int depth, const Ctx& ctx )
 		{
 			if ( PlaceAt( From( part, o, 1 ), at, place ) == false )
 			{
-				return;
+				return false;
 			}
 		}
 		else
 		{
 			Fail( at, "\"" + part + "\": " + usage );
-			return;
+			return false;
 		}
 	}
 	if ( place.empty() == false )
 	{
 		find += " at " + place;
 	}
-	Emit( depth, find, at );
-	Ctx inside = ctx;
-	inside.in = Ctx::In::Find;
-	inside.loop = loop;
-	Steps( node.under, depth + 1, inside );
+	return true;
 }
 
 // A place in the owner's frame or the scene: up 1 m ahead 1.3 m, a marker, a define's point.
@@ -2357,6 +2703,11 @@ bool Reader::Direction( const std::vector<Word>& w, size_t from, size_t to, cons
 		out = "along " + first;
 		return true;
 	}
+	if ( first == "toward" && to == from + 2 && ctx.in == Ctx::In::Cast && w[from + 1].text == ctx.loop )
+	{
+		out = "along to"; // (toward what its line holds)
+		return true;
+	}
 	if ( first == "toward" && to > from + 1 )
 	{
 		std::string place;
@@ -2397,13 +2748,23 @@ bool Reader::Toward( const std::string& place, const Ctx& ctx, int line, std::st
 bool Reader::Who( const std::string& who, const Ctx& ctx, int line, std::string& out )
 {
 	out.clear();
-	if ( ctx.in == Ctx::In::Find && who == ctx.loop )
+	if ( ( ctx.in == Ctx::In::Find || ctx.in == Ctx::In::Cast ) && who == ctx.loop )
 	{
 		return true;
 	}
 	if ( who == "owner" )
 	{
-		out = ctx.in == Ctx::In::Find ? " on self" : "";
+		out = ctx.in == Ctx::In::Find || ctx.in == Ctx::In::Cast ? " on self" : "";
+		return true;
+	}
+	if ( const FieldDecl* set = SetOf( who ) )
+	{
+		out = " on *" + set->whole; // (every entity the set holds)
+		return true;
+	}
+	if ( const FieldDecl* field = EntityFieldOf( who ) )
+	{
+		out = " on " + field->whole;
 		return true;
 	}
 	if ( who == "item" && ctx.in != Ctx::In::Find )
@@ -2424,6 +2785,53 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 	const std::vector<Word> w = WordsOf( code );
 	const std::string verb = w[0].text;
 	// NAME = V, NAME += V, NAME -= V [per second]
+	if ( w.size() >= 3 && ( w[1].text == "+=" || w[1].text == "-=" ) && SetOf( w[0].text ) != nullptr )
+	{
+		// SET += QUERY: what it finds kept in the set; SET -= X: what a for each found taken out.
+		const FieldDecl* set = SetOf( w[0].text );
+		if ( w[1].text == "-=" )
+		{
+			if ( ctx.in != Ctx::In::Find || w.size() != 3 || w[2].text != ctx.loop )
+			{
+				Fail( at, set->name + " -= X: what a for each found (X its name)" );
+				return;
+			}
+			Emit( depth, "drop " + set->whole, at );
+			return;
+		}
+		std::string find;
+		if ( ctx.in == Ctx::In::Find || ctx.in == Ctx::In::Cast || QueryFind( From( code, w, 2 ), at, find ) == false )
+		{
+			if ( ctx.in == Ctx::In::Find || ctx.in == Ctx::In::Cast )
+			{
+				Fail( at, set->name + " += QUERY: at an ability's level (what it finds is kept)" );
+			}
+			return;
+		}
+		Emit( depth, find, at );
+		Emit( depth + 1, "keep " + set->whole, at );
+		return;
+	}
+	if ( verb == "release" )
+	{
+		// release SET: every field of it emptied (what it held keeps the speed it has)
+		const FieldDecl* set = w.size() == 2 ? SetOf( w[1].text ) : nullptr;
+		if ( set == nullptr )
+		{
+			Fail( at, "release SET: a set of this file's (state of owner: NAME bodies, max N)" );
+			return;
+		}
+		for ( int f = 1; f <= set->count; ++f )
+		{
+			Emit( depth, "change " + set->whole + "." + std::to_string( f ) + " = 0", at );
+		}
+		return;
+	}
+	if ( w.size() >= 3 && w[1].text == "=" && EntityFieldOf( w[0].text ) != nullptr && w[2].text == "first" )
+	{
+		Fail( at, w[0].text + " = first ...: not yet (a let and its if: let X = first ...)" );
+		return;
+	}
 	if ( w.size() >= 3 && ( w[1].text == "=" || w[1].text == "+=" || w[1].text == "-=" ) )
 	{
 		const std::string target = w[0].text;
@@ -2485,9 +2893,9 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 				Fail( at, name + " has " + Number( int( e->fields.size() ) ) + " fields" );
 				return;
 			}
-			if ( ctx.in == Ctx::In::Find && args[k] == ctx.loop && ( entity || e == nullptr ) )
+			if ( ( ctx.in == Ctx::In::Find || ctx.in == Ctx::In::Cast ) && args[k] == ctx.loop && ( entity || e == nullptr ) )
 			{
-				continue; // (in a for each, what it found is the event's other entity)
+				continue; // (in a for each, what it found is the event's other entity; under a let's if, what it holds)
 			}
 			if ( entity || BeginsWith( kind, "point" ) || args[k] == ctx.loop || IsRole( args[k] ) )
 			{
@@ -2557,13 +2965,13 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 				}
 				line += " top " + v;
 			}
-			else if ( verb == "force" && o.size() >= 2 && o[0].text == "ramp" )
+			else if ( verb == "force" && o.size() >= 2 && ( o[0].text == "ramp" || o[0].text == "for" ) )
 			{
 				if ( Seconds( From( parts[k], o, 1 ), at, v ) == false )
 				{
 					return;
 				}
-				line += " ramp " + v;
+				line += " " + o[0].text + " " + v; // (for T: it acts T from when its step starts)
 			}
 			else if ( sets && o.size() == 1 && ( o[0].text == "horizontal" || o[0].text == "vertical" ) )
 			{
@@ -2603,10 +3011,9 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 			const std::vector<Word> o = WordsOf( parts[k] );
 			std::string v;
 			const Q q = o[0].text == "speed" ? Q::Speed : o[0].text == "accel" ? Q::Accel : Q::Time;
-			if ( o.size() < 2 || ( o[0].text != "speed" && o[0].text != "accel" && o[0].text != "ramp" ) )
+			if ( o.size() < 2 || ( o[0].text != "speed" && o[0].text != "accel" && o[0].text != "ramp" && o[0].text != "for" ) )
 			{
-				Fail( at, "\"" + parts[k] + "\" is not something steer takes: speed V, accel A, ramp T" +
-							  ( o[0].text == "for" ? std::string( " (a steer lasts while its step lasts)" ) : std::string() ) );
+				Fail( at, "\"" + parts[k] + "\" is not something steer takes: speed V, accel A, ramp T, for T" );
 				return;
 			}
 			if ( Amount( From( parts[k], o, 1 ), q, ctx, at, v ) == false )
@@ -2880,7 +3287,7 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 			return;
 		}
 		std::string seconds;
-		const bool found = ctx.in == Ctx::In::Find && w[1].text == ctx.loop;
+		const bool found = ( ctx.in == Ctx::In::Find || ctx.in == Ctx::In::Cast ) && w[1].text == ctx.loop;
 		if ( found == false && w[1].text != "owner" )
 		{
 			Fail( at, "give owner status ..., or give what a for each found (" + ( ctx.loop.empty() ? std::string( "p" ) : ctx.loop ) + ")" );
@@ -2917,9 +3324,37 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		Emit( depth, "follow " + w[1].text + " over " + seconds, at );
 		return;
 	}
-	if ( verb == "link" || verb == "release" || verb == "line" )
+	if ( verb == "link" )
 	{
-		Fail( at, verb + ": not yet" );
+		// link with X, reel V [, alone]: a rope to what a let's line holds
+		const Strings parts = CommaParts( code );
+		const std::vector<Word> p = WordsOf( parts[0] );
+		if ( ctx.in != Ctx::In::Cast || p.size() != 3 || p[1].text != "with" || p[2].text != ctx.loop )
+		{
+			Fail( at, "link with X, reel V [, alone]: under a let's while (or if), X what its line holds" );
+			return;
+		}
+		std::string line = "link";
+		for ( size_t k = 1; k < parts.size(); ++k )
+		{
+			const std::vector<Word> o = WordsOf( parts[k] );
+			std::string v;
+			if ( parts[k] == "alone" )
+			{
+				line += " alone";
+			}
+			else if ( o.size() >= 2 && ( o[0].text == "reel" || o[0].text == "length" ) &&
+					  Amount( From( parts[k], o, 1 ), o[0].text == "reel" ? Q::Speed : Q::Distance, ctx, at, v ) )
+			{
+				line += " " + o[0].text + " " + v;
+			}
+			else
+			{
+				Fail( at, "\"" + parts[k] + "\" is not something link takes: reel V, length L, alone" );
+				return;
+			}
+		}
+		Emit( depth, line, at );
 		return;
 	}
 	Fail( at, "\"" + verb + "\" is not something an ability does: NAME = V, emit, push, force, steer, movement, launch, throw, break, give, remove, follow, "
@@ -3722,6 +4157,15 @@ Source Reader::Read( const std::string& text )
 	}
 	for ( const FieldDecl& f : m_fields )
 	{
+		if ( f.count > 0 )
+		{
+			// A set: its fields, each a NetId or 0.
+			for ( int k = 1; k <= f.count; ++k )
+			{
+				m_out.lines.push_back( { "field " + f.whole + "." + std::to_string( k ) + " int on " + f.where, f.line } );
+			}
+			continue;
+		}
 		std::string line = "field " + f.whole + " " + f.type + " on " + f.where;
 		line += f.shared ? " shared" : f.privately ? " private" : "";
 		line += f.start.empty() ? std::string() : " = " + f.start;

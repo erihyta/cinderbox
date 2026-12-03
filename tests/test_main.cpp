@@ -56,6 +56,7 @@
 #include <chrono>
 #include <limits>
 #include <set>
+#include <map>
 #include <sstream>
 #include <cinttypes>
 #include <cstdio>
@@ -1970,7 +1971,7 @@ void TestSheetsVersion1()
 		text << in.rdbuf();
 		return text.str();
 	};
-	int sheets = 0, version1 = 0, styled = 0, clean = 0;
+	int sheets = 0, version1 = 0, version2 = 0, styled = 0, clean = 0;
 	std::error_code error;
 	for ( fs::recursive_directory_iterator it( root, fs::directory_options::skip_permission_denied, error ), end; it != end; it.increment( error ) )
 	{
@@ -1989,14 +1990,19 @@ void TestSheetsVersion1()
 		}
 		++sheets;
 		const std::string text = read( it->path() );
-		if ( sheet::SheetVersion( text ) != 1 )
+		const int version = sheet::SheetVersion( text );
+		if ( version != 1 && version != 2 )
 		{
-			std::printf( "    %s: not version 1\n", fs::relative( it->path(), root ).generic_string().c_str() );
+			std::printf( "    %s: not version 1 or 2\n", fs::relative( it->path(), root ).generic_string().c_str() );
 			continue;
 		}
-		++version1;
+		( version == 1 ? version1 : version2 ) += 1;
 		std::string formatted, why;
-		if ( sheet::FormatVersion1( text, formatted, why ) && formatted == text )
+		if ( version == 2 )
+		{
+			++styled; // (version 2 has no one style yet: cb_sheet fmt is version 1's)
+		}
+		else if ( sheet::FormatVersion1( text, formatted, why ) && formatted == text )
 		{
 			++styled;
 		}
@@ -2019,8 +2025,10 @@ void TestSheetsVersion1()
 				out = all.str();
 				return out.empty() == false;
 			} );
+			sheet::SetSheetLister( [project]() { return sheet::SheetsInFolder( project.string() ); } );
 		}
 		sheet::ParseRules( text, errors );
+		sheet::SetSheetLister( nullptr );
 		if ( errors.empty() )
 		{
 			++clean;
@@ -2030,8 +2038,8 @@ void TestSheetsVersion1()
 			std::printf( "    %s: %s\n", fs::relative( it->path(), root ).generic_string().c_str(), errors.front().c_str() );
 		}
 	}
-	std::printf( "    %d sheets: %d version 1, %d in the one style, %d with no mistake\n", sheets, version1, styled, clean );
-	CHECK( sheets >= 40 && version1 == sheets && styled == sheets && clean == sheets );
+	std::printf( "    %d sheets: %d version 1, %d version 2, %d in the one style, %d with no mistake\n", sheets, version1, version2, styled, clean );
+	CHECK( sheets >= 40 && version1 + version2 == sheets && styled == sheets && clean == sheets );
 
 	// Version 0 (the spelling before M285) is not read (M293).
 	sheet::Strings old;
@@ -2140,6 +2148,54 @@ void TestSheetsVersion1()
 // waited with within and a timeout written twice (the fist, the bat, the sword) are one wait until
 // ... or ... now (a goon: the same behaviour since M287, not the same text), so theirs are compiled
 // but not compared. Then version 2's mistakes, at their lines.
+// A motions file's text with each block's lines grouped by the list the motions compiler keeps them in
+// (changes, emits, statuses, parameters, breaks, ends, orders, effects with the lines that belong to
+// them), each in its own order: two texts the same so compile to the same motions.
+std::string CanonicalMotions( const std::string& text )
+{
+	std::istringstream in( text );
+	std::string line, out;
+	std::map<std::string, std::vector<std::string>> groups;
+	std::string last;
+	auto flush = [&]() {
+		for ( const auto& [kind, lines] : groups )
+		{
+			for ( const std::string& one : lines )
+			{
+				out += one + "\n";
+			}
+		}
+		groups.clear();
+		last.clear();
+	};
+	bool inFind = false;
+	while ( std::getline( in, line ) )
+	{
+		const std::string word = line.substr( 0, line.find( '\t' ) );
+		std::string kind = word == "change" || word == "emit" || word == "apply" || word == "param" || word == "end" || word == "remove" ? word
+						   : word == "break"																		 ? std::string( "break" )
+						   : word == "start" || word == "stop"														 ? std::string( "order" )
+						   : word == "impulse" || word == "impulse_momentum" || word == "force" || word == "link" || word == "launch" ||
+								   word == "launch_carried" || word == "follow"
+							   ? std::string( "effect" )
+						   : ( word == "for" || word == "cap" || word == "toward" || word == "turn" || word == "marks" || word == "from" || word == "point" ) &&
+								   last.empty() == false
+							   ? last
+							   : std::string();
+		inFind = word == "find" || word == "findset" ? true : word == "endfind" ? false : inFind;
+		if ( kind.empty() || inFind || word == "endfind" )
+		{
+			flush();
+			out += line + "\n";
+			continue;
+		}
+		groups[kind].push_back( line );
+		last = kind == "effect" || kind == "break" ? kind : std::string(); // (what a for, cap, ... after it belongs to)
+	}
+	flush();
+	return out;
+}
+
 void TestSheetsVersion2()
 {
 	sheet::UseSimulationMoveParameters();
@@ -2268,7 +2324,7 @@ void TestSheetsVersion2()
 				continue;
 			}
 			sheet::MotionsFromParts( owner, original, expected, why );
-			if ( expected == text )
+			if ( CanonicalMotions( expected ) == CanonicalMotions( text ) )
 			{
 				++alike;
 			}
@@ -2312,8 +2368,12 @@ void TestSheetsVersion2()
 	CHECK( says( errorsOf( head + "ability Fire\n\tstarts when use pressed\n\tcooldown 0.4\n" ), "5", "0.4 s" ) );
 	CHECK( says( errorsOf( head + "ability Fire\n\tstarts when use pressed and rounds > 0\n" ), "4", "no such name here" ) );
 	CHECK( says( errorsOf( head + "ability Fire\n\tstarts when use pressed\ntuning\n\tn 1\n" ), "5", "comes before ability" ) );
-	CHECK( says( errorsOf( head + "ability Fire\n\truns while use held\n\ton end\n\t\temit a.b\n" ), "5", "not yet" ) );
-	CHECK( says( errorsOf( head + "ability Fire\n\tstarts when use pressed\n\tdo\n\t\tlet t = first player along aim, within 9 m\n" ), "6", "not yet" ) );
+	CHECK( says( errorsOf( head + "ability Fire\n\truns while use held\n\ton end\n\t\tforce owner up by 9 m/s\u00b2\n" ), "6", "on end happens once" ) );
+	CHECK( says( errorsOf( head + "ability Fire\n\tstarts when use pressed\n\tdo\n\t\tlet t = first player along aim, within 9 m\n" ), "6", "under if t" ) );
+	CHECK( says( errorsOf( head + "ability Fire\n\truns while use held\n\ton start\n\t\tlet t = first player along aim, within 9 m\n" ), "6", "not yet" ) );
+	CHECK( says( errorsOf( head + "ability Fire\n\tstarts when use pressed\n\tdo\n\t\tstart Reload\n" ), "6", "one of this file's" ) );
+	CHECK( says( errorsOf( head + "state of owner\n\theld bodies, max 20\n" ), "4", "1 to 16" ) );
+	CHECK( says( errorsOf( head + "state\n\tgrabbed body?\n" ), "4", "its owner's for now" ) );
 	CHECK( says( errorsOf( head + "state\n\tn int\nability Fire\n\tstarts when use pressed and !n\n" ), "6", "write not" ) );
 	CHECK( says( errorsOf( head + "state\n\tn int\nability Fire\n\truns while n > 0\n\tevery tick\n\t\tn -= 1\n" ), "8", "per second" ) );
 	CHECK( says( errorsOf( head + "state\n\ton bool\n" ), "4", "a word of the language" ) );
@@ -8516,6 +8576,319 @@ void TestMotionTelekinesis()
 	CHECK( left < 6.0f );
 	step( 30 );
 	CHECK( HasMotionStatus( sim.GetMotionState( sim.FindEntity( p1 ) ), 0, sim.Tick() ) == false );
+}
+
+// What version 2 asks of the simulation (sheet_v2.h, docs/sheets2.md), on the telekinesis as the spec
+// writes it: a set of the player's kept across abilities (held += what is in a sphere, steer held, for
+// each b in held, release held, held is empty), a let's line that holds or misses (if target, else), what
+// an ability does when it ends (on end), one stopping another until a press (stop ... until), one
+// starting another (start), every tick, a force for some seconds, and a set's entity emptied when it goes.
+void TestMotionVersion2()
+{
+	ModSchema schema;
+	schema.events = { "t.tk.pulled", "t.tk.struck" };
+	schema.statuses = { "pulled" };
+	schema.actions.push_back( { "pull", 0, "Q" } );
+	schema.actions.push_back( { "hold", 1, "E" } );
+	schema.actions.push_back( { "toss", 2, "R" } );
+	schema.actions.push_back( { "kick", 3, "F" } );
+	for ( int k = 1; k <= 8; ++k )
+	{
+		schema.fields.push_back( { "t.held." + std::to_string( k ), BoardType::Int, BoardScope::Entity, uint16_t( k - 1 ) } );
+	}
+	schema.fields.push_back( { "t.misses", BoardType::Int, BoardScope::Entity, 8 } );
+	schema.fields.push_back( { "t.finished", BoardType::Int, BoardScope::Entity, 9 } );
+	schema.fields.push_back( { "t.pings", BoardType::Int, BoardScope::Entity, 10 } );
+	const std::string sheetText = "cbsheet 2\n"
+								  "player t.moves\n"
+								  "tuning\n"
+								  "\treach 6 m\n"
+								  "state of owner\n"
+								  "\tt.held  bodies, max 8\n"
+								  "\tmisses int\n"
+								  "\tfinished int\n"
+								  "\tpings  int\n"
+								  "inputs\n"
+								  "\tpull = key Q\n"
+								  "\thold = key E\n"
+								  "\ttoss = key R\n"
+								  "\tkick = key F\n"
+								  "events\n"
+								  "\tevent tk.pulled(target: player)\n"
+								  "\tevent tk.struck(target: player)\n"
+								  "statuses pulled\n"
+								  "define anchor = point reach along aim, stopped by level\n"
+								  "ability Pull\n"
+								  "\tstarts when pull pressed and t.held is empty\n"
+								  "\tcooldown 1 s\n"
+								  "\tdo\n"
+								  "\t\tlet target = first player along aim, sphere 0.4 m, within 18 m\n"
+								  "\t\tif target\n"
+								  "\t\t\temit tk.pulled(target)\n"
+								  "\t\t\tgive target status pulled for 0.6 s\n"
+								  "\t\t\tsteer target toward owner, speed 14 m/s, accel 60 m/s\xC2\xB2, for 0.6 s\n"
+								  "\t\telse\n"
+								  "\t\t\tmisses += 1\n"
+								  "ability Hold\n"
+								  "\truns while hold held\n"
+								  "\tevery tick\n"
+								  "\t\tt.held += bodies in sphere 3 m at anchor\n"
+								  "\t\tsteer t.held toward anchor, speed 12 m/s, accel 40 m/s\xC2\xB2\n"
+								  "\ton end\n"
+								  "\t\trelease t.held\n"
+								  "\t\tfinished += 1\n"
+								  "ability Throw\n"
+								  "\tstarts when toss pressed and t.held is not empty\n"
+								  "\tdo\n"
+								  "\t\tfor each b in t.held\n"
+								  "\t\t\tthrow b along aim, speed 30 m/s, marking tk.struck for 2 s\n"
+								  "\t\trelease t.held\n"
+								  "\t\tstop Hold until hold pressed\n"
+								  "ability Kick\n"
+								  "\tstarts when kick pressed\n"
+								  "\tdo\n"
+								  "\t\tstart Ping\n"
+								  "ability Ping\n"
+								  "\tstarts when pings > 100\n"
+								  "\tdo\n"
+								  "\t\tpings += 1\n";
+	std::string errors;
+	const std::string text = SheetMotionsText( sheetText, errors );
+	CHECK( errors.empty() );
+	if ( errors.empty() == false )
+	{
+		std::printf( "    %s\n", errors.c_str() );
+		return;
+	}
+	schema.motionSets.push_back( { "t", "t.moves", text } );
+	std::string warnings;
+	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
+	CHECK( motions != nullptr && warnings.empty() && motions->list.size() == 5 );
+	if ( motions == nullptr || motions->list.size() != 5 )
+	{
+		std::printf( "    %s\n%s\n", warnings.c_str(), text.c_str() );
+		return;
+	}
+	const Motion& pull = motions->list[0];
+	const Motion& hold = motions->list[1];
+	const Motion& throwing = motions->list[2];
+	CHECK( pull.probe && pull.probeOptional && pull.steps.front().guards.size() == 1 && hold.hasEnd && hold.onEnd.changes.size() == 9 &&
+		   hold.First().repeats.size() == 1 && hold.First().every == 0.0f && hold.First().repeats[0].finds.size() == 1 &&
+		   hold.First().repeats[0].finds[0].keeps.size() == 1 && hold.First().effects.size() == 1 &&
+		   hold.First().effects[0].target.kind == MotionTarget::Kind::Set && throwing.First().finds.size() == 1 &&
+		   throwing.First().finds[0].fromSet == 0 && throwing.First().orders.size() == 1 && throwing.First().orders[0].motion == 1 &&
+		   motions->stops.size() == 1 && motions->entitySlots.size() == 8 );
+
+	Simulation sim( TestConfig(), FlatMap() );
+	sim.SetMotions( motions );
+	InputFrame f;
+	std::vector<ModEventRecord> seen;
+	uint32_t counted = 0;
+	auto step = [&]( int n ) {
+		for ( int i = 0; i < n; ++i )
+		{
+			f.tick = sim.Tick();
+			sim.Step( f );
+			f.events.clear();
+			f.commands.clear();
+			for ( ; counted < sim.Globals().modEventCount; ++counted )
+			{
+				seen.push_back( sim.Globals().modEvents[counted % kModEventHistory] );
+			}
+		}
+	};
+	auto place = [&]( int slot, b3Vec3 at, uint16_t yaw ) {
+		SimCommand c;
+		c.type = CommandType::Respawn;
+		c.target = sim.PlayerNetId( PlayerSlot( slot ) );
+		c.mode = 1;
+		c.a = { at.x, at.y, at.z };
+		c.index = yaw;
+		f.commands.push_back( c );
+	};
+	auto crate = [&]( b3Vec3 at ) {
+		SimCommand c;
+		c.type = CommandType::SpawnProp;
+		c.mode = uint8_t( ShapeKind::Box );
+		c.value = -1;
+		c.a = { at.x, at.y, at.z };
+		c.c = { 0.25f, 0.25f, 0.25f };
+		f.commands.push_back( c );
+	};
+	auto events = [&]( int type ) {
+		std::vector<uint32_t> who;
+		for ( const ModEventRecord& e : seen )
+		{
+			if ( int( e.type ) == type )
+			{
+				who.push_back( e.netIdB );
+			}
+		}
+		return who;
+	};
+	auto position = [&]( uint32_t netId ) { return sim.EntityTransform( netId )->position; };
+	auto bodyVelocity = [&]( uint32_t netId ) {
+		const PhysicsBody* pb = sim.FindEntity( netId ).try_get<PhysicsBody>();
+		return pb != nullptr ? b3Body_GetLinearVelocity( sim.BodyOf( *pb ) ) : b3Vec3{ 0.0f, 0.0f, 0.0f };
+	};
+	f.events.push_back( { PlayerEventType::Join, 0 } );
+	f.events.push_back( { PlayerEventType::Join, 1 } );
+	step( 2 );
+	const uint32_t p0 = sim.PlayerNetId( 0 ), p1 = sim.PlayerNetId( 1 );
+	auto heldNow = [&]() {
+		std::vector<uint32_t> out;
+		for ( int k = 0; k < 8; ++k )
+		{
+			if ( sim.BoardValue( p0, k ) != 0 )
+			{
+				out.push_back( uint32_t( sim.BoardValue( p0, k ) ) );
+			}
+		}
+		return out;
+	};
+	auto on = [&]( int motion ) {
+		std::vector<uint16_t> list;
+		MotionsOnAt( sim.GetMotionState( sim.FindEntity( p0 ) ), sim.Tick() - 1, list );
+		return std::find( list.begin(), list.end(), uint16_t( motion ) ) != list.end();
+	};
+
+	// The hold: three crates around a point 6 m ahead (and one far off); held, they are kept in the set
+	// and come to it.
+	place( 0, { 0.0f, 1.0f, 0.0f }, 0 );
+	place( 1, { 20.0f, 1.0f, 0.0f }, 0 );
+	crate( { -1.0f, 0.3f, 6.0f } );
+	crate( { 1.0f, 0.3f, 6.5f } );
+	crate( { 0.0f, 0.3f, 5.0f } );
+	crate( { 0.0f, 0.3f, 15.0f } );
+	step( 60 );
+	std::vector<uint32_t> crates;
+	for ( const auto& r : sim.Entities() )
+	{
+		if ( flecs::entity( sim.World(), r.entity ).has<Prop>() )
+		{
+			crates.push_back( r.netId );
+		}
+	}
+	CHECK( crates.size() == 4 );
+	if ( crates.size() != 4 )
+	{
+		return;
+	}
+	f.inputs[0].actions = 2;
+	step( 90 );
+	const b3Vec3 chest = sim.ViewPivot( sim.FindEntity( p0 ), position( p0 ) );
+	const b3Vec3 middle = { chest.x, chest.y, chest.z + 6.0f };
+	float farthest = 0.0f;
+	for ( size_t k = 0; k < 3; ++k )
+	{
+		farthest = std::max( farthest, b3Distance( position( crates[k] ), middle ) );
+	}
+	std::vector<uint32_t> held = heldNow();
+	std::sort( held.begin(), held.end() );
+	std::printf( "    the hold: %zu held, the farthest %.2f m from its middle, the far crate %.2f m off\n", held.size(), double( farthest ),
+				 double( b3Distance( position( crates[3] ), middle ) ) );
+	CHECK( ( held == std::vector<uint32_t>{ crates[0], crates[1], crates[2] } ) && farthest < 1.2f && b3Distance( position( crates[3] ), middle ) > 8.0f );
+
+	// Copied while it holds: the copy goes on the same.
+	std::vector<uint8_t> image;
+	sim.SavePortable( image );
+	Simulation copy( TestConfig(), FlatMap() );
+	copy.SetMotions( motions );
+	CHECK( copy.LoadPortable( image ) && copy.ComputeHash() == sim.ComputeHash() );
+	for ( int i = 0; i < 20; ++i )
+	{
+		f.tick = sim.Tick();
+		copy.Step( f );
+		sim.Step( f );
+	}
+	counted = sim.Globals().modEventCount;
+	CHECK( copy.ComputeHash() == sim.ComputeHash() );
+
+	// The throw, the key still held: what Hold holds, along the look, at the player 12 m ahead; the set
+	// emptied, and Hold stopped until the key is pressed again: it does not take them back.
+	place( 1, { 0.0f, 1.0f, 12.0f }, 0 );
+	step( 5 );
+	const int endsBefore = sim.BoardValue( p0, 9 );
+	f.inputs[0].actions = 2 | 4;
+	step( 1 );
+	f.inputs[0].actions = 2;
+	const b3Vec3 thrown = bodyVelocity( crates[0] );
+	step( 30 );
+	const std::vector<uint32_t> struck = events( 1 );
+	std::printf( "    the throw: %.1f m/s ahead; %zu struck the player; %zu held after it, Hold on %d, ended %d time(s)\n", double( thrown.z ), struck.size(),
+				 heldNow().size(), int( on( 1 ) ), sim.BoardValue( p0, 9 ) - endsBefore );
+	CHECK( thrown.z > 25.0f && struck.empty() == false && struck.size() <= 3 && heldNow().empty() && on( 1 ) == false &&
+		   sim.BoardValue( p0, 9 ) == endsBefore + 1 );
+	for ( const ModEventRecord& e : seen )
+	{
+		CHECK( int( e.type ) != 1 || ( e.netIdA == p0 && e.netIdB == p1 && e.value >= 15 ) );
+	}
+	// Pressed again, it holds again; let go, it ends: what it holds is let go (on end), counted.
+	f.inputs[0].actions = 0;
+	step( 1 );
+	f.inputs[0].actions = 2;
+	step( 2 );
+	const bool again = on( 1 );
+	f.inputs[0].actions = 0;
+	step( 2 );
+	CHECK( again && on( 1 ) == false && heldNow().empty() && sim.BoardValue( p0, 9 ) == endsBefore + 2 );
+	step( 120 );
+
+	// A body in the set that is gone is let go of: its field emptied.
+	place( 1, { 20.0f, 1.0f, 0.0f }, 0 );
+	crate( { 0.0f, 0.3f, 6.0f } );
+	step( 30 );
+	f.inputs[0].actions = 2;
+	step( 30 );
+	held = heldNow();
+	CHECK( held.size() == 1 );
+	if ( held.size() == 1 )
+	{
+		SimCommand gone;
+		gone.type = CommandType::Destroy;
+		gone.target = held[0];
+		f.commands.push_back( gone );
+		step( 2 );
+		CHECK( heldNow().empty() && on( 1 ) );
+	}
+	f.inputs[0].actions = 0;
+	step( 30 );
+
+	// The pull: the player 10 m ahead is held, pulled toward the owner, and has the status a while.
+	place( 0, { 0.0f, 1.0f, 0.0f }, 0 );
+	place( 1, { 0.0f, 1.0f, 10.0f }, 0 );
+	step( 60 );
+	f.inputs[0].actions = 1;
+	step( 1 );
+	f.inputs[0].actions = 0;
+	const MotionState theirs = sim.GetMotionState( sim.FindEntity( p1 ) );
+	CHECK( HasMotionStatus( theirs, 0, sim.Tick() ) && ( events( 0 ) == std::vector<uint32_t>{ p1 } ) && sim.BoardValue( p0, 8 ) == 0 );
+	step( 36 );
+	const float left = position( p1 ).z;
+	std::printf( "    the pull: from 10 m to %.2f m\n", double( left ) );
+	CHECK( left < 6.0f );
+	step( 30 );
+	CHECK( HasMotionStatus( sim.GetMotionState( sim.FindEntity( p1 ) ), 0, sim.Tick() ) == false );
+
+	// A pull at nothing: it happens all the same (its cooldown spent), and its else is what it does.
+	place( 1, { 20.0f, 1.0f, 0.0f }, 0 );
+	step( 60 );
+	f.inputs[0].actions = 1;
+	step( 1 );
+	f.inputs[0].actions = 0;
+	step( 10 );
+	f.inputs[0].actions = 1;
+	step( 1 );
+	f.inputs[0].actions = 0;
+	std::printf( "    a pull at nothing: %d miss(es), the second press in its cooldown\n", sim.BoardValue( p0, 8 ) );
+	CHECK( sim.BoardValue( p0, 8 ) == 1 && events( 0 ).size() == 1 );
+
+	// Started by another: Ping's own start (pings > 100) is not asked.
+	f.inputs[0].actions = 8;
+	step( 1 );
+	f.inputs[0].actions = 0;
+	step( 2 );
+	CHECK( sim.BoardValue( p0, 10 ) == 1 );
 }
 
 // M250 lag compensation in the simulation (SimConfig::compensation): a player's finds and probes meet
@@ -16214,6 +16587,7 @@ int main( int argc, char** argv )
 		{ "sheets_golden", TestSheetsGolden },
 		{ "sheets_version1", TestSheetsVersion1 },
 		{ "sheets_version2", TestSheetsVersion2 },
+		{ "motion_version2", TestMotionVersion2 },
 		{ "motions_golden", TestMotionsGolden },
 		{ "rollback_reset", TestRollbackReset },
 		{ "gameplay_sanity", TestGameplaySanity },

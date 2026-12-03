@@ -21,9 +21,10 @@ ability Flying
 
 ability Thrust
 	runs while jetpack_on and jump held and not grounded and not flight.on and fuel > 0
+	on start
+		emit thrust
 	every tick
 		fuel -= 30 per second
-		emit thrust
 		force owner up by 26 m/s²
 
 ability Refuel

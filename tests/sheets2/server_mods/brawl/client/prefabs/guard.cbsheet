@@ -5,6 +5,7 @@ item brawl.guard
 ability Use
 	runs while use held
 	tags guard
-	every tick
+	on start
 		emit guard.up
+	every tick
 		movement jump 0 m/s, sprint 1.5 m/s, walk 1.5 m/s

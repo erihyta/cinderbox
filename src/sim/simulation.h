@@ -895,6 +895,11 @@ private:
 	// The effects of the motions that are on for the player `e` this tick: impulses, forces and
 	// links, on the player (`c`, not yet stored) and on their targets.
 	struct MotionEnd;
+	// Fields that keep entities (Motions::entitySlots): one naming an entity that is gone is emptied.
+	// True when one was.
+	bool ForgetGone( Blackboard& board ) const;
+	// Whether a body the player threw is still out of its hands (its mark lasts).
+	bool Threw( flecs::entity e, uint32_t body ) const;
 	MotionEnd ResolveEnd( flecs::entity self, const Transform& t, const MotionTarget& target, const MotionHold* hold,
 						  const Blackboard& board ) const;
 	b3Vec3 EndVelocity( const MotionEnd& end, const Character& c ) const;
@@ -905,8 +910,10 @@ private:
 	void ImpulseEnd( const MotionEffect& effect, float strength, const MotionEnd& target, Character& c, b3Vec3 direction );
 	// A find of a motion step that starts now: what its shape overlaps, and what happens to each.
 	flecs::entity MotionItemOf( uint32_t holder, const Motion& m );
+	// (A find of a set, or with no shape, goes through the set's entities: as `board` has them, or the
+	// player's own.)
 	void RunFind( flecs::entity e, Character& c, const Transform& t, const PlayerInput& in, const Motion& m, const MotionFind& find,
-				  const MotionEnd& self, const MotionEnd& hit, const AnimGraphInputs& values, uint32_t sayer );
+				  const MotionEnd& self, const MotionEnd& hit, const AnimGraphInputs& values, uint32_t sayer, const Blackboard* board = nullptr );
 	// (M290) Where a line's point is now (a find's, a break's, a toward's): false when it has none
 	// (a cast that holds nothing). Owner: the feet.
 	bool MotionPointAt( flecs::entity e, const Transform& t, const PlayerInput& in, const Motion& m, const MotionPoint& point,

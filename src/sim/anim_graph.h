@@ -140,6 +140,9 @@ struct AnimExpr
 		Reach,
 		// Inside a find's (or a grab's) lines: what it found is a player (M290). Elsewhere 0.
 		Player,
+		// A motion's: its line holds something (a sheet's "if target" after "let target = first ...": its
+		// else is "not holding"). Elsewhere 0.
+		Holding,
 		BuiltinCount,
 	};
 	struct Step

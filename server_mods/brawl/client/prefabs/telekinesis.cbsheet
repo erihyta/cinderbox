@@ -1,47 +1,66 @@
-cbsheet 1
+cbsheet 2
+item brawl.telekinesis
 
 # Telekinesis (the owner's weapon, here as a skill of the kit until its look is made). Select it
 # (slot 6), then:
 #   left button       a pull: a ball thrown 18 m along the look holds the first player it meets and
-#                     draws them to you for 0.6 s; meanwhile they cannot attack (pulled). 4 s apart
+#                     draws them to you for 0.6 s; meanwhile they cannot attack (pulled). 4 s apart,
+#                     a miss too
 #   right button      held: a ball 6 m along the look (the level stops it short) breaks loose the
-#                     walls it touches and holds up to 8 loose bodies at its middle
+#                     walls it touches and keeps up to 8 loose bodies at its middle
 #   left, holding     what it holds is thrown along the look: a player one strikes within 2 s is
-#                     hurt by its speed (brawl.tk.struck: the brawl mod's damage)
+#                     hurt by its speed (tk.struck: the brawl mod's damage); the hold lets go and
+#                     takes nothing back until the right button is pressed again
 # Every simulation runs it (predicted); the damage alone is the server's.
 
-# Its names (the brawl mod's C++ finds them) and its numbers.
-status pulled
-event brawl.tk.pulled
-event brawl.tk.struck
+tuning
+	tk.reach 6 m   tk.pull_speed 14 m/s   tk.throw_speed 30 m/s
+
+state of owner
+	tk.held  bodies, max 8                     # what the hold keeps (written whole: held is a word)
+
+inputs
+	use2 = key MouseRight                      # its second use: what it holds
+	hold = use2
+
+events
+	event tk.pulled(target: player)
+	event tk.struck(target: player)
+
 # How it meets the other skills: its tag, and what it waits out (the guard's tag).
-tag attack
-tag guard
-param brawl.tk.reach 6 m
-param brawl.tk.pull_speed 14 m/s
-param brawl.tk.throw_speed 30 m/s
-# Its second use, the right mouse button held: what it grabs.
-action use2 key MouseRight
-# Where it holds: brawl.tk.reach along the look (the level stops it short).
-let held_point = look brawl.tk.reach
+tags      attack, guard
+statuses  pulled
 
-motion Pull on use if not active Hold
+define anchor = point tk.reach along aim, stopped by level
+
+ability Pull
+	starts when use pressed and tk.held is empty
 	tags attack
-	blocked by guard, pulled
+	blocked by tag guard, status pulled
 	cooldown 4 s
-	lasts 0.6 s
-	cast sphere 0.4 m range 18 m holds players
-		emit brawl.tk.pulled
-		apply pulled for 0.6 s on target
-		steer on target toward owner speed brawl.tk.pull_speed strength 60
+	do
+		let target = first player along aim, sphere 0.4 m, within 18 m
+		if target
+			emit tk.pulled(target)
+			give target status pulled for 0.6 s
+			steer target toward owner, speed tk.pull_speed, accel 60 m/s², for 0.6 s
 
-motion Hold while held.use2
-	blocked by pulled
-	break radius 2 m speed 2 m/s at held_point
-	grab sphere 3 m bodies max 8 at held_point
-		steer toward held_point speed 12 m/s strength 40
+ability Hold
+	runs while hold held
+	blocked by status pulled
+	every tick
+		break level within 2 m of anchor, speed 2 m/s
+		tk.held += bodies in sphere 3 m at anchor
+		steer tk.held toward anchor, speed 12 m/s, accel 40 m/s²
+	on end
+		release tk.held
 
-motion Throw on use if active Hold
+ability Throw
+	starts when use pressed and tk.held is not empty
 	tags attack
-	find sphere 3 m bodies max 8 at held_point
-		throw brawl.tk.throw_speed along look marks brawl.tk.struck for 2 s
+	blocked by tag guard, status pulled
+	do
+		for each b in tk.held
+			throw b along aim, speed tk.throw_speed, marking tk.struck for 2 s
+		release tk.held
+		stop Hold until hold pressed

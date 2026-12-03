@@ -12,6 +12,7 @@ Earlier versions were not written down: the protocol's 1 to 3, the replay's 1, t
 
 | Version | What changed |
 |---|---|
+| 102 | In a motion set: `probe_optional`, `entities`, `every tick`, a force's `for`, `atend`, `start` and `stop`, `findset`, `keep` and `drop`, the target `@*set`; a motion's guard reads `holding`; a motion slot's spare bytes are its flags and the stop it waits for (M311) |
 | 101 | A puppet's motions that are on: how many, then each one's index (up to 16 at once), not a mask of the server's first 64 (M295) |
 | 100 | The message `Rows` (a list's rows a mod published, `Context::SetRows`: the shop's offers); view files carry them (M292) |
 | 99 | Two snapshot components: what a player's grab holds (`MotionGrab`) and the bodies it threw marked (`ThrownMarks`); a motion's finds and breaks at a point (`look D`, `hit`), players first, grabs, their lines' per-thing conditions (`only`); `toward`, `marks`, `hold_apply`; expressions read `player` and what was found (`$other:FIELD`) (M290) |

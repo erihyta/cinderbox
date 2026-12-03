@@ -3,12 +3,16 @@
 The sheet language as [step 6c](step6c-plan.md) makes it. It is the language the review's chat made
 up from scratch (the plan's §3), made whole: every construct of version 1 ([sheets.md](sheets.md)) has
 a place, and nothing here moves the line between a sheet and a mod's C++ (D2, D3). It compiles to the
-rules the simulation and the game run today; the few things they cannot run yet are marked **(new)**.
+rules the simulation and the game run.
 
-**Built (M310)**: a `cbsheet 2` file is read wherever a sheet is (the server, the game, the editor, the
-cook, `cb_sheet check`) into today's rules (`src/sheet/sheet_v2.cpp`). What is marked **(new)** is a
-mistake that says it is not yet (M311 builds it). `tests/sheets2` holds 33 shipped sheets in version 2, each
-compiling to what its version 1 does.
+**Built**: a `cbsheet 2` file is read wherever a sheet is (the server, the game, the editor, the cook,
+`cb_sheet check`) into the simulation's rules (`src/sheet/sheet_v2.cpp`, M310); `tests/sheets2` holds 33
+shipped sheets in version 2, each compiling to what its version 1 does. What version 1 could not do
+(M311): a line that holds or misses (`let … = first …`, `if`, `else`), a set kept across abilities,
+`on start`, `every tick` and `on end`, `start` and `stop … until`. **Not yet** (a mistake that says so):
+an entity field filled by a query (`grabbed = first …`, the physics gun's, M313), a `let` in a `runs
+while` ability, an entity field or a set of an item's own `state`, a beam to an event's named point, an
+event's fields beyond its places.
 
 ## At a glance
 
@@ -122,7 +126,7 @@ searched for it (version 1's `on`, `for`, `replace` and `uses` each had two). Th
 | `of` | whose, or measured from what: `state of owner`, `within 2 m of anchor` | a field (`target.health`) |
 | `if`, `when`, `while`, `until` | only if C; the tick C turns true; as long as C; up to the tick C holds | |
 | `from` | another mod's names: `from combat: hurt` | a place (`between A and B`) |
-| `?`, `none` | may hold nothing (`body?`); the nothing it holds (`grabbed = none`) | an empty set (`held is empty`) |
+| `?`, `none` | may hold nothing (`body?`); the nothing it holds (`grabbed = none`) | an empty set (`tk.held is empty`) |
 
 **A physical line says whether it adds or sets.** `by` adds to what the body had; `to` sets it.
 `launch` and `throw` set the speed it leaves with; `force` adds an acceleration every tick; `steer`
@@ -162,8 +166,8 @@ Fields, each with a type and a start: `rounds int = capacity`, `reloading bool =
 |---|---|---|
 | `int`, `float`, `bool` | a number, yes or no | `0`, `false`, or `= VALUE` |
 | `timer` | a number that counts down to 0 by itself, a second a second | `0` |
-| `player?`, `body?`, `entity?` | **one, or none** (**new** in a sheet; the C++'s `pickup.target` is one) | `none` |
-| `players`, `bodies`, `entities` `, max N` | **a set**: none or more, at most N (16) (**new**) | empty |
+| `player?`, `body?`, `entity?` | **one, or none** (the C++'s `pickup.target` is one) | `none` |
+| `players`, `bodies`, `entities` `, max N` | **a set**: none or more, at most N (16) | empty |
 
 An entity's field becomes `none` (and a set loses it) when the entity goes: a prop broken, a player
 gone. A singular without `?` is a mistake: nothing can be in it at the start. Whose they are:
@@ -261,8 +265,8 @@ pressed and flight.on` never both start on one press.
 | Block | Its lines run |
 |---|---|
 | `do` | once, when it starts, in steps: each `wait` begins the next step |
-| `every tick` | every tick it runs (a `runs while`'s) |
-| `on start`, `on end` | when it starts, when it ends (whatever ended it) (**new**: `on end`) |
+| `every tick` | every tick it runs (a `runs while`'s): its lasting lines act, its other lines happen, each tick; an `if` there is decided when it starts |
+| `on start`, `on end` | once, when it starts (a `runs while`'s; a `do`'s first lines are a `starts`'s); once, when it ends, whatever ended it |
 | `every T` | when its step starts, then every T while the step lasts |
 | `while NAME` | while a line that flies holds what it met (`let hook = line …`): its lasting lines act, and the ability waits on it |
 
@@ -273,7 +277,7 @@ pressed and flight.on` never both start on one press.
 | `wait until C` | until C holds | `wait for C` |
 | `if C` … `else` | decided when its step starts | the same |
 | `for each X in SET` | its lines for each | a find's lines |
-| `start ABILITY`, `stop ABILITY [until C]`, `end` | another ability started now (its cooldown and `blocked by` still hold; its own start is not asked), or stopped (and not started again until C); this one ended (**new**: `start`, `stop`) | `end` |
+| `start ABILITY`, `stop ABILITY [until C]`, `end` | another ability started now (its cooldown and `blocked by` still hold; its own start is not asked), or stopped (and not started again until C); this one ended | `end` |
 
 A line that lasts (`steer`, `force`, `movement`, `link`) acts while its step is the current one, or for
 the `for T` it says.
@@ -287,7 +291,7 @@ let target = first player along aim, sphere 0.4 m, within 18 m           # one o
 let hits   = players in box across 1.2 m up 1.6 m ahead 2.4 m, at up 1 m ahead 1.3 m, turned to aim, max 2
 let blast  = bodies in Blast, in sight                                     # a scene's Area3D
 let hook   = line along aim within 40 m, speed 80 m/s, holds level         # flies; holds over time
-held += bodies in sphere grab_radius at anchor                             # a set kept (new)
+tk.held += bodies in sphere grab_radius at anchor                          # a set kept
 ```
 
 | Part | Means | Version 1 |
@@ -299,17 +303,20 @@ held += bodies in sphere grab_radius at anchor                             # a s
 | `in sight` | not behind the level | the same |
 | `max N`, `players first` | how many, nearest first; every player before any body | the same |
 
-**A query never decides whether its ability happens (new).** The dash strike is one ability again;
-a miss is the `else` of `if target`. Its cooldown is spent either way.
+**A query never decides whether its ability happens.** The dash strike is one ability again; a miss
+is the `else` of `if target`. Its cooldown is spent either way. A `let`'s lines are the `if` (or the
+`while`) right after it, in its ability's first step.
 
 **One, or none.** A query's `first` gives a `player?` (or `body?`, `entity?`), like a field of that
 type: `grabbed = first body along aim, within reach` keeps it. Both are tested the same way:
 `if grabbed`, `if not grabbed`; `grabbed = none` empties it. A line acting on none does nothing, and a
 field read through none is that field's start value: the simulation never stops on it.
 
-A set kept across abilities (a field of a plural type: `held bodies, max 8` in `state of owner`)
-takes what is added until it is full; `held -= b` takes one out; `release held` empties it (what it
-held keeps the speed it has); `held is empty` (**new**).
+A set kept across abilities (a field of a plural type: `tk.held bodies, max 8` in `state of owner`;
+`held` alone is a word) takes what is added until it is full, and nothing its player threw while its
+mark lasts; `tk.held -= b` takes one out; `release tk.held` empties it (what it held keeps the speed it
+has); `tk.held is empty`. `for each b in tk.held` goes through it as the tick found it, and `steer
+tk.held …` acts on each. An entity or a set member that goes (broken, gone) is let go of.
 
 ### Places and directions
 
@@ -528,61 +535,58 @@ tags      attack, punch, guard
 
 ```
 cbsheet 2
-item brawl.telekinesis
+item brawl.telekinesis                       # brawl/client/prefabs/telekinesis.cbsheet, as shipped (M311)
 
 tuning
-    pull_range 18 m   pull_radius 0.4 m   pull_speed 14 m/s   pull_time 0.6 s   pull_cooldown 4 s
-    reach 6 m   grab_radius 3 m   grab_max 8   hold_speed 12 m/s   break_radius 2 m
-    throw_speed 30 m/s   strike_window 2 s
+    tk.reach 6 m   tk.pull_speed 14 m/s   tk.throw_speed 30 m/s
 
 state of owner
-    held  bodies, max grab_max            # a set
+    tk.held  bodies, max 8                   # a set (held alone is a word)
 
 inputs
-    use2          = key MouseRight
-    pull_or_throw = use
-    hold          = use2
+    use2 = key MouseRight
+    hold = use2
 
 events
     event tk.pulled(target: player)
     event tk.struck(target: player)
 
-define anchor = point reach along aim, stopped by level
+tags      attack, guard
+statuses  pulled
+
+define anchor = point tk.reach along aim, stopped by level
 
 ability Pull
-    starts when pull_or_throw pressed and held is empty
+    starts when use pressed and tk.held is empty
     tags attack
     blocked by tag guard, status pulled
-    cooldown pull_cooldown
+    cooldown 4 s
     do
-        let target = first player along aim, sphere pull_radius, within pull_range
+        let target = first player along aim, sphere 0.4 m, within 18 m
         if target
             emit tk.pulled(target)
-            give target status pulled for pull_time
-            steer target toward owner, speed pull_speed, accel 60 m/s², for pull_time
+            give target status pulled for 0.6 s
+            steer target toward owner, speed tk.pull_speed, accel 60 m/s², for 0.6 s
 
 ability Hold
     runs while hold held
     blocked by status pulled
     every tick
-        break level within break_radius of anchor, speed 2 m/s
-        held += bodies in sphere grab_radius at anchor
-        steer held toward anchor, speed hold_speed, accel 40 m/s²
+        break level within 2 m of anchor, speed 2 m/s
+        tk.held += bodies in sphere 3 m at anchor
+        steer tk.held toward anchor, speed 12 m/s, accel 40 m/s²
     on end
-        release held
+        release tk.held
 
 ability Throw
-    starts when pull_or_throw pressed and held is not empty
+    starts when use pressed and tk.held is not empty
     tags attack
     blocked by tag guard, status pulled
     do
-        for each body in held
-            throw body along aim, speed throw_speed, marking tk.struck for strike_window
-        release held
+        for each b in tk.held
+            throw b along aim, speed tk.throw_speed, marking tk.struck for 2 s
+        release tk.held
         stop Hold until hold pressed
-
-reactions
-    while Hold.active                 at anchor: effect tk_orb
 ```
 
 Throw takes what Hold holds, and Hold does not take it back (the review's bug); the brawl mod's C++
@@ -757,7 +761,7 @@ on combat.killed, seen by target only      flash rgba(0.6, 0, 0, 0.55) for 1.2 s
 | `wait for X within S` + `timeout`, `wait for X or S` | `wait until X or T` |
 | `find …` (its lines further in), `turned look` | `let x = …` or `for each x in …`, `turned to aim` |
 | `cast …` (deciding whether the motion happens) | `let x = first …` + `if x` |
-| `grab` (holding while on) | `held += …`, `release held` |
+| `grab` (holding while on) | `tk.held += …`, `release tk.held` (a set of the owner's) |
 | `impulse`, `force`, `steer`, `move`, `apply`, `change` | `push`, `force`, `steer`, `movement`, `give … status`, `=` / `+=` |
 | `speed S` / `strength A` / `top S` | `speed V` / `accel A` / `max V` |
 | `active M`, `ready M`, `cooldown M` | `M.active`, `M.ready`, `M.cooldown` |
@@ -779,7 +783,7 @@ on combat.killed, seen by target only      flash rgba(0.6, 0, 0, 0.55) for 1.2 s
 |---|---|---|
 | gun, pistol, rifle | `item` (pistol and rifle `extends gun`) | `start Reload` |
 | bat, sword | `item` | `wait until … or …` for their strike (the second block goes) |
-| fist, dash_strike, uppercut, slam, guard, telekinesis | `item` (brawl), with `common brawl` | dash strike as one ability (a query's miss as `else`); the telekinesis's `held` set, `on end`, `stop … until` |
+| fist, dash_strike, uppercut, slam, guard, telekinesis | `item` (brawl), with `common brawl` | none (M311: the dash strike one ability, a miss its `else`; the telekinesis shipped in version 2) |
 | frag, shell, cannon, boots, hook | `item` | none |
 | dash_moves, flight_moves | `player` | none |
 | reactions (the game's), brawl, cannon, combat, dash, deathmatch, flight, frag, grapple, grenade, gun, melee, pickup, sword, neon | `reactions` | the engine's events by their places' names (`value`; the engine's `impact` has a `strength` too) |
@@ -823,3 +827,7 @@ Choices made in writing this, any of which can go another way:
     a bare name is its mod's, and the game holds every mod's sheets at once, so the file must say which
     without its host's help. An item's name is its kind (the name tests and HUDs use: `item gun.pistol in
     hand`, `brawl.uppercut.Rise.ready`); `extends gun` finds the file named `gun` of the same mod.
+13. **Found building M311**: a `runs while` ability's once lines (an emit, a find, a break) happened
+    once, when it started, in version 1: now they are `on start`'s, and `every tick`'s happen every tick
+    (the telekinesis's hold breaks what its ball touches as it moves). `held` is a word (`hold held`): the
+    set is `tk.held`. A `let` may be named `target` (an ability has no other).
