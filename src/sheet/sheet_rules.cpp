@@ -231,6 +231,11 @@ const LineRule kLineRules[] = {
 	{ "remove", kInStep | kInItem | kItemOnly },
 	{ "cast", kInStep },
 	{ "every", kInStep },
+	// (Version 2's: another motion started or stopped; what a find found kept in a set, or taken out.)
+	{ "start", kInStep | kInEvery | kInTimeout },
+	{ "stop", kInStep | kInEvery | kInTimeout },
+	{ "keep", kInFind },
+	{ "drop", kInFind },
 };
 
 const LineRule* LineRuleOf( const std::string& verb )
@@ -481,7 +486,7 @@ bool ParsePart( const std::vector<Token>& w, Dict& part, std::string& why )
 		props["kind"] = 2;
 		auto steerStops = []( const std::string& word ) {
 			return word == "on" || word == "along" || word == "direction" || word == "speed" || word == "strength" || word == "ramp" || word == "react" ||
-				   word == "turn" || word == "toward";
+				   word == "turn" || word == "toward" || word == "for";
 		};
 		bool hasSpeed = false, hasStrength = false;
 		for ( i = 1; i < w.size() && why.empty(); )
@@ -510,9 +515,14 @@ bool ParsePart( const std::vector<Token>& w, Dict& part, std::string& why )
 				props["react"] = true;
 				i += 1;
 			}
+			else if ( word == "for" && i + 1 < w.size() && Number( w[i + 1], value ) && value > 0.0 )
+			{
+				props["seconds"] = value; // (version 2's: it acts for S seconds from when its step starts)
+				i += 2;
+			}
 			else
 			{
-				why = "\"" + word + "\" is not something steer takes: speed S, strength A, toward POINT, along DIRECTION, on WHO, ramp S, react";
+				why = "\"" + word + "\" is not something steer takes: speed S, strength A, toward POINT, along DIRECTION, on WHO, ramp S, react, for S";
 			}
 		}
 		if ( why.empty() && ( hasSpeed == false || hasStrength == false ) )
@@ -526,7 +536,7 @@ bool ParsePart( const std::vector<Token>& w, Dict& part, std::string& why )
 		// acts: "9 * curve(Falloff, reach)", "2 * dash.power").
 		auto forceStops = []( const std::string& word ) {
 			return word == "on" || word == "along" || word == "direction" || word == "replace" || word == "kind" || word == "top" ||
-				   word == "ramp" || word == "react" || word == "turn" || word == "toward" || word == "marks";
+				   word == "ramp" || word == "react" || word == "turn" || word == "toward" || word == "marks" || word == "for";
 		};
 		size_t options = 1;
 		while ( options < w.size() && ( w[options].quoted || forceStops( w[options].text ) == false ) )
@@ -625,6 +635,11 @@ bool ParsePart( const std::vector<Token>& w, Dict& part, std::string& why )
 			{
 				props["react"] = true;
 				i += 1;
+			}
+			else if ( verb == "force" && word == "for" && i + 1 < w.size() && Number( w[i + 1], value ) && value > 0.0 )
+			{
+				props["seconds"] = value;
+				i += 2;
 			}
 			else
 			{
@@ -1041,8 +1056,9 @@ private:
 		}
 		Dict step = m_steps[m_steps.size() - 1].AsDict();
 		List statements = step["statements"].AsList();
-		const bool stepLine = verb == "wait" || verb == "timeout";
+		const bool stepLine = verb == "wait" || verb == "timeout" || verb == "atend";
 		const bool setting = verb == "cooldown" || verb == "uses" || verb == "lasts" || verb == "until" || verb == "for" || ( verb == "on" && words.size() == 2 ) ||
+							 verb == "entities" ||
 							 verb == "tags" || verb == "blocked" || verb == "cancels";
 		if ( ( stepLine || setting || verb == "every" ) && top == false )
 		{
@@ -1075,11 +1091,13 @@ private:
 				Fail( number, Misplaced( "every", again ? kInEvery : kInTimeout, false ) );
 				return;
 			}
-			if ( w.size() != 2 || Number( w[1], value ) == false || value <= 0.0 )
+			const bool tick = w.size() == 2 && w[1].text == "tick"; // (version 2's every tick)
+			if ( tick == false && ( w.size() != 2 || Number( w[1], value ) == false || value <= 0.0 ) )
 			{
 				Fail( number, "every S: S seconds (more than 0); what follows in its step happens every S seconds" );
 				return;
 			}
+			value = tick ? 0.0 : value;
 			Dict every;
 			every["kind"] = "every";
 			every["verb"] = "every";
@@ -1098,7 +1116,8 @@ private:
 			{
 				afterEvery = afterEvery || statements[k].AsDict().Get( "kind", "" ).AsString() == "every";
 			}
-			const uint8_t place = step.Get( "timeout", false ).AsBool() ? kInTimeout : afterEvery ? kInEvery : kInStep;
+			// (What a motion does when it ends: once, as a timeout's lines are.)
+			const uint8_t place = step.Get( "timeout", false ).AsBool() || step.Get( "atend", false ).AsBool() ? kInTimeout : afterEvery ? kInEvery : kInStep;
 			const std::string placed = verb == "move" && w.size() > 1 && w[1].text == "for" ? std::string( "move for" ) : verb;
 			const bool ownerItem = m_settings.Get( "owner", "player" ).AsString() == "item";
 			// (An item's own line, before "on item" was said, is checked when the motion ends.)
@@ -1205,7 +1224,9 @@ private:
 			// (M296) A while motion's += and -= go on every tick, a rate: the line says "per second".
 			// Nothing else does (until M296 a while's += was per second without saying so).
 			std::string text = RestFrom( line, w[1] );
-			const bool whileMotion = m_settings.Get( "trigger", "" ).AsString() == "while" || m_settings.Get( "use", "" ).AsString() == "held";
+			// (What a motion does when it ends happens once: no rate.)
+			const bool whileMotion = ( m_settings.Get( "trigger", "" ).AsString() == "while" || m_settings.Get( "use", "" ).AsString() == "held" ) &&
+									 step.Get( "atend", false ).AsBool() == false;
 			const bool rate = w[2].text == "+=" || w[2].text == "-=";
 			const bool says = w.size() >= 6 && w[w.size() - 2].text == "per" && w.back().text == "second";
 			if ( whileMotion && rate && says == false )
@@ -1248,6 +1269,22 @@ private:
 				return;
 			}
 			statement["kind"] = "end";
+		}
+		else if ( verb == "start" || verb == "stop" )
+		{
+			// start MOTION, stop MOTION [until EXPRESSION] (version 2's): another motion of the sheet
+			if ( w.size() < 2 || ( verb == "start" && w.size() != 2 ) || ( w.size() > 2 && ( w[2].text != "until" || w.size() < 4 ) ) ||
+				 m_l.tree.motions.count( w[1].text ) == 0 )
+			{
+				Fail( number, verb == "start" ? "start MOTION: one of this sheet's motions" : "stop MOTION [until EXPRESSION]: one of this sheet's motions" );
+				return;
+			}
+			statement["kind"] = verb;
+			statement["text"] = w[1].text;
+			if ( w.size() > 2 )
+			{
+				statement["value"] = RestFrom( line, w[3] );
+			}
 		}
 		else if ( verb == "apply" )
 		{
@@ -1296,7 +1333,22 @@ private:
 		next["statements"] = List();
 		next["line"] = number;
 		double value = 0.0;
-		if ( w[0].text == "timeout" )
+		if ( step.Get( "atend", false ).AsBool() )
+		{
+			Fail( number, "what a motion does when it ends (atend) comes last" );
+			return;
+		}
+		if ( w[0].text == "atend" )
+		{
+			// atend (version 2's on end): what follows is what the motion does when it ends
+			if ( w.size() != 1 )
+			{
+				Fail( number, "atend (alone on its line)" );
+				return;
+			}
+			next["atend"] = true;
+		}
+		else if ( w[0].text == "timeout" )
 		{
 			if ( w.size() != 1 || step.Get( "within", 0.0 ).AsFloat() <= 0.0 || step.Get( "timeout", false ).AsBool() || step.Get( "or", false ).AsBool() )
 			{
@@ -1379,7 +1431,23 @@ private:
 		const std::string line = Resolved( m_l.tree, node.line.code, true );
 		const std::vector<Token> w = SplitLine( line );
 		double value = 0.0;
-		if ( verb == "until" && w.size() >= 2 )
+		if ( verb == "entities" && w.size() >= 2 )
+		{
+			// entities FIELD, FIELD (version 2's): fields that keep entities, emptied when theirs is gone
+			Strings names = m_settings.Get( "entities", Strings() ).AsStrings();
+			for ( size_t k = 1; k < w.size(); ++k )
+			{
+				for ( const std::string& one : Split( Replace( w[k].text, ",", " " ), " " ) )
+				{
+					if ( one.empty() == false )
+					{
+						names.push_back( one );
+					}
+				}
+			}
+			m_settings["entities"] = names;
+		}
+		else if ( verb == "until" && w.size() >= 2 )
 		{
 			Strings until = m_settings.Get( "until", Strings() ).AsStrings();
 			until.push_back( RestFrom( line, w[1] ) );
@@ -1454,6 +1522,18 @@ private:
 		size_t i = 1;
 		Dict shape;
 		double a = 0.0, b = 0.0;
+		if ( verb == "find" && w.size() == 3 && w[1].text == "set" )
+		{
+			// find set NAME (version 2's for each X in a set): each entity a set of the owner's holds
+			shape["kind"] = "set";
+			shape["name"] = w[2].text;
+			statement["kind"] = "find";
+			statement["grab"] = false;
+			statement["shape"] = shape;
+			statement["who"] = "all";
+			statement["statements"] = List();
+			return true;
+		}
 		if ( w.size() >= 3 && w[1].text == "sphere" && Number( w[2], a ) && a > 0.0 )
 		{
 			shape["kind"] = "sphere";
@@ -1614,6 +1694,11 @@ private:
 				statement["along"] = w[i + 1].text;
 				i += 2;
 			}
+			else if ( word == "optional" )
+			{
+				statement["optional"] = true; // (version 2's let x = first ...: the motion happens either way)
+				i += 1;
+			}
 			else if ( word == "holds" )
 			{
 				i += 1;
@@ -1739,6 +1824,12 @@ private:
 					seconds = Strip( seconds.substr( 0, seconds.rfind( " on " ) ) );
 				}
 				statement["value"] = seconds;
+			}
+			else if ( ( verb == "keep" || verb == "drop" ) && w.size() == 2 )
+			{
+				// keep SET, drop SET (version 2's held += ..., held -= b): what it found, in a set of the owner's
+				statement["kind"] = verb;
+				statement["text"] = w[1].text;
 			}
 			else if ( verb == "emit" && w.size() == 2 )
 			{

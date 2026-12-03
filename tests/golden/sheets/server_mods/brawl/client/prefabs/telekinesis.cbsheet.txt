@@ -1,21 +1,31 @@
-rule motion line 28 head 0
+rule motion line 37 head 0
   name: text "Pull"
   trigger: text "use"
+  use: text "pressed"
   conditions: texts
-    - "not motion.Hold"
+    - "(brawl.tk.held.1 == 0 and brawl.tk.held.2 == 0 and brawl.tk.held.3 == 0 and brawl.tk.held.4 == 0 and brawl.tk.held.5 == 0 and brawl.tk.held.6 == 0 and brawl.tk.held.7 == 0 and brawl.tk.held.8 == 0)"
   tags: texts
     - "attack"
   blocked: texts
     - "guard"
     - "pulled"
   cooldown: float 4
-  lasts: float 0.6
+  entities: texts
+    - "brawl.tk.held.1"
+    - "brawl.tk.held.2"
+    - "brawl.tk.held.3"
+    - "brawl.tk.held.4"
+    - "brawl.tk.held.5"
+    - "brawl.tk.held.6"
+    - "brawl.tk.held.7"
+    - "brawl.tk.held.8"
   steps: list
     - dict
         statements: list
           - dict
               verb: text "cast"
               range: float 18
+              optional: bool true
               kind: text "cast"
               shape: dict
                 kind: text "sphere"
@@ -24,20 +34,20 @@ rule motion line 28 head 0
                 - "players"
               statements: list
                 - dict
-                    line: int 34
+                    line: int 44
                     verb: text "emit"
                     only: text ""
                     kind: text "emit"
                     text: text "brawl.tk.pulled"
                 - dict
-                    line: int 35
+                    line: int 45
                     verb: text "apply"
                     only: text ""
                     kind: text "apply"
                     text: text "pulled"
                     value: text "0.6"
                 - dict
-                    line: int 36
+                    line: int 46
                     verb: text "steer"
                     only: text ""
                     kind: text "part"
@@ -45,21 +55,51 @@ rule motion line 28 head 0
                       class: text "CbForce"
                       properties: dict
                         kind: int 2
-                        target: int 1
                         toward: text "owner"
                         speed: float 14
                         strength: float 60
+                        seconds: float 0.6
+                        target: int 1
               guard: text ""
-              line: int 33
-rule motion line 38 head 0
+              line: int 42
+rule motion line 49 head 0
   name: text "Hold"
   trigger: text "while"
   expression: text "held.use2"
   blocked: texts
     - "pulled"
+  entities: texts
+    - "brawl.tk.held.1"
+    - "brawl.tk.held.2"
+    - "brawl.tk.held.3"
+    - "brawl.tk.held.4"
+    - "brawl.tk.held.5"
+    - "brawl.tk.held.6"
+    - "brawl.tk.held.7"
+    - "brawl.tk.held.8"
   steps: list
     - dict
         statements: list
+          - dict
+              verb: text "steer"
+              kind: text "part"
+              part: dict
+                class: text "CbForce"
+                properties: dict
+                  kind: int 2
+                  target: int 2
+                  target_field: text "*brawl.tk.held"
+                  toward: text "look 6"
+                  speed: float 12
+                  strength: float 40
+              guard: text ""
+              line: int 54
+          - dict
+              kind: text "every"
+              verb: text "every"
+              seconds: float 0
+              line: int 51
+              guard: text ""
           - dict
               verb: text "break"
               radius: text "2"
@@ -67,46 +107,9 @@ rule motion line 38 head 0
               point: text "look 6"
               kind: text "break"
               guard: text ""
-              line: int 40
-          - dict
-              verb: text "grab"
-              most: int 8
-              point: text "look 6"
-              kind: text "find"
-              grab: bool true
-              shape: dict
-                kind: text "sphere"
-                radius: float 3
-              who: text "bodies"
-              statements: list
-                - dict
-                    line: int 42
-                    verb: text "steer"
-                    only: text ""
-                    kind: text "part"
-                    part: dict
-                      class: text "CbForce"
-                      properties: dict
-                        kind: int 2
-                        toward: text "look 6"
-                        speed: float 12
-                        strength: float 40
-                        target: int 3
-              guard: text ""
-              line: int 41
-rule motion line 44 head 0
-  name: text "Throw"
-  trigger: text "use"
-  conditions: texts
-    - "motion.Hold"
-  tags: texts
-    - "attack"
-  steps: list
-    - dict
-        statements: list
+              line: int 52
           - dict
               verb: text "find"
-              most: int 8
               point: text "look 6"
               kind: text "find"
               grab: bool false
@@ -116,7 +119,99 @@ rule motion line 44 head 0
               who: text "bodies"
               statements: list
                 - dict
-                    line: int 47
+                    line: int 53
+                    verb: text "keep"
+                    only: text ""
+                    kind: text "keep"
+                    text: text "brawl.tk.held"
+              guard: text ""
+              line: int 53
+    - dict
+        statements: list
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "brawl.tk.held.1 = 0"
+              guard: text ""
+              line: int 56
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "brawl.tk.held.2 = 0"
+              guard: text ""
+              line: int 56
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "brawl.tk.held.3 = 0"
+              guard: text ""
+              line: int 56
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "brawl.tk.held.4 = 0"
+              guard: text ""
+              line: int 56
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "brawl.tk.held.5 = 0"
+              guard: text ""
+              line: int 56
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "brawl.tk.held.6 = 0"
+              guard: text ""
+              line: int 56
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "brawl.tk.held.7 = 0"
+              guard: text ""
+              line: int 56
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "brawl.tk.held.8 = 0"
+              guard: text ""
+              line: int 56
+        line: int 55
+        atend: bool true
+rule motion line 59 head 0
+  name: text "Throw"
+  trigger: text "use"
+  use: text "pressed"
+  conditions: texts
+    - "(brawl.tk.held.1 != 0 or brawl.tk.held.2 != 0 or brawl.tk.held.3 != 0 or brawl.tk.held.4 != 0 or brawl.tk.held.5 != 0 or brawl.tk.held.6 != 0 or brawl.tk.held.7 != 0 or brawl.tk.held.8 != 0)"
+  tags: texts
+    - "attack"
+  blocked: texts
+    - "guard"
+    - "pulled"
+  entities: texts
+    - "brawl.tk.held.1"
+    - "brawl.tk.held.2"
+    - "brawl.tk.held.3"
+    - "brawl.tk.held.4"
+    - "brawl.tk.held.5"
+    - "brawl.tk.held.6"
+    - "brawl.tk.held.7"
+    - "brawl.tk.held.8"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "find"
+              kind: text "find"
+              grab: bool false
+              shape: dict
+                kind: text "set"
+                name: text "brawl.tk.held"
+              who: text "all"
+              statements: list
+                - dict
+                    line: int 64
                     verb: text "throw"
                     only: text ""
                     kind: text "part"
@@ -129,4 +224,59 @@ rule motion line 44 head 0
                         marks_seconds: float 2
                         target: int 3
               guard: text ""
-              line: int 46
+              line: int 63
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "brawl.tk.held.1 = 0"
+              guard: text ""
+              line: int 65
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "brawl.tk.held.2 = 0"
+              guard: text ""
+              line: int 65
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "brawl.tk.held.3 = 0"
+              guard: text ""
+              line: int 65
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "brawl.tk.held.4 = 0"
+              guard: text ""
+              line: int 65
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "brawl.tk.held.5 = 0"
+              guard: text ""
+              line: int 65
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "brawl.tk.held.6 = 0"
+              guard: text ""
+              line: int 65
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "brawl.tk.held.7 = 0"
+              guard: text ""
+              line: int 65
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "brawl.tk.held.8 = 0"
+              guard: text ""
+              line: int 65
+          - dict
+              verb: text "stop"
+              kind: text "stop"
+              text: text "Hold"
+              value: text "pressed.use2"
+              guard: text ""
+              line: int 66

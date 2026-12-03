@@ -19,3 +19,14 @@ test "held, crates come to the point; thrown, one strikes the player ahead"
 	press use at 1.5
 	expect event brawl.tk.struck at 1.5 within 1
 	expect combat.health of other < 100 at 2.6
+
+test "thrown, the hold lets go and takes nothing back until it is pressed again"
+	item brawl.telekinesis in hand
+	crate ahead 6 right 0.8
+	crate ahead 6.5 right -0.8
+	other ahead 13
+	hold use2 from 0 to 3
+	press use at 1.5
+	expect brawl.tk.held.1 != 0 at 1.4
+	expect brawl.tk.held.1 == 0 at 1.7
+	expect brawl.tk.held.2 == 0 at 2.9

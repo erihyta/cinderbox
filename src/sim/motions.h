@@ -86,9 +86,10 @@ struct MotionTarget
 		Hit = 1,   // what the motion's probe found (nothing, when that is the world)
 		Field = 2, // the entity whose NetId is in a field of the player (0, or gone: nobody)
 		Found = 3, // inside a find: each thing it found, in turn
+		Set = 4,   // every entity of a set of the player's (Motion::sets): fields holding NetIds
 	};
 	Kind kind = Kind::Self;
-	uint16_t slot = 0; // Kind::Field: the board slot
+	uint16_t slot = 0; // Kind::Field: the board slot; Kind::Set: the set (Motion::sets)
 	bool known = true; // false: the field is not one a mod declares, so the effect does nothing
 };
 
@@ -178,6 +179,8 @@ struct MotionEffect
 	bool carried = false;
 	float lift = 0.0f;
 	float ahead = 0.7f;
+	// Launch: its lifetime; Follow: how long its path takes; Force: how long it acts from when its step
+	// starts (0: while it is the step).
 	float seconds = 0.0f;
 	// The step's guard it is under (MotionStep::guards), -1: none.
 	int8_t guard = -1;
@@ -274,6 +277,19 @@ struct MotionFind
 	bool inSight = false;
 	// Its lines' conditions (an if under it), each decided for each thing found: a bit each.
 	std::vector<AnimExpr> onlys;
+	// What it goes through instead of a shape: a set of the player's (Motion::sets; -1: none), as the
+	// tick found it, its entities in the order of its fields.
+	int8_t fromSet = -1;
+	// What it found kept in a set of the player's, or taken out of it (Motion::sets): added while the
+	// set has room and does not hold it (a body the player threw is out of its hands while its mark
+	// lasts), or its field emptied.
+	struct Keep
+	{
+		int8_t set = -1;
+		bool add = true;
+		int8_t only = -1;
+	};
+	std::vector<Keep> keeps;
 	// What happens to each: impulses (on what it found, unless they say), emits (with what it found,
 	// at it), and movement parameters given to a player it found for their seconds.
 	std::vector<MotionEffect> effects;
@@ -411,8 +427,20 @@ struct MotionStep
 	// starts and every `every` seconds while it is the step, as long as it is (M295: no count; a
 	// repetition costs only its own tick). Its once statements
 	// only (changes, emits, impulses, launches, finds, breaks); its guards are this step's.
-	float every = 0.0f;
+	float every = 0.0f; // (0: every tick)
 	std::vector<MotionStep> repeats; // empty, or one
+	// Another motion of its set started now (as if it were asked: its cooldown, uses, condition and
+	// what blocks it still hold) or stopped now; one stopped does not start again until its stop's
+	// condition holds (Motions::stops; none: it may start again at once).
+	struct Order
+	{
+		std::string name;	 // as written: the motion's node name in the set
+		int16_t motion = -1; // (CompileMotions: its index; -1: none)
+		bool stop = false;
+		int16_t condition = -1; // a stop's condition (Motion::stopConditions, then Motions::stops)
+		int8_t guard = -1;
+	};
+	std::vector<Order> orders;
 };
 inline constexpr float kMotionMomentumLimit = 100000.0f; // N s
 
@@ -466,6 +494,9 @@ struct Motion
 	std::vector<HoldApply> holdApplies;
 	// What it may hold on to (kProbeHolds bits). Something else in its way stops it: it holds nothing.
 	uint8_t probeHolds = kProbeHoldsAll;
+	// The motion happens whether its line holds something or not (a sheet's "let x = first ...": a miss
+	// is an else, not a motion that does not happen). One that does not fly.
+	bool probeOptional = false;
 	// Its shape (a sheet's cast of a shape): points around the line's tip in the frame of the line
 	// (forward +Z), and a radius around them. None: a line (a ray).
 	std::vector<b3Vec3> probePoints;
@@ -494,6 +525,18 @@ struct Motion
 	// (`carried`), whose board "item:FIELD" reads and writes. -1: none.
 	int heldKind = -1;
 	bool heldCarried = false;
+	// Sets of the player's it names (MotionTarget::Set, MotionFind::fromSet and keeps): each its fields'
+	// board slots, NetIds or 0.
+	std::vector<std::vector<uint16_t>> sets;
+	// The fields of the player's (or of its item's) it keeps entities in: a field naming an entity that
+	// is gone is emptied (Motions::entitySlots).
+	std::vector<uint16_t> entitySlots;
+	// What it does when it ends, whatever ends it (a sheet's "on end"): once statements only. Its guards
+	// are decided then.
+	bool hasEnd = false;
+	MotionStep onEnd;
+	// Its stops' conditions (MotionStep::Order), before CompileMotions numbers them among the server's.
+	std::vector<AnimExpr> stopConditions;
 
 	// How skills meet (M288). As written, resolved for every motion of a server (CompileMotions):
 	// what it is (tags), what keeps it from starting while it is on (a tag of a motion that is on, a
@@ -510,7 +553,7 @@ struct Motion
 	// a wait for its next step).
 	bool Held() const
 	{
-		return when != When::While && ( probe || until.Empty() == false || steps.size() > 1 );
+		return when != When::While && ( ( probe && probeOptional == false ) || until.Empty() == false || steps.size() > 1 );
 	}
 	// What it does when it starts (and all it does, without steps).
 	const MotionStep& First() const
@@ -528,6 +571,11 @@ struct Motions
 	std::vector<uint16_t> entityTimers;
 	std::vector<uint16_t> globalTimers;
 	std::vector<Motion> list;
+	// The board slots that hold entities (Motion::entitySlots): one naming an entity that is gone is
+	// emptied before the motions run.
+	std::vector<uint16_t> entitySlots;
+	// The conditions of every motion's stops (MotionStep::Order): a stopped motion's slot names one.
+	std::vector<AnimExpr> stops;
 };
 
 // Compiles one set's text against the schema, appending to `out`. An action, a field or an event
@@ -595,7 +643,7 @@ struct MotionInputs
 	int held = -1;
 	bool holdAlive = false;
 	// Throws a motion's probe for this player: false when the line finds nothing (the motion then
-	// does not happen). `holdTick` is when it takes hold.
+	// does not happen, unless its probe is optional). `holdTick` is when it takes hold.
 	bool ( *attach )( void* user, const Motion& motion, size_t index, uint32_t& holdTick ) = nullptr;
 	void* user = nullptr;
 	// Where to say why a motion asked to start did not (none: not said).
@@ -617,7 +665,15 @@ struct MotionActive
 {
 	uint16_t index = 0;
 	bool started = false; // this is the tick its step took effect: impulses happen now
+	bool ending = false;  // it ended: its end's statements (Motion::onEnd) happen now
 };
+
+// A motion slot's flags (MotionSlot::flags): it was in effect when its motion last ran (for its end's
+// statements: only a motion that has them keeps it), and another motion asked it to start (an order).
+inline constexpr uint8_t kSlotWasOn = 1;
+inline constexpr uint8_t kSlotAsked = 2;
+// Another motion stopped it this tick: its effects that were to apply this tick do not.
+inline constexpr uint8_t kSlotHalted = 4;
 
 // The tick a motion's current step took effect (the first: when the motion did, or its probe held).
 uint32_t MotionStepStart( const MotionSlot& slot );

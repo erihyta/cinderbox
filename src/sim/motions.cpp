@@ -292,6 +292,8 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 	// and its conditions as written.
 	int8_t findOnly = -1;
 	std::vector<std::string> onlyTexts;
+	// After "atend": the lines are the motion's end's (Motion::onEnd).
+	bool inEnd = false;
 	int number = 0;
 	auto fail = [&]( const std::string& what ) {
 		SetAnimCurveNames( nullptr );
@@ -373,6 +375,50 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 		m.exprs.push_back( expr );
 		return true;
 	};
+	// A set of the player's (Motion::sets): the fields NAME.1, NAME.2, ... a mod declares, in order. -1:
+	// none (no mod declares NAME.1).
+	auto setOf = [&]( Motion& m, const std::string& name ) -> int8_t {
+		std::vector<uint16_t> slots;
+		for ( int k = 1; k <= 64; ++k )
+		{
+			const BoardField* field = schema.FindField( name + "." + std::to_string( k ) );
+			if ( field == nullptr || field->scope != BoardScope::Entity || field->type != BoardType::Int )
+			{
+				break;
+			}
+			slots.push_back( field->slot );
+		}
+		if ( slots.empty() )
+		{
+			warnings += m.name + ": no mod declares the set \"" + name + "\" (its fields " + name + ".1, " + name + ".2, ...): it is empty; ";
+			return -1;
+		}
+		for ( size_t k = 0; k < m.sets.size(); ++k )
+		{
+			if ( m.sets[k] == slots )
+			{
+				return int8_t( k );
+			}
+		}
+		if ( m.sets.size() >= 64 )
+		{
+			return -1;
+		}
+		m.sets.push_back( slots );
+		return int8_t( m.sets.size() - 1 );
+	};
+	// A target (impulse, force, link): ParseTarget's, or "@*NAME": every entity of a set of the player's.
+	auto targetOf = [&]( Motion& m, const std::string& word, MotionTarget& out ) {
+		if ( word.rfind( "@*", 0 ) == 0 && word.size() > 2 )
+		{
+			const int8_t set = setOf( m, word.substr( 2 ) );
+			out.kind = MotionTarget::Kind::Set;
+			out.slot = uint16_t( set >= 0 ? set : 0 );
+			out.known = set >= 0;
+			return true;
+		}
+		return ParseTarget( word, schema, m.name, out, warnings );
+	};
 	while ( std::getline( lines, line ) )
 	{
 		number += 1;
@@ -411,6 +457,7 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 			motions.push_back( m );
 			guards.assign( 1, -1 );
 			guardTexts.assign( 1, {} );
+			inEnd = false;
 			continue;
 		}
 		if ( motions.empty() )
@@ -418,17 +465,37 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 			return fail( "\"" + key + "\" before the first motion" );
 		}
 		Motion& m = motions.back();
-		// The step being read, and where its statements go: after an "every", its repeat.
-		MotionStep& parent = m.steps.back();
+		// The step being read, and where its statements go: after an "every", its repeat; after "atend",
+		// the motion's end.
+		MotionStep& parent = inEnd ? m.onEnd : m.steps.back();
 		MotionStep& step = parent.repeats.empty() ? parent : parent.repeats.back();
 		SetAnimCurveNames( &m.curves ); // ("curve(NAME, x)" names this motion's)
 		// The step's guard for what follows ("guard": none), as its bit.
 		int8_t& guard = guards.back();
 		// What a motion as a whole says comes before its first step's statements end.
 		auto whole = [&]() {
-			return m.steps.size() == 1 ? true : fail( "\"" + key + "\" is the motion's: before its first \"step\"" );
+			return m.steps.size() == 1 && inEnd == false ? true : fail( "\"" + key + "\" is the motion's: before its first \"step\"" );
 		};
 		// --- a find: its shape, then what happens to each thing it found, then endfind
+		if ( key == "findset" )
+		{
+			// findset NAME: what follows happens to each entity of a set of the player's, as the tick
+			// found it, then endfind
+			if ( inFind || w.size() < 2 || w[1].empty() )
+			{
+				return fail( inFind ? "a find inside a find" : "findset wants a set (its fields NAME.1, NAME.2, ...)" );
+			}
+			MotionFind find;
+			find.fromSet = setOf( m, w[1] );
+			find.most = uint8_t( kFindMost );
+			find.guard = guard;
+			find.pieces.push_back( MotionFind::Piece{} ); // (none: it has no shape)
+			step.finds.push_back( find );
+			inFind = true;
+			findOnly = -1;
+			onlyTexts.clear();
+			continue;
+		}
 		if ( key == "find" )
 		{
 			// find <players|bodies|all> <self 0|1> <at most> <facing|look|world>
@@ -497,6 +564,12 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 				return fail( inFind ? "a find has a shape" : "endfind with no find" );
 			}
 			MotionFind& done = step.finds.back();
+			if ( done.pieces.size() == 1 && done.pieces[0].points.empty() )
+			{
+				done.pieces.clear(); // (a findset's: no shape)
+				inFind = false;
+				continue;
+			}
 			b3Vec3 sum = {};
 			float points = 0.0f;
 			for ( const MotionFind::Piece& piece : done.pieces )
@@ -520,10 +593,21 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 			continue;
 		}
 		if ( inFind && key != "impulse" && key != "impulse_momentum" && key != "emit" && key != "param" && key != "turn" && key != "change" && key != "apply" &&
-			 key != "only" && key != "point" && key != "toward" && key != "marks" && key != "cap" && ( key != "force" || step.finds.back().grab == false ) )
+			 key != "only" && key != "point" && key != "toward" && key != "marks" && key != "cap" && key != "keep" && key != "drop" &&
+			 ( key != "force" || step.finds.back().grab == false ) )
 		{
-			return fail( "\"" + key + "\" inside a find: what happens to each thing found is an impulse, an emit, a change or a param (with its seconds); "
-						 "in a grab a force too" );
+			return fail( "\"" + key + "\" inside a find: what happens to each thing found is an impulse, an emit, a change, a keep, a drop or a param (with its "
+						 "seconds); in a grab a force too" );
+		}
+		if ( key == "keep" || key == "drop" )
+		{
+			// keep NAME, drop NAME (inside a find): what it found kept in a set of the player's, or taken out
+			if ( inFind == false || w.size() < 2 || w[1].empty() )
+			{
+				return fail( key + " is a find's: what it found kept in (or taken out of) a set, by the set's name" );
+			}
+			step.finds.back().keeps.push_back( { setOf( m, w[1] ), key == "keep", findOnly } );
+			continue;
 		}
 		if ( key == "only" )
 		{
@@ -579,6 +663,20 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 			{
 				return fail( "point is of a find, or of the break on the line before" );
 			}
+			continue;
+		}
+		if ( key == "for" )
+		{
+			// for S: the force on the line before acts for S seconds from when its step starts
+			std::vector<MotionEffect>& list = inFind ? step.finds.back().effects : step.effects;
+			float seconds = 0.0f;
+			if ( list.empty() || list.back().kind != MotionEffect::Kind::Force || list.back().seconds > 0.0f || w.size() < 2 ||
+				 Number( w[1], 1.0f / 60.0f, kMaxMotionSeconds, seconds ) == false )
+			{
+				return fail( "for wants seconds (a tick at least), after a force" );
+			}
+			list.back().seconds = seconds;
+			step.length = std::max( step.length, seconds );
 			continue;
 		}
 		if ( key == "cap" )
@@ -767,6 +865,72 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 				return fail( "probe wants its range (1 to 500 m) and its travel speed (m/s, 0: at once)" );
 			}
 			m.probe = true;
+		}
+		else if ( key == "probe_optional" )
+		{
+			// probe_optional: the motion happens whether its line holds something or not
+			if ( whole() == false )
+			{
+				return false;
+			}
+			m.probeOptional = true;
+		}
+		else if ( key == "entities" )
+		{
+			// entities FIELD...: fields of the player's (item:FIELD, its item's) that hold entities: emptied
+			// when theirs is gone
+			if ( whole() == false )
+			{
+				return false;
+			}
+			for ( size_t k = 1; k < w.size(); ++k )
+			{
+				const bool item = w[k].rfind( "item:", 0 ) == 0;
+				const BoardField* field = schema.FindField( item ? w[k].substr( 5 ) : w[k] );
+				if ( field == nullptr || field->scope != BoardScope::Entity || field->type != BoardType::Int )
+				{
+					warnings += m.name + ": \"" + w[k] + "\" is not a whole-number field of the player a mod declares: it keeps no entity; ";
+					continue;
+				}
+				m.entitySlots.push_back( field->slot );
+			}
+		}
+		else if ( key == "atend" )
+		{
+			// atend: what follows is what the motion does when it ends, whatever ends it (once statements)
+			if ( inFind || inEnd )
+			{
+				return fail( inFind ? "a find ends (endfind) before atend" : "a motion has one atend" );
+			}
+			inEnd = true;
+			m.hasEnd = true;
+			guards.push_back( -1 );
+			guardTexts.emplace_back();
+		}
+		else if ( key == "start" || key == "stop" )
+		{
+			// start NAME, stop NAME [CONDITION]: another motion of the set started or stopped now (a stopped
+			// one does not start again until the condition holds; without one, until it is asked)
+			if ( inFind || w.size() < 2 || w[1].empty() || ( key == "start" && w.size() > 2 ) )
+			{
+				return fail( inFind ? key + " is not a find's" : key == "start" ? "start wants a motion of the set" : "stop wants a motion of the set and, if one, the condition it waits for" );
+			}
+			MotionStep::Order order;
+			order.name = w[1];
+			order.stop = key == "stop";
+			order.guard = guard;
+			if ( key == "stop" && w.size() > 2 && w[2].empty() == false )
+			{
+				AnimExpr expr;
+				std::string exprError;
+				if ( CompileAnimExpr( w[2], schema, expr, exprError, warnings ) == false )
+				{
+					return fail( "stop: " + exprError );
+				}
+				order.condition = int16_t( m.stopConditions.size() );
+				m.stopConditions.push_back( expr );
+			}
+			step.orders.push_back( order );
 		}
 		else if ( key == "owner" )
 		{
@@ -982,11 +1146,13 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 		}
 		else if ( key == "every" )
 		{
-			// every <seconds>: what follows in this step happens again and again
+			// every <seconds> | tick: what follows in this step happens again and again (tick: every tick)
 			float seconds = 0.0f;
-			if ( inFind || parent.repeats.empty() == false || parent.timeout || w.size() < 2 || Number( w[1], 1.0f / 60.0f, kMaxMotionSeconds, seconds ) == false )
+			const bool everyTick = w.size() >= 2 && w[1] == "tick";
+			if ( inFind || inEnd || parent.repeats.empty() == false || parent.timeout || w.size() < 2 ||
+				 ( everyTick == false && Number( w[1], 1.0f / 60.0f, kMaxMotionSeconds, seconds ) == false ) )
 			{
-				return fail( "every wants its seconds (a tick at least), once a step, not in a timeout or a find" );
+				return fail( "every wants its seconds (a tick at least) or tick, once a step, not in a timeout, a find or an atend" );
 			}
 			parent.every = seconds;
 			parent.repeats.emplace_back();
@@ -1008,7 +1174,7 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 			{
 				return fail( key + ": its " + ( e.momentum ? "momentum" : "speed" ) + ": " + why );
 			}
-			if ( w.size() < 5 || ParseTarget( w[1], schema, m.name, e.target, warnings ) == false || ParseFrame( w[3], e.frame ) == false || replace < 0 )
+			if ( w.size() < 5 || targetOf( m, w[1], e.target ) == false || ParseFrame( w[3], e.frame ) == false || replace < 0 )
 			{
 				return fail( "impulse wants a target (self, hit, @field), a speed (m/s), a frame (look, move, facing, up, world, to) and what "
 							 "it replaces (none, vertical, horizontal, all)" );
@@ -1044,7 +1210,7 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 			{
 				return fail( "force: its strength: " + why );
 			}
-			if ( push < 0 || ParseTarget( w[1], schema, m.name, e.target, warnings ) == false || ParseFrame( w[2], e.frame ) == false ||
+			if ( push < 0 || targetOf( m, w[1], e.target ) == false || ParseFrame( w[2], e.frame ) == false ||
 				 amount( m, w[5], -kMaxMotionImpulse, kMaxMotionImpulse, e.speed, e.speedExpr ) == false ||
 				 Number( w[6], 0.0f, 60.0f, e.ramp ) == false || ( w[7] != "0" && w[7] != "1" ) )
 			{
@@ -1345,9 +1511,9 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 		{
 			// step <after seconds> <within seconds> [condition]: what comes once its wait is over.
 			// timeout: what the step before runs when its wait gives up.
-			if ( int( m.steps.size() ) >= kMotionSteps )
+			if ( int( m.steps.size() ) >= kMotionSteps || inEnd )
 			{
-				return fail( "a motion has at most " + std::to_string( kMotionSteps ) + " steps" );
+				return fail( inEnd ? key + " after atend: what a motion does when it ends comes last" : "a motion has at most " + std::to_string( kMotionSteps ) + " steps" );
 			}
 			MotionStep next;
 			if ( key == "timeout" )
@@ -1409,6 +1575,29 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 		if ( m.probePoints.empty() == false && m.probe == false )
 		{
 			return wrong( "a probe's shape without a probe" );
+		}
+		if ( m.probeOptional && ( m.probe == false || m.probeTravel > 0.0f ) )
+		{
+			return wrong( "probe_optional is of a probe that does not fly (its speed 0)" );
+		}
+		if ( m.hasEnd )
+		{
+			// Once, when it ends: nothing that lasts, waits, repeats or holds.
+			const MotionStep& end = m.onEnd;
+			bool lasting = end.params.empty() == false || end.ends.empty() == false || end.repeats.empty() == false || end.removes.empty() == false;
+			for ( const MotionEffect& e : end.effects )
+			{
+				lasting = lasting || ( e.kind != MotionEffect::Kind::Impulse && e.kind != MotionEffect::Kind::Launch ) || e.target.kind == MotionTarget::Kind::Hit;
+			}
+			for ( const MotionFind& find : end.finds )
+			{
+				lasting = lasting || find.grab;
+			}
+			if ( lasting || m.ownerItem )
+			{
+				return wrong( "what a motion does when it ends happens once: changes, emits, statuses, impulses, launches, finds, breaks, starts and stops "
+							  "(nothing on what its line held, not in an item's motion)" );
+			}
 		}
 		if ( m.ownerItem )
 		{
@@ -1699,6 +1888,48 @@ std::shared_ptr<const Motions> CompileMotions( const ModSchema& schema, std::str
 				groups.push_back( m.sharedCooldown );
 			}
 		}
+		// Its orders: the motions of its own set they name, and its stops' conditions among the server's
+		// (a slot names one in a byte: 255 at most).
+		const std::string set = m.name.substr( 0, m.name.find( '/' ) + 1 );
+		const size_t first = motions->stops.size();
+		for ( const AnimExpr& condition : m.stopConditions )
+		{
+			if ( motions->stops.size() < 255 )
+			{
+				motions->stops.push_back( condition );
+			}
+		}
+		auto orders = [&]( MotionStep& step ) {
+			for ( MotionStep::Order& order : step.orders )
+			{
+				for ( size_t j = 0; j < motions->list.size() && order.motion < 0; ++j )
+				{
+					order.motion = motions->list[j].name == set + order.name ? int16_t( j ) : order.motion;
+				}
+				if ( order.motion < 0 )
+				{
+					warnings += m.name + ": no motion " + order.name + " in its set to " + ( order.stop ? "stop" : "start" ) + "; ";
+				}
+				const size_t global = first + size_t( std::max<int16_t>( order.condition, 0 ) );
+				order.condition = order.condition >= 0 && global < motions->stops.size() ? int16_t( global ) : int16_t( -1 );
+			}
+		};
+		for ( MotionStep& step : m.steps )
+		{
+			orders( step );
+			for ( MotionStep& repeat : step.repeats )
+			{
+				orders( repeat );
+			}
+		}
+		orders( m.onEnd );
+		for ( uint16_t slot : m.entitySlots )
+		{
+			if ( std::find( motions->entitySlots.begin(), motions->entitySlots.end(), slot ) == motions->entitySlots.end() )
+			{
+				motions->entitySlots.push_back( slot );
+			}
+		}
 	}
 	return motions;
 }
@@ -1964,6 +2195,8 @@ void RunMotions( const Motions& motions, const MotionInputs& in, MotionState& st
 		values.motionUser = &reader;
 		values.statuses = state.statuses;
 		values.tickRate = in.tickRate;
+		values.builtins[AnimExpr::Holding] = m.probe && in.held == int( i ) && in.holdAlive ? 1.0f : 0.0f;
+		slot.flags = uint8_t( slot.flags & ~kSlotHalted );
 		values.builtins[AnimExpr::Time] =
 			slot.lastTick != 0 && in.tick < slot.untilTick && in.tick >= MotionStepStart( slot ) ? float( in.tick - MotionStepStart( slot ) ) * dt : 0.0f;
 		// A while motion that was on last tick goes on without asking its cooldown again.
@@ -1974,7 +2207,7 @@ void RunMotions( const Motions& motions, const MotionInputs& in, MotionState& st
 		// probe holds on to is gone.
 		if ( on && m.Held() )
 		{
-			bool lost = m.probe && ( in.held != int( i ) || in.holdAlive == false );
+			bool lost = m.probe && m.probeOptional == false && ( in.held != int( i ) || in.holdAlive == false );
 			bool done = m.until.Empty() == false && slot.lastTick != now && EvaluateAnimExpr( m.until, values, 0.0f ) != 0.0f;
 			if ( lost || done )
 			{
@@ -2030,6 +2263,20 @@ void RunMotions( const Motions& motions, const MotionInputs& in, MotionState& st
 									  : m.when == Motion::When::Tap ? ( was && down == false && held < limit )
 																	: ( down && held == limit ) );
 		}
+		// Another motion asked it to start (an order), as if it were triggered.
+		if ( ( slot.flags & kSlotAsked ) != 0 )
+		{
+			triggered = true;
+			slot.flags = uint8_t( slot.flags & ~kSlotAsked );
+		}
+		// Stopped by another: it waits for its stop's condition before it may start again.
+		bool waits = false;
+		if ( slot.stopped != 0 )
+		{
+			const size_t condition = size_t( slot.stopped - 1 );
+			waits = condition < motions.stops.size() && EvaluateAnimExpr( motions.stops[condition], values, 0.0f ) == 0.0f;
+			slot.stopped = waits ? slot.stopped : uint8_t( 0 );
+		}
 		bool starts = triggered && in.canAct;
 		MotionRefusal::Why why = triggered && in.canAct == false ? MotionRefusal::Why::Frozen : MotionRefusal::Why::None;
 		auto refuse = [&]( MotionRefusal::Why reason ) {
@@ -2040,6 +2287,10 @@ void RunMotions( const Motions& motions, const MotionInputs& in, MotionState& st
 		if ( starts && on && m.Held() )
 		{
 			refuse( MotionRefusal::Why::On );
+		}
+		if ( starts && waits )
+		{
+			refuse( MotionRefusal::Why::Blocked );
 		}
 		if ( starts && wasOn == false && slot.lastTick != 0 && now - slot.lastTick < Ticks( m.cooldown, in.tickRate ) )
 		{
@@ -2074,11 +2325,17 @@ void RunMotions( const Motions& motions, const MotionInputs& in, MotionState& st
 				refuse( MotionRefusal::Why::Blocked );
 			}
 		}
-		// A probe has to find something to hold on to, or the motion does not happen.
+		// A probe has to find something to hold on to, or the motion does not happen (an optional one's
+		// miss is its lines' "not holding").
 		uint32_t effectTick = in.tick;
-		if ( starts && m.probe && ( in.attach == nullptr || in.attach( in.user, m, i, effectTick ) == false ) )
+		if ( starts && m.probe )
 		{
-			refuse( MotionRefusal::Why::NothingToHold );
+			const bool holds = in.attach != nullptr && in.attach( in.user, m, i, effectTick );
+			values.builtins[AnimExpr::Holding] = holds ? 1.0f : 0.0f;
+			if ( holds == false && m.probeOptional == false )
+			{
+				refuse( MotionRefusal::Why::NothingToHold );
+			}
 		}
 		// (A while motion's condition fails on most ticks: that is no news.)
 		if ( why != MotionRefusal::Why::None && isWhile == false && in.refusals != nullptr )
@@ -2148,6 +2405,25 @@ void RunMotions( const Motions& motions, const MotionInputs& in, MotionState& st
 				{
 					const float seconds = MotionValueOf( m, apply.seconds, values, 0.0f, kMaxMotionSeconds );
 					ApplyMotionStatus( state, apply.status, in.tick + std::max<uint32_t>( 1, Ticks( seconds, in.tickRate ) ), in.tick );
+				}
+			}
+			// Other motions of its set started or stopped (when it happens; a while motion's, when it starts).
+			for ( const MotionStep::Order& order : step.orders )
+			{
+				if ( order.motion < 0 || ( perSecond && firstOfWhile == false ) || MotionGuardHolds( slot, order.guard ) == false )
+				{
+					continue;
+				}
+				MotionSlot& other = state.slots[size_t( order.motion )];
+				if ( order.stop )
+				{
+					other.untilTick = std::min( other.untilTick, in.tick );
+					other.stopped = order.condition >= 0 ? uint8_t( order.condition + 1 ) : uint8_t( 0 );
+					other.flags = uint8_t( ( other.flags & ~kSlotAsked ) | kSlotHalted );
+				}
+				else
+				{
+					other.flags = uint8_t( other.flags | kSlotAsked );
 				}
 			}
 			bool ends = false;
@@ -2282,6 +2558,19 @@ void RunMotions( const Motions& motions, const MotionInputs& in, MotionState& st
 		if ( inEffect || ( starts && slot.sinceTick == in.tick ) )
 		{
 			active.push_back( { uint16_t( i ), startsNow || entered } );
+		}
+		// It ended (it was in effect when it last ran, and is not now): what it does then, once, its guards
+		// decided now. (Ended by a motion after it this tick, it is seen next tick.)
+		if ( m.hasEnd )
+		{
+			const bool nowOn = inEffect || ( starts && slot.sinceTick == in.tick );
+			if ( ( slot.flags & kSlotWasOn ) != 0 && nowOn == false )
+			{
+				slot.guards = GuardBits( m.onEnd, values );
+				onceStatements( m.onEnd, false, false );
+				active.push_back( { uint16_t( i ), true, true } );
+			}
+			slot.flags = uint8_t( nowOn ? ( slot.flags | kSlotWasOn ) : ( slot.flags & ~kSlotWasOn ) );
 		}
 	}
 	// (M288) When each of the first actions went down: for a tap's and a hold's time.

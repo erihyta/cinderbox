@@ -197,7 +197,8 @@ std::string PartLine( const std::string& cls, const Dict& p, std::string& why )
 	}
 	const int push = whole( "kind", 0 );
 	return "force\t" + on + "\t" + along + "\t" + kPushes[push >= 0 && push <= 2 ? push : 0] + "\t" + Num( number( "strength", 0.0 ) ) + "\t" + Num( number( "speed", 0.0 ) ) +
-		   "\t" + Num( number( "ramp_in", 0.0 ) ) + "\t" + ( p.Get( "react", false ).AsBool() ? "1" : "0" ) + world + "\n";
+		   "\t" + Num( number( "ramp_in", 0.0 ) ) + "\t" + ( p.Get( "react", false ).AsBool() ? "1" : "0" ) + world + "\n" +
+		   ( number( "seconds", 0.0 ) > 0.0 ? "for\t" + Num( number( "seconds", 0.0 ) ) + "\n" : std::string() );
 }
 
 // A sheet's "change FIELD OP VALUE" as a "change" line: its value a number, or an expression (the
@@ -721,6 +722,20 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 	{
 		text += "duration\t" + Num( p.Get( "lasts", 0.0 ).AsFloat() ) + "\n";
 	}
+	if ( p.Has( "entities" ) )
+	{
+		text += "entities";
+		const Strings fields = p.Get( "entities", Strings() ).AsStrings();
+		for ( const std::string& field : fields )
+		{
+			if ( Plain( field ) == false )
+			{
+				return fail( "entities \"" + field + "\" cannot have a tab or a #" );
+			}
+			text += "\t" + field;
+		}
+		text += "\n";
+	}
 
 	const List steps = p.Get( "steps", List() ).AsList();
 	// With a cast, what the first step does to bodies waits for it to take hold: so it goes under it.
@@ -732,7 +747,7 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 		for ( size_t i = 0; i < first.size(); ++i )
 		{
 			const Dict statement = first[i].AsDict();
-			casts = casts || statement.Get( "kind", "" ).AsString() == "cast";
+			casts = casts || ( statement.Get( "kind", "" ).AsString() == "cast" && statement.Get( "optional", false ).AsBool() == false );
 			loose = loose < 0 && statement.Get( "kind", "" ).AsString() == "part" ? statement.Get( "line", 0 ).AsInt() : loose;
 		}
 		if ( casts && loose >= 0 )
@@ -743,7 +758,11 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 	for ( size_t s = 0; s < steps.size(); ++s )
 	{
 		const Dict step = steps[s].AsDict();
-		if ( s > 0 && step.Get( "timeout", false ).AsBool() )
+		if ( s > 0 && step.Get( "atend", false ).AsBool() )
+		{
+			text += "atend\n";
+		}
+		else if ( s > 0 && step.Get( "timeout", false ).AsBool() )
 		{
 			text += "timeout\n";
 		}
@@ -807,6 +826,16 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 			{
 				text += "end\n";
 			}
+			else if ( what == "start" || what == "stop" )
+			{
+				const std::string motion = Strip( statement.Get( "text", "" ).AsString() );
+				const std::string until = Strip( statement.Get( "value", "" ).AsString() );
+				if ( Plain( motion ) == false || Plain( until ) == false )
+				{
+					return fail( line + what + ": no tab or # in it" );
+				}
+				text += what + "\t" + motion + ( until.empty() ? std::string() : "\t" + until ) + "\n";
+			}
 			else if ( what == "apply" )
 			{
 				const std::string status = Strip( statement.Get( "text", "" ).AsString() );
@@ -848,7 +877,8 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 			}
 			else if ( what == "every" )
 			{
-				text += "every\t" + Num( statement.Get( "seconds", 0.0 ).AsFloat() ) + "\n";
+				const double seconds = statement.Get( "seconds", 0.0 ).AsFloat();
+				text += "every\t" + ( seconds > 0.0 ? Num( seconds ) : std::string( "tick" ) ) + "\n";
 			}
 			else if ( what == "follow" )
 			{
@@ -880,6 +910,10 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 					probeShape = "probe_" + pieces;
 				}
 				text += "probe\t" + Num( statement.Get( "range", 40.0 ).AsFloat() ) + "\t" + Num( statement.Get( "speed", 0.0 ).AsFloat() ) + "\n";
+				if ( statement.Get( "optional", false ).AsBool() )
+				{
+					text += "probe_optional\n";
+				}
 				if ( statement.Get( "along", "look" ).AsString() == "facing" )
 				{
 					text += "probe_frame\tfacing\n"; // level along the body's facing, not the camera's look
@@ -931,6 +965,7 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 				std::string why;
 				std::string shape;
 				Dict drawn = statement.Get( "shape", Dict() ).AsDict().Duplicate();
+				const bool bySet = drawn.Get( "kind", "" ).AsString() == "set"; // (findset NAME: a set's, no shape)
 				const std::string atNode = drawn.Get( "at_node", "" ).AsString();
 				if ( atNode.empty() == false )
 				{
@@ -942,7 +977,7 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 					}
 					drawn["at"] = Float3{ origin.x, origin.y, 0.0f - origin.z };
 				}
-				if ( FindShapeLines( drawn, scene, false, shape, why ) == false )
+				if ( bySet == false && FindShapeLines( drawn, scene, false, shape, why ) == false )
 				{
 					return fail( line + why );
 				}
@@ -951,7 +986,13 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 				{
 					return fail( line + "at look D or hit" );
 				}
-				text += "find\t" + statement.Get( "who", "all" ).AsString() + "\t" + ( statement.Get( "self", false ).AsBool() ? "1" : "0" ) + "\t" +
+				const std::string setName = Strip( drawn.Get( "name", "" ).AsString() );
+				if ( bySet && ( setName.empty() || Plain( setName ) == false ) )
+				{
+					return fail( line + "find set NAME: the set's name" );
+				}
+				text += bySet ? "findset\t" + setName + "\n" :
+				"find\t" + statement.Get( "who", "all" ).AsString() + "\t" + ( statement.Get( "self", false ).AsBool() ? "1" : "0" ) + "\t" +
 						std::to_string( int( statement.Get( "most", 16 ).AsInt() ) ) + "\t" + statement.Get( "frame", "facing" ).AsString() +
 						( statement.Get( "first", false ).AsBool() ? "\tfirst" : "" ) + ( statement.Get( "grab", false ).AsBool() ? "\tgrab" : "" ) +
 						( statement.Get( "sight", false ).AsBool() ? "\tsight" : "" ) + "\n" +
@@ -981,6 +1022,16 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 							return fail( at + "emit names one event" );
 						}
 						text += "emit\t" + event + "\n";
+						continue;
+					}
+					if ( each.Get( "kind", "" ).AsString() == "keep" || each.Get( "kind", "" ).AsString() == "drop" )
+					{
+						const std::string set = Strip( each.Get( "text", "" ).AsString() );
+						if ( Plain( set ) == false || Contains( set, " " ) )
+						{
+							return fail( at + "keep and drop name one set" );
+						}
+						text += each.Get( "kind", "" ).AsString() + "\t" + set + "\n";
 						continue;
 					}
 					if ( each.Get( "kind", "" ).AsString() == "apply" )

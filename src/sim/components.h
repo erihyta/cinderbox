@@ -322,7 +322,11 @@ struct MotionSlot
 	uint16_t guards = 0;
 	// A When::Edge motion's condition on the tick before: bit 0, it was asked; bit 1, it held.
 	uint8_t edge = 0;
-	uint8_t unused[3] = {}; // (no padding the compiler fills: the slots are copied as bytes)
+	// kSlotWasOn, kSlotAsked (sim/motions.h); a stopped motion's stop: 1 + the condition it waits for
+	// (Motions::stops), 0: none.
+	uint8_t flags = 0;
+	uint8_t stopped = 0;
+	uint8_t unused = 0; // (no padding the compiler fills: the slots are copied as bytes)
 };
 
 // A status a player has (M288: stunned, rooted): which (schema index), until when (the tick it ends;

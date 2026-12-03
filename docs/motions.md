@@ -147,7 +147,7 @@ use if dash.charges > 0
 | When | the trigger | **`on press ACTION`**: once, when the action goes down (a dash). **`while EXPRESSION`**: every tick it holds (flight, a glide, a jetpack). **`on EVENT`**: once, when the mod event is recorded at the player (a stun a server mod starts). **`when EXPRESSION`**: once, as it turns true |
 | | `ACTION` | one a server mod declares (`dash`), or the engine's `jump` / `sprint`. Held, it is one press |
 | | `EVENT` | a server mod emits it at the player, so the start is the server's and comes with the frame; from then on every simulation runs the motion |
-| | `if EXPRESSION` | [expressions](looks.md#expressions) that must all hold on the player before this tick's movement. They read what a state machine reads (`grounded`, `airborne_time`, `speed`, `vertical_speed`, a field, an item kind held or `carried.<kind>`, a stance, another motion being on: `motion.<name>`), whether a key is down (`held.jump`, `held.dash`) or went down this tick (`pressed.dash`), `linked` (a probe of the player's is out) and `link_distance` (metres from the player's chest to the point its probe holds; 0 with none) |
+| | `if EXPRESSION` | [expressions](looks.md#expressions) that must all hold on the player before this tick's movement. They read what a state machine reads (`grounded`, `airborne_time`, `speed`, `vertical_speed`, a field, an item kind held or `carried.<kind>`, a stance, another motion being on: `motion.<name>`), whether a key is down (`held.jump`, `held.dash`) or went down this tick (`pressed.dash`), `linked` (a probe of the player's is out), `link_distance` (metres from the player's chest to the point its probe holds; 0 with none) and, in a guard, `holding` (the motion's own probe holds something) |
 | | `cooldown S` | seconds between two uses; for a `while`, between its end and its next start |
 | Uses | `uses N` | how many before a refill. Not for a `while` |
 | | `refill ground`, `refill after S` | back when the player stands, or that long after the last use |
@@ -578,10 +578,18 @@ emit	dash.started
 | `probe_shape` | a radius, then points (x y z each, around the line's tip, forward +Z): what the probe sweeps instead of a line, turned to the line so that what is level stays level |
 | `find` | who (`players`, `bodies`, `all`), whether the player itself counts (0 or 1), at most how many (1 to 16), how its shape is turned (`facing`, `look`, `world`). Then its `shape` lines, what happens to each thing found (`impulse` on `found`, along `away`; `param` with its seconds, given to a player found; `change`, of the owner's field; `emit`), and `endfind` |
 | `shape` | a convex piece of a find's shape: a radius, then its points (x y z each, in the player's frame: its feet, forward +Z) |
+| `probe_optional` | the motion happens whether its probe holds something or not: what acts on `hit` acts when it does, and `holding` in a guard says whether it does (a sheet's `let target = first …`, `if target`, `else`). A probe that does not fly |
+| `entities` | fields of the player that hold entities (NetIds): one whose entity is gone is emptied before the motions run (an entity field, a set's fields) |
+| `every tick` | as `every`: what follows in its step happens every tick |
+| `for` | seconds: the force on the line before acts that long from when its step starts (and the step lasts as long) |
+| `atend` | what follows is what the motion does when it ends, whatever ends it: once, its guards decided then. Last |
+| `start`, `stop` | a motion of the set by its name: started now (as if it were asked: its cooldown and what blocks it still hold), or stopped now; a stop's condition after it: it does not start again until that holds |
+| `findset` | a set's name (its fields NAME.1, NAME.2, ...): what follows happens to each entity the set holds, as the tick found it, in the order of its fields; then `endfind` |
+| `keep`, `drop` | inside a find, a set's name: what it found kept in the set (while it has room; not a body the player threw while its mark lasts), or taken out of it |
 
 An impulse's speed, a force's strength and a launch's speed may be an expression instead of a
 number (version 3: no tab, no #). A frame may be `marker` (with x y z, as `world`: a direction drawn
-in the scene, turned as the look is). A target is `self`, `hit`, `@field`, or inside a find `found`. Version 3 of the file (a sheet's
+in the scene, turned as the look is). A target is `self`, `hit`, `@field`, `@*set` (every entity the set holds), or inside a find `found`. Version 3 of the file (a sheet's
 motion blocks) has the last eight; a file without them is written as version 2.
 
 | Step | Who |
