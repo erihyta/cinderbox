@@ -46,7 +46,9 @@ bool Floats( const std::vector<std::string>& f, size_t from, size_t count, std::
 // read would be one silently left out). As the editor's bake asked it before M294.
 bool NamesMotions( const std::string& text )
 {
-	return BeginsWith( text, "motion " ) || Contains( text, "\nmotion " ) || Contains( text, "\nmotion\t" );
+	// (A version 2 sheet's abilities are its motions: a mistake anywhere in it is its own.)
+	return BeginsWith( text, "motion " ) || Contains( text, "\nmotion " ) || Contains( text, "\nmotion\t" ) || Contains( text, "\nability " ) ||
+		   Contains( text, "\nreplace ability " );
 }
 
 } // namespace
@@ -93,7 +95,7 @@ bool PartsScene::Shapes( const std::string& path, bool own, Float3 moved, std::v
 	auto it = m_parts.shapes.find( ShapesKey( path, own, moved ) );
 	if ( it == m_parts.shapes.end() )
 	{
-		why = "find: " + path + ": not among the item's baked parts (bake it again)";
+		why = path + ": not among the item's baked parts (bake it again)";
 		return false;
 	}
 	out = it->second;
@@ -335,8 +337,8 @@ bool MotionsFromParts( const OwnerParts& owner, const std::function<bool( const 
 					   std::string& error, const std::function<Strings()>& list )
 {
 	UseSimulationMoveParameters();
-	// "uses res://...": among the item's sheets, by their paths in it. A version 2 sheet's
-	// extends and common file: among `list`.
+	// The file a sheet extends and its mod's common file: among `list`, read by their paths in the
+	// item.
 	const SheetLoader before = TheSheetLoader();
 	const SheetLister listed = TheSheetLister();
 	SetSheetLoader( [&read]( const std::string& path, std::string& out ) { return read( path.rfind( "res://", 0 ) == 0 ? path.substr( 6 ) : path, out ); } );

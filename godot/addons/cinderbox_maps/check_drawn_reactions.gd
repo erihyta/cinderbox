@@ -5,17 +5,19 @@ extends SceneTree
 ##
 ##   godot --headless --path godot --script res://addons/cinderbox_maps/check_drawn_reactions.gd
 ##
-## A bat-like item (check_drawn_reactions.cbsheet): while hot its barrel glows, and stops when it is
-## not; a swing plays its animation (the flames on); a hide hides its model; a flash draws a scene
-## at its muzzle, following it, no node (and a sound there, on the director's voices). Then the same
-## item as another player's is (M303.2): stand-ins out of the tree, their kind's reactions under one
-## host node acting for each: the one whose state says hot glows, a swing plays on the one it is at,
-## a flash follows its muzzle, its holder's cue hides it (not one put away, nor another's).
+## A bat-like item (check_drawn_reactions.cbsheet), in its holder's hand: while hot its barrel glows,
+## and stops when it is not; a swing (said at its holder, as an item's events are) plays its
+## animation (the flames on); a hide hides its model; a flash draws a scene at its muzzle, following
+## it, no node (and a sound there, on the director's voices). Then the same item as another player's
+## is (M303.2): stand-ins out of the tree, their kind's reactions under one host node acting for each:
+## the one whose state says hot glows, a swing plays on the one in use, a flash follows its muzzle,
+## its holder's cue hides it (not one put away, nor another's).
 ## Exit code 1 if any of it does not happen.
 
 var _failures := 0
 var _director: CbDirector
 var _drawn: Node3D
+var _owner: Node3D
 var _frame := 0
 var _since := 0.0
 var _root: Node3D
@@ -83,7 +85,12 @@ func _initialize() -> void:
 	if _drawn == null:
 		_check(false, "the item is drawn")
 		return
-	_director.add_child(_drawn)
+	# (In its holder's hand: an item's events are said at its holder.)
+	_owner = Node3D.new()
+	_owner.name = "Owner"
+	_director.add_child(_owner)
+	_director.add_entity(_owner, "player", "", 6)
+	_owner.add_child(_drawn)
 	_director.add_entity(_drawn, "item", "thing", 7)
 	_director.set_state(_drawn, {"thing.hot": 0})
 
@@ -115,17 +122,17 @@ func _process(delta: float) -> bool:
 			_director.update()
 		4:
 			_check(is_equal_approx(_glow(), 1.0), "... and stops when it is not")
-			_director.cue("thing.swing", _drawn, null, {})
+			_director.cue("thing.swing", _owner, null, {})
 		6:
 			_check(bool(CbItemFile.probe_part(_drawn, "Model/Flames").get("emitting", false)), "a swing plays its animation: the flames are on")
-			_director.cue("thing.flash", _drawn, null, {})
+			_director.cue("thing.flash", _owner, null, {})
 		7:
 			var effects: Array = _director.get_effects()
 			var flash: Dictionary = effects[-1] if not effects.is_empty() else {}
 			_check(flash.get("anchor") == _drawn and flash.get("part") == "Model/Muzzle" and _drawn.get_child_count() == 1, "a flash is drawn following the muzzle, no node made")
 			if not flash.is_empty():
 				_check((flash.transform as Transform3D).origin.is_equal_approx(_drawn.global_transform * Vector3(0, 0, -0.5)), "... where its muzzle is")
-			_director.cue("thing.hide", _drawn, null, {})
+			_director.cue("thing.hide", _owner, null, {})
 		8:
 			_check(not bool(CbItemFile.probe_part(_drawn, "Model").get("visible", true)), "a hide hides its model")
 		_ when _since > 0.8 and _stand_in == null and _stand_ins_made.is_empty():
@@ -189,13 +196,13 @@ func _stand_in_steps() -> void:
 			_director.update()
 		102:
 			_check(_glows(a) and not _glows(b) and not _glows(c), "the one whose state says hot glows, the others not")
-			_director.cue("thing.swing", a, null, {})
+			_director.cue("thing.swing", _holder, null, {})
 			CbItemFile.advance(a, 0.05)
 		103:
-			_check(bool(CbItemFile.probe_part(a, "Model/Flames").get("emitting", false)), "a swing at it plays its animation")
+			_check(bool(CbItemFile.probe_part(a, "Model/Flames").get("emitting", false)), "a swing at its holder plays its animation")
 			_check(not bool(CbItemFile.probe_part(b, "Model/Flames").get("emitting", true)), "... and not the others'")
 			_made_before = _director.get_child_count()
-			_director.cue("thing.flash", a, null, {})
+			_director.cue("thing.flash", _holder, null, {})
 		104:
 			var effects: Array = _director.get_effects()
 			var flash: Dictionary = effects[-1] if not effects.is_empty() else {}

@@ -1,6 +1,6 @@
-rule CbReaction line 13 head 10
+rule CbReaction line 12 head 12
   when: int 0
-  event: text "MODNAME.used"
+  event: text "demo.used"
   conditions: texts
     - "is_local"
   subject: text "$at"

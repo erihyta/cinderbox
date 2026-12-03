@@ -411,11 +411,12 @@ public:
 	}
 
 	void BeginMod( const std::string& name );
-	// What a sheet of the mod's look declares (M286; docs/sheets.md, Declarations): its fields (not
+	// What a sheet of the mod's look declares (docs/sheets.md: state, inputs, events): its fields (not
 	// an item's own: those are baked with the item), events and actions, as the mod's. A sheet's
 	// mistake or a name declared with another type is an error, said with the sheet's path.
 	void DeclareSheet( const std::string& path, const std::string& text );
-	// Every sheet of the mod's look at once (path, text): what one "uses" (M289) is among them.
+	// Every sheet of the mod's look at once (path, text): the file one extends and its mod's common
+	// file are among them.
 	void DeclareSheets( const std::vector<std::pair<std::string, std::string>>& sheets );
 	void SetLookItems( std::function<std::vector<LookItem>( const std::string& mod )> read )
 	{

@@ -68,7 +68,7 @@ bool Capital( const std::string& s )
 }
 
 // The words a name may not be: what starts a line, a section or a block, and the small words.
-bool IsWord( const std::string& w )
+const std::set<std::string>& NameWords()
 {
 	static const std::set<std::string> words = {
 		// files and sections
@@ -84,7 +84,33 @@ bool IsWord( const std::string& w )
 		"on", "when", "while", "and", "or", "not", "is", "of", "to", "by", "in", "with", "none", "true", "false", "pressed", "held", "released", "key",
 		// who
 		"owner", "holder", "actor", "target", "local", "world" };
-	return words.count( w ) != 0;
+	return words;
+}
+
+bool IsWord( const std::string& w )
+{
+	return NameWords().count( w ) != 0;
+}
+
+const std::set<std::string>& AllWords()
+{
+	static const std::set<std::string> words = [] {
+		std::set<std::string> out = NameWords();
+		// (and the words a line takes after its first: the options)
+		for ( const char* one : {
+				"along", "aim", "facing", "camera", "ground", "toward", "away", "up", "down", "ahead", "across", "between", "speed",
+				"accel", "ramp", "lift", "lives", "sphere", "box", "capsule", "within", "first", "line", "holds", "level", "bodies",
+				"body", "players", "player", "entities", "entity", "max", "turned", "sight", "attached", "end_point", "point", "pitch",
+				"jitter", "range", "bus", "volume", "blend", "momentum", "horizontal", "vertical", "alone", "reel", "length", "marking",
+				"gone", "new", "carried", "empty", "everyone", "shared", "private", "int", "float", "bool", "timer", "active", "ready",
+				"cooldown", "only", "walk", "sprint", "jump", "air", "friction", "gravity", "per", "second", "fall", "rgba", "carrier",
+				"item" } )
+		{
+			out.insert( one );
+		}
+		return out;
+	}();
+	return words;
 }
 
 bool IsRole( const std::string& w )
@@ -144,6 +170,13 @@ Strings CommaParts( const std::string& code )
 	}
 	out.push_back( Strip( part ) );
 	return out;
+}
+
+// A line's (or a part's) first word; none, for a part with nothing in it (a stray comma).
+const std::string& First( const std::vector<Word>& w )
+{
+	static const std::string kNone;
+	return w.empty() ? kNone : w[0].text;
 }
 
 // An expression's parts joined by "and" (outside brackets and quotes), each as written.
@@ -646,7 +679,7 @@ bool Reader::ReadFile( const std::string& text, File& file )
 	const Node& head = forest[1];
 	const std::vector<Word> w = WordsOf( head.line.code );
 	file.kindLine = head.line.number;
-	file.kind = w[0].text;
+	file.kind = First( w );
 	const bool known = file.kind == "item" || file.kind == "player" || file.kind == "common" || file.kind == "reactions" || file.kind == "hud";
 	if ( known == false || ( w.size() != 2 && ( w.size() != 4 || w[2].text != "extends" ) ) )
 	{
@@ -752,7 +785,7 @@ void Reader::Section( const File& file, const Node& node )
 	const int number = node.line.number;
 	const std::string& code = node.line.code;
 	const std::vector<Word> w = WordsOf( code );
-	const std::string verb = w[0].text;
+	const std::string verb = First( w );
 	const std::string& kind = file.kind;
 	auto refuse = [&]( const std::string& why ) { Fail( number, why ); };
 	auto oneLine = [&]() {
@@ -936,7 +969,7 @@ void Reader::Section( const File& file, const Node& node )
 			const std::vector<Word> a = WordsOf( line.line.code );
 			Asset one;
 			one.line = line.line.number;
-			one.name = a[0].text;
+			one.name = First( a );
 			one.text = From( line.line.code, a, 1 );
 			if ( IsName( one.name ) == false || IsWord( one.name ) || a.size() < 3 || ( a[1].text != "sound" && a[1].text != "effect" ) )
 			{
@@ -980,7 +1013,7 @@ void Reader::Section( const File& file, const Node& node )
 			FieldDecl one;
 			one.line = line.line.number;
 			one.where = where;
-			one.name = f[0].text;
+			one.name = First( f );
 			bool ok = f.size() >= 2 && IsDotted( one.name );
 			const std::string type = f.size() >= 2 ? f[1].text : std::string();
 			if ( ok && ( type == "player" || type == "body" || type == "entity" ) )
@@ -1023,7 +1056,11 @@ void Reader::Section( const File& file, const Node& node )
 				}
 				one.whole = DeclaredWhole( one.name );
 				auto it = std::find_if( m_fields.begin(), m_fields.end(), [&]( const FieldDecl& x ) { return x.whole == one.whole; } );
-				if ( it != m_fields.end() )
+				if ( it != m_fields.end() && it->line / kFromUsed == one.line / kFromUsed )
+				{
+					Fail( one.line, one.name + " is declared at line " + Number( it->line % kFromUsed ) + " already" );
+				}
+				else if ( it != m_fields.end() )
 				{
 					*it = one;
 				}
@@ -1067,7 +1104,11 @@ void Reader::Section( const File& file, const Node& node )
 			}
 			one.whole = DeclaredWhole( one.name );
 			auto it = std::find_if( m_fields.begin(), m_fields.end(), [&]( const FieldDecl& x ) { return x.whole == one.whole; } );
-			if ( it != m_fields.end() )
+			if ( it != m_fields.end() && it->line / kFromUsed == one.line / kFromUsed )
+			{
+				Fail( one.line, one.name + " is declared at line " + Number( it->line % kFromUsed ) + " already" );
+			}
+			else if ( it != m_fields.end() )
 			{
 				*it = one;
 			}
@@ -1626,6 +1667,14 @@ std::string Reader::Expr( const std::string& text, const Ctx& ctx, int line )
 				}
 				out += "using." + m_name;
 			}
+			else if ( target == "use" && after == "pressed" )
+			{
+				if ( m_kind != "item" )
+				{
+					Fail( line, "use is an item's" );
+				}
+				out += m_name + ".used"; // (the item's use: the event a press of it says)
+			}
 			else
 			{
 				out += ( after == "pressed" ? "pressed." : "held." ) + target;
@@ -1673,6 +1722,11 @@ std::string Reader::Expr( const std::string& text, const Ctx& ctx, int line )
 			else if ( ctx.in == Ctx::In::Reaction && id == ctx.subject && negated == false )
 			{
 				out += what == "local" ? std::string( "local" ) : id + " is " + what;
+			}
+			else if ( ctx.in == Ctx::In::Reaction && what == "player" && IsRole( id ) && ( id == ctx.subject || ctx.onEvent ) )
+			{
+				// Another of the event's: whether it is a player (none there: not one).
+				out += std::string( negated ? "not " : "" ) + "is_player" + ( id == ctx.subject ? std::string() : " of " + id );
 			}
 			else
 			{
@@ -1864,7 +1918,7 @@ void Reader::Ability( const AbilityRef& a )
 		const std::string& code = line.line.code;
 		const int at = line.line.number;
 		const std::vector<Word> w = WordsOf( code );
-		const std::string verb = w[0].text;
+		const std::string verb = First( w );
 		auto oneLine = [&]() {
 			if ( line.under.empty() == false )
 			{
@@ -2106,9 +2160,9 @@ void Reader::Ability( const AbilityRef& a )
 		Fail( number, "how does " + a.name + " start? starts on EVENT, starts when CONDITION, or runs while CONDITION" );
 		return;
 	}
-	if ( steps != nullptr && ( ( stepsKind == "tick" ) != ctx.whileAbility ) )
+	if ( steps != nullptr && ( ( stepsKind == "tick" && ctx.whileAbility == false ) || ( stepsKind == "do" && ctx.whileAbility ) ) )
 	{
-		Fail( steps->line.number, ctx.whileAbility ? "a runs while ability's lines are on start, every tick and on end (it has no steps)"
+		Fail( steps->line.number, ctx.whileAbility ? "a runs while ability's lines are on start, every tick (or every T) and on end (it has no steps)"
 												   : "every tick is a runs while ability's (here a lasting line acts while its step lasts: do)" );
 		return;
 	}
@@ -2154,9 +2208,22 @@ void Reader::Ability( const AbilityRef& a )
 			}
 			if ( once )
 			{
-				Emit( 1, "every tick", steps->line.number );
+				// Every tick, or every T (from when it starts: at once, then every T).
+				std::string every = "tick";
+				if ( stepsKind == "every" )
+				{
+					const std::vector<Word> e = WordsOf( steps->line.code );
+					if ( Seconds( From( steps->line.code, e, 1 ), steps->line.number, every ) == false )
+					{
+						return;
+					}
+				}
+				Emit( 1, "every " + every, steps->line.number );
 				m_part = 2;
-				Steps( steps->under, 1, ctx );
+				// (Every T: its lines happen each time it comes round, a change too: no rate.)
+				Ctx repeated = ctx;
+				repeated.whileAbility = stepsKind != "every";
+				Steps( steps->under, 1, repeated );
 			}
 		}
 		m_part = 0;
@@ -2306,7 +2373,7 @@ void Reader::Steps( const std::vector<Node>& nodes, int depth, const Ctx& ctx )
 		const std::string& code = node.line.code;
 		const int at = node.line.number;
 		const std::vector<Word> w = WordsOf( code );
-		const std::string verb = w[0].text;
+		const std::string verb = First( w );
 		const bool block = verb == "if" || verb == "else" || verb == "for" || verb == "every";
 		if ( m_part != 0 && ( verb == "if" || verb == "else" ) )
 		{
@@ -2326,6 +2393,13 @@ void Reader::Steps( const std::vector<Node>& nodes, int depth, const Ctx& ctx )
 		if ( block == false && node.under.empty() == false )
 		{
 			Fail( node.under[0].line.number, "nothing goes under \"" + verb + "\": only if, else, for each and every T have lines under them" );
+		}
+		const bool timed = verb == "movement" && Contains( code, ", for " ); // (movement ..., for T: given to each found)
+		if ( ctx.in == Ctx::In::Find && ( verb == "steer" || verb == "force" || ( verb == "movement" && timed == false ) || verb == "link" ) )
+		{
+			// (A line that lasts acts on one, or on a set: not on each a for each finds, once.)
+			Fail( at, verb + " lasts: not in a for each (keep what it finds in a set, SET += ..., and " + verb + " the set)" );
+			continue;
 		}
 		if ( verb == "wait" )
 		{
@@ -2473,7 +2547,12 @@ void Reader::ForEach( const Node& node, int depth, const Ctx& ctx )
 	Ctx inside = ctx;
 	inside.in = Ctx::In::Find;
 	inside.loop = loop;
+	// (Its lines are what it does to each, every one of them, whatever part of a runs while's tick
+	// it is in: a steer there acts on each found.)
+	const int part = m_part;
+	m_part = 0;
 	Steps( node.under, depth + 1, inside );
+	m_part = part;
 }
 
 // A query of what is in a shape (players in sphere 3 m at anchor, ...) as a find's line.
@@ -2698,6 +2777,11 @@ bool Reader::Direction( const std::vector<Word>& w, size_t from, size_t to, cons
 		}
 		return true;
 	}
+	if ( first == "away" && to == from + 1 && ctx.in != Ctx::In::Find )
+	{
+		Fail( line, "away is from what a for each found (a blast's middle): inside one" );
+		return false;
+	}
 	if ( ( first == "up" || first == "down" || first == "away" ) && to == from + 1 )
 	{
 		out = "along " + first;
@@ -2783,7 +2867,7 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 	const std::string& code = node.line.code;
 	const int at = node.line.number;
 	const std::vector<Word> w = WordsOf( code );
-	const std::string verb = w[0].text;
+	const std::string verb = First( w );
 	// NAME = V, NAME += V, NAME -= V [per second]
 	if ( w.size() >= 3 && ( w[1].text == "+=" || w[1].text == "-=" ) && SetOf( w[0].text ) != nullptr )
 	{
@@ -3010,7 +3094,7 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		{
 			const std::vector<Word> o = WordsOf( parts[k] );
 			std::string v;
-			const Q q = o[0].text == "speed" ? Q::Speed : o[0].text == "accel" ? Q::Accel : Q::Time;
+			const Q q = First( o ) == "speed" ? Q::Speed : First( o ) == "accel" ? Q::Accel : Q::Time;
 			if ( o.size() < 2 || ( o[0].text != "speed" && o[0].text != "accel" && o[0].text != "ramp" && o[0].text != "for" ) )
 			{
 				Fail( at, "\"" + parts[k] + "\" is not something steer takes: speed V, accel A, ramp T, for T" );
@@ -3144,7 +3228,7 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		for ( size_t i = 1; i < parts.size(); ++i )
 		{
 			const std::vector<Word> o = WordsOf( parts[i] );
-			const std::string& word = o[0].text;
+			const std::string& word = First( o );
 			std::string v;
 			if ( word == "from" && o.size() == 2 )
 			{
@@ -3399,7 +3483,7 @@ void Reader::Reaction( const Node& node )
 	}
 	const Strings parts = CommaParts( code );
 	const std::vector<Word> w = WordsOf( parts[0] );
-	const std::string verb = w[0].text;
+	const std::string verb = First( w );
 	if ( verb == "predict" )
 	{
 		if ( inlined.empty() == false || node.under.empty() == false )
@@ -3590,7 +3674,7 @@ void Reader::Body( const std::vector<Node>& nodes, int depth, const std::string&
 void Reader::BodyLine( const std::string& code, int line, const std::vector<Node>& under, int depth, const std::string& subject )
 {
 	const std::vector<Word> w = WordsOf( code );
-	const std::string verb = w[0].text;
+	const std::string verb = First( w );
 	auto nothingUnder = [&]() {
 		if ( under.empty() == false )
 		{
@@ -3757,7 +3841,7 @@ void Reader::AssetLines( const std::string& name, int line, int depth )
 bool Reader::ActionLine( const std::string& code, int line, int depth )
 {
 	const std::vector<Word> w = WordsOf( code );
-	const std::string verb = w[0].text;
+	const std::string verb = First( w );
 	if ( verb == "sound" )
 	{
 		// sound FILE [-5 dB][, pitch P][, jitter J][, range R m][, bus BUS]
@@ -3847,12 +3931,12 @@ bool Reader::ActionLine( const std::string& code, int line, int depth )
 		}
 		const std::string path = ReactionPlace( w[1].text.substr( 0, colon ), line );
 		const std::string property = w[1].text.substr( colon + 1 );
-		const bool literal = w.size() == 4 || ( w.size() == 6 && w[4].text == "blend" );
+		const bool literal = w.size() == 4 || ( ( w.size() == 6 || w.size() == 7 ) && w[4].text == "blend" );
 		if ( literal && ( IsValidFloat( w[3].text ) || w[3].text == "true" || w[3].text == "false" || BeginsWith( w[3].text, "\"" ) ||
 						  BeginsWith( w[3].text, "rgb" ) || BeginsWith( w[3].text, "(" ) ) )
 		{
 			std::string blend;
-			if ( w.size() == 6 && Seconds( From( code, w, 5 ), line, blend ) == false )
+			if ( w.size() >= 6 && Seconds( From( code, w, 5 ), line, blend ) == false )
 			{
 				return true;
 			}
@@ -3973,7 +4057,7 @@ void Reader::Control( const Node& node )
 		const int at = line.line.number;
 		const std::string& code = line.line.code;
 		const std::vector<Word> w = WordsOf( code );
-		const std::string verb = w[0].text;
+		const std::string verb = First( w );
 		if ( verb == "show" )
 		{
 			if ( w.size() < 3 || w[1].text != "if" )
@@ -4150,7 +4234,7 @@ Source Reader::Read( const std::string& text )
 		}
 	}
 	// The lowering's lines: the version, the declarations, the abilities, the reactions, the controls.
-	m_out.lines.push_back( { "cbsheet 1", 1 } );
+	m_out.lines.push_back( { "cbsheet 2", 1 } );
 	for ( const Tuned& t : m_tuning )
 	{
 		m_out.lines.push_back( { "param " + t.whole + " " + t.number, t.line } );
@@ -4214,6 +4298,11 @@ Source Reader::Read( const std::string& text )
 Source ReadVersion2( const std::string& text, Strings& errors )
 {
 	return Reader( errors ).Read( text );
+}
+
+const std::set<std::string>& SheetWords()
+{
+	return AllWords();
 }
 
 std::set<std::string> Version2Names( const std::string& text )

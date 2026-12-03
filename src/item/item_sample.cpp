@@ -55,7 +55,7 @@ Item SampleItem( const std::vector<uint8_t>& ozz )
 		item.chunks.push_back( std::move( c ) );
 	};
 	text( ChunkKind::SimCfg, "items/sample.box.cfg", "shape box\nhalf 0.1000 0.1000 0.1000\nmass 1.000\nname Box\n" );
-	text( ChunkKind::Sheet, "res://prefabs/box.cbsheet", "cbsheet 1\n\nreact on sample.used\n\tsound hit\n" );
+	text( ChunkKind::Sheet, "res://prefabs/box.cbsheet", "cbsheet 2\nitem sample.box\nfrom sample: used\n\nreactions\n\ton used    sound hit\n" );
 
 	// A box: six faces, 24 vertices, normals, uvs, skinned to two bones.
 	Mesh mesh;

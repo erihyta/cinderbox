@@ -1,73 +1,48 @@
-cbsheet 1
+cbsheet 2
+item gun.pistol extends gun
 
 # The pistol: a gun (gun.cbsheet: its trigger, its rounds, its reload, which every simulation runs),
 # with its own numbers, and how it looks. Plain paths are from the scene's root.
-uses res://prefabs/gun.cbsheet
+from item: use2
+from combat: dead
+from mark: seconds
 
-# Its numbers, its magazine's among them (the used sheet's otherwise).
-param gun.capacity 12
-param gun.damage 25
-param mark.range 80 m
-param mark.seconds 1 s
-# Its second use, the right mouse button: the mark mod's scan, for an item that says how far it
-# reaches (mark.range). The action is the pistol's to declare, as the sword declares its block's.
-action use2 key MouseRight
+# Its numbers, its magazine's among them; the mark mod's scan reaches mark.range, as often as
+# mark.seconds allows.
+tuning
+	capacity 12   damage 25 hp   mark.range 80 m   mark.seconds 1 s
 
-# Flash, ShotSound
-react on item.use
-	as holder
-		at Muzzle attached
-			create muzzle_flash for 0.3 s
-		at Muzzle
-			sound gunshot volume -5 jitter 0.06 range 70 m
+assets
+	muzzle_flash  effect muzzle_flash for 0.3 s
+	shot_sound    sound gunshot -5 dB, jitter 0.06, range 70 m
+	tracer        effect tracer for 0.06 s
+	scan_beam     effect scan_beam for 0.15 s
+	mark_sound    sound dry_click -4 dB, pitch 1.8, range 25 m
+	dry_sound     sound dry_click -8 dB, range 12 m
+	reload_sound  sound reload -10 dB, range 25 m
+	hit_surface   sound ricochet -16 dB, jitter 0.3, range 30 m   and   effect bullet_spark for 1 s
+	hit_player    sound body_hit -8 dB, jitter 0.15, range 40 m   and   effect hit_puff for 1 s
+	hit_marker    sound hit_marker -6 dB
 
-# Tracer: from the muzzle to where the server's shot ended.
-react on item.reach
-	as holder
-		at beam from Muzzle
-			create tracer for 0.06 s
+# Its second use, the right mouse button: the mark mod's scan. The action is the pistol's to declare,
+# as the sword declares its block's.
+inputs
+	use2 = key MouseRight
 
-# ScanBeam, MarkSound
-react on item.use2
-	as holder
-		at beam from Muzzle
-			create scan_beam for 0.15 s
-		at Muzzle
-			sound dry_click volume -4 pitch 1.8 range 25 m
-
-# PredictScan: the mark mod's scan (its use2), still the server's with a guess here, as often as
-# the mark mod allows one
-predict use2 as item.use2 if not hand.gun.reloading and not combat.dead
-	cooldown mark.seconds
-
-# DrySound
-react on item.use_failed
-	as holder
-		at Muzzle
-			sound dry_click volume -8 range 12 m
-
-# ReloadSound
-react on item.reload
-	as holder
-		at Muzzle
-			sound reload volume -10 range 25 m
-
-# HitSurface
-react on item.hit if event.value == 0
-	as holder
-		at point
-			sound ricochet volume -16 jitter 0.3 range 30 m
-			create bullet_spark for 1 s
-
-# HitPlayer
-react on item.hit if event.value > 0
-	as holder
-		at point
-			sound body_hit volume -8 jitter 0.15 range 40 m
-			create hit_puff for 1 s
-
-# HitMarker
-react on item.hit if local and event.value > 0
-	as holder
-		at holder/Head
-			sound hit_marker volume -6
+reactions
+	on item.use
+		at Muzzle, attached: muzzle_flash
+		at Muzzle: shot_sound
+	on item.reach                                         beam tracer between Muzzle and end_point
+	on item.use2
+		beam scan_beam between Muzzle and end_point
+		at Muzzle: mark_sound
+	# The mark mod's scan, still the server's, shown at once.
+	predict item.use2 when use2 pressed and not reloading and not dead, cooldown mark.seconds
+	on item.use_failed                                    at Muzzle: dry_sound
+	on item.reload                                        at Muzzle: reload_sound
+	# What it hit: a player or not (until version 2: by the damage, so a player hit for 0 looked
+	# like a wall).
+	on item.hit if target is not player                   at point: hit_surface
+	on item.hit if target is player                       at point: hit_player
+	on item.hit if target is player, seen by holder only  at holder/Head: hit_marker

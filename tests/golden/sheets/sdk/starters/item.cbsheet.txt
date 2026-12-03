@@ -1,6 +1,6 @@
-rule CbReaction line 12 head 9
+rule CbReaction line 13 head 13
   when: int 0
-  event: text "MODNAME.used"
+  event: text "demo.used"
   conditions: texts
     - "is_local"
   subject: text "^^"
@@ -10,7 +10,7 @@ rule CbReaction line 12 head 9
   shake_time: float 0.1
 rule CbPrediction line 16 head 0 prediction
   action: text "use"
-  cue: text "MODNAME.used"
+  cue: text "demo.used"
   conditions: texts
-    - "!combat.dead"
+    - "not combat.dead"
   cooldown: float 0.2

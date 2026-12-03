@@ -54,7 +54,7 @@ func _initialize() -> void:
 	var theirs := CbItemFile.cooked_text("res://vfx/reactions_melee.cbsheet")
 	var restyle_project := folder.path_join("restyle")
 	DirAccess.make_dir_recursive_absolute(restyle_project.path_join("vfx"))
-	var mine := "cbsheet 1\n\n# The bat's hits, quieter (a player's restyle).\nreact on melee.hit\n\tas actor\n\t\tat point\n\t\t\tsound bat_hit volume -20\n"
+	var mine := "cbsheet 2\nreactions melee\n\n# The bat's hits, quieter (a player's restyle).\non melee.hit        at point: sound bat_hit -20 dB\n"
 	FileAccess.open(restyle_project.path_join("vfx/reactions_melee.cbsheet"), FileAccess.WRITE).store_string(mine)
 	var restyle := folder.path_join("restyle.cbitem")
 	_check(String(CbItemFile.cook(restyle_project, "restyle", restyle).get("error", "")) == "", "a restyle of its sheet cooked")

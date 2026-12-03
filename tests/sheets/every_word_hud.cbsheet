@@ -1,0 +1,20 @@
+cbsheet 2
+hud cov.every_word_hud
+
+# Every word of a HUD's file (every_word.cbsheet: an item's), for the golden files.
+
+from cov: left, count
+from combat: dead
+
+control Skills/Dash
+	show if not dead
+	text "[{key:slot2}]  READY" if left <= 0
+		else "{left}s"
+	bind modulate:r to 1 - 0.45 * (left <= 0)
+	bind modulate:a to 0.5 + 0.5 * cov.on
+control Skills/Clock
+	text "{cov.thing.OnKey.cooldown}s" if not cov.thing.OnKey.ready
+	text "ON" if cov.thing.Holding.active
+	bind value to cov.thing.OnKey.cooldown
+control Combo
+	text "COMBO {count}"

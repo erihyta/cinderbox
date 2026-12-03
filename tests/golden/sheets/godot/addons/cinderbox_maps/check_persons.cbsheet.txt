@@ -1,4 +1,4 @@
-rule CbReaction line 10 head 7
+rule CbReaction line 11 head 9
   when: int 0
   event: text "person.swing"
   subject: text "$at"
@@ -6,14 +6,14 @@ rule CbReaction line 10 head 7
   place_node: text "$at/RightHand"
   scene: text "res://vfx/jump.tscn"
   scene_lifetime: float 0.3
-rule CbReaction line 11 head 7
+rule CbReaction line 12 head 9
   when: int 0
   event: text "person.swing"
   subject: text "$at"
   place: int 4
   place_node: text "$at/RightHand"
   sound: text "res://assets/sfx/jump.wav"
-rule CbReaction line 17 head 14
+rule CbReaction line 15 head 15
   when: int 0
   event: text "person.mark"
   subject: text "$at"
@@ -21,7 +21,7 @@ rule CbReaction line 17 head 14
   scene_parent: text "$at"
   scene: text "res://vfx/jump.tscn"
   scene_lifetime: float 0.3
-rule CbReaction line 23 head 20
+rule CbReaction line 18 head 18
   when: int 0
   event: text "person.grip"
   subject: text "$at"
@@ -29,7 +29,7 @@ rule CbReaction line 23 head 20
   scene_parent: text "$at/RightHand"
   scene: text "res://vfx/jump.tscn"
   scene_lifetime: float 0.3
-rule CbReaction line 29 head 26
+rule CbReaction line 21 head 21
   when: int 0
   event: text "person.call"
   subject: text "$at"

@@ -1,8 +1,10 @@
-cbsheet 1
+cbsheet 2
+hud brawl.guard_hud
 
-# The guard's line: its key, or GUARDING in green while it is held.
-hud Line
-	text "[{key:slot5}]  GUARD (hold)" if not using.brawl.guard
-	text "GUARDING" if using.brawl.guard
-	bind modulate:r = 1 - 0.45 * using.brawl.guard
-	bind modulate:b = 1 - 0.45 * using.brawl.guard
+# The guard's line: its key, or GUARDING in green while it is up.
+
+control Line
+	text "GUARDING" if brawl.guard.Guard.active
+		else "[{key:slot5}]  GUARD (hold)"
+	bind modulate:r to 1 - 0.45 * brawl.guard.Guard.active
+	bind modulate:b to 1 - 0.45 * brawl.guard.Guard.active

@@ -1,10 +1,8 @@
-cbsheet 1
+cbsheet 2
+reactions gun
 
-# reactions_gun.tscn's reactions, as a rules sheet (CbRules: docs/looks.md, Rules sheets). Plain paths are
-# from the scene's root.
+# How the gun mod's marks look (vfx/reactions_gun.tscn reads this sheet). Plain paths are from the scene's root.
+from mark: found
 
-# Marked
-react on mark.found
-	as target
-		at target attached
-			create mark_zone for 3 s
+# A marked player: a zone that rides along with them for 3 s.
+on mark.found     at target, attached: effect mark_zone for 3 s

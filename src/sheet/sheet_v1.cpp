@@ -55,10 +55,10 @@ std::string NotReadable( const std::string& text )
 		any = any || CodeOf( line ).empty() == false;
 	}
 	const int version = SheetVersion( text );
-	return any == false || version == 1 || version == 2
-			   ? std::string()
-		   : version == 0 ? std::string( "a sheet of version 0 (the spelling before M285) is no longer read: a sheet's first line is cbsheet 1 or cbsheet 2" )
-						  : std::string( "this game reads sheets of version 1 and 2 (cbsheet 1, cbsheet 2)" );
+	return any == false || version == 2 ? std::string()
+		   : version == 1 ? std::string( "a sheet of version 1 is no longer read: write it in version 2 (cbsheet 2, docs/sheets.md)" )
+		   : version == 0 ? std::string( "a sheet's first line says its version: cbsheet 2 (the spelling before it is no longer read)" )
+						  : std::string( "this game reads sheets of version 2 (cbsheet 2)" );
 }
 
 void SetSheetLoader( SheetLoader loader )
@@ -106,30 +106,17 @@ Strings SheetsInFolder( const std::string& folder )
 
 std::vector<Declaration> ReadDeclarations( const std::string& text, Strings& errors )
 {
-	const int version = SheetVersion( text );
-	if ( version != 1 && version != 2 )
+	if ( SheetVersion( text ) != 2 )
 	{
 		return {};
 	}
-	// With what it uses (M289): its lines said as this sheet's; a version 2 sheet's with what it
-	// extends and its mod's common file.
-	const Source source = version == 2 ? ReadVersion2( text, errors ) : Compose( text, errors );
-	return DeclarationsOf( source, errors );
+	// With what it extends and its mod's common file.
+	return DeclarationsOf( ReadVersion2( text, errors ), errors );
 }
 
 std::set<std::string> DeclaredNames( const std::string& text )
 {
-	if ( SheetVersion( text ) == 2 )
-	{
-		return Version2Names( text );
-	}
-	std::set<std::string> out;
-	Strings ignored;
-	for ( const Declaration& d : ReadDeclarations( text, ignored ) )
-	{
-		out.insert( d.name );
-	}
-	return out;
+	return SheetVersion( text ) == 2 ? Version2Names( text ) : std::set<std::string>();
 }
 
 std::string Meaning( const std::string& text )
@@ -139,11 +126,11 @@ std::string Meaning( const std::string& text )
 	return DumpMeaning( rules, errors );
 }
 
-bool FormatVersion1( const std::string& text, std::string& formatted, std::string& why )
+bool FormatSheet( const std::string& text, std::string& formatted, std::string& why )
 {
-	if ( SheetVersion( text ) != 1 )
+	if ( SheetVersion( text ) != 2 )
 	{
-		why = "it is not a version 1 sheet: its first line is cbsheet 1";
+		why = "it is not a version 2 sheet: its first line is cbsheet 2";
 		return false;
 	}
 	formatted.clear();

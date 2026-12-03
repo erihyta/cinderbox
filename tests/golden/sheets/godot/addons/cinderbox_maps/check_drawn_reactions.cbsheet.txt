@@ -1,42 +1,47 @@
-rule CbReaction line 7 head 6
+rule CbReaction line 11 head 10
   when: int 1
   conditions: texts
     - "thing.hot > 0"
   target: text "Model/Barrel"
   property: text "surface_material_override/0:emission_energy_multiplier"
   value: float 4
-rule CbReaction line 11 head 10
+rule CbReaction line 14 head 13
   when: int 0
   event: text "thing.swing"
+  subject: text "^^"
   animation_player: text "AnimationPlayer"
   animation: text "slash"
-rule CbReaction line 13 head 10
+rule CbReaction line 16 head 13
   when: int 0
   event: text "thing.swing"
+  subject: text "^^"
   delay: float 0.1
   target: text "Model/Sparks"
   method: text "restart"
   method_args: list
-rule CbReaction line 17 head 16
+rule CbReaction line 18 head 18
   when: int 0
   event: text "thing.hide"
+  subject: text "^^"
   target: text "Model"
   property: text "visible"
   value: bool false
-rule CbReaction line 22 head 20
+rule CbReaction line 21 head 20
   when: int 0
   event: text "thing.flash"
+  subject: text "^^"
   place: int 0
   scene_parent: text "Model/Muzzle"
   scene: text "res://vfx/jump.tscn"
   scene_lifetime: float 5
-rule CbReaction line 24 head 20
+rule CbReaction line 22 head 20
   when: int 0
   event: text "thing.flash"
+  subject: text "^^"
   place: int 4
   place_node: text "Model/Muzzle"
   sound: text "res://assets/sfx/jump.wav"
-rule CbReaction line 29 head 27
+rule CbReaction line 24 head 24
   when: int 0
   event: text "thing.held"
   subject: text "^^"

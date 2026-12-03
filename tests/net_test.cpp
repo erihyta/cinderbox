@@ -2632,7 +2632,9 @@ void TestMelee()
 	} );
 	h.Report();
 	std::printf( "    swings %d, kills by the bat %u\n", swings, kills );
-	CHECK( swings >= 5 );
+	// (A swing is over at its clip's done marker; with no marker on this body, by its waits' times, 1.9
+	// s: a press every 45 ticks starts one when the last is over.)
+	CHECK( swings >= 3 );
 	std::printf( "    the pistol: held %d, still there after the bat %d; the bat: held %d, hot after a hit %d\n", int( heldGun ),
 				 int( gunAfterBat ), int( heldBat ), int( batWasHot ) );
 	CHECK( heldGun );
@@ -4407,7 +4409,9 @@ void TestBrawl()
 		}
 		in.actions = tick >= 280 && tick < 290 ? kKeySlot1 : 0; // the fist out
 		auto at_ = [&]( uint32_t when ) { return tick >= when && tick < when + 3; };
-		if ( at_( 320 ) || at_( 345 ) || at_( 370 ) || at_( 1610 ) )
+		// (A punch is over at its clip's ready marker; with no pack here, by its waits' times: 63 ticks.
+		// Within the combo's window of 90.)
+		if ( at_( 320 ) || at_( 390 ) || at_( 460 ) || at_( 1610 ) )
 		{
 			in.actions |= kKeyUse; // jab, jab, finisher; and the jab on a guard
 		}
@@ -4470,7 +4474,7 @@ void TestBrawl()
 	std::printf( "    jabs %d, finishers %d, dash strikes started %d (pressed twice), hit %d, uppercuts %d, slams landed %d; B's damage:%s; B down "
 				 "from tick %u to %u\n",
 				 count[jab], count[finisher], count[dashStarted], count[dashHit], count[upperHit], count[landed], list.c_str(), downFrom, downTo );
-	CHECK( downFrom > 370 && downFrom < 420 && downTo < 1120 ); // (tossed by the finisher, up before the dash strike)
+	CHECK( downFrom > 460 && downFrom < 520 && downTo < 1120 ); // (tossed by the finisher, up before the dash strike)
 	CHECK( count[jab] == 3 && count[finisher] == 1 );
 	CHECK( count[dashStarted] == 1 && count[dashHit] == 1 && count[upperHit] == 1 && count[landed] == 1 );
 	// 8, 8, 20, 15, 18, 25, and the guarded jab: 2.
@@ -4617,12 +4621,13 @@ void TestSheetDeclarations()
 	mods::Declarations declare;
 	declare.BeginMod( "test" );
 	declare.Field( "test.x", BoardType::Int );
-	declare.DeclareSheet( "prefabs/t.cbsheet", "cbsheet 1\n# a sheet\nfield test.x float\nfield test.y bool shared\nfield test.round int on world\n"
-											   "field test.rounds int on item = 3\nevent test.e everyone\naction test.go key G\nparam test.damage 25\n" );
+	declare.DeclareSheet( "prefabs/t.cbsheet", "cbsheet 2\nitem test.thing\n# a sheet\ntuning\n\tdamage 25 hp\nstate\n\trounds int = 3\n"
+											   "state of owner\n\tx float\n\ty bool shared\nstate of world\n\tround int\ninputs\n\tgo = key G\n"
+											   "events\n\tevent e everyone\n" );
 	const ModSchema& schema = declare.Schema();
 	const BoardField* y = schema.FindField( "test.y" );
 	const BoardField* round = schema.FindField( "test.round" );
-	const ModAction* go = schema.FindAction( "test.go" );
+	const ModAction* go = schema.FindAction( "go" );
 	CHECK( y != nullptr && y->type == BoardType::Bool && y->shared && y->scope == BoardScope::Entity );
 	CHECK( round != nullptr && round->scope == BoardScope::Global );
 	CHECK( schema.FindField( "test.rounds" ) == nullptr ); // (an item's own: baked with the item)
@@ -4631,27 +4636,29 @@ void TestSheetDeclarations()
 	bool said = false;
 	for ( const std::string& e : declare.Errors() )
 	{
-		said = said || ( e.find( "test.x" ) != std::string::npos && e.find( "prefabs/t.cbsheet line 3" ) != std::string::npos );
+		said = said || ( e.find( "test.x" ) != std::string::npos && e.find( "prefabs/t.cbsheet line 9" ) != std::string::npos );
 	}
 	CHECK( declare.Errors().size() == 1 && said );
 	// A timer (M287): the C++'s float of that name becomes one.
 	mods::Declarations timed;
 	timed.BeginMod( "test" );
 	timed.Field( "test.cool", BoardType::Float );
-	timed.DeclareSheet( "prefabs/c.cbsheet", "cbsheet 1\nfield test.cool timer\nfield test.round timer on world\n" );
+	timed.DeclareSheet( "prefabs/c.cbsheet", "cbsheet 2\nitem test.c\nstate of owner\n\tcool timer\nstate of world\n\tround timer\n" );
 	CHECK( timed.Errors().empty() && timed.Schema().FindField( "test.cool" )->timer && timed.Schema().FindField( "test.round" )->timer &&
 		   timed.Schema().FindField( "test.round" )->scope == BoardScope::Global );
 	// A sheet's own mistake, with its path.
 	mods::Declarations again;
 	again.BeginMod( "test" );
-	again.DeclareSheet( "ui/h.cbsheet", "cbsheet 1\nfield test.z int maybe\n" );
-	CHECK( again.Errors().size() == 1 && again.Errors()[0].find( "ui/h.cbsheet line 2" ) != std::string::npos );
-	// A sheet of version 0 is refused (M292): the server says which, and does not start.
+	again.DeclareSheet( "prefabs/h.cbsheet", "cbsheet 2\nitem test.h\nstate of owner\n\tz int maybe\n" );
+	CHECK( again.Errors().size() == 1 && again.Errors()[0].find( "prefabs/h.cbsheet line 4" ) != std::string::npos );
+	// A sheet of version 0 or 1 is refused: the server says which, and does not start.
 	mods::Declarations old;
 	old.BeginMod( "test" );
 	old.DeclareSheet( "prefabs/o.cbsheet", "on test.e\n    sound res://x.wav\n" );
 	old.DeclareSheet( "prefabs/empty.cbsheet", "\n# nothing yet\n" );
-	CHECK( old.Errors().size() == 1 && old.Errors()[0].find( "prefabs/o.cbsheet: a sheet of version 0" ) != std::string::npos );
+	old.DeclareSheet( "prefabs/one.cbsheet", "cbsheet 1\nfield test.x int\n" );
+	CHECK( old.Errors().size() == 2 && old.Errors()[0].find( "prefabs/o.cbsheet: a sheet's first line says its version" ) != std::string::npos &&
+		   old.Errors()[1].find( "prefabs/one.cbsheet: a sheet of version 1 is no longer read" ) != std::string::npos );
 }
 
 // M291: every sheet test of the mods (server_mods/*/client/**/*.cbtest), as cb_sheet test runs them,
@@ -8180,9 +8187,10 @@ void TestBrawlLagCompensation()
 			return in;
 		};
 		h.RunUntil( 4.0 );
-		// Each strike (the strike step ends, its finds run: the step after it starts), how far back
-		// the input of its tick said the attacker saw, whether that input came late (the server used
-		// the one before: not what the attacker saw on the tick), and what it hit.
+		// Each strike (the wait for it ends, by the marker or its time: the step of its finds starts, the
+		// first after the press), how far back the input of its tick said the attacker saw, whether that
+		// input came late (the server used the one before: not what the attacker saw on the tick), and
+		// what it hit.
 		struct Strike
 		{
 			uint32_t back = 0;
@@ -8207,7 +8215,7 @@ void TestBrawlLagCompensation()
 				const uint32_t back = h.server.LastInputs()[attacker.client->Slot()].seenBack;
 				out.seenBack = std::max<uint32_t>( out.seenBack, back );
 				const MotionState state = server.GetMotionState( e );
-				if ( size_t( jab ) < state.slots.size() && state.slots[size_t( jab )].step == 2 && state.slots[size_t( jab )].stepTick == tick )
+				if ( size_t( jab ) < state.slots.size() && state.slots[size_t( jab )].step == 1 && state.slots[size_t( jab )].stepTick == tick )
 				{
 					strikes[tick] = { back, lateNow };
 				}

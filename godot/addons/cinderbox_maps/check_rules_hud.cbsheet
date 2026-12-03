@@ -1,0 +1,10 @@
+cbsheet 2
+hud test.panel
+
+# check_rules.gd's HUD: a control shown, its words, a property bound.
+from combat: health
+
+control Panel
+	show if health > 0
+	text "HP {health}" if health < 50
+	bind modulate:a to health / 100

@@ -1,9 +1,11 @@
-cbsheet 1
+cbsheet 2
+hud brawl.uppercut_hud
 
-# The uppercut's line: READY in green, or the seconds its motion's cooldown has left (the local
+# The uppercut's line: READY in green, or the seconds its ability's cooldown has left (the local
 # player's own simulation counts it down).
-hud Line
-	text "[{key:slot3}]  UPPERCUT  READY" if ready brawl.uppercut.Rise
-	text "[{key:slot3}]  UPPERCUT  {cooldown brawl.uppercut.Rise}s" if not ready brawl.uppercut.Rise
-	bind modulate:r = 1 - 0.45 * ready brawl.uppercut.Rise
-	bind modulate:b = 1 - 0.45 * ready brawl.uppercut.Rise
+
+control Line
+	text "[{key:slot3}]  UPPERCUT  READY" if brawl.uppercut.Rise.ready
+		else "[{key:slot3}]  UPPERCUT  {brawl.uppercut.Rise.cooldown}s"
+	bind modulate:r to 1 - 0.45 * brawl.uppercut.Rise.ready
+	bind modulate:b to 1 - 0.45 * brawl.uppercut.Rise.ready

@@ -1,4 +1,4 @@
-rule motion line 37 head 0
+rule motion line 29 head 0
   name: text "Pull"
   trigger: text "use"
   use: text "pressed"
@@ -34,20 +34,20 @@ rule motion line 37 head 0
                 - "players"
               statements: list
                 - dict
-                    line: int 44
+                    line: int 36
                     verb: text "emit"
                     only: text ""
                     kind: text "emit"
                     text: text "brawl.tk.pulled"
                 - dict
-                    line: int 45
+                    line: int 37
                     verb: text "apply"
                     only: text ""
                     kind: text "apply"
                     text: text "pulled"
                     value: text "0.6"
                 - dict
-                    line: int 46
+                    line: int 38
                     verb: text "steer"
                     only: text ""
                     kind: text "part"
@@ -61,8 +61,8 @@ rule motion line 37 head 0
                         seconds: float 0.6
                         target: int 1
               guard: text ""
-              line: int 42
-rule motion line 49 head 0
+              line: int 34
+rule motion line 41 head 0
   name: text "Hold"
   trigger: text "while"
   expression: text "held.use2"
@@ -93,12 +93,12 @@ rule motion line 49 head 0
                   speed: float 12
                   strength: float 40
               guard: text ""
-              line: int 54
+              line: int 46
           - dict
               kind: text "every"
               verb: text "every"
               seconds: float 0
-              line: int 51
+              line: int 43
               guard: text ""
           - dict
               verb: text "break"
@@ -107,7 +107,7 @@ rule motion line 49 head 0
               point: text "look 6"
               kind: text "break"
               guard: text ""
-              line: int 52
+              line: int 44
           - dict
               verb: text "find"
               point: text "look 6"
@@ -119,13 +119,13 @@ rule motion line 49 head 0
               who: text "bodies"
               statements: list
                 - dict
-                    line: int 53
+                    line: int 45
                     verb: text "keep"
                     only: text ""
                     kind: text "keep"
                     text: text "brawl.tk.held"
               guard: text ""
-              line: int 53
+              line: int 45
     - dict
         statements: list
           - dict
@@ -133,52 +133,52 @@ rule motion line 49 head 0
               kind: text "change"
               text: text "brawl.tk.held.1 = 0"
               guard: text ""
-              line: int 56
+              line: int 48
           - dict
               verb: text "change"
               kind: text "change"
               text: text "brawl.tk.held.2 = 0"
               guard: text ""
-              line: int 56
+              line: int 48
           - dict
               verb: text "change"
               kind: text "change"
               text: text "brawl.tk.held.3 = 0"
               guard: text ""
-              line: int 56
+              line: int 48
           - dict
               verb: text "change"
               kind: text "change"
               text: text "brawl.tk.held.4 = 0"
               guard: text ""
-              line: int 56
+              line: int 48
           - dict
               verb: text "change"
               kind: text "change"
               text: text "brawl.tk.held.5 = 0"
               guard: text ""
-              line: int 56
+              line: int 48
           - dict
               verb: text "change"
               kind: text "change"
               text: text "brawl.tk.held.6 = 0"
               guard: text ""
-              line: int 56
+              line: int 48
           - dict
               verb: text "change"
               kind: text "change"
               text: text "brawl.tk.held.7 = 0"
               guard: text ""
-              line: int 56
+              line: int 48
           - dict
               verb: text "change"
               kind: text "change"
               text: text "brawl.tk.held.8 = 0"
               guard: text ""
-              line: int 56
-        line: int 55
+              line: int 48
+        line: int 47
         atend: bool true
-rule motion line 59 head 0
+rule motion line 51 head 0
   name: text "Throw"
   trigger: text "use"
   use: text "pressed"
@@ -211,7 +211,7 @@ rule motion line 59 head 0
               who: text "all"
               statements: list
                 - dict
-                    line: int 64
+                    line: int 56
                     verb: text "throw"
                     only: text ""
                     kind: text "part"
@@ -224,59 +224,59 @@ rule motion line 59 head 0
                         marks_seconds: float 2
                         target: int 3
               guard: text ""
-              line: int 63
+              line: int 55
           - dict
               verb: text "change"
               kind: text "change"
               text: text "brawl.tk.held.1 = 0"
               guard: text ""
-              line: int 65
+              line: int 57
           - dict
               verb: text "change"
               kind: text "change"
               text: text "brawl.tk.held.2 = 0"
               guard: text ""
-              line: int 65
+              line: int 57
           - dict
               verb: text "change"
               kind: text "change"
               text: text "brawl.tk.held.3 = 0"
               guard: text ""
-              line: int 65
+              line: int 57
           - dict
               verb: text "change"
               kind: text "change"
               text: text "brawl.tk.held.4 = 0"
               guard: text ""
-              line: int 65
+              line: int 57
           - dict
               verb: text "change"
               kind: text "change"
               text: text "brawl.tk.held.5 = 0"
               guard: text ""
-              line: int 65
+              line: int 57
           - dict
               verb: text "change"
               kind: text "change"
               text: text "brawl.tk.held.6 = 0"
               guard: text ""
-              line: int 65
+              line: int 57
           - dict
               verb: text "change"
               kind: text "change"
               text: text "brawl.tk.held.7 = 0"
               guard: text ""
-              line: int 65
+              line: int 57
           - dict
               verb: text "change"
               kind: text "change"
               text: text "brawl.tk.held.8 = 0"
               guard: text ""
-              line: int 65
+              line: int 57
           - dict
               verb: text "stop"
               kind: text "stop"
               text: text "Hold"
               value: text "pressed.use2"
               guard: text ""
-              line: int 66
+              line: int 58

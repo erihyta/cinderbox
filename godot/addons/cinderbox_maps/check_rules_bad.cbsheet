@@ -1,19 +1,15 @@
-cbsheet 1
-# Mistakes, each said at its line; the lines without one still work (lines 12 and 15).
-react on melee.hit
-	sound
-react on
-react while melee.hot
-	jump high
-set Barrel visible true
-react on melee.hit
-	set ../Outside visible false
-react on test.fine
-	call Timer hide
-predict use
-react on test.late
-	call Timer hide
-	cooldown 1
-hud Panel
-	show
-	bind modulate:a combat.health
+cbsheet 2
+item test.bad
+# Mistakes, each said at its line; the lines without one still work (lines 11 and 13).
+from melee: hit, hot
+from test: fine, late
+
+reactions
+	on hit
+	on
+	while hot                   jump high
+	on fine                     call Timer hide
+	on hit                      set ../Outside:visible to false
+	on late                     call Timer hide
+	predict use
+	on hit                      sound

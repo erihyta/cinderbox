@@ -1,4 +1,4 @@
-rule motion line 6 head 0
+rule motion line 28 head 0
   name: text "Slam"
   trigger: text "press"
   action: text "slam"
@@ -12,9 +12,9 @@ rule motion line 6 head 0
           - dict
               verb: text "emit"
               kind: text "emit"
-              text: text "slam.started"
+              text: text "test.started"
               guard: text ""
-              line: int 9
+              line: int 32
           - dict
               verb: text "impulse"
               kind: text "part"
@@ -22,11 +22,11 @@ rule motion line 6 head 0
                 class: text "CbImpulse"
                 properties: dict
                   speed: float 25
+                  replace: int 1
                   frame: int 4
                   direction: vec3 0 -1 0
-                  replace: int 1
               guard: text ""
-              line: int 10
+              line: int 33
           - dict
               verb: text "move"
               kind: text "part"
@@ -36,21 +36,21 @@ rule motion line 6 head 0
                   parameters: dict
                     gravity: float 30
               guard: text ""
-              line: int 11
+              line: int 34
     - dict
         statements: list
           - dict
               verb: text "emit"
               kind: text "emit"
-              text: text "slam.landed"
+              text: text "test.landed"
               guard: text ""
-              line: int 13
+              line: int 36
           - dict
               verb: text "emit"
               kind: text "emit"
-              text: text "slam.big_landed"
-              guard: text "( slam.big > 0 )"
-              line: int 15
+              text: text "test.big_landed"
+              guard: text "( test.big > 0 )"
+              line: int 38
           - dict
               verb: text "move for"
               kind: text "part"
@@ -60,55 +60,44 @@ rule motion line 6 head 0
                   duration: float 0.5
                   parameters: dict
                     walk_speed: float 0
-              guard: text "( slam.big > 0 )"
-              line: int 16
+              guard: text "( test.big > 0 )"
+              line: int 39
           - dict
               verb: text "emit"
               kind: text "emit"
-              text: text "slam.small_landed"
-              guard: text "not ( slam.big > 0 )"
-              line: int 18
+              text: text "test.small_landed"
+              guard: text "not ( test.big > 0 )"
+              line: int 41
           - dict
               verb: text "emit"
               kind: text "emit"
-              text: text "slam.loud"
-              guard: text "not ( slam.big > 0 ) and ( slam.loud )"
-              line: int 20
+              text: text "test.loud_landed"
+              guard: text "not ( test.big > 0 ) and ( test.loud )"
+              line: int 43
           - dict
               verb: text "change"
               kind: text "change"
-              text: text "slam.count += 1"
+              text: text "test.count += 1"
               guard: text ""
-              line: int 21
-        line: int 12
+              line: int 44
+        line: int 35
         within: float 2
+        or: bool true
         wait: text "grounded"
-    - dict
-        statements: list
-          - dict
-              verb: text "emit"
-              kind: text "emit"
-              text: text "slam.missed"
-              guard: text ""
-              line: int 23
-        line: int 22
-        timeout: bool true
-rule motion line 26 head 0
+rule motion line 48 head 0
   name: text "Land"
   trigger: text "when"
-  expression: text "grounded"
-  conditions: texts
-    - "not motion.Slam"
+  expression: text "grounded and not motion.Slam"
   steps: list
     - dict
         statements: list
           - dict
               verb: text "emit"
               kind: text "emit"
-              text: text "landed"
+              text: text "test.touched"
               guard: text ""
-              line: int 27
-rule motion line 30 head 0
+              line: int 50
+rule motion line 54 head 0
   name: text "Later"
   trigger: text "press"
   action: text "later"
@@ -120,22 +109,22 @@ rule motion line 30 head 0
           - dict
               verb: text "emit"
               kind: text "emit"
-              text: text "later.a"
+              text: text "test.later_a"
               guard: text ""
-              line: int 32
+              line: int 57
     - dict
         statements: list
           - dict
               verb: text "emit"
               kind: text "emit"
-              text: text "later.b"
+              text: text "test.later_b"
               guard: text ""
-              line: int 34
+              line: int 59
           - dict
               verb: text "end"
               kind: text "end"
-              guard: text "( later.stop )"
-              line: int 36
+              guard: text "( test.halt )"
+              line: int 61
           - dict
               verb: text "move for"
               kind: text "part"
@@ -146,10 +135,6 @@ rule motion line 30 head 0
                   parameters: dict
                     friction: float 0
               guard: text ""
-              line: int 37
-        line: int 33
+              line: int 62
+        line: int 58
         after: float 0.5
-rule CbReaction line 40 head 39
-  when: int 0
-  event: text "slam.landed"
-  shake: float 0.3

@@ -1,6 +1,7 @@
-rule motion line 14 head 0
+rule motion line 9 head 0
   name: text "Strike"
   trigger: text "use"
+  use: text "pressed"
   tags: texts
     - "attack"
   blocked: texts
@@ -15,7 +16,7 @@ rule motion line 14 head 0
               kind: text "emit"
               text: text "brawl.dash_strike.started"
               guard: text ""
-              line: int 18
+              line: int 14
           - dict
               verb: text "impulse"
               kind: text "part"
@@ -24,8 +25,9 @@ rule motion line 14 head 0
                 properties: dict
                   speed: float 16
                   replace: int 2
+                  frame: int 1
               guard: text ""
-              line: int 19
+              line: int 15
           - dict
               verb: text "move for"
               kind: text "part"
@@ -36,33 +38,27 @@ rule motion line 14 head 0
                   parameters: dict
                     friction: float 0
               guard: text ""
-              line: int 20
-rule motion line 25 head 0
-  name: text "Hit"
-  trigger: text "event"
-  event: text "brawl.dash_strike.started"
-  item: text "carried"
-  lasts: float 0.05
-  steps: list
-    - dict
-        statements: list
+              line: int 16
           - dict
               verb: text "cast"
               range: float 4
               along: text "facing"
+              optional: bool true
               kind: text "cast"
               shape: dict
                 kind: text "ray"
               holds: texts
+                - "bodies"
+                - "players"
               statements: list
                 - dict
-                    line: int 29
+                    line: int 19
                     verb: text "emit"
                     only: text ""
                     kind: text "emit"
                     text: text "brawl.dash_strike.hit"
                 - dict
-                    line: int 30
+                    line: int 20
                     verb: text "impulse"
                     only: text ""
                     kind: text "part"
@@ -73,4 +69,4 @@ rule motion line 25 head 0
                         frame: int 2
                         target: int 1
               guard: text ""
-              line: int 28
+              line: int 17

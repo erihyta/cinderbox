@@ -467,7 +467,7 @@ bool FindShapeLines( const Dict& shape, const Scene& scene, bool own, std::strin
 	}
 	if ( out.empty() )
 	{
-		why = "find: " + path + " has no shape that is on";
+		why = path + " has no shape that is on";
 		return false;
 	}
 	return true;

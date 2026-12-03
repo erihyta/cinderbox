@@ -1,10 +1,9 @@
 #pragma once
 
-// Version 2 of the sheets (step 6c: docs/sheets2.md), its first line "cbsheet 2". It is read
-// into the lowering's lines: version 1's spelling, each line with the line of the sheet it came from,
-// so the lowering (sheet_rules.cpp) and the bake are the ones version 1 has, and a sheet means the
-// same in both spellings. What version 2 says that today's rules cannot run yet (a query's named
-// result, a set kept across abilities, on end, start and stop) is a mistake that says so.
+// The sheets' language (docs/sheets.md), its first line "cbsheet 2". A sheet is read into the
+// lowering's lines (version 1's spelling, which no sheet is written in any more),
+// each line with the line of the sheet it came from, so the lowering (sheet_rules.cpp) and the bake
+// read one form. What the language says that the simulation cannot run yet is a mistake that says so.
 //
 //   cbsheet 2
 //   item gun.pistol extends gun          its kind and name; the name's first part is its mod

@@ -1,0 +1,29 @@
+cbsheet 2
+common brawl
+
+# What every file of the brawler's kit shares: its names (the brawl mod's C++ finds them), the combo,
+# and how its skills meet: what they are (tags) and what keeps them from starting (the guard, the
+# telekinesis's pull).
+
+state of owner
+	combo       int
+	combo_left  timer                          # the combo's window: it counts down by itself
+
+events
+	event fist.strike                          # the punch clip's markers: where the fist lands,
+	event fist.ready                           # and when the next punch may start
+	event jab.hit(target: player)
+	event finisher.hit(target: player)
+	event guard.up
+	event slam.started
+	event slam.landed
+	event slam.hit(target: player)
+	event dash_strike.started
+	event dash_strike.hit(target: entity)
+	event uppercut.started
+	event uppercut.hit(target: entity)
+	event tk.pulled(target: player)
+	event tk.struck(target: player)
+
+tags      attack, punch, guard
+statuses  pulled

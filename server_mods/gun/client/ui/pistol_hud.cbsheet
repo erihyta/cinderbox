@@ -1,5 +1,8 @@
-cbsheet 1
+cbsheet 2
+hud gun.pistol_hud
 
 # The pistol's own HUD: what its second use does, on its key.
-hud Mark
-	text "[{key:use2}]  MARK A PLAYER" if not combat.dead
+from combat: dead
+
+control Mark
+	text "[{key:use2}]  MARK A PLAYER" if not dead

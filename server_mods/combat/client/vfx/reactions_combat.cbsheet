@@ -1,16 +1,8 @@
-cbsheet 1
+cbsheet 2
+reactions combat
 
-# reactions_combat.tscn's reactions, as a rules sheet (CbRules: docs/looks.md, Rules sheets). Plain paths are
-# from the scene's root.
+# How being hurt and dying look (vfx/reactions_combat.tscn reads this sheet). Plain paths are from the scene's root.
+from combat: hurt, killed
 
-# Hurt
-react on combat.hurt if local
-	as actor
-		at point
-			flash rgba(0.8, 0.05, 0.05, 0.24) for 0.3 s
-
-# Died
-react on combat.killed if local
-	as target
-		at point
-			flash rgba(0.6, 0, 0, 0.55) for 1.2 s
+on hurt, seen by actor only       flash rgba(0.8, 0.05, 0.05, 0.24) for 0.3 s   # said at who is hurt
+on killed, seen by target only    flash rgba(0.6, 0, 0, 0.55) for 1.2 s        # said at the killer

@@ -1,103 +1,104 @@
-cbsheet 1
+cbsheet 2
+item cov.mistakes
 
-# Mistakes, one or two a block, for the golden files (tests/golden/sheets): what the compiler says of
-# each is recorded, so a new compiler (step 6.5, M293) says at least as much. No game loads it.
+# Mistakes, one or two a place, for the golden files (tests/golden/sheets): what the compiler says of
+# each is recorded, so a change to what it says shows. No game loads it.
 
-field cov.bad text
-field cov.twice int
-field cov.twice float
-param cov.nothing
-tag
-status cov.stunned
-tag cov.stunned
-field cov.speed float
-let = 3
-let up = 5
+from nowhere
+from other: on
 
-motion on use
-	emit cov.hit
+tuning
+	reach 2
+	reach 3 m
+	wait 1.5 m
+	end 4 s
 
-motion Bad sideways
-	emit cov.hit
+state
+	bad text
+	twice int
+	twice float
+	one body
+	on bool
+	many bodies, max 40
+	fine int = nothing
 
-motion Units on use
+inputs
+	key = key R
+	fire = jump
+	other = nothing
+
+events
+	event hit(target: thing)
+	event fine
+
+tags      attack
+statuses  stunned
+
+define = 3
+
+ability lower
+	starts when use pressed
+
+ability Twice
+	starts when use pressed
+ability Twice
+	starts when use pressed
+
+ability NoStart
+	cooldown 1 s
+
+ability TwoStarts
+	starts when use pressed
+	starts when jump pressed
+
+ability Settings
+	starts when use pressed
 	cooldown 0.4 m
-	emit cov.hit
-
-motion Placement on use
-	find sphere 3
-		force 4 along up
-		launch carried
-	every 0
-	remove self
-
-motion Setting on use
-	emit cov.hit
-	if grounded
-		cooldown 2
-	wait 1
 	lasts 3
+	blocked by attack
+	sideways 2
+	do
+		emit fine
 
-motion Timeout on use
-	wait for grounded or 1
-	timeout
-	emit cov.hit
+ability Lines
+	starts when use pressed
+	do
+		emit nothing
+		push owner sideways by 3 m/s
+		start Nobody
+		fly
+		if
+			emit fine
+		else
+			emit fine
+		else
+			emit fine
+		let t = first player along aim, within 9 m
+		emit fine
+		count += 1
 
-motion Else on use
-	else
-	if
-	emit cov.hit
+ability WhileSteps
+	runs while use held
+	do
+		emit fine
 
-motion Item on cov.hit
-	on item
-	cooldown 1
-	wait 1
-	emit cov.hit
+ability TickInDo
+	starts when use pressed
+	every tick
+		emit fine
 
-motion Tags on use
-	tags gaurd
-	blocked by nobody, Item
-	cancels cov.stunned
-	change cov.speed -= 3 per second
-	force 40 kind velocity top 12
-	steer speed 12
+ability EndOnce
+	runs while use held
+	on end
+		force owner up by 9 m/s²
 
-motion Rate while grounded
-	change cov.speed -= 3
+reactions
+	on fine
+	on fine, seen by nobody only     at point: sound x
+	on fine                          at point: sound x loud
+	while                            sound x
+	on hit if actor is not player    sound x
+	predict fine
 
-react on cov.hit
-	jump 3
-
-react on cov.hit
-	as holder
-	sound ricochet
-
-react on cov.hit
-	sound ricochet
-	cooldown 1
-
-react on cov.hit
-	at follow
-		sound ricochet
-	create spark under Muzzle
-	at point attached
-		sound ricochet
-
-react sideways
-	sound ricochet
-
-react on cov.hit if actor is prop
-	sound ricochet
-
-hud
-	show if grounded
-
-hud Line
-	glow 3
-
-	indented under nothing
-
-predict use2 as
-	held
-
-whatever this is
+tuning
+	late 1

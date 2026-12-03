@@ -23,14 +23,6 @@ inputs
 	use2 = key MouseRight                      # its second use: what it holds
 	hold = use2
 
-events
-	event tk.pulled(target: player)
-	event tk.struck(target: player)
-
-# How it meets the other skills: its tag, and what it waits out (the guard's tag).
-tags      attack, guard
-statuses  pulled
-
 define anchor = point tk.reach along aim, stopped by level
 
 ability Pull

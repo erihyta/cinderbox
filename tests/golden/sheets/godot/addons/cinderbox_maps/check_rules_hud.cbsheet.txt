@@ -1,0 +1,15 @@
+rule CbFieldBinding line 8 head 0
+  conditions: texts
+    - "combat.health > 0"
+  target: text "Panel"
+rule CbFieldBinding line 9 head 0
+  conditions: texts
+    - "combat.health < 50"
+  hides: bool false
+  text_format: text "HP {combat.health}"
+  target: text "Panel"
+rule CbFieldBinding line 10 head 0
+  hides: bool false
+  property: text "modulate:a"
+  field: text "combat.health / 100"
+  target: text "Panel"

@@ -1,16 +1,8 @@
-cbsheet 1
+cbsheet 2
+reactions pickup
 
-# reactions_pickup.tscn's reactions, as a rules sheet (CbRules: docs/looks.md, Rules sheets). Plain paths are
-# from the scene's root.
+# The prompt over what the local player can pick up (vfx/reactions_pickup.tscn reads this sheet). Plain paths are from the scene's root.
+from pickup: hold
 
-# Prompt
-react while pickup.target and pickup.hold == 0
-	as local
-		at local@pickup.target attached
-			create prompt
-
-# PromptHold
-react while pickup.target and pickup.hold > 0
-	as local
-		at local@pickup.target attached
-			create prompt_hold
+while pickup.target and hold == 0    at local.pickup.target, attached: effect prompt
+while pickup.target and hold > 0     at local.pickup.target, attached: effect prompt_hold

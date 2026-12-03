@@ -1,4 +1,4 @@
-rule CbReaction line 10 head 7
+rule CbReaction line 6 head 6
   when: int 0
   event: text "sword.swing"
   subject: text "$at"
@@ -8,7 +8,7 @@ rule CbReaction line 10 head 7
   volume_db: float -4
   pitch_jitter: float 0.08
   max_distance: float 30
-rule CbReaction line 16 head 13
+rule CbReaction line 7 head 7
   when: int 0
   event: text "sword.hit"
   subject: text "$at"
@@ -17,7 +17,7 @@ rule CbReaction line 16 head 13
   volume_db: float -2
   pitch_jitter: float 0.1
   max_distance: float 40
-rule CbReaction line 22 head 19
+rule CbReaction line 8 head 8
   when: int 0
   event: text "sword.blocked"
   subject: text "$at"
@@ -26,7 +26,7 @@ rule CbReaction line 22 head 19
   volume_db: float -2
   pitch_jitter: float 0.1
   max_distance: float 45
-rule CbReaction line 28 head 25
+rule CbReaction line 9 head 9
   when: int 0
   event: text "sword.parried"
   subject: text "$at"

@@ -6,18 +6,14 @@ tags	attack
 blocked	block	stunned
 emit	sword.swing
 step	0	0.5	sword.strike
-find	all	0	2	look
-shape	0	0.6	0.19999999	2.5	-0.6	0.19999999	2.5	0.6	1.8	2.5	-0.6	1.8	2.5	0.6	0.19999999	0.099999905	-0.6	0.19999999	0.099999905	0.6	1.8	0.099999905	-0.6	1.8	0.099999905
-emit	sword.hit
-impulse	found	6	facing	none
-endfind
-timeout
+goon
 find	all	0	2	look
 shape	0	0.6	0.19999999	2.5	-0.6	0.19999999	2.5	0.6	1.8	2.5	-0.6	1.8	2.5	0.6	0.19999999	0.099999905	-0.6	0.19999999	0.099999905	0.6	1.8	0.099999905	-0.6	1.8	0.099999905
 emit	sword.hit
 impulse	found	6	facing	none
 endfind
 step	0	1	sword.done
+goon
 motion	Block
 when	while
 if	( held.use2 ) and ( sword.blade )

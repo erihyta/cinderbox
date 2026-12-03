@@ -1,13 +1,13 @@
-cbsheet 1
+cbsheet 2
+item brawl.guard
 
-# The guard, while it is held: slow, no jump; says brawl.guard.up when it goes up.
+# The guard, while it is held: slow, no jump; says guard.up when it goes up. Its tag, guard, is what
+# the other skills wait out.
 
-# Its names (the brawl mod's C++ finds them) and its numbers.
-event brawl.guard.up
-# Its tag, which the other skills wait out.
-tag guard
-
-use
+ability Guard
+	runs while use held
 	tags guard
-	emit brawl.guard.up
-	move jump_speed 0 sprint_speed 1.5 walk_speed 1.5
+	on start
+		emit guard.up
+	every tick
+		movement jump 0 m/s, sprint 1.5 m/s, walk 1.5 m/s

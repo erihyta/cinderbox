@@ -1,663 +1,790 @@
 # Sheets
 
-A **sheet** (a `.cbsheet` file, plain text, named by a `CbRules` node) is an item's, a motion
-set's, a world's or a HUD's logic as lines of text. Its **motion blocks** are motions the
-simulation runs: every machine (the server, every client) runs the same lines on the same input, so
-what a player does to bodies is predicted on their own screen and rolled back like movement. Its
+A **sheet** (a `.cbsheet` file, plain text, named by a `CbRules` node) is an item's, a player's, a
+mod's world reactions' or a HUD's logic as lines of text. Its **abilities** are what the simulation
+runs: every machine (the server, every client) runs the same lines on the same input, so what a
+player does to bodies is predicted on their own screen and rolled back like movement. Its
 **reactions, predictions and HUD lines** are the viewer's: sounds, effects, a guess of what the
 server will say, a label. A mod's C++ keeps only what the server alone should decide (damage,
-score, rounds). This page is the reference for version 1: **everything on it is built**; what is
-planned is listed [at the end](#planned). **Version 2** ([sheets2.md](sheets2.md), `cbsheet 2`) is read
-too, wherever a sheet is, into the same rules; every shipped sheet moves to it in step 6c.
+score, rounds); nothing here moves that line.
 
 ```
 a .cbsheet sheet ──the server compiles it──> the motions ──> every simulation runs them (server and clients)
-    │   (the editor's bake records the parts of the scene they name: motions/<set>.cfg, M294)
-    │   └── names nodes by path: shapes, markers, paths, curves (drawn in the 3D view)
-    └── reactions, predictions, HUD lines ──> the viewer's: reactions (no nodes, M303.3), CbPrediction, CbFieldBinding
+    │   (the editor's bake records the parts of the scene they name: motions/<set>.cfg)
+    │   └── names nodes by path: regions, markers, paths (drawn in the 3D view)
+    └── reactions, predictions, HUD lines ──> the viewer's: reactions (no nodes), CbPrediction, CbFieldBinding
 
 a server mod (C++) ──> damage, score, rounds, shops, who wins: the server's only, a lead late
 ```
 
-| In the sheet's motions (every simulation) | In a mod's C++ (the server) | In the sheet's reactions (the viewer) |
-|---|---|---|
-| what moves a body, starts or ends a motion, finds who is near, changes a movement parameter, launches, breaks a wall, changes the player's fields | damage, health, score, inventories, round timers, anything secret | sounds, particles, shakes, HUD text: reactions and predictions |
+**Built**: every sheet is version 2 (`cbsheet 2`), read wherever a sheet is (the server, the game,
+the editor, the cook, `cb_sheet`) into the rules the simulation and the game run
+(`src/sheet/sheet_v2.cpp`); a sheet of version 1 (the spelling before step 6c) or of none is not read,
+and says so. **Not yet** (a mistake that says so): an entity field filled by a query (`grabbed = first
+…`, the physics gun's, M313), a `let` in a `runs while` ability, an entity field or a set of an item's
+own `state`, a beam to an event's named point, an event's fields beyond its places, a region drawn in
+the scene as a `let`'s shape.
 
 See also: [motions.md](motions.md) (what motions are, what conditions read, the baked file),
-[looks.md](looks.md#expressions) (the expression language), [looks.md](looks.md#rules-sheets)
-(the editor's side: Godot's script editor).
+[looks.md](looks.md#rules-sheets) (the editor's side: Godot's script editor).
 
-## A sheet
+## At a glance
 
 ```
-cbsheet 1                                   # the version: the first line
+cbsheet 2
+item gun.pistol extends gun                 # what the file is: its name's first part is its mod
 
-# The pistol: its trigger (every simulation) and how it looks (the viewer).
-field gun.rounds int on item = gun.capacity
-param gun.capacity 12
-param gun.fire_seconds 0.2 s
-param mark.seconds 1 s
+tuning                                      # numbers a variant or a mod may change
+    capacity 12
+    damage   25 hp
 
-motion Fire on use if gun.rounds > 0 and not gun.reloading
-	cooldown gun.fire_seconds
-	change gun.rounds -= 1
-	emit item.use
+ability Fire                                # what a player does with it, every simulation
+    starts when use pressed and rounds > 0 and not reloading
+    cooldown fire_interval
+    do
+        rounds -= 1
+        emit item.use                       # the gun mod's C++ hears it and shoots
 
-react on item.use
-	as holder
-		at Muzzle attached
-			create muzzle_flash for 0.3 s
-		at Muzzle
-			sound gunshot volume -5 jitter 0.06 range 70 m
-
-predict use2 as item.use2 if !hand.gun.reloading
-	cooldown mark.seconds
-
-hud Line
-	text "[{key:slot2}]  DASH STRIKE  READY" if ready brawl.dash_strike.Strike
+reactions                                   # what the viewer sees and hears; changes nothing
+    on item.hit if target is player
+        at point: body_hit_sound, hit_puff
 ```
 
-| Block | Runs | |
+| Idea | Version 2 |
+|---|---|
+| What a file is | its first line after `cbsheet 2`: `item`, `player`, `common`, `reactions`, `hud`, and its name, whose first part is its mod (`item gun.pistol`) |
+| Where each kind of thing is | one section each: `tuning`, `assets`, `state`, `inputs`, `events`, then `define`s and `routine`s, abilities, `reactions` |
+| How an ability starts | `starts on EVENT`, `starts when CONDITION` (once, the tick it turns true), or `runs while CONDITION`. Nothing else |
+| Time | a step: `wait T`, `wait until C or T`, `every T`, `every tick`, `for T` on a line. Indenting means only "for each", "if", and a block's lines |
+| What a query finds | a name: `let target = first player along aim within 18 m`. A query never decides whether its ability happens; a miss is `if target` being false |
+| Who a line acts on | named on the line: `push target along facing by 6 m/s`, `steer owner …`. No default subject |
+| Numbers | a unit on every quantity: `m`, `m/s`, `m/s²`, `s`, `kg`, `°`, `°/s`, `dB`, `hp`; rates `per second`. Counts, fractions and multipliers have none |
+| Words | one word, one meaning ([below](#words)): `at` is always a place, `by` adds, `to` sets |
+| Names | a dot means "inside", as in Luau: `combat.hurt` (a mod's), `target.health` (an entity's field), `Hold.active` (an ability's), `shot.hit` (an event's). A bare name is this mod's or imported (`from combat: health, dead`) |
+| Events | declared with named fields: `event shot(hit: entity?, hit_point: point)`; a reaction reads `shot.hit`, `if hit is player` |
+| A variant | `item gun.rifle extends gun`: its `tuning` and `assets` lines replace the base's by name; `replace ability Fire` replaces one whole |
+
+## A file
+
+```
+cbsheet 2
+KIND MOD.NAME [extends NAME]
+SECTIONS
+```
+
+| Kind | What it is | Version 1 |
 |---|---|---|
-| `motion NAME TRIGGER [if EXPRESSION]` | **every simulation** | [below](#a-motion-block) |
-| `use [if EXPRESSION]` | the same: `motion Use on use [if EXPRESSION]` | an item's use |
-| `react on EVENT [if EXPRESSION]`, `react while EXPRESSION` | **the viewer**: effects, sounds, properties, shakes | [Reactions](#reactions) |
-| `predict ACTION as EVENT [if EXPRESSION]` | the viewer: its own press shown at once, as the cue the server will answer with | [Predictions](#predictions) |
-| `hud PATH` | the viewer: one control's lines | [HUD blocks](#hud-blocks) |
+| `item MOD.KIND` | abilities that come with an item (a weapon, a skill in a slot, a throwable): the sheet of its scene's `CbRules`, named as the item kind is (`item gun.pistol`, `item frag.grenade`). A sheet that only others extend is an item too (`item gun`) | an item's sheet |
+| `player MOD.NAME` | abilities every player has (dash, flight): a `CbMotionSet`'s sheet, named as the set is (`player flight.moves`) | a motion set's sheet |
+| `common MOD` | what several of a mod's files share: its fields on players and the world, inputs, events, tags, statuses, assets, defines and routines. Never an ability, `tuning` or `reactions` (a mistake). One a mod | declarations repeated in each sheet, or in a reactions sheet |
+| `reactions MOD[.NAME]` | the viewer's reactions to a mod's events, not about one item (the hurt flash, the blast's sound) | a `vfx/reactions_*.cbsheet` |
+| `hud MOD.NAME` | a HUD scene's lines | a `ui/*_hud.cbsheet` |
 
-- **One rule for scope: a line governs what is indented under it.** A block's lines are under it; an
-  `if`'s, a `find`'s, a `cast`'s, a reaction's `as` and `at` are further in. A tab is four columns;
-  `cb_sheet fmt` writes tabs.
-- **`#` starts a comment**, to the line's end. Blank lines mean nothing.
-- **A mistake is said with its line**: in the editor as you type, and when the look is published (a
-  name no mod declares too). Its rule is left out; the rest of the sheet still works.
-- **Version 0**, the spelling before M285 (no first line, `on`/`while` rules whose settings hold for
-  the actions below them, `then when`, `subject ^^`, ...), is still read, until nothing ships it.
-  [Version 0's words and their version 1 spelling](#version-0).
+**The name's first part is the file's mod**: whose a bare name is. The file says it, so it means the same
+wherever it is read (the game holds every mod's sheets at once). `extends` names another file of the
+same mod by its name (`extends gun`: the file whose kind line is `item gun`); a mod's other files see
+its `common` file without naming it. Each is found among the project's sheets by its kind line.
+Right after the kind line come the `from MOD: NAME, …` lines (what it reads of other mods), then its
+sections in this order: `tuning`, `assets`, `state`, `inputs`, `events`, `tags`, `statuses`, `define`s
+and `routine`s, abilities, `reactions`. A `reactions` file has its reactions alone, a `hud` file its
+`control`s alone; a `common` file's sections are all its mod's files' too, without an import.
 
-### Declarations
+## Names
 
-A sheet declares the names it brings, one a line, at the start of a line (M286):
+- **A dot means "inside"**, as in Luau: a mod's name (`combat.hurt`, `brawl.tk.struck`), an
+  entity's field (`target.health`), an ability's state (`Hold.active`), an event's field
+  (`shot.hit`), a value a query gives what it found (`b.distance`).
+- A bare name is the file's mod's: in the gun mod `rounds` is `gun.rounds`, `capacity` is
+  `gun.capacity`. What the mod's C++ reads is the same name. It may always be written whole
+  (`flight.on`), and must be when its bare form is a word of the language (`on`, `push`, `release`,
+  `blocked`: `frag.push`). Tags, statuses, inputs and abilities are named as they are (`guard`,
+  `stunned`, `use2`, `Fire`): a player's, as in version 1.
+- Another mod's name is written whole, `combat.health`, or imported once and then bare:
+  `from combat: health, dead` (from the mod's `common` file, or what its C++ declares). Every name a
+  file reads is then known when the file is checked alone.
+- **The first word says what a dotted name is**: a mod, a name's first part (`tk` in `tk.pulled`), a
+  local (`owner`, `item`, `holder`, `local`, a query's result, a loop's, an event's field), an
+  ability or an event. A local or an ability named like a mod or a name's first part is a mistake, so
+  `combat.health` and `target.health` never need guessing.
+- The engine's own need no import: inputs `use`, `jump`, `sprint`, `crouch`; values `grounded`,
+  `speed`, `vertical_speed`, `airborne_time`, `linked`, `link_distance`; the viewer's player `local`
+  (`if holder is local`); events `spawned`,
+  `destroying`, `jumped`, `landed`, `footstep`, `impact`; items' `expired`.
+- An ability is named by its file: `Hold` in its own file; `brawl.uppercut.Rise` elsewhere (a mod, a
+  file, an ability). Its state: `Hold.active`, `Rise.ready`, `Rise.cooldown` (seconds left),
+  `Rise.uses`, `Pull.lasts`.
+- An entity's field: `target.health` (imported or the mod's own), or whole: `target.combat.health`.
+  A field that names an entity is one too: `local.pickup.target` (the entity the local player's
+  `pickup.target` names). Bare, a field is the file's own: an item's `state` in an item, its owner's
+  `state of owner`. An entity's kind: `target is player`, `target is prop`, `target is bouncy_ball`
+  (a template).
+- What a query finds or an event names: a `player`, a `body` (an entity that is not a player: a prop,
+  an item lying about), an `entity` (either).
+- Paths, one form for each kind: inside `.` (above), a part of a scene `/` (`holder/Head`,
+  `Model/Barrel`), a property `:` (`modulate:r`), a key's label in a text `{key:slot3}`.
+
+## Words
+
+**One word, one meaning.** A keyword is not given a second meaning; before one is added, the spec is
+searched for it (version 1's `on`, `for`, `replace` and `uses` each had two). The small words:
+
+| Word | Always means | Not |
+|---|---|---|
+| `at` | a place: `at Muzzle`, `in sphere 3 m at anchor`, `at up 1 m ahead 1.3 m` | a speed (`speed V`), a distance (`point 6 m along aim`), a cap (`max V`) |
+| `by` | an amount added: `push p along facing by 4 m/s`, `force owner up by 26 m/s²`; after a verb, who: `blocked by`, `seen by` | |
+| `to` | a value set: `push … to 18 m/s, horizontal`, `set … to 4`, `bind … to …` | a place (`toward PLACE`, `between A and B`) |
+| `max` | a cap: `max 2` (how many), `max 30 m/s`, `max fall 2.5 m/s` | |
+| `for` | a time: `for 0.3 s`; and `for each` | a condition (`wait until C`), who (`as carrier`) |
+| `every` | again and again: `every tick`, `every 0.1 s` | |
+| `on` | when an event happens: `on item.hit`, `starts on landed`, `on start`, `on end` | where state lives (`state of owner`), a place |
+| `of` | whose, or measured from what: `state of owner`, `within 2 m of anchor` | a field (`target.health`) |
+| `if`, `when`, `while`, `until` | only if C; the tick C turns true; as long as C; up to the tick C holds | |
+| `from` | another mod's names: `from combat: hurt` | a place (`between A and B`) |
+| `?`, `none` | may hold nothing (`body?`); the nothing it holds (`grabbed = none`) | an empty set (`tk.held is empty`) |
+
+**A physical line says whether it adds or sets.** `by` adds to what the body had; `to` sets it.
+`launch` and `throw` set the speed it leaves with; `force` adds an acceleration every tick; `steer`
+brings its velocity toward a speed, at most `accel` a second.
+
+## Sections
+
+### `tuning`
+
+The numbers a variant or a mod changes, each with its unit: `capacity 10`, `fire_interval 0.2 s`,
+`damage 10 hp`, `kill_push 6 m/s`. Several on a line are fine (`capacity 30   fire_interval 0.1 s`).
+A mod's C++ reads them as the item's properties (`gun.capacity`). Another mod's property the item
+sets is written whole: `pickup.hold_seconds 0.5 s`. *Version 1: `param`.*
+
+### `assets`
+
+What a reaction plays, named once, swapped by a variant by name:
 
 ```
-field gun.ammo int                        # a field of the player (the default), sent to its player
-field team.id int shared                  # ... sent to every player
-field shop.coins int private              # ... its player's alone, never shown on others
-field flight.jetpack_on bool on world     # the game's, one for everyone
-field gun.rounds int on item = 12         # a field of each copy of the item; a new copy starts so
-event brawl.jab.hit                       # an event (at a character: heard by who sees it)
-event deathmatch.kill everyone            # ... heard by every player
-action reload key R                       # a key a player presses (R by default)
-param gun.damage 25                       # a number of the item whose scene holds the sheet
-param gun.reload_seconds 1.5 s
+assets
+    flash        effect muzzle_flash for 0.3 s
+    shot_sound   sound gunshot -5 dB, range 70 m
+    hit_prop     sound ricochet -16 dB, jitter 0.3, range 30 m   and   effect bullet_spark for 1 s
 ```
 
-| Line | Is |
+A sound: its file (`assets/sfx/NAME.wav`), then `-5 dB`, `pitch 1.25`, `jitter 0.06`, `range 70 m`,
+`bus SFX`. An effect: its scene (`vfx/NAME.tscn`) and `for T`. `and` plays both. A reaction may also
+name a file in place (`sound tk_pull, range 40 m`). An asset is not named like a word of the language
+(`flash`, `sound`).
+
+### `state`
+
+Fields, each with a type and a start: `rounds int = capacity`, `reloading bool = false`,
+`reload_left timer`.
+
+| Type | Holds | Starts |
+|---|---|---|
+| `int`, `float`, `bool` | a number, yes or no | `0`, `false`, or `= VALUE` |
+| `timer` | a number that counts down to 0 by itself, a second a second | `0` |
+| `player?`, `body?`, `entity?` | **one, or none** (the C++'s `pickup.target` is one) | `none` |
+| `players`, `bodies`, `entities` `, max N` | **a set**: none or more, at most N (16) | empty |
+
+An entity's field becomes `none` (and a set loses it) when the entity goes: a prop broken, a player
+gone. A singular without `?` is a mistake: nothing can be in it at the start. Whose they are:
+
+| Line | Whose | Version 1 |
+|---|---|---|
+| `state` | the item's, each copy its own (a half-empty gun put away stays half-empty) | `field … on item` |
+| `state of owner` | the player's | `field …` (on player) |
+| `state of world` | the game's | `field … on world` |
+
+After the type: `shared` (every player is sent it: a glow others see), `private` (its player's alone).
+
+### `inputs`
+
+`reload = key R` (a key a player presses, named as it is), `fire = use`, `hold = use2` (another
+input under a name of its own). `use` is the item's use: its own key, or the use button while it is
+in the hand. A name used in a condition: `reload pressed` (the tick it goes down), `fire held`, `hold
+released`. *Version 1: `action`, `pressed.X`, `held.X`, `using.KIND`.*
+
+### `events`
+
+`event NAME(FIELD: KIND, …)`. An event is said at the one whose ability says it (its owner; for an
+item lying in the world, the item) and carries at most one more entity, a whole number, a point and an
+end point; its fields name them:
+
+```
+events
+    event pulled(target: player)                              # who was pulled
+    event struck(target: player)                              # who the thrown body struck
+    event shot(hit: entity?, muzzle: point, hit_point: point) # hit none on a miss
+```
+
+A field's kind: `player`, `body`, `entity`, `point`, a whole number with its unit (`hp`), and `?`
+when it may be none. The compiler gives each field one of the event's places (the other entity, the
+number, the point, the end), so nothing on the wire changes. An event a mod's C++ declares keeps the
+places' own names, `actor` (who it is said at), `target`, `value`, `point`, `end_point`, as its C++ fills
+them (`item.hit`: the shooter, what was hit, the damage, where). *Version 1: `event`, `event.value`,
+`event.strength`.*
+
+### `tags`, `statuses`
+
+`tags attack, punch, guard` and `statuses pulled, stunned`: what abilities are (and are blocked by),
+and the timed flags a player has. In a `common` file, for all the mod's files; in an item, for its own.
+An event's field is never named like a word of the language (`end`, `at`, `on`): a reaction reads it bare.
+
+### `define` and `routine`
+
+```
+define anchor = point reach along aim, stopped by level         # worked out where it is used
+define can_grab(b) = b is prop and b lacks status held
+routine shoot
+    rounds -= 1
+    emit item.use
+```
+
+A `define` is an expression or a place, a `routine` lines; both are put in place where they are used,
+with their arguments: a routine by its name as a line (`shoot`), or `do shoot` as an ability's whole
+`do`. Neither is a value kept anywhere. A `common` file's are its mod's files' (a hitbox, a combo's
+lines). *Version 1: `let`.*
+
+## Abilities
+
+```
+ability NAME
+    starts on EVENT [if C]  |  starts when C  |  runs while C
+    as carrier | as item                          # who runs it (an item's: whoever has it out)
+    tags attack, punch
+    blocked by tag guard, status pulled, ability Hold
+    cancels tag attack
+    cooldown T [, group NAME]
+    charges N [, refill when grounded | refill after T]
+    lasts T
+    ends when C
+    do | every tick | on start | on end | every T  # its lines
+```
+
+| Line | Means | Version 1 |
+|---|---|---|
+| `starts on EVENT [if C]` | an event said at its owner this tick | `motion X on EVENT` |
+| `starts when C` | once, on the tick C turns true (false the tick before). A press is a condition: `starts when use pressed and rounds > 0` | `on use`, `on press X`, `when C` |
+| `runs while C` | on every tick C holds; it ends the tick C does not | `while C`, `on use` held (the guard), `when` + `until` (the rifle) |
+| `as carrier` / `as item` | an item's ability run by whoever carries it, or by the item lying in the world | `for carrier`, `on item` |
+| `tags`, `blocked by`, `cancels` | what kind of thing it is; what keeps it from starting (a tag, a status or an ability, said which); what it ends | the same, unmarked |
+| `cooldown T [, group NAME]` | seconds between two starts; spent when it starts, whatever its lines find. Abilities of one group share it | `cooldown S shared NAME` |
+| `charges N, refill when grounded` | uses | `uses N refill ground` |
+| `lasts T` | it ends T after it starts | the same |
+| `ends when C` | it ends the tick C holds | `until C` |
+
+Conditions read the world **as the tick found it**: fields, abilities, positions, before anyone's
+abilities this tick change them. So `starts when fly pressed and not flight.on` and `starts when fly
+pressed and flight.on` never both start on one press.
+
+### Its lines
+
+| Block | Its lines run |
 |---|---|
-| `field NAME int\|float\|bool\|timer [on player\|world\|item] [shared\|private] [= VALUE]` (VALUE a number, `true`, `false`, or a param of the sheet: `= gun.capacity`, M296) | (`timer`, M287: a float that counts down to 0 by itself, a second a second, in every simulation: a player's, the world's, or an item's (while it is carried or lies in the world); `change melee.hot_left = 2` and it counts down (a motion's own cooldown is its `cooldown`, which a HUD reads too). `on item`: **in the sheet's motions the name is the item's own field**, read in their conditions and changed by their lines, a find's too: the copy in the hand, or the first carried for a motion `for carrier`; a look reads the one in the hand as `hand.FIELD`. An item's field may be `shared`: every player is sent it, the bat's heat.) | a field. **The server declares it for the mod whose item has the sheet** (after the mod's C++: the C++'s `declare.Field` finds it; one declared with another type is a mistake when the server starts, with the sheet's path and line). `on item`: each copy's own, baked into `items/<kind>.cfg` (was the `CbItem`'s `fields`) |
-| `event NAME [everyone]` | an event, the same way |
-| `action NAME [key KEY]` | an action, its key as Godot names keys (`R`, `F`, `1`, `MouseLeft`) |
-| `param NAME NUMBER [UNIT]` | a number of the item whose scene holds the sheet: baked into `items/<kind>.cfg` as its property, which server mods read (`ctx.ItemProperty`; was the `CbItem`'s `properties`). **In the sheet it is its number**: `gun.rounds < gun.capacity` reads `gun.rounds < 12`; a field may start at it (the guns' magazine is said once) |
-| `status NAME` | a timed flag on a player ([Statuses](#statuses)) |
-| `tag NAME` | a name motions carry (`tags attack`) and are `blocked by` or `cancel` (M296). **Every name in `tags`, `blocked by` and `cancels` is one the sheet knows**: a tag it declares, a motion of its own, or (for `blocked by`) a status it declares; anything else is a mistake at its line. A tag carried in another sheet (the fist waits out the guard's `guard`) is declared in each that names it; tags, statuses and motions share their names |
+| `do` | once, when it starts, in steps: each `wait` begins the next step |
+| `every tick` | every tick it runs (a `runs while`'s): its lasting lines act, its other lines happen, each tick; an `if` there is decided when it starts |
+| `on start`, `on end` | once, when it starts (a `runs while`'s; a `do`'s first lines are a `starts`'s); once, when it ends, whatever ended it |
+| `every T` | when its step starts, then every T while the step lasts |
+| `while NAME` | while a line that flies holds what it met (`let hook = line …`): its lasting lines act, and the ability waits on it |
 
-- **The editor knows a sheet's own names** as you type, with no server build; the names file
-  (`cinderbox_names.cfg`, the server's build) brings the rest, the sheets' of every mod among them.
-  A name neither declares is a mistake wherever an expression reads it, a motion's values too:
-  the editor marks it, `cb_sheet check` says it and the cook refuses it.
-- A motion set's sheet (`motion_sets/`) is not in the mod's item (what it bakes to is): its names
-  are declared in a sheet that is (the flight mod's in `vfx/reactions_flight.cbsheet`).
-- **Units** may follow any number: `s`, `m`, `m/s`, `deg`. They are checked against the word they
-  are for (`cooldown 0.4 m` is a mistake: cooldown takes a time) and dropped; a number without one
-  means what it always did.
+| Step | Means | Version 1 |
+|---|---|---|
+| `wait T` | the next step starts T later | `wait S` |
+| `wait until C or T` | the next step starts when C holds, or after T without it; it goes on either way | `wait for C or S`; `wait for C within S` + `timeout` (whose strike blocks written twice go) |
+| `wait until C` | until C holds | `wait for C` |
+| `if C` … `else` | decided when its step starts | the same |
+| `for each X in SET` | its lines for each | a find's lines |
+| `start ABILITY`, `stop ABILITY [until C]`, `end` | another ability started now (its cooldown and `blocked by` still hold; its own start is not asked), or stopped (and not started again until C); this one ended | `end` |
 
-### One sheet, many items
+A line that lasts (`steer`, `force`, `movement`, `link`) acts while its step is the current one, or for
+the `for T` it says.
 
-Every gun's trigger, rounds and reload are one sheet, `prefabs/gun.cbsheet` (M289); each gun's sheet
-uses it and says what is its own:
+### Queries
+
+A query's result has a name, or is used where it is written (`for each p in players in …`).
 
 ```
-cbsheet 1
-uses res://prefabs/gun.cbsheet            # its declarations, lets and blocks, as if written here
-
-field gun.rounds int on item = 30         # a declaration of the same name: this one instead
-param gun.damage 14
-
-replace motion Fire when using.gun.rifle and gun.rounds > 0 and not gun.reloading
-	cooldown 0.1                          # a block of the same head (a motion's: its name): this one
-	...
+let target = first player along aim, sphere 0.4 m, within 18 m           # one or none
+let hits   = players in box across 1.2 m up 1.6 m ahead 2.4 m, at up 1 m ahead 1.3 m, turned to aim, max 2
+let blast  = bodies in Blast, in sight                                     # a scene's Area3D
+let hook   = line along aim within 40 m, speed 80 m/s, holds level         # flies; holds over time
+tk.held += bodies in sphere grab_radius at anchor                          # a set kept
 ```
 
-- **`uses PATH`** (a `res://` path): the used sheet's lines are this one's, in its order; this sheet's
-  declarations of the same names (`param`, `field`, `event`, `action`, `status`, `let`) take their
-  places, its `replace` blocks the blocks of the same head (a motion by its name, any other block by
-  its first line), and its other blocks come after. A block of the same head without `replace` is a
-  mistake. A sheet uses one at most, which uses none.
-- **A mistake in the used sheet** is said at the uses line: `line 2: in res://prefabs/gun.cbsheet
-  line 31: ...`.
-- **Found by its path** wherever a sheet is read: the project's file in the editor and the game (a
-  pack carries both: `*.cbsheet`), the mod's item on the server, the project's folder for `cb_sheet`.
-- **`let NAME = WORDS`**: NAME stands for the words wherever it is a word of a line (not in quotes or
-  a comment). The fist's box is written once: `let hitbox = box (0.8, 1.2, 2.6) at (0, 1, 1.4) turned
-  look max 1`, then `find hitbox`. Words that are an expression: put them in brackets yourself.
-  A word of the language is no let's name (M293: `let up = 5` would make `along up` a marker named 5).
+| Part | Means | Version 1 |
+|---|---|---|
+| `players`, `bodies`, `entities` | what it finds | `players`, `bodies`, (both) |
+| `in SHAPE [at PLACE] [turned to aim \| not turned]` | a sphere, a box with named axes (`across`, `up`, `ahead`), a capsule (`capsule 0.5 m 2 m`), or a scene's `Area3D` by name; turned as the body faces unless it says | `find SHAPE at (x, y, z) turned look` (axes only in comments) |
+| `first … along aim\|facing, SHAPE, within D` | a line thrown at once: the first it meets | `cast … range D holds …` (speed 0) |
+| `line along aim within D, speed V, holds level\|bodies\|players` | a line that flies; `while hook` lines act while it holds | `cast … speed V` |
+| `in sight` | not behind the level | the same |
+| `max N`, `players first` | how many, nearest first; every player before any body | the same |
 
-### Statuses
+**A query never decides whether its ability happens.** The dash strike is one ability again; a miss
+is the `else` of `if target`. Its cooldown is spent either way. A `let`'s lines are the `if` (or the
+`while`) right after it, in its ability's first step.
 
-A **status** is a timed flag on a player (M288): `status stunned` declares it (in any sheet, or a
-mod's `declare.Status`), `apply stunned for 0.8` in a motion gives it (on its owner, or in a find on
-each player found), and a server mod gives it with `ctx.ApplyStatus( target, stunned, 0.8f )` (the
-sword's parry). A motion reads it (`stunned`, `remaining stunned`), is `blocked by stunned`, or runs
-`while stunned` (the sword's `Reeling`: slowed, no jump). It is the player's, in every simulation:
-predicted when a motion applies it, and the server's says it again.
+**One, or none.** A query's `first` gives a `player?` (or `body?`, `entity?`), like a field of that
+type: `grabbed = first body along aim, within reach` keeps it. Both are tested the same way:
+`if grabbed`, `if not grabbed`; `grabbed = none` empties it. A line acting on none does nothing, and a
+field read through none is that field's start value: the simulation never stops on it.
 
-### Words in expressions
+A set kept across abilities (a field of a plural type: `tk.held bodies, max 8` in `state of owner`;
+`held` alone is a word) takes what is added until it is full, and nothing its player threw while its
+mark lasts; `tk.held -= b` takes one out; `release tk.held` empties it (what it held keeps the speed it
+has); `tk.held is empty`. `for each b in tk.held` goes through it as the tick found it, and `steer
+tk.held …` acts on each. An entity or a set member that goes (broken, gone) is let go of.
 
-The same [expression language](looks.md#expressions) everywhere: a condition, a value, a HUD line.
+### Places and directions
 
-| Write | Means |
+| Place | Means |
 |---|---|
-| `not a` / `!a`, `a and b` / `a && b`, `a or b` / `a \|\| b` | logic: both spellings |
-| `known gun.ammo` | its mod runs (the server declared it) |
-| `combat.health of target`, `combat.dead of holder` | another entity's field: `of me`, `holder`, `actor`, `target`, `local`, `world` |
-| `local` | the viewer's own player is the subject (looks only) |
-| `active Slam`, `active brawl.fist.Jab` | a motion is on now (its own sheet's by name, another item's by its kind) |
-| `stunned`, `remaining stunned` | in a motion (M288): the player has the status now; the seconds it has left |
-| `player`, `combat.health of target`, `stunned of target` | in a find's (or a grab's, a cast's) lines (M290): what it found is a player; its field; its status |
-| `ready Fire`, `cooldown Fire`, `uses Fire` | the motion could start now (not on, off cooldown, a use left); the seconds of cooldown it has left; its uses left (0 without a limit). In a motion, in a HUD (the local player's: [HUD blocks](#hud-blocks)), in a sheet test. Another set's motion by its set and name: `ready brawl.slam.Slam` |
-| everything else | numbers, fields, `+ - * /`, comparisons, `( )`, `grounded`, `speed`, `held.jump`, `pressed.dash`, `using.gun.rifle`, `carried.KIND`, `hand.FIELD`, `event.value`, `time`, `distance`, `reach` |
+| `owner`, `item`, `target` (a name) | where it is |
+| `anchor` (a define) | where the define says |
+| `point D along aim, stopped by level` | D along the aim from the chest, short of anything static |
+| `at up 1 m ahead 1.3 m` | in the owner's frame |
 
-A HUD line's format (`"{brawl.combo}"`) is read as written: inside quotes, version 0's signs
-(`?name`, `$other:name`) for now; a motion's clock as a sheet says it (`"{cooldown brawl.slam.Slam}s"`).
+Directions: `along aim` (where the player looks), `along facing` (level, where the body faces), `up`,
+`down`, `away` (from the owner, or the blast's middle), `toward PLACE`, `along move`.
 
-**The compiler** (M283, M293): `src/sheet`, plain C++ with no Godot types. A sheet is read as a
-tree (`sheet_tree.h`: what is indented under a line is under it; what it uses composed in; lets
-and units resolved), and the tree is lowered into the rules the engine runs (`sheet_rules.h`);
-the bake writes a motion block for the simulation (`sheet_bake.h`, the scene it is in answering
-for the nodes a line names: Godot's in the editor, the parts the editor recorded on the server,
-`sheet_parts.h`, M294). The editor, the bake, the names check, the server (which compiles every
-mod's motions from its sheets) and the tests use it; the cooker will. Every sheet's rules are a golden file (`tests/golden/sheets`, the
-`sheets_golden` test; `tests/sheets/every_word.cbsheet` holds every word, `every_mistake.cbsheet`
-the mistakes), and every mod's committed bakes are checked to be what its sheets bake to now
-(the Godot checks).
+### What a line does
 
-**The file**: a sheet is a `.cbsheet` file, plain text, named by a `CbRules` node in the scene by
-its path (`sheet`). It opens in Godot's script editor ([looks.md](looks.md#rules-sheets)). (From
-M284 to M297.2 it was a `CbSheet` resource, opened in a Sheet screen of the editor's own: M297.3
-made it a text file again, as before M284.)
+Every line says whom it acts on.
 
-## What the language may not do
+| Line | Does | Version 1 |
+|---|---|---|
+| `NAME = V`, `NAME += V`, `NAME -= V [per second]` | a field changed | `change` |
+| `emit EVENT(FIELDS)` | an event said at the owner (`emit jab.hit(p)`: p its target) | `emit EVENT value V` |
+| `push WHO along DIR by V` | adds a velocity | `impulse V along DIR` |
+| `push WHO along DIR to V, horizontal\|vertical` | sets that part of its velocity | `impulse … replace horizontal` |
+| `push WHO away by momentum M, max V` | adds, as a blast pushes: a heavier body less | `impulse … kind momentum top V` |
+| `force WHO along DIR by A [, max V] [, ramp T]` | adds A (m/s²) every tick while it lasts | `force` |
+| `steer WHO toward PLACE, speed V, accel A [, for T]` | brings its velocity to V toward a place | `steer … speed V strength A` |
+| `movement WHAT V, … [, for T]` | its movement, while it lasts: `walk 7 m/s`, `sprint 12 m/s`, `jump 0 m/s`, `gravity 0 m/s²`, `air control 0.6`, `friction 0`, `max fall 2.5 m/s`, `airborne`, `along camera` | `move` |
+| `launch carried\|new KIND along aim, speed V, lift V, ahead D, lives T` | an item thrown: sets the speed it leaves with | `launch` |
+| `throw WHO along DIR, speed V, marking EVENT for T` | a body thrown (its speed set); the first other player it strikes within T has EVENT said at them | `throw … marks EVENT for S` |
+| `break level within R of PLACE, speed V, gone after T` | breakable walls near a place lose their pieces, which fly off at V | `break radius R speed V seconds T` |
+| `link with hook, reel V [, alone]` | a rope to what the line holds | `link reel V alone` |
+| `give WHO status S for T` | a timed status | `apply S for T on WHO` |
+| `release SET`, `X = none`, `remove item` | a set emptied; one made none; the item takes itself away | `remove self` |
+| `follow PATH over T` | carried along a `Path3D` of the scene | the same |
 
-Every machine runs it, and rollback runs a tick again many times:
+## `reactions`
 
-| Rule | Why |
+What the viewer sees and hears. They change nothing.
+
+```
+reactions
+    on item.use
+        at Muzzle, attached:  muzzle_flash
+        at Muzzle:            shot_sound
+    on item.reach
+        beam tracer between Muzzle and end_point
+    on item.hit if target is player         at point: hit_player
+    on item.hit if target is player, seen by holder only      at holder/Head: hit_marker
+    while Hold.active                       at anchor: effect tk_orb
+    while hot_left > 0
+        set Model/Barrel:surface_material_override/0:emission_energy_multiplier to 4
+    predict item.use2 when use2 pressed and not reloading, cooldown mark_time
+```
+
+| Part | Means | Version 1 |
+|---|---|---|
+| `on EVENT [if C]` | an event said at the item's holder (in an item), or anyone (in a `reactions` file) | `react on EVENT if C` |
+| `while C` | while it holds; what it set is put back, what it made taken away, after | `react while C` |
+| `seen by ROLE only` | only on the screen of the event's ROLE (`holder`, `actor`, `target`, a named field) | `if local` (its subject unsaid) |
+| `at PLACE[, attached]` | where: a part of the item's scene (`Muzzle`), a part of a player (`holder/Head`), an event's point (`point`, `end_point`, a named field); `attached`: it rides along; `, up 0.1 m` (`across`, `up`, `ahead`): moved | `at …`, `offset X Y Z` |
+| `beam ASSET between PLACE and PLACE` | stretched from the first to the second | `at beam from …` |
+| `after T`, `chance P`, `cooldown T` | later; only so often | the same |
+| `server only` | only on the event the server says, not on one predicted | the same |
+| assets by name, or `sound F …`, `effect F for T` | played there | `sound`, `create` |
+| `play PATH ANIMATION [else ANIMATION]` | an `AnimationPlayer` plays it (in a `while`: the other once it stops) | `play PATH ANIMATION off ANIMATION` |
+| `set PATH:PROPERTY to V [blend T]` / `to EXPRESSION` | a property | `set` |
+| `call PATH METHOD [ARGS]` | a listed method (`restart`, `show`, `hide`) | `call` |
+| `shake S for T`, `flash COLOR for T` | the viewer's camera and screen | the same |
+| `predict EVENT when C[, cooldown T]` | the press plays the event's reactions at once, before the server says it (the server's decision, its C++'s) | `predict ACTION as EVENT` |
+
+Conditions in a reaction read the holder (in an item), or the entity the event is said at, and the
+event's fields by name. An `on` or a `while` with one line may have it on the same line, after some
+spaces.
+
+## `hud`
+
+```
+cbsheet 2
+hud brawl.uppercut_slot
+
+control Line
+    text "[{key:slot3}]  UPPERCUT  READY" if brawl.uppercut.Rise.ready
+        else "[{key:slot3}]  UPPERCUT  {brawl.uppercut.Rise.cooldown}s"
+    bind modulate:r to 1 - 0.45 * brawl.uppercut.Rise.ready
+control Combo
+    show if combo > 0
+    text "COMBO {combo}"
+```
+
+`control PATH` (a control of the HUD scene), `show if C`, `text "…" [if C] [else "…"]`, `bind
+PROPERTY to EXPRESSION`. A HUD reads the local player's fields and abilities. *Version 1: `hud PATH`,
+two `text … if` lines for one choice.*
+
+## Units
+
+| Quantity | Unit |
 |---|---|
-| **Deterministic**: no clock, no randomness but the simulation's | the server and every client reach the same result |
-| **Bounded**: no loops but `every` (each repetition in a tick of its own: as often as its step lasts, M295); a `find` takes 16 things at most | a tick costs about the same however often it is run again |
-| **No storage of its own**: fields, the world, each motion's small record (28 bytes: its step, since when, its ifs' answers) | the record rolls back with the rest |
-| **No files, no network, no text** | it runs inside the physics step |
+| distance, size | `m` |
+| speed | `m/s`; turning `°/s` |
+| acceleration, gravity | `m/s²` |
+| time | `s` |
+| mass, momentum | `kg`, `kg·m/s` |
+| angle | `°` |
+| loudness | `dB` (pitch, jitter: ratios) |
+| damage | `hp` |
+| a rate | `… per second` |
+| counts, fractions, multipliers, a 0-to-1 share | none (`max 8`, `air control 0.6`, `friction 3`, `chance 0.3`, `shake 0.25`) |
 
-## A motion block
+A number that takes a unit without one is a mistake; one with the wrong unit too (`cooldown 0.4 m`).
 
-```
-motion NAME TRIGGER [if EXPRESSION]
-    settings
-    lines
-```
-
-- **`use [if EXPRESSION]`** is `motion Use on use [if EXPRESSION]`, word for word: an item's use.
-  An item has one motion named `Use` (its `CbItem`'s *When used* fields went in M294).
-- A sheet's other blocks (`react`, `predict`, `hud`) are the viewer's; the first word keeps the
-  two apart.
-- Indenting counts: an `if`'s lines (and an `else`'s), a `find`'s, a `grab`'s and a `cast`'s are
-  further in; nothing else has lines under it (M293: a line further in under an `emit` is a mistake,
-  not a line of its own). A tab is four spaces.
-- In an **item's sheet** a motion is for whoever has the item out (`for carrier`: whoever carries
-  it); in a **motion set** (`CbMotionSet`), everyone's.
-
-### Triggers
-
-| Trigger | Starts it |
-|---|---|
-| `on release ACTION` | the action comes up (M288) |
-| `on tap ACTION [S]` | it comes up within S seconds (0.25) of going down: a short press |
-| `on hold ACTION [S]` | it is still down S seconds (0.25) after it went down: on that tick, a long press (the first 16 actions a server declares) |
-| `on use` | the item is used (its key, or the use button with it in the hand). An item used while its key is held (`use`: a press, and while held) has it on while it is held. An item's sheet only |
-| `on press ACTION` | the action goes down: `jump`, `sprint`, or one a mod declares |
-| `on EVENT` | a mod event, or a simulation event, said at the owner this tick (`brawl.stunned`); in an item's sheet `on expired` is its own time running out |
-| `while EXPRESSION` | on every tick it holds; off when it stops. No steps |
-| `when EXPRESSION` | once, on the tick it turns true (false the tick before; its first answer is only remembered): `when grounded` is a landing |
-
-### Settings
-
-As far in as the motion's first line, not under an `if`, before its first `wait`.
-
-| Setting | Means |
-|---|---|
-| `cooldown S` | seconds between two starts |
-| `uses N`, `uses N refill ground`, `uses N refill after S` | charges |
-| `lasts S` | it ends S seconds after it starts |
-| `until EXPRESSION` | it ends when this holds (several lines: any) |
-| `cooldown S shared NAME` | its cooldown, and every motion that names the same shares it: one starting starts the others' (M288) |
-| `tags NAME, ...` | what kind of thing it is, for others to block or cancel (`attack`, `guard`, `punch`): tags the sheet declares (`tag attack`) |
-| `blocked by NAME, ...` | it does not start while a motion of one of these tags is on, or a motion of that name, or the player has that status (`blocked by guard, stunned`); each a tag or status the sheet declares, or one of its motions |
-| `cancels NAME, ...` | starting, it ends the motions of these tags (or names) that are on (a parry ends an attack) |
-| `for holder` / `for carrier` | in an item's sheet: whoever has it out (the default), or whoever carries it |
-| `on item` | the item runs it, while it lies in the world ([an item's motion](#an-items-motion)); without it the player does |
-
-### How a block runs
-
-- **Steps.** `wait for EXPRESSION` or `wait S` starts a new step. The first step is what happens
-  when the motion starts; each next one starts once its wait is over (S seconds since the step
-  before started, or its condition), at the earliest on the tick after.
-- **Once and lasting.** A step's once lines (`change`, `emit`, `impulse`, `launch`, `break`,
-  `find`, `end`) happen when it starts; its lasting ones (`force`, `move`, `link`, `follow`) act
-  while it is the current step (`move for S`: S seconds from its start).
-- **`if` is decided when its step starts** and holds for the whole step. A condition asked every
-  tick is a `while` motion's.
-- **Waiting for an animation's marker.** A marker's event is said after the motions have run in
-  its tick, so a motion hears it the tick after, in a trigger (`on EVENT`), a wait (`wait for EVENT`)
-  or an `if` alike (before M240 a wait or an `if` never heard one). The fist waits for its punch's
-  `brawl.fist.strike` (the hit) and then `brawl.fist.ready` (the next punch may start).
-- **Giving up.** `wait for EXPRESSION within S` gives up after S seconds: its `timeout` lines run,
-  and the motion ends (without a `timeout`, it just ends).
-- **Or after a while.** `wait for EXPRESSION or S`: the step after it starts once it holds, or after S
-  seconds without it (a marker an animation may not have), and the motion goes on (M287); anywhere
-  in a motion
-  (it is a `within` whose `timeout` repeats the lines: the frag's and the grenade's throws).
-- **It ends** when its `lasts` run out, its `until` holds, an `end` is reached, a wait gives up, or,
-  with neither `lasts` nor `until`, when its last step's longest `move for` is over (one tick at
-  least). A motion that waits is on while it waits (`active <name>` is true), so a press does not
-  start it again.
-- **Its effects on other players** land after their own motions, on the same tick, whatever their
-  slots (M212); pushes from several players on one add up.
-
-## Where a line may stand
-
-One table: the parser says every refusal from it (`"force" cannot stand in a find: there a line is
-change, emit, impulse, move for or apply`).
-
-| Line | In a step | After `every` | In a `timeout` | In a `find` | In a `grab` (M290) | In a `cast` | In an item's motion |
-|---|---|---|---|---|---|---|---|
-| `change` | yes | yes | yes | yes: the owner's field, once for each thing found | yes: once for each, when the step starts | | yes |
-| `apply` | yes | yes | yes | yes: on each player found | yes | yes: on the player it holds | |
-| `emit` | yes | yes | yes | yes: with what it found | yes | one, when it takes hold | yes |
-| `impulse` | yes | yes | yes | yes: on what it found | yes: when the step starts | yes: on what it holds | yes |
-| `throw` | | | | yes | yes | yes | |
-| `launch` | yes | yes | yes | | | | |
-| `break` | yes | yes | yes | | | | yes |
-| `find` | yes | yes | yes | | | | yes |
-| `grab` | yes | | | | | | |
-| `if` / `else` | yes | yes | yes | yes: for each thing found | yes | | yes |
-| `move for S` | yes | | | yes: given to a player found | yes | yes | |
-| `move` | yes | | | | | yes: while it holds | |
-| `force` | yes | | | | yes: every tick, on all it holds | yes | |
-| `link` | yes | | | | | yes | |
-| `follow`, `end` | yes | | | | | | |
-| `remove self` | | | | | | | yes (only there) |
-| `cast` | the first step, not under an `if`, once a motion | | | | | | |
-| `every` | as far in as the motion's first line, once a step | | | | | | |
-
-Why the gaps: a find's and a cast's lines happen *to* something; `every` and a `timeout` repeat or
-end, so nothing in them lasts; a cast belongs to the motion, not to a step.
-
-## Lines
-
-### Once
-
-| Line | Does |
-|---|---|
-| `change FIELD = VALUE` / `+= VALUE` / `-= VALUE` | a field of the owner (in a find: once for each thing found). In a `while` motion it goes on every tick: its `+=` and `-=` are a rate, and the line says so, `change flight.fuel -= 30 per second` (M296: until then per second without saying it) |
-| `emit EVENT [value VALUE]` | a mod event, at the owner: for looks, state machines and a mod's C++ (`event.value` in a look; M287: the value, a number or an expression, read when it happens; not yet in a find). In a find, A is the player and B what it found, at it |
-| `impulse VALUE [kind velocity\|momentum] [top S] [on WHO] [along DIRECTION] [replace nothing\|vertical\|horizontal\|all]` | a change of velocity (m/s whatever it weighs, to 200), or of momentum (`kind momentum`: N·s, to 100000, shared out by what the target weighs). `top` (M292): the change of velocity at most S m/s (momentum on something light). `replace`: that part of the velocity is cleared first |
-| `launch new KIND \| carried [speed S] [lift L] [ahead M] [seconds S] [along DIRECTION] [from NODE]` | an item into the world: a new one of a kind, or the one carried (in a hand first, else the lowest slot's), with the player's own velocity; `seconds` until it is removed (0: it stays); `from` a marker's place instead of `ahead` of where the look starts |
-| `break radius R [speed S] [seconds S] [at POINT]` | breakable walls whose nearest piece is within R of the owner (or of the point, M290: `look D`, `hit`) lose their pieces that near, flung at S (10), staying S seconds (0: for good) |
-| `remove self` | the owner item leaves the world |
-| `apply STATUS for S [on target]` | a status on the owner for S seconds (in a find: on each player it found; in a cast: on the player it holds, when it takes hold, M290). The same status again: the longer stands; a player has 8 at most (a new one takes the place of the one that ends first) (M288) |
-| `throw VALUE [along DIRECTION] marks EVENT for S` | in a find, a grab or a cast (M290): an impulse that marks the body it throws as the owner's for S seconds: the first other player it strikes in that time has EVENT said (A the thrower, B the one struck, its value the speed in m/s, at the body). Once a body strikes, its mark is spent; a player has 8 marks out at most |
-| `end` | the motion ends here |
-
-### Lasting
-
-| Line | Does |
-|---|---|
-| `force VALUE [kind acceleration\|force] [top S] [ramp S] [react] [on WHO] [along DIRECTION]` | every tick: m/s² (`acceleration`, the default) or newtons (`force`); `top` caps either; `ramp` seconds to full strength; `react`: the other end is pushed back |
-| `steer [on WHO] (along DIRECTION \| toward POINT) speed S strength A [ramp S] [react]` | every tick, brings the target's velocity to S m/s that way, A how hard (M296: until then `force A kind velocity top S`, which is now a mistake that says this). Toward a point it brings the whole velocity there, no faster than it can still stop: what it pulls arrives and stays (the telekinesis) |
-| `move [for S] PARAMETER VALUE ...` | the owner's movement parameters (`walk_speed`, `gravity`, `friction`, `air_control`, ... [the list](server-mods.md#movement-parameters)) while it is the step, or for S seconds. In a find, given to the player found for S seconds (a slow, a root); a player holds six such at most |
-| `link [length L] [reel S] [alone] [on WHO]` | under a cast: a rope to what it holds (or a field's entity). Length 0: as long as it is when it takes hold; reel: metres a second taken in; `alone`: it moves the player only |
-| `follow PATH over S` | carried along a `Path3D` beside the sheet (drawn from its first point, facing −Z), in S seconds; walls still stop it |
-
-### Order
-
-| Line | Does |
-|---|---|
-| `wait for EXPRESSION [within S]` | the next step, once this holds (giving up after S seconds) |
-| `wait for EXPRESSION or S` | the next step, once this holds or after S seconds without it: it goes on either way |
-| `wait S` | the next step, S seconds after this one started |
-| `timeout` | what a `within` that gave up runs, before the motion ends |
-| `every S` | the lines after it in its step happen when the step starts and every S seconds while it is the step, as often as it lasts (M295; 64 times at most before) |
-| `if EXPRESSION` / `else` | the lines further in happen or not, decided when the step starts |
-
-### Finding
-
-| Line | Does |
-|---|---|
-| `find SHAPE [players] [bodies] [self] [max N] [turned facing\|look\|none] [at POINT] [players first]` | everything the shape overlaps when its step starts; the lines further in run once for each, nearest first, at most N (16). Players and bodies (props, items lying about) unless one is named; the player itself only with `self`; the shape turned as the player faces (the default), as it looks (with the pitch, about the chest: 1 m up, M279), or not at all. `players first` (M290): every player before any body, whatever is nearer (the bat: one find, a player never missed for a ball lying nearer) |
-| `grab SHAPE [players] [bodies] [max N] [turned ...] [at POINT] [players first]` | (M290) a find whose catch is **held** while its step lasts (8 at most): its once lines (impulses, throws, emits, changes, applies, `move for`) on each when the step starts, its forces on everything it holds **every tick**. It takes in what comes into its shape while it holds fewer than it may; what is further from the shape's middle than twice its size is let go, and so is what the player threw (a mark). In a step, not after an `every` |
-| `find ... in sight` | (M292) only what the level does not hide from its place: a line from a little above it to each thing, which nothing static (a wall, a wall that breaks, a rise of the ground) may stop. A blast behind a wall throws nothing |
-| `if EXPRESSION` / `else` under a find or a grab | (M290) decided **for each thing found**, not when the step starts: `if player`, `if combat.health of target < 30` |
-| `cast SHAPE range R [speed V] [holds level bodies players] [along look\|facing]` | a line thrown along the look (`along facing`: level along the body's facing, whatever the camera does: a punch's) when the motion starts: at once (speed 0: it holds what is there, or the motion does not happen) or flying at V m/s, holding what it meets first. The lines further in act **while it holds**; with a cast, what the first step does to bodies goes under it |
-
-| A `SHAPE` | |
-|---|---|
-| a node's path (a find) | an `Area3D` (its `CollisionShape3D` children) or one `CollisionShape3D` beside the sheet: a sphere, capsule, box, cylinder or convex shape, drawn as if the player stood at the scene's origin (its feet) facing −Z |
-| `sphere R`, `box (X,Y,Z)`, `capsule R H` (a find) | written in the line, around the player's feet |
-| `at (x, y, z)` (a find) | moves either: metres right, up and ahead |
-| `at NODE` (a find, M290) | a `Marker3D` beside the sheet: its place, as `at (x, y, z)` |
-| `at look D` (a find, a grab, a break; M290) | around a point D metres along the look from the chest, stopped a little short of the level (anything static): a point the player steers. D a number, a param or an expression |
-| `at hit` (M290) | around where the motion's cast holds (holding nothing: the line does nothing) |
-| `ray` (a cast) | a line |
-| `sphere R` (a cast) | a ball swept along the line |
-| a node's path (a cast) | one convex `CollisionShape3D`, drawn around its own origin as the line's tip, forward −Z |
-
-An `Area3D` under an item is not part of the item's body.
-
-### Who and which way
-
-| `on WHO` | |
-|---|---|
-| `self` | the owner (the default outside a find or a cast) |
-| `target` | what the find found, or what the cast holds (the default inside one); only there. `found` and `hit` are older words for it |
-| `FIELD` | the entity a field of the player names |
-
-| `along DIRECTION` | |
-|---|---|
-| `look`, `move`, `facing`, `up`, `down` | where the camera looks; the move input (the facing with none); the body's facing; up; down (M296: until then `world (0, -1, 0)`) |
-| `world (x, y, z)` | as given, in the world (`world direction (x, y, z)`, the older spelling) |
-| `to` | toward the target (what the cast holds, or a field's entity) |
-| `away` | in a find: from the player out to what it found, along the ground |
-| `toward owner`, `toward look D`, `toward hit` (M290, in place of `along`) | from the target to the owner's chest (a pull), to a point along the look, to where the cast holds. A `steer` toward a point brings the target's whole velocity to its speed toward it, no faster than it can still stop there: what it pulls arrives and stays |
-| `NODE` | a `Marker3D`'s (any `Node3D`'s) forward (−Z) as drawn, turned as the look is |
-| then `turn (yaw, pitch)` | turned by degrees, right and up |
-
-## An item's motion
-
-`on item` in an item's sheet: the item runs it, where it lies in the world, **in one tick**, when
-its event is said at it (`on expired`: its time is up, before it goes; `on EVENT`: a mod's, said at
-it). So: no `wait` or `timeout`, no settings but `on item`, no `if` on its first line (an
-`if` block is fine), and only what [the table's](#where-a-line-may-stand) last column allows. It has
-no look or keys, so it pushes along `up`, `world`, `away` or `to`. Its events are said as its
-thrower's (A the thrower, B the item); its expressions read its fields, the game's, and `speed`.
-
-## Numbers
-
-**Every amount may be an [expression](looks.md#expressions)**: the words up to the line's next
-option word (for a `move`, up to the next parameter's name), or a word in brackets, read when its
-line acts, within the same limits as a number.
-
-| Read | Amounts |
-|---|---|
-| when its step starts | an `impulse`'s; a `change`'s value; a `launch`'s speed, lift, ahead and seconds; a `break`'s radius, speed and seconds; a `move`'s values (held as they were while the move holds) |
-| for each thing found | in a find: an `impulse`'s, a `change`'s, a `move for`'s values |
-| every tick | a `force`'s value and its `top`; a `link`'s length and reel |
-
-**Numbers, always**: the motion's own times (`cooldown`, `lasts`, `wait`, `within`, `every`, `move
-for`'s seconds, `follow ... over`, a force's `ramp`), counts (`uses`, `max`), directions and places
-(`world (x, y, z)`, `turn`, `at`), and a cast's `range` and `speed`. They shape the motion, or are
-needed before anything is read.
-
-What a motion's expressions read, beyond what [conditions read](motions.md#when-how-long-what-changes):
-
-| Word | |
-|---|---|
-| `curve(Name, x)` | refused in a sheet since M268: curves were drawn in `CbCurve` nodes beside it, deleted with the motion nodes (no shipped sheet used one). The simulation still reads a motions file's curves; curves as resources are [postponed](../ROADMAP.md) |
-| `time` | seconds since the current step started (0 while off) |
-| `distance` | in a find: metres from the player to what it found |
-| `reach` | in a find: how far out along the ground it is, 0 at the player, 1 at the shape's edge |
+## Examples
 
 ```
-impulse 9 * curve(Falloff, reach) along away   # strong at the centre, weak at the edge
-force 40 * curve(Ramp, time / 0.3) along look  # a ramp drawn as a curve
-move walk_speed 4 + slow.bonus friction 0      # read when the step starts
-change brawl.combo += 1 + brawl.streak
+cbsheet 2
+item gun                                    # gun.cbsheet: the pistol and the rifle extend it
+from item: use, use_failed, reload, reach, hit   # the item mod's events (its C++ shoots)
+
+tuning
+    capacity 10   fire_interval 0.2 s   damage 10 hp   range 80 m
+    reload_time 1.5 s   kill_push 6 m/s   prop_push 4 m/s
+
+state
+    rounds      int  = capacity
+    magazine    int  = capacity
+    reloading   bool = false
+    reload_left timer
+
+inputs
+    fire   = use
+    reload = key R
+
+routine shoot
+    rounds -= 1
+    emit item.use
+
+ability Fire
+    starts when fire pressed and rounds > 0 and not reloading
+    cooldown fire_interval
+    do shoot
+
+ability Dry
+    starts when fire pressed and rounds == 0 and not reloading
+    cooldown fire_interval
+    do
+        emit item.use_failed
+        start Reload
+
+ability Reload
+    starts when reload pressed and rounds < magazine and not reloading
+    do
+        reloading = true
+        reload_left = reload_time
+        emit item.reload
+
+ability Reloaded                            # whoever carries it: a gun put away still reloads
+    starts when reloading and reload_left == 0
+    as carrier
+    do
+        reloading = false
+        rounds = magazine
 ```
 
-| Physics word | Is | Unit | Weight matters |
-|---|---|---|---|
-| `impulse` (`kind velocity`) | a change of velocity, once | m/s | no: a crate and a truck both get 9 m/s |
-| `impulse ... kind momentum` | a change of momentum, once | N·s | yes: 900 N·s is 9 m/s to 100 kg |
-| `force` (`kind acceleration`) | a change of velocity per second | m/s² | no |
-| `force ... kind force` | a force | N | yes |
-
-## Limits
-
-| Limit | |
-|---|---|
-| things a find takes | 16 |
-| times an `every` repeats | as often as its step lasts (M295; 64 before) |
-| a player's motions others see on at once | 16 (its own simulation: all; M295) |
-| tags | as many as the motions name (M295; 32 a server before, the rest dropped) |
-| motions a server runs | 65,535 (any of them read by `active`, M295; the first 64 before) |
-| `if`s a step decides | 16 |
-| brackets, nots and minus signs inside one another in an expression | 64, as written (an `if`'s too, said at its own line) |
-| steps a motion has | 64 |
-| a step's `move` values from expressions | 16 |
-| moves a player is given at once | 6 (the oldest goes) |
-| casts a motion has | 1 |
-
-## Seeing what a motion does
-
-The debug HUD (F1) lists your motions: each that is on, its step and what it waits for, how long it
-has been on and has left, what its cast holds; and the last one you asked for that did not start,
-and why (its cooldown, its uses, its `if` as written, it is on already, its cast found nothing, you
-may not act). A recording shows the followed player's.
-
-## Examples (the shipped sheets)
-
-The ground slam (`server_mods/brawl/client/prefabs/slam.cbsheet`): a dive, and on landing everyone
-in the drawn `Shockwave` cylinder thrown away and up; the brawl mod only hurts them.
+The reload's time is a timer on the gun, not a `wait`: an ability waits only while its item is out,
+and a gun put away mid-reload finishes it (the chat's `wait …, also while put away`).
 
 ```
-motion Slam on use if not grounded
-	tags attack
-	blocked by guard, pulled
-	cooldown 5 s
-	lasts 3 s
-	emit brawl.slam.started
-	impulse 25 m/s along down replace vertical
-	wait for grounded
-	emit brawl.slam.landed
-	find Shockwave players
-		impulse 9 m/s along away
-		impulse 4.5 m/s along up
-		emit brawl.slam.hit
+cbsheet 2
+item gun.rifle extends gun
+
+tuning
+    capacity 30   fire_interval 0.1 s   damage 14 hp   range 120 m
+    reload_time 2 s   kill_push 5 m/s   prop_push 2.5 m/s
+
+assets
+    muzzle_flash effect rifle_flash for 0.2 s
+    shot_sound   sound rifle_shot -7 dB, pitch 1.25, jitter 0.05, range 80 m
+    tracer       effect rifle_tracer for 0.06 s
+    hit_prop     sound rifle_ricochet -18 dB, jitter 0.3, range 30 m   and   effect rifle_spark for 1 s
+    hit_player   sound rifle_body_hit -10 dB, jitter 0.15, range 40 m   and   effect rifle_puff for 1 s
+    hit_marker   sound rifle_hit_marker -8 dB
+
+replace ability Fire                        # automatic
+    runs while fire held and rounds > 0 and not reloading
+    cooldown fire_interval                  # (a press again soon after a let-go waits it out)
+    every fire_interval
+        shoot
+
+replace ability Dry                         # empty while held: reload without letting go
+    starts when fire held and rounds == 0 and not reloading
+    do
+        emit item.use_failed
+        start Reload
+
+reactions
+    on item.use
+        at Muzzle, attached:  muzzle_flash
+        at Muzzle:            shot_sound
+    on item.reach                                         beam tracer between Muzzle and end_point
+    on item.hit if target is player                       at point: hit_player
+    on item.hit if target is not player                   at point: hit_prop
+    on item.hit if target is player, seen by holder only  at holder/Head: hit_marker
 ```
 
-The frag grenade (`server_mods/frag/client/prefabs/frag.cbsheet`): thrown on the arm's marker (or a
-moment later on a body the arm's pack does not fit), it
-goes off where it lies when its time is up, on the same tick everywhere; its numbers are the mod's
-options, published as fields.
+The rifle tells a player hit from a surface by what it hit, not by the damage (the review's bug).
 
 ```
-motion Throwing on use
-	for carrier
-	cooldown 0.7
-	lasts 0.7
-	wait for frag.release or 0.3
-	emit frag.thrown
-	launch carried speed 15 lift 3 ahead 0.8 seconds 2.5
+cbsheet 2
+common brawl                                 # brawl/common.cbsheet: every brawl file sees these
 
-motion Blast on expired
-	on item
-	emit frag.blast
-	break radius frag.break_radius speed frag.push seconds frag.rubble_seconds
-	find Blast bodies
-		impulse (distance < frag.radius) * frag.push * (1 - distance / frag.radius) along away
-		impulse (distance < frag.radius) * 0.35 * frag.push * (1 - distance / frag.radius) along up
+state of owner
+    combo       int
+    combo_left  timer
+tags      attack, punch, guard
+statuses  pulled
 ```
 
-The grappling hook (`server_mods/grapple/client/prefabs/hook.cbsheet`):
-
 ```
-motion Throw on use if not linked
-	until grapple.hook.used or pressed.jump
-	lasts 2
-	emit grapple.fired
-	cast ray range 40 speed 80
-		emit grapple.hooked
-		link reel 4 alone
-		force 160 top 15 ramp 0.1 on self along to
-		move air_control 0.6 gravity 0 airborne 1
-```
+cbsheet 2
+item brawl.telekinesis                       # brawl/client/prefabs/telekinesis.cbsheet, as shipped (M311)
 
-The dash boots (`server_mods/dash/client/prefabs/boots.cbsheet`) and flight's jetpack
-(`server_mods/flight/client/motion_sets/flight_moves.cbsheet`, a while motion):
+tuning
+    tk.reach 6 m   tk.pull_speed 14 m/s   tk.throw_speed 30 m/s
 
-```
-use if dash.charges > 0
-	change dash.charges -= 1
-	cooldown 0.4
-	emit dash.started
-	impulse 11 replace horizontal
-	move for 0.18 friction 0
+state of owner
+    tk.held  bodies, max 8                   # a set (held alone is a word)
 
-motion Thrust while flight.jetpack_on and held.jump and not grounded and not flight.on and flight.fuel > 0
-	change flight.fuel -= 30 per second
-	emit flight.thrust
-	force 26 along up
-```
+inputs
+    use2 = key MouseRight
+    hold = use2
 
-## Reactions
+events
+    event tk.pulled(target: player)
+    event tk.struck(target: player)
 
-```
-react on item.hit if event.value > 0 and local      # when: on an event (its "if" read then), or while
-	cooldown 0.1                                     # settings of the block: first
-	server only
-	as holder                                        # scopes: for the lines under them
-		at point
-			sound body_hit volume -8 jitter 0.15 range 40
-			create hit_puff for 1
-		at holder/Head
-			after 0.1
-				sound hit_marker volume -6
-```
+tags      attack, guard
+statuses  pulled
 
-| Line | Means |
-|---|---|
-| `react on EVENT [if EXPRESSION]` | on the cue; its condition read then, about its lines' subject |
-| `react while EXPRESSION` | while it holds (a set property goes back when it stops) |
-| `cooldown S` | a setting: not more often than every S seconds |
-| `server only` | a setting: on the server's cue only, not on a press of the viewer's that is guessed |
-| `as holder` / `actor` / `target` / `me` / `local` / `world` / PATH | a scope: whose the lines are (whose fields the condition reads, who the cue must name). An item's holder, the cue's two (world reactions), the sheet's own entity, the viewer's player, the world. With none: `me` |
-| `at point` / `end` / `beam from PATH` / PATH `[offset X Y Z]` / PATH `attached` | a scope: where what is created and heard goes: the cue's point or end (where a shot ended), a beam from a node to the end, at a node (where it is and how it is turned, then; it stays there), or **attached** to a node: it rides along with it (`at Muzzle attached`, `at holder attached`, `at local@pickup.target attached`): drawn following it, or, for a scene that is not drawn whole (a prompt), a child of it. With none: where the `CbRules` node is. **One way to say where** (M296): `create X under P` and `at follow` are mistakes that say to write `at P attached` |
-| `after S` | a scope: S seconds later |
-| `chance P` | a scope: only so often (0 to 1) |
-| `if actor is prop`, `if actor is bouncy_ball` (first in the `if`) | only when the subject is this kind of entity (`player`, `prop`, `static`, `ragdoll`, `item`) or comes from this template; its lines must be `as` that subject |
+define anchor = point tk.reach along aim, stopped by level
 
-| Action | Does |
-|---|---|
-| `sound NAME [volume DB] [pitch P] [jitter J] [range M] [bus NAME] [volume_by EXPRESSION]` | a sound: `NAME` is `assets/sfx/NAME.wav` of the sheet's project, or a full `res://` path. It plays where it was made (it does not follow what made it), on one of the game's 32 voices: with all of them busy, the farthest from the camera makes way for a nearer sound |
-| `create NAME [for S]` | an effect: `vfx/NAME.tscn` of the sheet's project (or a full path), where the `at` above it says, removed after S seconds. Drawn from its look, no node (the director's effects); a scene that is not drawn whole (a HUD's prompt, a Label3D) is built as nodes |
-| `play PATH ANIMATION [off ANIMATION]` | an `AnimationPlayer` plays it (and the other when a `while` stops) |
-| `set PATH PROPERTY VALUE [blend S]`, `set PATH PROPERTY = EXPRESSION` | a property: a number, `true`, `false`, `rgb(r, g, b)`, `rgba(r, g, b, a)`, `(x, y, z)`, a word or `"text"`; or the expression's value |
-| `call PATH METHOD [ARGUMENT ...]` | a method of a node |
-| `shake AMOUNT [for S]` | the camera shakes (0 to 1) |
-| `flash rgba(r, g, b, a) [for S]` | the screen flashes |
+ability Pull
+    starts when use pressed and tk.held is empty
+    tags attack
+    blocked by tag guard, status pulled
+    cooldown 4 s
+    do
+        let target = first player along aim, sphere 0.4 m, within 18 m
+        if target
+            emit tk.pulled(target)
+            give target status pulled for 0.6 s
+            steer target toward owner, speed tk.pull_speed, accel 60 m/s², for 0.6 s
 
-**Paths** are from the node the `CbRules` node is under (`Barrel`, `Model/Sparks`; `.` is that
-node), and climb no higher than the scene; or from an anchor: `holder/RightHand`, `actor/Hip`,
-`target/Head`, `local@pickup.target` (the entity a field names). Every action becomes one reaction
-the `CbRules` node holds (M303.3: a runner, no node; a `CbReaction` placed by hand runs on the same
-code, and is the editor's), so the director and the Cue Preview see nothing new.
+ability Hold
+    runs while hold held
+    blocked by status pulled
+    every tick
+        break level within 2 m of anchor, speed 2 m/s
+        tk.held += bodies in sphere 3 m at anchor
+        steer tk.held toward anchor, speed 12 m/s, accel 40 m/s²
+    on end
+        release tk.held
 
-## Predictions
-
-```
-predict use as gun.shot if gun.ammo > 0 and not gun.reloading
-	cooldown 0.19
-	held                      # again and again while held, every cooldown: automatic fire
-	change gun.ammo -= 1      # until the server answers; one line each
-	stance melee_swing on full
+ability Throw
+    starts when use pressed and tk.held is not empty
+    tags attack
+    blocked by tag guard, status pulled
+    do
+        for each b in tk.held
+            throw b along aim, speed tk.throw_speed, marking tk.struck for 2 s
+        release tk.held
+        stop Hold until hold pressed
 ```
 
-A prediction is the viewer's own press shown at once, as the cue a server mod will answer with (a
-`CbPrediction`). What every simulation runs is a motion's, not a prediction's.
+Throw takes what Hold holds, and Hold does not take it back (the review's bug); the brawl mod's C++
+hears `tk.struck` and hurts, as today.
 
-## HUD blocks
-
-```
-hud Skills/Dash
-	show if carried.brawl.dash_strike
-	text "[{key:slot2}]  DASH STRIKE  READY" if ready brawl.dash_strike.Strike
-	text "[{key:slot2}]  DASH STRIKE  {cooldown brawl.dash_strike.Strike}s" into text if not ready brawl.dash_strike.Strike
-	bind modulate:r = 1 - 0.45 * ready brawl.dash_strike.Strike
-```
-
-| Line | Means |
-|---|---|
-| `hud PATH` | the block: a control of the HUD scene, its path written once |
-| `show if EXPRESSION` | shown while it holds |
-| `text "FORMAT" [into PROPERTY] [if EXPRESSION]` | words, `{field}` filled in (several may take turns) |
-| `bind PROPERTY = EXPRESSION [if EXPRESSION]` | an expression into a property, or a part of one (`modulate:a`) |
-
-Each line becomes a `CbFieldBinding` on the control.
-
-**The local player's motions and statuses** (M296), as a motion reads them: `ready Strike`,
-`cooldown Strike` (seconds left), `uses Dash` (uses left), a status (`stunned`: while it lasts) and
-`remaining stunned` (seconds), in a condition, a bind, or a format (`{cooldown Strike}s`: seconds to
-a tenth). Its own simulation's, so they count down with no field kept for the HUD:
+One and a set side by side, as the physics gun (M313) will keep them:
 
 ```
-hud Skills/Strike
-	text "[{key:slot2}]  DASH STRIKE  READY" if ready brawl.dash_strike.Strike
-	text "[{key:slot2}]  DASH STRIKE  {cooldown brawl.dash_strike.Strike}s" if not ready brawl.dash_strike.Strike
+state
+    grabbed  body?                          # what it holds: one, or none
+state of owner
+    frozen   bodies, max 16                 # what its player froze: kept when the gun is dropped
+
+ability Grab
+    runs while use held
+    on start
+        grabbed = first body along aim, within reach
+    every tick
+        steer grabbed toward goal, speed follow_speed, accel follow_accel   # nothing when none
+    on end
+        grabbed = none
 ```
 
-A motion of another sheet (a HUD has none of its own) is named with its set: the item's kind and the
-motion's name. A name alone works while only one set has it.
+```
+cbsheet 2
+item brawl.fist
 
-They are the viewer's own player's (another player's read 0: its motions are the server's).
+inputs
+    punch = use
 
-## Version 0
+events
+    event fist.strike
+    event fist.ready
+    event jab.hit(target: player)
+    event finisher.hit(target: player)
 
-A sheet without the `cbsheet 1` line is version 0, the spelling before M285. **It is not read**
-(since M293): a sheet of version 0 is a mistake at its line 1 wherever a sheet is read (the
-server, publishing, `cb_sheet check`, the editor). Every shipped sheet was converted in M285;
-the converter went with version 0's reader. An old sheet is rewritten by hand, with this table:
+define reach = players in box across 0.8 m up 1.2 m ahead 2.6 m, at up 1 m ahead 1.4 m, turned to aim, max 1
 
-| Version 0 | Version 1 |
-|---|---|
-| (no first line) | `cbsheet 1` |
-| `on EVENT` / `while EXPRESSION` at the start of a line, its settings holding for the actions below them | `react on EVENT` / `react while EXPRESSION`, scopes with the actions indented under them |
-| `subject ^` / `^^` / `$at` / `$other` / `$local` / `$world` | `as me` / `holder` / `actor` / `target` / `local` / `world` |
-| `kind prop`, `template NAME` | `if actor is prop`, `if actor is NAME` |
-| `delay S` | `after S` (a scope) |
-| `wait` | `server only` |
-| `scene res://vfx/NAME.tscn [under N] [life S]` | `create NAME [under N] [for S]` |
-| `sound res://assets/sfx/NAME.wav ...` | `sound NAME ...` |
-| `shake A time S`, `flash C time S` | `shake A for S`, `flash C for S` |
-| `show PATH ...`, `text PATH ...`, `bind PATH ...` | `hud PATH` with `show ...`, `text ...`, `bind ...` under it |
-| `then when EXPRESSION [within S]` | `wait for EXPRESSION [within S]` |
-| `then when X within S`, lines, `timeout`, the same lines, the end | `wait for X or S`, the lines |
-| `after S` (a step) | `wait S` |
-| `item hand` / `item carried`, `owner item` | `for holder` / `for carrier`, `on item` |
-| `?name`, `$other:name`, `^^:name`, `is_local`, `motion.NAME` | `known name`, `name of target`, `name of holder`, `local`, `active NAME` |
-| `^^/Head`, `$at/RightHand`, `$local@pickup.target` | `holder/Head`, `actor/RightHand`, `local@pickup.target` |
+ability Jab
+    starts when punch pressed and not linked and combo < 2
+    tags attack, punch
+    blocked by tag punch, tag guard, status pulled
+    cooldown 0.3 s
+    do
+        combo += 1
+        combo_left = 1.5 s
+        wait until fist.strike or 0.35 s
+        for each p in reach
+            emit jab.hit(p)
+            push p along facing by 4 m/s
+        wait until fist.ready or 0.7 s
 
-Not in version 1 (no shipped sheet said them): `side`, `wait off`. (`at here` is read.)
+ability Finisher
+    starts when punch pressed and combo >= 2  # (no `not linked`, as today: the jab has one; the owner's)
+    …
+
+ability ComboOver
+    starts when combo_left <= 0 and combo > 0
+    as carrier
+    do
+        combo = 0
+```
+
+```
+cbsheet 2
+item frag.grenade
+
+from frag: thrown, blast                     # what the frag mod's C++ says and publishes
+from frag: radius, break_radius, rubble_seconds   # (release and push: words, written whole)
+
+define falloff(b) = (b.distance < radius) * (1 - b.distance / radius)    # 1 at the middle, 0 from radius
+
+ability Throwing
+    starts when use pressed
+    as carrier                                 # from wherever it is carried, with its own key
+    cooldown 0.7 s
+    lasts 0.7 s
+    do
+        wait until frag.release or 0.3 s       # the arm's clip's marker
+        emit frag.thrown
+        launch carried along aim, speed 15 m/s, lift 3 m/s, ahead 0.8 m, lives 2.5 s
+
+ability Blast
+    starts on expired
+    as item                                    # the grenade lying in the world, on every machine
+    do
+        emit frag.blast
+        break level within break_radius of item, speed frag.push, gone after rubble_seconds
+        for each b in bodies in Blast, in sight
+            push b away by momentum 6 kg * frag.push * falloff(b), max 30 m/s
+            push b up by momentum 6 kg * 0.35 * frag.push * falloff(b), max 12 m/s
+```
+
+`b.distance` is how far b is from the query's middle (the item, here).
+
+```
+cbsheet 2
+player flight.moves                          # every player's
+
+state of owner
+    flight.on  bool                          # (written whole: `on` is a word)
+    fuel       float
+state of world
+    jetpack_on  bool
+
+inputs
+    fly = key T
+
+events
+    event started
+    event stopped
+    event thrust
+
+ability FlyOn                                # one press starts one of the two: both read
+    starts when fly pressed and not flight.on    # flight.on as the tick found it
+    do
+        flight.on = true
+        emit started
+
+ability FlyOff
+    starts when fly pressed and flight.on
+    do
+        flight.on = false
+        emit stopped
+
+ability Flying
+    runs while flight.on
+    every tick
+        movement walk 7 m/s, sprint 12 m/s, air control 1, gravity 0 m/s², air friction 3, along camera
+
+ability Thrust
+    runs while jetpack_on and jump held and not grounded and not flight.on and fuel > 0
+    every tick
+        fuel -= 30 per second
+        emit thrust
+        force owner up by 26 m/s²
+```
+
+```
+cbsheet 2
+reactions combat                             # combat/vfx/combat.cbsheet
+
+from combat: hurt, killed
+
+on combat.hurt, seen by actor only         flash rgba(0.8, 0.05, 0.05, 0.24) for 0.3 s   # said at who is hurt
+on combat.killed, seen by target only      flash rgba(0.6, 0, 0, 0.55) for 1.2 s         # said at the killer
+```
 
 ## Tools
 
 | Tool | |
 |---|---|
-| `cb_sheet check FILE...` | reads each sheet, its mistakes as `FILE:LINE: why`; exit code 1 if any. Every expression is compiled (one that is not one, or reads a curve, is a mistake) and every name it reads checked against the project's `cinderbox_names.cfg` and the sheet's own declarations (`sheet_names.h`: what the editor marks and the cook refuses, with the closest name there is). Its motions are compiled as the server compiles them, against the parts its owner's bake recorded (`motions/*.cfg` naming it): a node a line names that the scene does not have is said too |
-| `cb_sheet fmt [--check] FILE...` | writes each version 1 sheet in the one style: tabs, no spaces at the ends of lines, one blank line at most; what it means is checked to stay the same |
-| `cb_sheet test FILE.cbtest...` | (M291) runs each [sheet test](#tests) on the real server, headless; what failed as `FILE:LINE: why`; exit code 1 if any did |
+| `cb_sheet check FILE...` | reads each sheet (with what it extends and its mod's common file, from the folder above it with a `project.godot`), its mistakes as `FILE:LINE: why`; exit code 1 if any. Every name an expression reads is checked against the project's `cinderbox_names.cfg` (what the editor marks and the cook refuses, with the closest name there is); its abilities are compiled as the server compiles them, against the parts its owner's bake recorded |
+| `cb_sheet fmt [--check] FILE...` | writes each sheet in the one style: tabs, no spaces at the ends of lines, one blank line at most; what it means is checked to stay the same |
+| `cb_sheet test FILE.cbtest...` | runs each [sheet test](#tests) on the real server, headless; what failed as `FILE:LINE: why`; exit code 1 if any did |
 | Godot's script editor | colours, names offered, mistakes on their lines as you type; **Project > Tools > Format Sheet** (as `cb_sheet fmt`, one undo) ([looks.md](looks.md#rules-sheets)) |
 | VS Code | `tools/vscode-cbsheet`: colours for `.cbsheet` and `.cbtest`, and the `$cb_sheet` problem matcher for `cb_sheet check` and `cb_sheet test` (its README says how to install it) |
 
-`cb_sheet` is built with the tests (`bin/cb_sheet`). `cb_tests sheets_version1` checks that every
-shipped sheet is version 1, in the one style, with no mistake.
+`cb_sheet` is built with the tests (`bin/cb_sheet`). `cb_tests sheets_shipped` checks that every
+shipped sheet is version 2, in the one style, with no mistake; `sheets_golden` and `motions_golden`
+record what each becomes.
+
+## Limits
+
+| Limit | |
+|---|---|
+| what a `for each` finds | 16 |
+| a set (`tk.held bodies, max 8`) | 16 |
+| times an `every T` repeats | as often as its step lasts |
+| a player's abilities others see on at once | 16 (its own simulation: all) |
+| abilities a server runs | 65,535 |
+| `if`s a step decides | 16 |
+| brackets, nots and minus signs inside one another in an expression | 64, as written (an `if`'s too, said at its own line) |
+| steps an ability has | 64 |
+| a step's `movement` values from expressions | 16 |
+| movements a player is given at once | 6 (the oldest goes) |
+| `let`s of a line an ability has | 1 |
+
+## Seeing what an ability does
+
+The debug HUD (F1) lists your abilities: each that is on, its step and what it waits for, how long it
+has been on and has left, what its line holds; and the last one you asked for that did not start, and
+why (its cooldown, its charges, its condition as written, it is on already, you may not act). A
+recording shows the followed player's.
 
 ## Tests
 
@@ -695,41 +822,6 @@ test "a press fires, an empty magazine clicks and reloads"
 Times are seconds from when the script starts (everything placed, the item in hand, half a second
 to settle).
 
-## Grammar, in short
-
-```
-sheet      := "cbsheet 1" { block }
-block      := motion | use | react | predict | hud
-motion     := "motion" NAME trigger [ "if" expr ] NEWLINE INDENT { setting } { line } DEDENT
-use        := "use" [ "if" expr ] ...                          (exactly "motion Use on use" ...)
-trigger    := "on use" | "on press" ACTION | "on" EVENT | "while" expr | "when" expr
-setting    := "cooldown" num | "uses" num [ "refill" ( "ground" | "after" num ) ] | "lasts" num
-            | "until" expr | "for" ( "holder" | "carrier" ) | "on item"
-line       := once | lasting | order | finding          (where each may stand: the table above)
-once       := "change" FIELD op amount | "emit" EVENT | "impulse" amount { option }
-            | "launch" ( "new" KIND | "carried" ) { launch-option } | "break" { break-option }
-            | "remove self" | "end"
-lasting    := "force" amount { option } | "move" [ "for" num ] { PARAM amount }
-            | "link" { link-option } | "follow" NODE "over" num
-order      := "wait for" expr [ ( "within" | "or" ) num ] | "wait" num | "timeout" | "every" num
-            | "if" expr ... [ "else" ... ]
-finding    := "find" shape { find-option } ... | "cast" shape "range" num [ "speed" num ] [ "holds" ... ] [ "along" ( "look" | "facing" ) ] ...
-amount     := a number, or an expression up to the next option word
-option     := "on" who | "along" direction [ "turn" vec2 ] | "replace" ... | "kind" ... | "top" amount
-            | "ramp" num | "react"
-who        := "self" | "target" | FIELD
-direction  := "look" | "move" | "facing" | "up" | "to" | "away" | "world" vec | NODE
-react      := "react" ( "on" EVENT [ "if" expr ] | "while" expr ) NEWLINE INDENT { "cooldown" num | "server only" } { rline } DEDENT
-rline      := ( "as" subject | "at" place | "after" num | "chance" num ) NEWLINE INDENT { rline } DEDENT
-            | "sound" ASSET { sound-option } | "create" ASSET [ "under" PATH ] [ "for" num ]
-            | "play" PATH ANIMATION [ "off" ANIMATION ] | "set" PATH PROPERTY ( value [ "blend" num ] | "=" expr )
-            | "call" PATH METHOD { value } | "shake" num [ "for" num ] | "flash" COLOR [ "for" num ]
-predict    := "predict" ACTION "as" EVENT [ "if" expr ] NEWLINE INDENT { "cooldown" num | "held" | "change" FIELD op num | "stance" NAME [ "on" LAYER ] } DEDENT
-hud        := "hud" PATH NEWLINE INDENT { "show if" expr | "text" STRING [ "into" PROPERTY ] [ "if" expr ] | "bind" PROPERTY "=" expr [ "if" expr ] } DEDENT
-subject    := "me" | "holder" | "actor" | "target" | "local" | "world" | PATH
-place      := "point" | "end" | "beam from" PATH | "follow" | PATH, then [ "offset" X Y Z ]
-```
-
 ## The nodes
 
 A sheet is the one way to write a motion: the motion nodes (`CbMotion`, `CbImpulse`, `CbForce`,
@@ -741,10 +833,9 @@ them after M243). What a sheet names stays a node: `CollisionShape3D` and `Area3
 
 | What | |
 |---|---|
-| `at POINT` for an emit, an effect's place | today a find, a grab and a break (M290) |
-| `at target` | a find inside a find's lines |
-| `PATH at T` | a direction along a `Path3D` |
-| A cast in a later step | today a cast is thrown when the motion starts |
+| An entity field from a query, a `let` in a `runs while` | the physics gun (M313) |
+| `at POINT` for an emit, an effect's place | today a `for each`'s query and a `break` |
+| A `let` in a later step | today a line is thrown when its ability starts |
 | A sheet test that drives the other player, or moves the tester by more than its keys | the other stands; the tester faces ahead |
 | The player's body | `wall` (a condition and a direction), `teleport`, passing through, not hittable, the capsule's size, keep speed and steer, hidden from others ([ROADMAP.md](../ROADMAP.md#parked)) |
 
@@ -752,8 +843,91 @@ them after M243). What a sheet names stays a node: `CollisionShape3D` and `Area3
 |---|---|
 | Two slows on one player: the stronger, the newer, or multiplied? | the newer wins per parameter (today's); a `multiply` to stack |
 | May a sheet change another player's fields? | not at first: health is a mod's rule (`emit`, then the mod's C++) |
-| `on item` for a map's prop (a mine, a door)? | later |
-| A shape that follows a bone (a sword's arc)? | later: a cast along a pose marker over the swing's ticks |
+| `as item` for a map's prop (a mine, a door)? | later |
+| A shape that follows a bone (a sword's arc)? | later: a line along a pose marker over the swing's ticks |
+
+## From version 1
+
+What each spelling of version 1 (no longer read) became:
+
+
+| Version 1 | Version 2 |
+|---|---|
+| `cbsheet 1`, blocks of any kind in any order | `cbsheet 2`, the file's kind, sections in order |
+| a motion set's sheet | `player NAME` |
+| `param` | `tuning` |
+| `field X int`, `on item`, `on world` | `state of owner`, `state`, `state of world` |
+| `event` | `events` with named fields |
+| `action X key K` | `inputs`: `X = key K` |
+| `tag`, `status` (repeated in every brawl sheet) | the `common` file's `tags`, `statuses` |
+| `let` | `define`, `routine` |
+| `uses res://…`, `replace motion` | `extends NAME` (a file of the same mod, by its name), `replace ability` |
+| `motion X on use` / bare `use` | `ability X` + `starts when use pressed` / `runs while use held` |
+| `on press X`, `pressed.X`, `held.X`, `using.KIND` | `X pressed`, `X held` |
+| `when C` / `while C` | `starts when C` / `runs while C` |
+| `until C` | `ends when C` |
+| `for carrier`, `on item` | `as carrier`, `as item` |
+| `cooldown S shared NAME` | `cooldown T, group NAME` |
+| `uses N refill ground` | `charges N, refill when grounded` |
+| `wait for X within S` + `timeout`, `wait for X or S` | `wait until X or T` |
+| `find …` (its lines further in), `turned look` | `let x = …` or `for each x in …`, `turned to aim` |
+| `cast …` (deciding whether the motion happens) | `let x = first …` + `if x` |
+| `grab` (holding while on) | `tk.held += …`, `release tk.held` (a set of the owner's) |
+| `impulse`, `force`, `steer`, `move`, `apply`, `change` | `push`, `force`, `steer`, `movement`, `give … status`, `=` / `+=` |
+| `speed S` / `strength A` / `top S` | `speed V` / `accel A` / `max V` |
+| `active M`, `ready M`, `cooldown M` | `M.active`, `M.ready`, `M.cooldown` |
+| `combat.health of target`, `local@pickup.target` | `target.combat.health` (or `target.health`, imported), `local.pickup.target` |
+| `react on E if C` / `react while C`, a reactions sheet | `reactions`: `on E if C` / `while C`, a `reactions` file |
+| `as actor`, `as target`, `if local` | the event's fields by name; `seen by ROLE only` |
+| `event.value`, `event.strength` | the event's fields by name |
+| `at beam from PATH`, `at end` | `beam ASSET between PATH and end_point`, `at end_point` |
+| `play PATH A off B` | `play PATH A else B` |
+| `server only`, `predict A as E` | `server only`, `predict E when C` |
+| `hud PATH`, two `text … if` lines | `control PATH`, `text … if … else …` |
+| `!` | `not` |
+| `1` / `0` for a bool | `true` / `false` |
+| a number without a unit (`force 160`, `volume -6`) | a unit, or a mistake |
+
+## What the owner reads for
+
+Choices made in writing this, any of which can go another way:
+
+1. **A skill is an `item`** (the chat said `skill`): to the engine a skill is an item in a slot, and two
+   words for one thing is what the review counted against version 1.
+2. **`common NAME` files** hold what several of a mod's files share (fields, inputs, events, tags,
+   statuses, assets, defines, routines; never abilities); its other files see them without an import.
+   Another mod's names need `from MOD: …` or to be written whole.
+3. **`starts on EVENT`** is a third way to start (the chat had two): the frag's blast starts on an
+   event (its expiry), which a condition (`when`) would miss when it is said twice in a row.
+4. **`wait until X or T` goes on either way**: version 1's `within` + `timeout` ended the motion after a
+   missed strike; now the motion waits for its next step (the sword's `done`) as after a strike.
+5. **`every T` acts at once**, then every T (as today; the chat wrote it out: `first one now`).
+6. **Fields are dotted, `target.health`** (the owner's choice, 2026-12-02: Luau's way, and the chat's).
+   A dot means "inside" everywhere (`Hold.active` and `shot.hit` already were); the first word says
+   whether it is a mod, and nothing may be named like one.
+7. **The events a mod's C++ declares keep their names and places** (`item.use`, `item.hit`'s
+   `actor`, `target`, `value`): no mod's C++ changes in 6c. Named fields are for events a sheet
+   declares; giving the C++'s names too is a later, small change to each declaration.
+8. **The flight toggle stays two abilities**, on the tick snapshot, which the spec now states (the
+   review's L24 wanted one: it would need a field read after its own change in the same step).
+9. **The fist's finisher keeps working while grappled** until the owner says otherwise.
+10. **The names** (revised 2026-12-02, after the owner's questions): `tuning` (not `parameters`: a
+    define's inputs and a movement's walk, jump and gravity would be parameters too), `player` (not
+    `moves`: in a Roblox fighting game the moves are the hotbar's skills, items here; not `abilities`:
+    every kind of file holds abilities), `common` (not `mod`: every file is a mod's; not `shared`: a
+    field's `shared` is taken), `reactions` (not `look`: the engine's look is an item's cooked
+    drawing, and the aim was `look` too), `predict` and `server only` kept from version 1.
+11. **One, or none, is `?`** (`grabbed body?`), as Luau writes an optional type (`Part?`), and as an
+    event's field already was; the nothing is `none` (Luau says `nil`: `none` reads right to whoever
+    does not know Luau). A set is a plural type and is empty, never none.
+12. **The file's name says its mod** (M310: `item gun.pistol`, `player flight.moves`, `common brawl`):
+    a bare name is its mod's, and the game holds every mod's sheets at once, so the file must say which
+    without its host's help. An item's name is its kind (the name tests and HUDs use: `item gun.pistol in
+    hand`, `brawl.uppercut.Rise.ready`); `extends gun` finds the file named `gun` of the same mod.
+13. **Found building M311**: a `runs while` ability's once lines (an emit, a find, a break) happened
+    once, when it started, in version 1: now they are `on start`'s, and `every tick`'s happen every tick
+    (the telekinesis's hold breaks what its ball touches as it moves). `held` is a word (`hold held`): the
+    set is `tk.held`. A `let` may be named `target` (an ability has no other).
 
 ## How it came to be
 
@@ -770,3 +944,5 @@ them after M243). What a sheet names stays a node: `CollisionShape3D` and `Area3
 | M215 | this reference, rewritten from what is built; the motion lines in the debug HUD |
 | M283 to M285 | one compiler in plain C++ (`src/sheet`); a sheet a `.cbsheet` resource; version 1, one spelling for every block (`react`, `hud`, scopes, `wait for`, `create`, short names), every shipped sheet converted; this page moved from `sheets.md` |
 | M286 | declarations in the sheet (`field`, `event`, `action`, `param`), read by the server from the mod's item; an item's numbers and own fields its sheet's (the `CbItem`'s `properties` and `fields` went); units |
+| M309 to M311 | version 2: the spec ([step6c-plan.md](step6c-plan.md)), its reader into the same rules, what it asks of the simulation (a line that holds or misses, sets, `on end`, `start`, `stop … until`) |
+| M312 | every sheet in version 2; version 1 no longer read; this page the language's (version 1's reference is in git history) |

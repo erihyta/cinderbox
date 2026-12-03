@@ -1,4 +1,5 @@
-cbsheet 1
+cbsheet 2
+item frag.grenade
 
 # The frag grenade (frag.tscn, a CbItem: every simulation agrees on its body): a sphere 18 cm across,
 # 0.4 kg, bouncy (0.45), with some rolling and air drag (0.2 each) so it settles near where it lands.
@@ -7,35 +8,35 @@ cbsheet 1
 # apart, until there are three (frag.cpp). Its Blast (an Area3D, a ball 8 m round) is the region the
 # blast throws things in; how far it hurts is the mod's frag.radius. (This note lives here: Godot drops
 # a scene's comments when it saves it.)
-#
+from frag: thrown, blast, radius, break_radius, rubble_seconds
+
+# 1 at the middle, 0 from radius on.
+define falloff(b) = (b.distance < radius) * (1 - b.distance / radius)
+
 # The throw: its key plays the arm's throw (Throwing: its pack reads it); the clip's marker,
-# frag.release, lets go of the one carried, with 2.5 s to live (without the marker, a moment later).
-#
-# The grenade going off: when its time is up, every simulation sets it off where it is, on the same
-# tick (so the blast is never a lead late). The numbers are the frag mod's (its options, published
-# as fields); hurting who is near is the mod's too (combat.damage).
-
-# Its numbers.
-
-# The throw lets go at the arm clip's frag.release marker, or a moment later without it (a body the
-# arm's pack does not fit, the critter): a throw always happens.
-motion Throwing on use
-	for carrier
+# frag.release, lets go of the one carried, with 2.5 s to live (without the marker, a moment later:
+# a body the arm's pack does not fit, the critter).
+ability Throwing
+	starts when use pressed
+	as carrier
 	cooldown 0.7 s
 	lasts 0.7 s
-	wait for frag.release or 0.3 s
-	emit frag.thrown
-	launch carried speed 15 m/s lift 3 m/s ahead 0.8 m seconds 2.5 s
+	do
+		wait until frag.release or 0.3 s
+		emit thrown
+		launch carried along aim, speed 15 m/s, lift 3 m/s, ahead 0.8 m, lives 2.5 s
 
-# The blast: what the level hides from it is not thrown (in sight: a wall, a rise); the rest is
-# shoved by momentum, as a blast shoves: a 6 kg body at frag.push at the centre, a heavier one
-# slower, a lighter one faster, up to 30 m/s (top), less further out (falloff: 1 at the centre, 0
-# from frag.radius on).
-let falloff = (distance < frag.radius) * (1 - distance / frag.radius)
-motion Blast on expired
-	on item
-	emit frag.blast
-	break radius frag.break_radius speed frag.push seconds frag.rubble_seconds
-	find Blast bodies in sight
-		impulse 6 * frag.push * falloff kind momentum top 30 m/s along away
-		impulse 6 * 0.35 * frag.push * falloff kind momentum top 12 m/s along up
+# The grenade going off: when its time is up, every simulation sets it off where it is, on the same
+# tick (so the blast is never a lead late). The numbers are the frag mod's (its options, published as
+# fields); hurting who is near is the mod's too. What the level hides from it is not thrown (in
+# sight: a wall, a rise); the rest is shoved by momentum, as a blast shoves: a 6 kg body at frag.push
+# at the middle, a heavier one slower, a lighter one faster, up to 30 m/s, less further out.
+ability Blast
+	starts on expired
+	as item
+	do
+		emit blast
+		break level within break_radius, speed frag.push, gone after rubble_seconds
+		for each b in bodies in Blast, in sight
+			push b away by momentum 6 kg * frag.push * falloff(b), max 30 m/s
+			push b up by momentum 6 kg * 0.35 * frag.push * falloff(b), max 12 m/s

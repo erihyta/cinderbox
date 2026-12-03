@@ -7,22 +7,16 @@
 // it holds (M303.3: a runner, cue_runner.h, no node: the same runner a CbReaction placed by hand
 // has), so the director, the guard and the Cue Preview see nothing new.
 //
-//   cbsheet 1
+//   cbsheet 2
+//   reactions melee
 //
 //   # The kit's hits: a thud where they land.
-//   react on brawl.jab.hit
-//       as actor
-//           at point
-//               sound bat_hit volume -6 jitter 0.1 range 40
-//   react while melee.hot
-//       set Barrel surface_material_override/0:emission_energy_multiplier 4 blend 0.2
+//   on hit                 at point: sound bat_hit -6 dB, jitter 0.1, range 40 m
 //
-// The language (its blocks: motion, use, react, predict, hud; scopes; the words) is docs/sheets.md,
-// and the parser the sheet compiler's (src/sheet: sheet_rules.h, sheet_v1.h). A sheet without its
-// "cbsheet 1" line is version 0, the spelling before M285, read until none ships. Plain paths are
-// from the node the CbRules node is under ("Barrel"; "." is that node), and climb no higher than the
-// scene. A line that cannot be read is said with its number, and its rule is left out; the rest of
-// the sheet still works.
+// The language is docs/sheets.md, and the reader the sheet compiler's (src/sheet: sheet_v2.h,
+// sheet_rules.h). Plain paths are from the node the CbRules node is under ("Barrel"; "." is that
+// node), and climb no higher than the scene. A line that cannot be read is said with its number, and
+// its rule is left out; the rest of the sheet still works.
 
 #include "cue_runner.h"
 

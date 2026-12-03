@@ -1,222 +1,232 @@
-cbsheet 1
+cbsheet 2
+item cov.thing
 
-# Every word of the sheet language (docs/sheets.md), for the golden files (tests/golden/sheets):
-# what the compiler makes of each is recorded here, so a new compiler (step 6.5, M293) must make the
-# same. No game loads this sheet; its names need not exist.
+# Every word of the sheet language (docs/sheets.md) in an item's file (its HUD's:
+# every_word_hud.cbsheet), for the golden files (tests/golden/sheets): what the compiler makes of each
+# is recorded, so a change to it shows. No game loads this sheet; its names need not exist.
 
-# --- Declarations
-field cov.count int
-field cov.speed float shared
-field cov.on bool private
-field cov.left timer
-field cov.round int on world
-field cov.rounds int on item = 12
-field cov.hot timer on item shared
-event cov.hit
-event cov.said everyone
-action cov.key key R
-action cov.other
-param cov.range 80 m
-param cov.wait 1.5 s
-param cov.speed_top 30 m/s
-status cov.stunned
-tag attack
-tag punch
-tag guard
-let box_ahead = box (0.8, 1.2, 2.6) at (0, 1, 1.4) turned look max 1
-let falloff = (distance < 8) * (1 - distance / 8)
+from other: said_elsewhere, level_of
+from item: use, use2, hit
 
-# --- Triggers and settings
-motion OnUse on use if not linked and cov.count < 2
-	cooldown 0.3 s
+# --- Sections
+tuning
+	range 80 m   wait_time 1.5 s   speed_top 30 m/s   push_by 9 m/s   reach 6 m   hurt 25 hp
+	radius 8 m
+
+assets
+	thud          sound thud -6 dB, pitch 1.2, jitter 0.15, range 40 m, bus SFX
+	puff          effect hit_puff for 1 s
+	both          sound body_hit -8 dB   and   effect hit_puff for 1 s
+
+state
+	rounds        int = 12
+	hot_left      timer shared
+	loaded        bool = true
+state of owner
+	count         int
+	speed         float shared
+	secret        bool private
+	left          timer
+	grabbed       body?
+	held_ones     bodies, max 8
+state of world
+	round         int
+
+inputs
+	fire = key R
+	other = key F
+	use2 = key MouseRight
+	alt = use2
+
+events
+	event hit_one(target: player)
+	event said everyone
+	event struck(target: entity, value: hp)
+
+tags      attack, punch, guard
+statuses  stunned
+
+define box_ahead = entities in box across 0.8 m up 1.2 m ahead 2.6 m, at up 1 m ahead 1.4 m, turned to aim, max 1
+define falloff(b) = (b.distance < radius) * (1 - b.distance / radius)
+define anchor = point reach along aim, stopped by level
+
+routine tick_down
+	count -= 1
+	emit said
+
+# --- Starts and settings
+ability OnUse
+	starts when use pressed and not linked and count < 2
 	tags attack, punch
-	blocked by guard, cov.stunned
-	cancels attack
-	change cov.count += 1
-	change cov.left = cov.wait
+	blocked by tag guard, status stunned, ability OnKey
+	cancels tag attack
+	cooldown 0.3 s
+	do
+		count += 1
+		left = wait_time
 
-motion OnPress on press cov.key if cov.rounds < 12
-	cooldown 0.5 shared cov.group
-	uses 2 refill after 3 s
-	for carrier
-	change cov.rounds = 12
+ability OnKey
+	starts when fire pressed and rounds < 12
+	as carrier
+	cooldown 0.5 s, group shots
+	charges 2, refill after 3 s
+	do
+		rounds = 12
 
-motion OnRelease on release cov.key
-	uses 3 refill ground
-	emit cov.hit
+ability OnRelease
+	starts when fire released
+	charges 3, refill when grounded
+	do
+		emit said
 
-motion OnTap on tap cov.key 0.3
-	emit cov.hit
+ability OnEvent
+	starts on hit_one if count > 1
+	do
+		emit said
 
-motion OnHold on hold cov.other
-	lasts 2
-	until not held.cov.other
-	until grounded
-	emit cov.hit
+ability Holding
+	runs while jump held and not grounded
+	on start
+		emit said
+	every tick
+		speed -= 30 per second
+		force owner up by 26 m/s²
+		movement air control 0.8, gravity 3 m/s², max fall 2.5 m/s
+	on end
+		emit said
 
-motion OnEvent on cov.hit if known cov.count
-	emit cov.said value 2 * cov.count
+ability Every
+	runs while other held
+	every 0.5 s
+		emit said
 
-motion While while held.jump and not grounded
-	change cov.speed -= 30 per second
-	force 26 along up
-	move air_control 0.8 gravity 3 max_fall 2.5
+ability When
+	starts when grounded and not OnUse.active and OnKey.ready and OnRelease.cooldown <= 0
+	lasts 2 s
+	ends when not grounded
+	do tick_down
 
-motion When when grounded if not active OnUse and ready OnPress and cooldown OnTap <= 0 and uses OnRelease > 0
-	emit cov.hit
-
-motion Status on cov.hit if cov.stunned or remaining cov.stunned > 0.4 or cov.count of target > 1 or local
-	apply cov.stunned for 0.8 s
-
-use if cov.count >= 2
-	tags attack
-	impulse 16 replace horizontal
-	move for 0.25 friction 0
+ability Status
+	starts on hit_one if stunned or count > 1
+	do
+		give owner status stunned for 0.8 s
 
 # --- Steps
-motion Steps on press jump
-	emit cov.hit
-	wait 0.5
-	emit cov.hit
-	wait for grounded within 2
-	if cov.count > 0
-		emit cov.hit
-		move for 0.5 walk_speed 0
-	else
-		emit cov.said
-		if cov.on
-			end
-	timeout
-	emit cov.said
-
-motion GoesOn on press sprint
-	wait for cov.hit or 0.35
-	find box_ahead
-		emit cov.hit
-	wait for cov.said or 0.7 s
-	every 0.1
-	change cov.count += 1
+ability Steps
+	starts when jump pressed
+	do
+		emit said
+		wait 0.5 s
+		emit said
+		wait until grounded or 2 s
+		if count > 0
+			emit said
+			movement walk 0 m/s, for 0.5 s
+		else
+			emit said
+			if secret
+				end
+		start OnRelease
+		stop Holding until jump pressed
+		wait until grounded
+		tick_down
 
 # --- Effects
-motion Effects on press jump
-	impulse 4 along facing
-	impulse 2 kind momentum top 30 on self along look turn (10, 5)
-	impulse 3 along world (0, -1, 0) replace vertical
-	impulse 5 along move replace all
-	steer speed cov.speed_top strength 40 ramp 0.2 react
-	force 9 kind force along up
-	break radius 2 speed 4 seconds 3
-	break radius 2 at look 6
-	launch carried speed 15 lift 3 ahead 0.8 seconds 2.5
-	launch new cov.ball speed 10
+ability Effects
+	starts when sprint pressed
+	do
+		push owner along facing by 4 m/s
+		push owner up to 3 m/s, vertical
+		push owner along move to 5 m/s, horizontal
+		force owner up by 9 m/s², max 4 m/s, ramp 0.1 s
+		steer owner toward anchor, speed speed_top, accel 40 m/s², ramp 0.2 s
+		break level within 2 m of anchor, speed 4 m/s, gone after 3 s
+		launch carried along aim, speed 15 m/s, lift 3 m/s, ahead 0.8 m, lives 2.5 s
+		launch new cov.ball along aim, speed 10 m/s
+		follow Route over 2 s
 
 # --- Finding and holding
-motion Finding on press jump
-	find sphere 3 players max 2 turned none
-		emit cov.hit
-		impulse 9 along away
-		impulse falloff * 9 along up
-		move for 0.4 walk_speed 1
-		apply cov.stunned for 1 on target
-		change cov.count += 1
-		if player
-			impulse 2 along facing
+ability Finding
+	starts when alt pressed
+	do
+		for each p in players in sphere 3 m, not turned, max 2
+			emit hit_one(p)
+			push p away by push_by
+			push p up by 9 m/s * falloff(p)
+			give p status stunned for 1 s
+			count += 1
+		for each p in entities in box across 1.4 m up 1.4 m ahead 1.9 m, at up 1 m ahead 1.05 m, turned to aim, players first, max 2
+			if p is player
+				push p along facing by 2 m/s
+			else
+				push p along facing by 7 m/s
+		for each b in bodies in Blast, in sight
+			push b away by momentum 6 kg * falloff(b), max 30 m/s
+		for each b in box_ahead
+			throw b along aim, speed 30 m/s, marking hit_one for 2 s
+		held_ones += bodies in sphere 3 m at anchor
+		steer held_ones toward anchor, speed 12 m/s, accel 40 m/s²
+		for each b in bodies in sphere 1 m
+			held_ones -= b
+		release held_ones
+		grabbed = none
+
+ability Casting
+	starts when use pressed and held_ones is empty
+	lasts 0.6 s
+	do
+		let target = first player along aim, sphere 0.4 m, within 18 m
+		if target
+			emit hit_one(target)
+			give target status stunned for 0.6 s
+			steer target toward owner, speed 14 m/s, accel 60 m/s², for 0.6 s
 		else
-			impulse 7 along facing
-	find box (1.4, 1.4, 1.9) at (0, 1, 1.05) turned look players first max 2
-		emit cov.hit
-	find sphere 8 bodies in sight
-		impulse falloff * 6 kind momentum top 30 along away
-	find capsule 0.5 2 bodies self at look cov.range
-		throw 30 along look marks cov.hit for 2 s
+			emit said
 
-motion Casting on press jump
-	lasts 0.6
-	cast sphere 0.4 range 18 speed 40 holds players along look
-		emit cov.hit
-		apply cov.stunned for 0.6 s on target
-		steer on target toward owner speed 14 strength 60
-		link length 0 reel 6 alone
+ability Line
+	starts when other pressed and not linked
+	ends when other pressed or jump pressed
+	lasts 2 s
+	do
+		let hook = line along aim within 40 m, speed 80 m/s, holds level bodies players
+		while hook
+			link with hook, reel 4 m/s, alone
+			force owner toward hook by 160 m/s², max 15 m/s, ramp 0.1 s
+			movement air control 0.6, gravity 0 m/s², airborne
 
-motion Ray on press jump
-	cast ray range 4 along facing
-		impulse 10 on target along to
-
-motion Grabbing while held.cov.other
-	grab sphere 3 bodies max 8 at look 6
-		steer toward look 6 speed 12 strength 40
-
-motion Item on cov.hit
-	on item
-	emit cov.hit
-	break radius 2
-	find sphere 4 bodies
-		impulse 9 along away
-	remove self
+ability Item
+	starts on expired
+	as item
+	do
+		emit said
+		break level within 2 m, speed 4 m/s, gone after 3 s
+		for each b in bodies in sphere 4 m
+			push b away by 9 m/s
+		remove item
 
 # --- Reactions
-react on cov.hit if event.value > 0 and local
-	cooldown 0.1
-	server only
-	as holder
-		at point
-			sound body_hit volume -8 pitch 1.2 jitter 0.15 range 40 bus SFX
-			create hit_puff for 1
-		at end
-			create spark
-		at beam from Muzzle
-			create tracer for 0.06
-		at holder/Head offset 0 0.2 0
-			after 0.1
-				sound hit_marker volume -6
-		at holder attached
+reactions
+	on hit_one if count > 0, seen by holder only, cooldown 0.1 s, server only
+		at point: thud
+		at point: sound body_hit -8 dB, pitch 1.2, jitter 0.15, range 40 m, bus SFX
+		at point: effect hit_puff for 1 s
+		at end_point: effect spark for 1 s
+		beam tracer between Muzzle and end_point
+		at holder/Head, up 0.2 m
+			after 0.1 s
+				sound hit_marker -6 dB
+		at holder, attached
 			chance 0.5
-				shake 0.3 for 0.2
-		at Muzzle attached
-			create muzzle_flash for 0.3
-		play AnimationPlayer slash off idle
+				shake 0.3 for 0.2 s
+		at Muzzle, attached: effect muzzle_flash for 0.3 s
+		play AnimationPlayer slash else idle
 		call Model/Sparks restart
-		call Model/Sparks set_emitting true
-		set Model/Light visible false blend 0.2
-		set Model/Light light_energy = cov.speed * 2
-		flash rgba(1, 0, 0, 0.3) for 0.2
-
-react on cov.said if actor is prop and cov.count > 0
-	as actor
-		sound res://assets/sfx/thud.wav volume_by cov.speed
-
-react while cov.hot > 0
-	set Model/Barrel surface_material_override/0:emission_energy_multiplier 4.0
-
-react while first_person
-	as me
-		set Arms visible true
-
-react on cov.hit
-	as target
-		shake 0.1
-	as local
-		flash rgb(1, 1, 1)
-	as world
-		sound ricochet
-	as local@cov.target
-		sound ricochet
-
-# --- Predictions
-predict use2 as cov.said if !hand.cov.on and !combat.dead
-	cooldown 0.95
-	held
-	change cov.count -= 1
-	stance melee_swing on full
-
-# --- HUD
-hud Skills/Dash
-	show if carried.cov.ball
-	text "[{key:slot2}]  READY" if cov.left <= 0
-	text "{cov.left}s" into text if cov.left > 0
-	bind modulate:r = 1 - 0.45 * (cov.left <= 0)
-	bind modulate:a = 0.5 if cov.on
-hud Skills/Clock
-	text "{cooldown OnPress}s, {uses OnRelease} left" if not ready OnPress
-	text "stunned {remaining cov.stunned}s" if cov.stunned
-	bind value = cooldown OnPress
+		set Model/Light:visible to false blend 0.2 s
+		set Model/Light:light_energy to speed * 2
+		flash rgba(1, 0, 0, 0.3) for 0.2 s
+	on item.hit if target is not player                at point: both
+	on said                                            at point: puff
+	while hot_left > 0
+		set Model/Barrel:surface_material_override/0:emission_energy_multiplier to 4.0
+	while first_person                                 set Arms:visible to true
+	predict item.use2 when alt pressed and not loaded, cooldown 0.95 s

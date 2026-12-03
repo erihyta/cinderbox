@@ -1,8 +1,0 @@
-cbsheet 2
-reactions melee
-
-# Version 2 of server_mods/melee/client/vfx/reactions_melee.cbsheet (M310): it compiles to the same rules.
-from melee: swing, hit
-
-on swing      at actor/RightHand: sound melee_swing -6 dB, jitter 0.08, range 30 m
-on hit        at point: sound melee_bat_hit -4 dB, jitter 0.12, range 40 m

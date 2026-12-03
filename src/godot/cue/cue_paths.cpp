@@ -257,6 +257,11 @@ double Evaluate( const Condition& condition, Node* origin, Node* subject, const 
 		if ( path.empty() == false )
 		{
 			Node* found = Resolve( NodePath( String::utf8( path.c_str() ) ), origin, context );
+			if ( found == nullptr && plain == "is_player" )
+			{
+				value = 0.0f; // (no entity there: no player; a shot that hit a wall has no target)
+				return true;
+			}
 			if ( found == nullptr )
 			{
 				if ( missing != nullptr )
@@ -295,7 +300,7 @@ PackedStringArray StateNames( const Condition& condition )
 	{
 		std::string path, plain;
 		expr::SplitName( name, path, plain );
-		if ( plain != "is_local" && plain.rfind( "event.", 0 ) != 0 )
+		if ( plain != "is_local" && plain != "is_player" && plain.rfind( "event.", 0 ) != 0 )
 		{
 			out.push_back( String::utf8( plain.c_str() ) );
 		}
@@ -309,6 +314,12 @@ bool LookUp( const String& name, Node* entity, const Context& context, Variant& 
 	if ( name == "is_local" )
 	{
 		out = entity != nullptr && entity == context.local;
+		return true;
+	}
+	if ( name == "is_player" )
+	{
+		// (Version 2's "target is player" in a reaction that is not about the target.)
+		out = entity != nullptr && String( entity->get_meta( kKindMeta, "" ) ) == "player";
 		return true;
 	}
 	if ( name.begins_with( "event." ) )

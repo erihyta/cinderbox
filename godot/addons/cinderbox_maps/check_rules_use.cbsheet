@@ -1,9 +1,19 @@
-cbsheet 1
+cbsheet 2
+item test.item
 
-# check_grips.gd's item: its use as a sheet's rule.
-use if test.ready
-	change test.uses += 1
-	cooldown 0.5
-	emit test.used
-	impulse 3 along up replace all
-	move for 0.2 friction 0
+# check_grips.gd's item: what its use does, as its sheet's ability.
+state of owner
+	ready  bool
+	uses   int
+
+events
+	event used
+
+ability Use
+	starts when use pressed and ready
+	cooldown 0.5 s
+	do
+		uses += 1
+		emit used
+		push owner up to 3 m/s
+		movement friction 0, for 0.2 s

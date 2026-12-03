@@ -168,7 +168,7 @@ read: a reaction, a prediction, a HUD node, a character's state machine.
 | `motion.Hook`, `motion.grapple.hook.Use` | that motion of the player's is on (the node's name alone when it is the only one of that name) |
 | `name == 2`, `!=`, `>`, `>=`, `<`, `<=` | a comparison: 1 or 0 (`true` / `false` are 1 / 0) |
 | `+ - * /`, `-x`, `( )` | arithmetic; dividing by 0 gives 0 |
-| `curve(Name, x)` | 0 here; refused in a motion's sheet since M268 ([sheets.md](sheets.md#numbers)) |
+| `curve(Name, x)` | 0 here; refused in a sheet since M268 ([sheets.md](sheets.md)) |
 | `and` / `&&`, `or` / `\|\|` | both, either |
 | a field against a field | `combat.health <= combat.max_health / 4` |
 
@@ -249,22 +249,22 @@ too: the controls stay nodes (where they are, their font), the logic is text. Ea
 `CbFieldBinding` on a control.
 
 ```
-# ui/hud_brawl.cbsheet: one plain Label says READY or the seconds left
-cbsheet 1
+# ui/dash_strike_hud.cbsheet: one plain Label says READY or the seconds left
+cbsheet 2
+hud brawl.dash_strike_hud
 
-hud Skills/Dash
-	show if carried.brawl.dash_strike
-	text "[{key:slot2}]  DASH STRIKE  READY" if ready brawl.dash_strike.Strike
-	text "[{key:slot2}]  DASH STRIKE  {cooldown brawl.dash_strike.Strike}s" if not ready brawl.dash_strike.Strike
-	bind modulate:r = 1 - 0.45 * ready brawl.dash_strike.Strike
+control Line
+	text "[{key:slot2}]  DASH STRIKE  READY" if brawl.dash_strike.Strike.ready
+		else "[{key:slot2}]  DASH STRIKE  {brawl.dash_strike.Strike.cooldown}s"
+	bind modulate:r to 1 - 0.45 * brawl.dash_strike.Strike.ready
 ```
 
 | Line | Does |
 |---|---|
-| `hud PATH` | the control the lines under it are about |
-| `show if EXPRESSION` | the control is shown while it holds |
-| `text "FORMAT" [into PROPERTY] [if EXPRESSION]` | writes the words (into `text`, or the property named) while it holds; several may take turns at one control |
-| `bind PROPERTY = EXPRESSION [if EXPRESSION]` | writes the number (`value`, `modulate:a`, `scale:x`) while it holds |
+| `control PATH` | the control the lines under it are about |
+| `show if CONDITION` | the control is shown while it holds |
+| `text "…" [if CONDITION] [else "…"]` | its text, with `{EXPRESSION}` filled in; the other text while it does not hold |
+| `bind PROPERTY to EXPRESSION` | a property (or a part of one: `modulate:r`) kept at the value |
 
 - **Where it pays**: a control with logic piled on it (the kit's skills: 20 nodes became 7 and a
   sheet of 22 lines). A single `CbFieldLabel` is already one node: keep it.
@@ -497,64 +497,54 @@ and a rule names it by its path.
 
 ```
 # vfx/brawl.cbsheet: a thud where each hit lands
-cbsheet 1
+cbsheet 2
+reactions brawl
 
-react on brawl.jab.hit
-	as actor
-		at point
-			sound brawl_hit volume -6 jitter 0.1 range 40
-
-react while melee.hot
-	set Barrel surface_material_override/0:emission_energy_multiplier 4 blend 0.2
+on jab.hit                at point: sound brawl_hit -6 dB, jitter 0.1, range 40 m
 ```
 
-The language, every line of it: [sheets.md](sheets.md) (reactions, predictions, HUD blocks, motion
-blocks). In short:
+The language, every line of it: [sheets.md](sheets.md#reactions) (reactions, predictions, HUD lines,
+abilities). In short:
 
 | Line | Means |
 |---|---|
-| `react on <event> [if <expression>]`, `react while <expression>` | a reaction starts: when |
-| `cooldown`, `server only` | its settings, first |
-| `as`, `at`, `after`, `chance` | scopes: each holds for the lines indented under it |
-| `sound`, `create`, `play`, `set`, `call`, `shake`, `flash` | its actions: each becomes one reaction (a runner the `CbRules` node holds, no node) |
-| `predict <action> as <cue> [if <expression>]`, then `cooldown`, `held`, `change`, `stance ... on ...` | a [prediction](#predictions): one `CbPrediction` |
-| `hud PATH`, then `show`, `text`, `bind` | a [HUD's lines](#a-huds-sheet) |
-| `motion NAME on ...`, `while ...`, `when ...`, then its lines | a motion the simulation runs, not the viewer: baked with the item or the motion set ([sheets.md](sheets.md)) |
+| `on EVENT [if CONDITION]`, `while CONDITION` | a reaction starts: when (in an item's file, under `reactions`) |
+| `, seen by ROLE only`, `, cooldown T`, `, server only` | its settings, on its first line |
+| `at PLACE[, attached]:`, `after T`, `chance P`, `beam … between … and …` | where and when: each holds for the lines indented under it (or the one after it) |
+| an asset by name, `sound`, `effect`, `play`, `set`, `call`, `shake`, `flash` | its actions: each becomes one reaction (a runner the `CbRules` node holds, no node) |
+| `predict EVENT when INPUT pressed [and CONDITION][, cooldown T]` | a [prediction](#predictions): one `CbPrediction` |
+| `control PATH`, then `show`, `text`, `bind` | a [HUD's lines](#a-huds-sheet), in a `hud` file |
+| `ability NAME`, then its lines | what the simulation runs, not the viewer: baked with the item or the motion set ([sheets.md](sheets.md#abilities)) |
 
 ```
-# prefabs/pistol.cbsheet
-cbsheet 1
+# prefabs/pistol.cbsheet (abridged)
+cbsheet 2
+item gun.pistol extends gun
 
-motion Fire on use if gun.ammo > 0 and not gun.reloading
-	cooldown 0.2
-	change gun.ammo -= 1
-	emit item.use
+assets
+	muzzle_flash  effect muzzle_flash for 0.3 s
+	shot_sound    sound gunshot -5 dB, jitter 0.06, range 70 m
+	tracer        effect tracer for 0.06 s
 
-react on item.use
-	as holder
-		at Muzzle attached
-			create muzzle_flash for 0.3
-		at Muzzle
-			sound gunshot volume -5 jitter 0.06 range 70
-
-react on item.reach
-	as holder
-		at beam from Muzzle
-			create tracer for 0.06
+reactions
+	on item.use
+		at Muzzle, attached: muzzle_flash
+		at Muzzle: shot_sound
+	on item.reach                    beam tracer between Muzzle and end_point
 ```
 
 - **Every action is a reaction the `CbRules` node holds** (M303.3: a runner, the same a `CbReaction`
   node has; no node, never saved with the scene), so the director and the Cue Preview see nothing
   new.
-- **Plain paths** are from the node `CbRules` is under, and climb no higher than the scene; anchored
-  ones start with `holder`, `actor`, `target`, `me`, `local` or `world` (`holder/Head`).
+- **Plain paths** are from the node `CbRules` is under, and climb no higher than the scene; the
+  others start with a role: `holder`, `actor`, `target` (`holder/Head`).
 - **Mistakes say their line**: on the node in the editor, and at publish (a name no mod declares:
   `res://vfx/brawl.cbsheet line 22: event: no mod declares "brawl.upercut.hit" (did you mean
   brawl.uppercut.hit?)`). A rule with one is left out; the rest works.
 - **The editor opens a sheet in its script editor** (double-click a `.cbsheet`), coloured (the
   sheet's words, the names mods declare, numbers, text, comments; a dotted name nobody declares in
-  red), with the names offered while typing (`brawl.co` offers `brawl.combo`, `carried.` the item
-  kinds), and a line with a mistake tinted: put the caret on it to read why. Saved (Ctrl+S), the
+  red), with the names offered while typing (`brawl.co` offers `brawl.combo`), and a line with a
+  mistake tinted: put the caret on it to read why. Saved (Ctrl+S), the
   scene's rules are built again. **Project > Tools > Format Sheet** lays out the sheet open there
   (as `cb_sheet fmt`, one undo). A sheet is a text file (M297.3; from M284 to M297.2 a `CbSheet`
   resource, in a Sheet screen of its own): the node holds its path, so a sheet moved or renamed is
@@ -563,13 +553,12 @@ react on item.reach
   sheets as data.
 - **Every look of the game is written so** (M166): the game's own `vfx/reactions.cbsheet`, the
   pistol's and the bat's sheets, and every mod's `reactions_<mod>.cbsheet`: 48 nodes became 13 sheets.
-- **A scope holds for the lines indented under it** (M285): one reaction plays a flash, a tracer and
-  a shot, each where it belongs. Before M285 a setting held for the actions below it, top to bottom,
-  until another line changed it (version 0: not read since M293).
-- **One way to say where**: `at Muzzle` puts it there, in the world, once (where the node is and
-  how it is turned); `at Muzzle attached` makes it ride on the muzzle. With neither, it goes where
-  the `CbRules` node is (a `Node3D`). (`create ... under` and `at follow` went in M296.)
-- **Short names**: `sound gunshot` is `res://assets/sfx/gunshot.wav`, `create tracer`
+- **Where holds for the lines indented under it**: one reaction plays a flash, a tracer and a shot,
+  each where it belongs. A sheet of version 1 (`cbsheet 1`, before M312) or of none is not read.
+- **One way to say where**: `at Muzzle:` puts it there, in the world, once (where the node is and
+  how it is turned); `at Muzzle, attached:` makes it ride on the muzzle. With neither, it goes where
+  the `CbRules` node is (a `Node3D`).
+- **Short names**: `sound gunshot` is `res://assets/sfx/gunshot.wav`, `effect tracer`
   `res://vfx/tracer.tscn`; another file by its full `res://` path.
 - `check_rules.gd` checks it: `godot --headless --path godot --script res://addons/cinderbox_maps/check_rules.gd`.
 

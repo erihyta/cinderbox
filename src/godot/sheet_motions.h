@@ -1,6 +1,6 @@
 #pragma once
 
-// A rules sheet's motion blocks (docs/sheets.md), baked to the lines of a motions file of
+// A sheet's abilities (docs/sheets.md), baked to the lines of a motions file of
 // version 3 for the simulation (sim/motions.h): what a mod's players can do besides walking and
 // jumping, with no code. The editor bakes them to check them and to record the parts of the scene
 // they name (a set's into its motions/<set_name>.cfg, CbMotionSet; an item's into

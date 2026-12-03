@@ -21,8 +21,8 @@ param	move_frame	1
 motion	Thrust
 when	while
 if	( flight.jetpack_on and held.jump and not grounded and not flight.on and flight.fuel > 0 )
-change	flight.fuel	-=	30
 emit	flight.thrust
+change	flight.fuel	-=	30
 force	self	up	accel	26	0	0	0
 motion	Refuel
 when	while

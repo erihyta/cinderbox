@@ -15,13 +15,13 @@ A motion is to movement what a [`CbReaction`](looks.md#reactions) is to the look
 cue, or while conditions hold, do this to the player (and to what it reaches)*. It is authored in Godot, baked to text, sent in the schema
 and run by the simulation, the way a character's [state machine](characters.md#state-machines) is.
 
-**A motion is a block of a rules sheet** (M211: motion blocks; the grammar is
-[sheets.md](sheets.md)). Until M268 it could also be a tree of nodes (`CbMotion`,
+**A motion is an ability of a sheet** (the language: [sheets.md](sheets.md#abilities); version 1's
+motion blocks until M312). Until M268 it could also be a tree of nodes (`CbMotion`,
 `CbProbe`, `CbImpulse`, `CbForce`, `CbLink`, `CbMove`, `CbLaunch`); no mod used them after M243, and
 they were deleted.
 
 ```
-a sheet's motion blocks ──the server compiles them──> the motions (M294: from the mod's sheets and
+a sheet's abilities ──the server compiles them──> the motions (M294: from the mod's sheets and
    (the editor's bake records the parts       the parts its bake recorded, motions/<set>.cfg)
     of the scene they name)
                                                      │ the schema (welcome, recordings)
@@ -38,7 +38,7 @@ players where your game showed them when it ran, up to `cb_server --lag-compensa
 | Half | Where | What |
 |---|---|---|
 | The rules | `server_mods/<mod>/<mod>.cpp` | declares the action, the fields and the events the motions name, names the set (`declare.Motions( "dash.moves" )`), and decides who may: a field a condition reads |
-| The motions | `server_mods/<mod>/client/motion_sets/<name>.tscn` | a `CbMotionSet` with a `CbRules` sheet of motion blocks under it; saving the scene bakes `motions/<set_name>.cfg` (the parts of the scene its motions name: the server compiles the sheet, M294) |
+| The motions | `server_mods/<mod>/client/motion_sets/<name>.tscn` | a `CbMotionSet` with a `CbRules` sheet (a `player` file) under it; saving the scene bakes `motions/<set_name>.cfg` (the parts of the scene its motions name: the server compiles the sheet, M294) |
 
 ```cpp
 // server_mods/dash/dash.cpp: the names, and how many dashes a player has. Not the dash, not its key.
@@ -53,16 +53,22 @@ ctx.Set( SlotTarget( slot ), m_charges, charges + 1 );   // one back every 2 s
 Moves        CbMotionSet   set_name "dash.moves"                (motion_sets/dash_moves.tscn)
 └── Rules    CbRules       motion_sets/dash_moves.cbsheet:
 
-motion DoubleJump on press jump if not grounded and dash.double_jump_on
-    uses 1 refill ground
-    emit dash.double_jump
-    impulse 6.5 along up replace vertical
+cbsheet 2
+player dash.moves
+from dash: double_jump_on, double_jump
+
+ability DoubleJump
+    starts when jump pressed and not grounded and double_jump_on
+    charges 1, refill when grounded
+    do
+        emit double_jump
+        push owner up to 6.5 m/s, vertical
 ```
 
 ## The parts
 
-A motion block has a trigger and settings on its first lines (*when*, *for how long*), and lines
-under them (*what happens to whom*): [sheets.md](sheets.md#a-motion-block).
+An ability says how it starts and its settings on its first lines (*when*, *for how long*), and
+its lines under them (*what happens to whom*): [sheets.md](sheets.md#abilities).
 
 | To make | In the block |
 |---|---|
@@ -77,58 +83,67 @@ under them (*what happens to whom*): [sheets.md](sheets.md#a-motion-block).
 
 ## What an item does
 
-Under a `CbItem`, a sheet's `use` rule is what using the item does (its own key, or the use button
-with it in the hand):
+Under a `CbItem`, a sheet's abilities that start on its use are what using the item does (its own
+key, or the use button with it in the hand):
 
 The boots' sheet (`server_mods/dash/client/prefabs/boots.cbsheet`, a `CbRules` under the item):
 
 ```
-use if dash.charges > 0
-    change dash.charges -= 1
-    cooldown 0.4
-    emit dash.started
-    impulse 11 replace horizontal
-    move for 0.18 friction 0
+cbsheet 2
+item dash.boots
+from dash: started
+
+ability Use
+    starts when use pressed and dash.charges > 0
+    cooldown 0.4 s
+    do
+        dash.charges -= 1
+        emit started
+        push owner along move to 11 m/s, horizontal
+        movement friction 0, for 0.18 s
 ```
 
-**A `use` rule** is the item's `Use` motion: `use [if ...]` is `motion Use on use [if ...]` word
-for word (M213), so it takes every line a motion block does (a `cast`, steps, a `find`). (Until M294 the
-`CbItem`'s **When used** fields joined it; they went: a use is its sheet's.) An item used while its key is held has it on while it is
-held.
+**An item's use** is what its abilities start on: `starts when use pressed`, or `runs while use held`
+for an item used while its key is held (the guard). (Until M294 the `CbItem`'s **When used** fields
+joined it; they went: a use is its sheet's.)
 
-**A motion block** (`motion NAME ...`) in a sheet under an item or a `CbMotionSet` is a whole
-motion as text: steps that wait (`wait for grounded`, `wait 0.5`, a
-`timeout`), `if` / `else`, `end`, and a trigger that fires once as an expression turns true
-(`when`). The grammar: [sheets.md](sheets.md).
+**An ability** (`ability NAME`) in a sheet under an item or a `CbMotionSet` is a whole motion as
+text: steps that wait (`wait until grounded`, `wait 0.5 s`, `wait until X or T`), `if` / `else`,
+`end`, and a start that happens once as its condition turns true (`starts when`). The language:
+[sheets.md](sheets.md).
 
 ```
-# prefabs/slam.cbsheet: a dive, and where it lands said on the tick after it touches the ground
-motion Slam on use if not grounded
+# prefabs/slam.cbsheet (abridged): a dive, and where it lands said on the tick after it touches the ground
+ability Slam
+	starts when use pressed and not grounded
 	cooldown 5 s
 	lasts 3 s
-	emit brawl.slam.started
-	impulse 25 m/s along down replace vertical
-	wait for grounded
-	emit brawl.slam.landed
+	do
+		emit slam.started
+		push owner down to 25 m/s, vertical
+		wait until grounded
+		emit slam.landed
 ```
 
 ```
-# prefabs/boots.cbsheet
-use if dash.charges > 0
-	change dash.charges -= 1
-	cooldown 0.4
-	emit dash.started
-	impulse 11 replace horizontal
-	move for 0.18 friction 0
+# prefabs/boots.cbsheet (abridged)
+ability Use
+	starts when use pressed and dash.charges > 0
+	cooldown 0.4 s
+	do
+		dash.charges -= 1
+		emit started
+		push owner along move to 11 m/s, horizontal
+		movement friction 0, for 0.18 s
 ```
 
 | Line | Is |
 |---|---|
-| `use [if EXPRESSION]` | what must hold for a use to do anything |
-| `change`, `cooldown`, `emit` | the fields a use changes, the seconds between two, the event it says |
-| `impulse`, `force`, `move`, `launch`, `cast`, `find` ... | what a motion block's lines do ([effects](#effects-on-whom-in-which-direction), [sheets.md](sheets.md#lines)) |
+| `starts when use pressed [and CONDITION]` | what must hold for a use to do anything |
+| `NAME -= V`, `cooldown`, `emit` | the fields a use changes, the seconds between two, the event it says |
+| `push`, `force`, `movement`, `launch`, `let`, `for each` ... | what an ability's lines do ([effects](#effects-on-whom-in-which-direction), [sheets.md](sheets.md#what-a-line-does)) |
 
-- **One `use` rule an item.** (The boots, the slam, the guard and the dash strike were nodes once;
+- **An item's abilities are its sheet's.** (The boots, the slam, the guard and the dash strike were nodes once;
   converted to sheets, their `motions/*.cfg` came out the same.)
 
 - **One motion**: the item's motion named `Use` (the server compiles it from the sheet): in a
@@ -167,7 +182,7 @@ use if dash.charges > 0
 
 ## Effects: on whom, in which direction
 
-Every `impulse`, `force` and `link` has the same two questions ([sheets.md](sheets.md#who-and-which-way)).
+Every `impulse`, `force` and `link` has the same two questions ([sheets.md](sheets.md#places-and-directions): a sheet's `push`, `force`, `link`).
 
 | `on WHO` | Acts on |
 |---|---|
@@ -242,7 +257,7 @@ Players weigh something: `mass` is a [movement parameter](server-mods.md#movemen
 ## Probes, forces and links: the grapple mod
 
 A probe is a line a motion throws at what the player looks at: a sheet's
-[`cast`](sheets.md#finding) (which can also sweep a shape: a ball, a blade).
+[`let`](sheets.md#queries) (`first … along aim`, at once; `line … speed V`, flying), which can also sweep a ball.
 `server_mods/grapple` is an item whose sheet has the hook's motion, its pose, and a look. Its C++
 declares the two events; the scene and its sheet say the rest, a hook for every life among it.
 
@@ -256,25 +271,30 @@ Hook          CbItem     kind "grapple.hook", use: once a press, use_key Q, slot
 │                        animation_pack grapple.hook_arm: the left arm's throw, while motion.grapple.hook.Throwing
 └── Rules     CbRules    prefabs/hook.cbsheet:
 
-motion Throw on use if not linked
-    until grapple.hook.used or pressed.jump        # using it again, or a jump, lets go
-    lasts 2                                        # it holds 2 s at most
-    emit grapple.fired
-    cast ray range 40 speed 80                     # the probe: 40 m, flies at 80 m/s
-        emit grapple.hooked                        # said where and when it takes hold
-        link reel 4 alone                          # a rope to what it holds, reeled in; moves the player alone
-        force 160 top 15 ramp 0.1 on self along to # the pull: on the player, toward what it holds
-        move air_control 0.6 gravity 0 airborne 1  # how the player moves while it holds
+ability Throw
+    starts when use pressed and not linked
+    ends when use pressed or jump pressed              # using it again, or a jump, lets go
+    lasts 2 s                                          # it holds 2 s at most
+    do
+        emit fired
+        let hook = line along aim within 40 m, speed 80 m/s, holds level bodies players   # flies at 80 m/s
+        while hook                                     # while it holds what it met
+            emit hooked                                # said where and when it takes hold
+            link with hook, reel 4 m/s, alone          # a rope to it, reeled in; moves the player alone
+            force owner toward hook by 160 m/s², max 15 m/s, ramp 0.1 s   # the pull
+            movement air control 0.6, gravity 0 m/s², airborne             # how the player moves meanwhile
 
-motion Throwing on use if not linked
-    lasts 0.45                                     # the arm's throw (its pose reads it)
+ability Throwing
+    starts when use pressed and not linked
+    lasts 0.45 s                                       # the arm's throw (its pose reads it)
 ```
 
-(Until M206 these were nodes; the motion's name is `Throw` now, not `Use`.)
+(Until M206 these were nodes; the motion's name is `Throw` now, not `Use`.) A `let` of a line
+compiles to the motion's probe (below: version 1 called it a `cast`).
 
 | `cast` | Meaning |
 |---|---|
-| `range R` | how far the line reaches, in metres. The motion **happens only if the line finds something** |
+| `range R` | how far the line reaches, in metres (`within D`). A sheet's line is optional (`probe_optional`): the ability happens either way, and its lines under `if X` (or `while X`) only while it holds |
 | `speed V` | the speed it flies at: it takes hold after distance / speed. 0 (or none): at once |
 | `holds level bodies players` | what it may hold on to: the level (anything static: map pieces, a static entity, a wall that breaks), bodies (props, items lying about, rubble, ragdolls), players. All three by default. Anything else in its way **stops it, holding nothing**: one that flies is gone where it hit (as a miss: `link_missed`), one that does not fly is not thrown |
 
@@ -349,15 +369,19 @@ Frag    CbItem   kind "frag.grenade"   use: once a press   slot 6   use_key H   
 ├── Blast       Area3D     a ball 8 m round: where its blast throws things (not its body)
 └── Rules       CbRules    frag.cbsheet:
 
-motion Throwing on use                 # the arm's throw (its pack reads it); its clip says frag.release
-    for carrier
-    cooldown 0.7
-    lasts 0.7
-    wait for frag.release or 0.3        # the clip's marker, or a moment later without it (a body the
-    emit frag.thrown                    # pack does not fit): the one carried leaves the hand
-    launch carried speed 15 lift 3 ahead 0.8 seconds 2.5
+ability Throwing                       # the arm's throw (its pack reads it); its clip says frag.release
+    starts when use pressed
+    as carrier
+    cooldown 0.7 s
+    lasts 0.7 s
+    do
+        wait until frag.release or 0.3 s       # the clip's marker, or a moment later without it (a
+        emit thrown                            # body the pack does not fit): the one carried leaves
+        launch carried along aim, speed 15 m/s, lift 3 m/s, ahead 0.8 m, lives 2.5 s
 
-motion Blast on expired                # the grenade's own (on item): see sheets.md
+ability Blast                          # the grenade's own (as item): see sheets.md
+    starts on expired
+    as item
     ...
 ```
 
@@ -372,7 +396,7 @@ simulation removes it, and first says `<kind>.expired` (where a mod declares tha
 mod declares `frag.grenade.expired`) at where it is, with the item as the first entity and who
 threw it as the second. It is the simulation's, so the thrower's own game has it on the same tick
 (`net_frag`: 240 ticks of flight, bounces and the fuse, the server's exactly). Before it goes, its
-own motions that answer it run (a sheet's [`on item`](sheets.md#settings)):
+own motions that answer it run (a sheet's [`as item`](sheets.md#abilities)):
 the grenade's `frag.cbsheet` says `frag.blast`, breaks the walls near it and throws what is loose, on
 that tick on every machine. The frag mod hears the event (`ctx.RecentEvents()`) and hurts who was
 near, and flings the bodies it killed.
@@ -418,7 +442,8 @@ ctx.Set( 0, m_doubleJumpOn, ctx.Option( "dash.double_jump", 0.0 ) != 0.0 ? 1 : 0
 ```
 
 ```
-motion DoubleJump on press jump if not grounded and dash.double_jump_on
+ability DoubleJump
+    starts when jump pressed and not grounded and double_jump_on
 ```
 
 The double jump and the jetpack ship this way, off by default
@@ -431,28 +456,42 @@ The double jump and the jetpack ship this way, off by default
 player its first tank; everything else is the set.
 
 ```
-# motion_sets/flight_moves.cbsheet (the sheet of flight_moves.tscn's CbMotionSet, "flight.moves")
-motion FlyOn on press fly if not flight.on
-    change flight.on = 1
-    emit flight.started
+# motion_sets/flight_moves.cbsheet (the sheet of flight_moves.tscn's CbMotionSet, "flight.moves"; its
+# names are the mod's common file's)
+ability FlyOn
+    starts when fly pressed and not flight.on
+    do
+        flight.on = true
+        emit started
 
-motion FlyOff on press fly if flight.on
-    change flight.on = 0
-    emit flight.stopped
+ability FlyOff
+    starts when fly pressed and flight.on
+    do
+        flight.on = false
+        emit stopped
 
-motion Flying while flight.on
-    move walk_speed 7 sprint_speed 12 air_control 1 gravity 0 air_friction 3 move_frame 1
+ability Flying
+    runs while flight.on
+    every tick
+        movement walk 7 m/s, sprint 12 m/s, air control 1, gravity 0 m/s², air friction 3, along camera
 
-motion Thrust while flight.jetpack_on and held.jump and not grounded and not flight.on and flight.fuel > 0
-    change flight.fuel -= 30 per second
-    emit flight.thrust
-    force 26 along up                 # 26 m/s² (gravity is 18)
+ability Thrust
+    runs while jetpack_on and jump held and not grounded and not flight.on and fuel > 0
+    on start
+        emit thrust
+    every tick
+        fuel -= 30 per second
+        force owner up by 26 m/s²             # (gravity is 18)
 
-motion Refuel while flight.jetpack_on and grounded and flight.fuel < 100
-    change flight.fuel += 40
+ability Refuel
+    runs while jetpack_on and grounded and fuel < 100
+    every tick
+        fuel += 40 per second
 
-motion Glide while held.sprint and not grounded and vertical_speed < 0 and not flight.on
-    move air_control 0.8 gravity 3 max_fall 2.5
+ability Glide
+    runs while sprint held and not grounded and vertical_speed < 0 and not flight.on
+    every tick
+        movement air control 0.8, gravity 3 m/s², max fall 2.5 m/s
 ```
 
 | Key | What happens |
@@ -529,7 +568,7 @@ piece	8	0	0	0
 | `shapes` | a path, its frame (`root` or `own`), how far it is moved (x y z), how many pieces follow |
 | `piece` | a radius, then its points (x y z each) |
 
-The server reads it with the item's sheets and compiles each motion block (`sheet_parts.h`:
+The server reads it with the item's sheets and compiles each ability (`sheet_parts.h`:
 `MotionsFromParts`, the editor's bake running the same function), into the text below: what it
 sends to every client in the schema. A part a sheet names that is not in the file is a mistake
 ("not among the item's baked parts: bake it again"). `cb_tests motions_golden` checks that every
@@ -590,7 +629,7 @@ emit	dash.started
 An impulse's speed, a force's strength and a launch's speed may be an expression instead of a
 number (version 3: no tab, no #). A frame may be `marker` (with x y z, as `world`: a direction drawn
 in the scene, turned as the look is). A target is `self`, `hit`, `@field`, `@*set` (every entity the set holds), or inside a find `found`. Version 3 of the file (a sheet's
-motion blocks) has the last eight; a file without them is written as version 2.
+abilities) has the last eight; a file without them is written as version 2.
 
 | Step | Who |
 |---|---|

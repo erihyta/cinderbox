@@ -1,15 +1,23 @@
-cbsheet 1
+cbsheet 2
+player MODNAME.moves
 
-# The MODNAME mod's motions: what its players can do besides walking and jumping, with no code.
+# The MODNAME mod's abilities: what its players can do besides walking and jumping, with no code.
 # Every simulation runs them from the player's own input (the server's, and each client's own
-# prediction), so a move starts on the tick of the press. Nothing here waits for the server.
-# The language: docs/sheets.md.
+# prediction), so a move starts on the tick of the press. Nothing here waits for the server. The
+# language: docs/sheets.md.
+from MODNAME: moved
 
-# On "MODNAME_use", while MODNAME.charges > 0: a push along where you walk, a moment without
-# friction, a charge taken, and the event "MODNAME.moved".
-motion Use on press MODNAME_use if MODNAME.charges > 0
+# The key the server mod declares too (MODNAME_use, X).
+inputs
+	MODNAME_use = key X
+
+# On MODNAME_use, while MODNAME.charges > 0: a push along where you walk, a moment without friction, a
+# charge taken, and the event "MODNAME.moved".
+ability Use
+	starts when MODNAME_use pressed and MODNAME.charges > 0
 	cooldown 0.5 s
-	change MODNAME.charges -= 1
-	emit MODNAME.moved
-	impulse 10 m/s along move replace horizontal
-	move for 0.2 s friction 0
+	do
+		MODNAME.charges -= 1
+		emit moved
+		push owner along move to 10 m/s, horizontal
+		movement friction 0, for 0.2 s

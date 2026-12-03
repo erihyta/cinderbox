@@ -1,6 +1,7 @@
-rule motion line 16 head 0
+rule motion line 9 head 0
   name: text "Slam"
   trigger: text "use"
+  use: text "pressed"
   conditions: texts
     - "not grounded"
   tags: texts
@@ -18,7 +19,7 @@ rule motion line 16 head 0
               kind: text "emit"
               text: text "brawl.slam.started"
               guard: text ""
-              line: int 21
+              line: int 15
           - dict
               verb: text "impulse"
               kind: text "part"
@@ -26,11 +27,11 @@ rule motion line 16 head 0
                 class: text "CbImpulse"
                 properties: dict
                   speed: float 25
+                  replace: int 1
                   frame: int 4
                   direction: vec3 0 -1 0
-                  replace: int 1
               guard: text ""
-              line: int 22
+              line: int 16
     - dict
         statements: list
           - dict
@@ -38,7 +39,7 @@ rule motion line 16 head 0
               kind: text "emit"
               text: text "brawl.slam.landed"
               guard: text ""
-              line: int 24
+              line: int 18
           - dict
               verb: text "find"
               kind: text "find"
@@ -49,7 +50,7 @@ rule motion line 16 head 0
               who: text "players"
               statements: list
                 - dict
-                    line: int 26
+                    line: int 20
                     verb: text "impulse"
                     only: text ""
                     kind: text "part"
@@ -60,7 +61,7 @@ rule motion line 16 head 0
                         frame: int 6
                         target: int 3
                 - dict
-                    line: int 27
+                    line: int 21
                     verb: text "impulse"
                     only: text ""
                     kind: text "part"
@@ -71,12 +72,12 @@ rule motion line 16 head 0
                         frame: int 3
                         target: int 3
                 - dict
-                    line: int 28
+                    line: int 22
                     verb: text "emit"
                     only: text ""
                     kind: text "emit"
                     text: text "brawl.slam.hit"
               guard: text ""
-              line: int 25
-        line: int 23
+              line: int 19
+        line: int 17
         wait: text "grounded"

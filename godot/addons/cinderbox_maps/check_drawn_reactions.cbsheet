@@ -1,29 +1,24 @@
-cbsheet 1
+cbsheet 2
+item thing.bat
 
-# check_drawn_reactions.gd's item: reactions on the parts of a drawn look (M303.1).
+# check_drawn_reactions.gd's item: reactions on the parts of a drawn look. Its events are said at its
+# holder; its hot is its own.
+from thing: hot, swing, hide
 
-# Hot: the barrel glows while it is.
-react while thing.hot > 0
-	set Model/Barrel surface_material_override/0:emission_energy_multiplier 4.0
-
-# Swing: the animation (the flames on, the light up), and the sparks a moment later.
-react on thing.swing
-	play AnimationPlayer slash
-	after 0.1 s
-		call Model/Sparks restart
-
-# Hide: the model goes, and what is under it.
-react on thing.hide
-	set Model visible false
-
-# Flash: a scene drawn where the muzzle is, following it, and a sound there.
-react on thing.flash
-	at Model/Muzzle attached
-		create jump for 5 s
-	at Model/Muzzle
-		sound jump
-
-# Held: its holder's cue, for the item it holds (M303.2: the stand-in's holder is "^^").
-react on thing.held
-	as holder
-		set Model visible false
+reactions
+	# Hot: the barrel glows while it is.
+	while hot > 0
+		set Model/Barrel:surface_material_override/0:emission_energy_multiplier to 4.0
+	# Swing: the animation (the flames on, the light up), and the sparks a moment later.
+	on swing
+		play AnimationPlayer slash
+		after 0.1 s
+			call Model/Sparks restart
+	# Hide: the model goes.
+	on hide                       set Model:visible to false
+	# Flash: a scene drawn where the muzzle is, following it, and a sound there.
+	on thing.flash
+		at Model/Muzzle, attached: effect jump for 5 s
+		at Model/Muzzle: sound jump
+	# Held: its holder's cue, for the item it holds (a stand-in's holder is "^^").
+	on thing.held                 set Model:visible to false

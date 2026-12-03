@@ -41,7 +41,7 @@ const char* const kOfferedNodes[] = {
 };
 
 // Offered before M243, and taken out of the favorites again: the motion nodes (a motion is a sheet's
-// block now: docs/sheets.md; the nodes were deleted in M268). Still taken out of an older
+// ability now: docs/sheets.md; the nodes were deleted in M268). Still taken out of an older
 // editor's favorites.
 // And (M303.3) CbReaction: a reaction placed by hand is the editor's to try; a look's are its sheet's.
 const char* const kWithdrawnNodes[] = { "CbReaction", "CbMotion", "CbProbe", "CbLaunch", "CbImpulse", "CbForce", "CbLink", "CbMove" };
@@ -187,7 +187,7 @@ void CbAutoBakePlugin::on_format_sheet()
 	}
 	CharString utf8 = edit->get_text().utf8();
 	std::string formatted, why;
-	if ( sheet::FormatVersion1( std::string( utf8.get_data(), size_t( utf8.length() ) ), formatted, why ) == false )
+	if ( sheet::FormatSheet( std::string( utf8.get_data(), size_t( utf8.length() ) ), formatted, why ) == false )
 	{
 		say( "Not formatted: " + String::utf8( why.c_str() ), EditorToaster::SEVERITY_ERROR );
 		return;

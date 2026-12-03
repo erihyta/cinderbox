@@ -1,67 +1,50 @@
-cbsheet 1
+cbsheet 2
+item sword.blade
 
-# The sword: what it does to bodies (predicted: every simulation runs these) and how it
-# answers. Damage, blocks and parries are the sword mod's (sword.cpp), on sword.hit.
+# The sword: what it does to bodies (predicted: every simulation runs these) and how it answers.
+# Damage, blocks and parries are the sword mod's (sword.cpp), on hit.
+from pickup: hold_seconds
 
-# Its names (the sword mod's C++ finds them) and its numbers.
-# Parried, a swinger reels: a status the sword mod applies, its slow this sheet's.
-status stunned
-# Its motions' tags: a swing and a block wait each other out.
-tag attack
-tag block
-event sword.swing
-event sword.strike
-event sword.done
-event sword.hit
-event sword.blocked
-event sword.parried
-action use2 key MouseRight
-param pickup.hold_seconds 0.5 s
+tuning
+	hold_seconds 0.5 s
 
-# A swing, on the left mouse button: the pack plays it (sword.swing), and at the clip's
-# sword.strike marker a box where the player looks, pitch and all, finds whom the blade meets:
-# 2.4 m ahead, 1.2 m across, 1.6 m from low to high, turned about the chest with the look. Without
-# the marker (a body the pack does not fit) the timeout hits the same way. The next swing waits for
-# sword.done, the follow-through's end.
-motion Swing on use
+inputs
+	use2 = key MouseRight
+
+# A swing, on the left mouse button: the pack plays it (swing), and at the clip's strike marker a box
+# where the player looks, pitch and all, finds whom the blade meets: 2.4 m ahead, 1.2 m across, 1.6 m
+# from low to high, turned about the chest with the aim. The next swing waits for done, the
+# follow-through's end. Without the markers each wait goes on a moment later anyway.
+ability Swing
+	starts when use pressed
 	tags attack
-	blocked by block, stunned
+	blocked by tag block, status stunned
 	cooldown 0.4 s
-	emit sword.swing
-	wait for sword.strike within 0.5 s
-	find box (1.2, 1.6, 2.4) at (0, 1, 1.3) turned look max 2
-		emit sword.hit
-		impulse 6 m/s along facing
-	timeout
-	find box (1.2, 1.6, 2.4) at (0, 1, 1.3) turned look max 2
-		emit sword.hit
-		impulse 6 m/s along facing
-	wait for sword.done within 1.0 s
+	do
+		emit swing
+		wait until strike or 0.5 s
+		for each p in entities in box across 1.2 m up 1.6 m ahead 2.4 m, at up 1 m ahead 1.3 m, turned to aim, max 2
+			emit hit(p)
+			push p along facing by 6 m/s
+		wait until done or 1 s
 
-# The block, while the right mouse button is held: slow, no jump; the pack holds the blade up.
-# Whether a hit is blocked or parried (the block up within 0.2 s) is the server's (sword.cpp).
-motion Block while held.use2
+# The block, while the right mouse button is held: slow, no jump; the pack holds the blade up. Whether
+# a hit is blocked or parried (the block up within 0.2 s) is the server's (sword.cpp).
+ability Block
+	runs while use2 held
 	tags block
-	blocked by attack, stunned
-	move walk_speed 2 sprint_speed 2 jump_speed 0
-
-# SparksOnHit
+	blocked by tag attack, status stunned
+	every tick
+		movement walk 2 m/s, sprint 2 m/s, jump 0 m/s
 
 # Reeling: stunned (parried), slowed and no jump, whatever is in the hand.
-motion Reeling while stunned
-	for carrier
-	move walk_speed 1 sprint_speed 1 jump_speed 0
+ability Reeling
+	runs while stunned
+	as carrier
+	every tick
+		movement walk 1 m/s, sprint 1 m/s, jump 0 m/s
 
-react on sword.hit
-	as holder
-		call Model/Sparks restart
-
-# SparksOnBlock: the blocker's own blade (the event is at whoever blocked).
-react on sword.blocked
-	as holder
-		call Model/Sparks restart
-
-# SparksOnParry
-react on sword.parried
-	as holder
-		call Model/Sparks restart
+reactions
+	on hit              call Model/Sparks restart
+	on sword.blocked    call Model/Sparks restart   # the blocker's own blade (said at whoever blocked)
+	on parried          call Model/Sparks restart

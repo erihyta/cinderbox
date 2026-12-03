@@ -1,28 +1,22 @@
-cbsheet 1
+cbsheet 2
+item brawl.slam
 
 # The ground slam: a dive straight down, in the air, 5 s apart. On the tick after it touches the
 # ground, everyone in the Shockwave region (a cylinder 5 m around the feet) is thrown away from it
-# and up, by every simulation: the brawl mod only hurts them (brawl.slam.hit).
+# and up, by every simulation: the brawl mod only hurts them (slam.hit).
 
-# Its names (the brawl mod's C++ finds them).
-event brawl.slam.started
-event brawl.slam.landed
-event brawl.slam.hit
-# How it meets the other skills: its tag, and what it waits out (the guard's tag, the telekinesis's status).
-tag attack
-tag guard
-status pulled
-
-motion Slam on use if not grounded
+ability Slam
+	starts when use pressed and not grounded
 	tags attack
-	blocked by guard, pulled
+	blocked by tag guard, status pulled
 	cooldown 5 s
 	lasts 3 s
-	emit brawl.slam.started
-	impulse 25 m/s along down replace vertical
-	wait for grounded
-	emit brawl.slam.landed
-	find Shockwave players
-		impulse 9 m/s along away
-		impulse 4.5 m/s along up
-		emit brawl.slam.hit
+	do
+		emit slam.started
+		push owner down to 25 m/s, vertical
+		wait until grounded
+		emit slam.landed
+		for each p in players in Shockwave
+			push p away by 9 m/s
+			push p up by 4.5 m/s
+			emit slam.hit(p)

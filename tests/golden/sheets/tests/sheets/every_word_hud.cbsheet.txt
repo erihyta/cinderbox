@@ -1,0 +1,47 @@
+rule CbFieldBinding line 10 head 0
+  conditions: texts
+    - "not combat.dead"
+  target: text "Skills/Dash"
+rule CbFieldBinding line 11 head 0
+  conditions: texts
+    - "cov.left <= 0"
+  hides: bool false
+  text_format: text "[{key:slot2}]  READY"
+  target: text "Skills/Dash"
+rule CbFieldBinding line 11 head 0
+  conditions: texts
+    - "not (cov.left <= 0)"
+  hides: bool false
+  text_format: text "{cov.left}s"
+  target: text "Skills/Dash"
+rule CbFieldBinding line 13 head 0
+  hides: bool false
+  property: text "modulate:r"
+  field: text "1 - 0.45 * (cov.left <= 0)"
+  target: text "Skills/Dash"
+rule CbFieldBinding line 14 head 0
+  hides: bool false
+  property: text "modulate:a"
+  field: text "0.5 + 0.5 * cov.on"
+  target: text "Skills/Dash"
+rule CbFieldBinding line 16 head 0
+  conditions: texts
+    - "not ready.cov.thing.OnKey"
+  hides: bool false
+  text_format: text "{cooldown.cov.thing.OnKey}s"
+  target: text "Skills/Clock"
+rule CbFieldBinding line 17 head 0
+  conditions: texts
+    - "motion.cov.thing.Holding"
+  hides: bool false
+  text_format: text "ON"
+  target: text "Skills/Clock"
+rule CbFieldBinding line 18 head 0
+  hides: bool false
+  property: text "value"
+  field: text "cooldown.cov.thing.OnKey"
+  target: text "Skills/Clock"
+rule CbFieldBinding line 20 head 0
+  hides: bool false
+  text_format: text "COMBO {cov.count}"
+  target: text "Combo"

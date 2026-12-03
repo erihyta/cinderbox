@@ -156,7 +156,7 @@ PackedStringArray Problems( const Node* node )
 	// A rules sheet: its mistakes, each at its line of the file.
 	if ( const auto* rules = Object::cast_to<CbRules>( node ) )
 	{
-		// (A sheet not of version 1 is said at its line 1: M293.)
+		// (A sheet not of version 2 is said at its line 1.)
 		String file = rules->SheetName();
 		for ( const auto& [line, why] : SheetProblems( rules->SheetText() ) )
 		{
@@ -179,36 +179,7 @@ std::vector<std::pair<int, String>> SheetProblems( const String& text )
 namespace
 {
 
-// The words of a sheet: what starts a rule, its settings, its actions, and the words they take.
-const char* const kSheetWords[] = { "on", "while", "predict", "use", "show", "text", "bind", "if", "and", "or", "not", "as",
-									"kind", "chance", "cooldown", "wait", "at", "here", "point", "end",
-									"beam", "follow", "from", "offset", "sound", "play", "set", "call", "shake", "flash",
-									"volume", "pitch", "jitter", "range", "bus", "volume_by", "under", "off", "blend", "time",
-									"held", "change", "stance", "emit", "impulse", "force", "move", "launch", "replace", "along",
-									"direction", "top", "ramp", "react", "for", "new", "carried", "speed", "lift", "ahead", "seconds",
-									"into", "motion", "when", "after", "within", "timeout", "else", "lasts", "until", "uses",
-									"refill", "ground", "item", "hand", "press", "find", "found", "away", "players", "bodies", "self", "max",
-									"sphere", "box", "capsule", "cast", "ray", "range", "holds", "level", "link", "length", "reel", "alone",
-								"target", "turned", "none", "every", "break", "radius", "remove", "owner", "player", "turn", "momentum",
-								"velocity", "acceleration", "world", "look", "facing", "up", "to", "hit", "curve", "distance", "reach",
-								// (version 1's: docs/sheets.md)
-								"cbsheet", "hud", "create", "server", "only", "known", "of", "is", "local", "active", "holder",
-								"actor", "me", "carrier",
-								// (M286 to M289's)
-								"field", "event", "action", "param", "status", "timer", "shared", "private", "ready", "uses",
-								"remaining", "tags", "blocked", "by", "cancels", "release", "tap", "hold", "apply", "let",
-								// (M290's)
-								"grab", "toward", "throw", "marks", "first",
-								// (M292's)
-								"sight",
-								// (M296's)
-								"tag", "attached", "steer", "strength", "speed", "down", "per", "second",
-								// (version 2's: docs/sheets2.md)
-								"common", "reactions", "extends", "tuning", "assets", "state", "inputs", "events", "statuses", "define",
-								"routine", "ability", "starts", "runs", "do", "tick", "each", "in", "pressed", "ends", "charges", "group",
-								"push", "movement", "lives", "marking", "give", "gone", "seen", "effect", "between", "control", "true",
-								"false", "by", "accel", "horizontal", "vertical", "aim", "across", "entities", "end_point", "camera",
-								"start", "stop", "with", "released", "else" };
+
 
 } // namespace
 
@@ -222,7 +193,7 @@ PackedStringArray Completions( const String& prefix )
 			found.insert( word );
 		}
 	};
-	for ( const char* word : kSheetWords )
+	for ( const std::string& word : sheet::SheetWords() )
 	{
 		offer( word );
 	}
@@ -232,11 +203,6 @@ PackedStringArray Completions( const String& prefix )
 		for ( const std::string& name : names )
 		{
 			offer( name );
-			if ( kind == "item" )
-			{
-				offer( "carried." + name );
-				offer( "using." + name );
-			}
 		}
 	}
 	PackedStringArray out;
@@ -263,12 +229,9 @@ String WordKind( const String& word, const std::set<std::string>* own )
 	{
 		return String();
 	}
-	for ( const char* known : kSheetWords )
+	if ( sheet::SheetWords().count( Std( word ) ) != 0 )
 	{
-		if ( word == known )
-		{
-			return "word";
-		}
+		return "word";
 	}
 	if ( word.is_valid_float() )
 	{
@@ -384,7 +347,7 @@ String CbNames::format_sheet( const String& text ) const
 {
 	const CharString utf8 = text.utf8();
 	std::string formatted, why;
-	if ( sheet::FormatVersion1( std::string( utf8.get_data(), size_t( utf8.length() ) ), formatted, why ) == false )
+	if ( sheet::FormatSheet( std::string( utf8.get_data(), size_t( utf8.length() ) ), formatted, why ) == false )
 	{
 		return String();
 	}
