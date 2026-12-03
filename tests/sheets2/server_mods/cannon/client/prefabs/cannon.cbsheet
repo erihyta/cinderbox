@@ -1,0 +1,12 @@
+cbsheet 2
+item cannon.cannon
+
+# Version 2 of server_mods/cannon/client/prefabs/cannon.cbsheet (M310): it compiles to the same rules.
+from cannon: fired
+
+ability Use
+	starts when use pressed
+	cooldown 1.2 s
+	do
+		emit fired
+		launch new ball along aim, speed 36 m/s, lift 1 m/s, ahead 0.9 m, lives 10 s

@@ -1,0 +1,9 @@
+cbsheet 2
+hud brawl.dash_strike_hud
+
+# Version 2 of server_mods/brawl/client/ui/dash_strike_hud.cbsheet (M310): it compiles to the same rules.
+control Line
+	text "[{key:slot2}]  DASH STRIKE  READY" if brawl.dash_strike.Strike.ready
+		else "[{key:slot2}]  DASH STRIKE  {brawl.dash_strike.Strike.cooldown}s"
+	bind modulate:r to 1 - 0.45 * brawl.dash_strike.Strike.ready
+	bind modulate:b to 1 - 0.45 * brawl.dash_strike.Strike.ready

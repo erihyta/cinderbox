@@ -1,0 +1,15 @@
+cbsheet 2
+item grenade.shell
+
+# Version 2 of server_mods/grenade/client/prefabs/shell.cbsheet (M310): it compiles to the same rules.
+from grenade: thrown
+
+ability Throwing
+	starts when use pressed
+	as carrier
+	cooldown 0.7 s
+	lasts 0.7 s
+	do
+		wait until grenade.release or 0.3 s
+		emit thrown
+		launch carried along aim, speed 17 m/s, lift 3 m/s, ahead 0.8 m, lives 4 s

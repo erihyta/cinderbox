@@ -1,0 +1,14 @@
+cbsheet 2
+item dash.boots
+
+# Version 2 of server_mods/dash/client/prefabs/boots.cbsheet (M310): it compiles to the same rules.
+from dash: started
+
+ability Use
+	starts when use pressed and dash.charges > 0
+	cooldown 0.4 s
+	do
+		dash.charges -= 1
+		emit started
+		push owner along move to 11 m/s, horizontal
+		movement friction 0, for 0.18 s

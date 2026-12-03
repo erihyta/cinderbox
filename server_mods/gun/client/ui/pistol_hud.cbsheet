@@ -2,4 +2,4 @@ cbsheet 1
 
 # The pistol's own HUD: what its second use does, on its key.
 hud Mark
-	text "[{key:use2}]  MARK A PLAYER" if !combat.dead
+	text "[{key:use2}]  MARK A PLAYER" if not combat.dead

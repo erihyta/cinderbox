@@ -1,0 +1,9 @@
+cbsheet 2
+hud brawl.uppercut_hud
+
+# Version 2 of server_mods/brawl/client/ui/uppercut_hud.cbsheet (M310): it compiles to the same rules.
+control Line
+	text "[{key:slot3}]  UPPERCUT  READY" if brawl.uppercut.Rise.ready
+		else "[{key:slot3}]  UPPERCUT  {brawl.uppercut.Rise.cooldown}s"
+	bind modulate:r to 1 - 0.45 * brawl.uppercut.Rise.ready
+	bind modulate:b to 1 - 0.45 * brawl.uppercut.Rise.ready

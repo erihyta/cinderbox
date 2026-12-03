@@ -1,0 +1,8 @@
+cbsheet 2
+hud gun.pistol_hud
+
+# Version 2 of server_mods/gun/client/ui/pistol_hud.cbsheet (M310): it compiles to the same rules.
+from combat: dead
+
+control Mark
+	text "[{key:use2}]  MARK A PLAYER" if not dead

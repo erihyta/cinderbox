@@ -1,0 +1,27 @@
+cbsheet 2
+item frag.grenade
+
+# Version 2 of server_mods/frag/client/prefabs/frag.cbsheet (M310): it compiles to the same rules.
+from frag: thrown, blast, radius, break_radius, rubble_seconds
+
+define falloff(b) = (b.distance < radius) * (1 - b.distance / radius)    # 1 at the middle, 0 from radius
+
+ability Throwing
+	starts when use pressed
+	as carrier
+	cooldown 0.7 s
+	lasts 0.7 s
+	do
+		wait until frag.release or 0.3 s            # the arm's clip's marker
+		emit thrown
+		launch carried along aim, speed 15 m/s, lift 3 m/s, ahead 0.8 m, lives 2.5 s
+
+ability Blast
+	starts on expired
+	as item
+	do
+		emit blast
+		break level within break_radius, speed frag.push, gone after rubble_seconds
+		for each b in bodies in Blast, in sight
+			push b away by momentum 6 kg * frag.push * falloff(b), max 30 m/s
+			push b up by momentum 6 kg * 0.35 * frag.push * falloff(b), max 12 m/s

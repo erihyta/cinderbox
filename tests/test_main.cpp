@@ -1805,7 +1805,8 @@ void TestSheetsGolden()
 	for ( fs::recursive_directory_iterator it( root, fs::directory_options::skip_permission_denied, error ), end; it != end; it.increment( error ) )
 	{
 		const std::string name = it->path().filename().string();
-		if ( it->is_directory() && ( name.empty() || name[0] == '.' || name == "bin" || name == "build" || name == "_deps" ) )
+		// (tests/sheets2: version 2's copies of the shipped sheets, TestSheetsVersion2's.)
+		if ( it->is_directory() && ( name.empty() || name[0] == '.' || name == "bin" || name == "build" || name == "_deps" || name == "sheets2" ) )
 		{
 			it.disable_recursion_pending();
 			continue;
@@ -1974,7 +1975,8 @@ void TestSheetsVersion1()
 	for ( fs::recursive_directory_iterator it( root, fs::directory_options::skip_permission_denied, error ), end; it != end; it.increment( error ) )
 	{
 		const std::string name = it->path().filename().string();
-		if ( it->is_directory() && ( name.empty() || name[0] == '.' || name == "bin" || name == "build" || name == "_deps" || name == "golden" ) )
+		if ( it->is_directory() && ( name.empty() || name[0] == '.' || name == "bin" || name == "build" || name == "_deps" || name == "golden" ||
+									 name == "sheets2" ) )
 		{
 			it.disable_recursion_pending();
 			continue;
@@ -2058,7 +2060,7 @@ void TestSheetsVersion1()
 	CHECK( says( bad, "7", "must be under as actor" ) );	 // what its subject is, with no subject
 	CHECK( says( bad, "9", "last wait" ) == false );		 // (a wait ... or S may stand anywhere since M287)
 	CHECK( says( bad, "14", "volume wants a number" ) );	 // an option's mistake, at its line
-	CHECK( says( errorsOf( "cbsheet 2\n" ), "1", "version 1" ) ); // a later version
+	CHECK( says( errorsOf( "cbsheet 3\n" ), "1", "version 1 and 2" ) ); // a later version
 	CHECK( says( errorsOf( "cbsheet 1\nlet up = 5\n" ), "2", "a word of the language" ) ); // (M293: "along up" would have become a marker)
 	CHECK( says( errorsOf( "cbsheet 1\nmotion M on use\n\temit a\n\t\temit b\n" ), "4", "nothing goes under \"emit\"" ) );
 	// What a reaction is, from its block's settings and the scopes it is under.
@@ -2128,6 +2130,220 @@ void TestSheetsVersion1()
 	sheet::ParseRules( "cbsheet 1\nuses res://nowhere.cbsheet\n", missing );
 	CHECK( says( missing, "2", "no such sheet" ) );
 	sheet::SetSheetLoader( nullptr );
+}
+
+// Version 2 of the sheets (sheet_v2.h, docs/sheets2.md). tests/sheets2 holds version 2 copies of
+// the shipped sheets that need nothing the simulation does not do yet, each at its original's path
+// (and the brawl and flight mods' common files, which version 1 has no place for). Each reads with no
+// mistake; its reactions, predictions and HUD lines are its original's; and an item's or a motion
+// set's motions compile to its original's, against the parts its bake recorded. The strikes that
+// waited with within and a timeout written twice (the fist, the bat, the sword) are one wait until
+// ... or ... now (a goon: the same behaviour since M287, not the same text), so theirs are compiled
+// but not compared. Then version 2's mistakes, at their lines.
+void TestSheetsVersion2()
+{
+	sheet::UseSimulationMoveParameters();
+	namespace fs = std::filesystem;
+	const fs::path root = CB_SOURCE_DIR;
+	const fs::path twins = root / "tests" / "sheets2";
+	auto read = []( const fs::path& path, std::string& text ) {
+		std::ifstream in( path, std::ios::binary );
+		std::stringstream all;
+		all << in.rdbuf();
+		text = all.str();
+		return in.good() && text.empty() == false;
+	};
+	// A project's sheets, as a host gives them: its folder's.
+	auto useProject = [&read]( const fs::path& project ) {
+		sheet::SetSheetLoader( [project, read]( const std::string& path, std::string& out ) {
+			return read( project / path.substr( path.rfind( "res://", 0 ) == 0 ? 6 : 0 ), out );
+		} );
+		sheet::SetSheetLister( [project]() { return sheet::SheetsInFolder( project.string() ); } );
+	};
+	auto projectOf = [&root]( fs::path at ) {
+		while ( at.has_parent_path() && at != root && fs::exists( at / "project.godot" ) == false )
+		{
+			at = at.parent_path();
+		}
+		return at;
+	};
+	auto withoutMotions = []( const std::vector<sheet::Rule>& rules, const sheet::Strings& errors ) {
+		std::vector<sheet::Rule> kept;
+		for ( const sheet::Rule& r : rules )
+		{
+			if ( r.type != "motion" )
+			{
+				kept.push_back( r );
+			}
+		}
+		return sheet::DumpMeaning( kept, errors );
+	};
+	int count = 0, clean = 0, same = 0, compared = 0;
+	std::error_code error;
+	for ( fs::recursive_directory_iterator it( twins, error ), end; it != end; it.increment( error ) )
+	{
+		if ( it->is_regular_file() == false || it->path().extension() != ".cbsheet" )
+		{
+			continue;
+		}
+		++count;
+		const std::string relative = fs::relative( it->path(), twins ).generic_string();
+		const fs::path original = root / relative;
+		const fs::path project = projectOf( original.parent_path() );
+		std::string text, was;
+		read( it->path(), text );
+		useProject( twins / fs::relative( project, root ) );
+		sheet::Strings errors;
+		const std::vector<sheet::Rule> rules = sheet::ParseRules( text, errors );
+		if ( errors.empty() )
+		{
+			++clean;
+		}
+		else
+		{
+			std::printf( "    %s: %s\n", relative.c_str(), errors.front().c_str() );
+		}
+		if ( read( original, was ) == false )
+		{
+			continue; // (a common file: version 1 has none)
+		}
+		++compared;
+		useProject( project );
+		sheet::Strings originalErrors;
+		const std::vector<sheet::Rule> originalRules = sheet::ParseRules( was, originalErrors );
+		if ( withoutMotions( rules, errors ) == withoutMotions( originalRules, originalErrors ) )
+		{
+			++same;
+		}
+		else
+		{
+			const std::string a = withoutMotions( rules, errors ), b = withoutMotions( originalRules, originalErrors );
+			size_t at = 0;
+			while ( at < a.size() && at < b.size() && a[at] == b[at] )
+			{
+				++at;
+			}
+			std::printf( "    %s: its reactions differ from version 1's at \"%s\" (version 1: \"%s\")\n", relative.c_str(), a.substr( at > 40 ? at - 40 : 0, 120 ).c_str(),
+						 b.substr( at > 40 ? at - 40 : 0, 120 ).c_str() );
+		}
+	}
+	std::printf( "    %d version 2 sheets: %d with no mistake; %d of %d mean what their version 1 does (motions aside)\n", count, clean, same, compared );
+	CHECK( count >= 30 && clean == count && same == compared );
+
+	// Their motions, against the parts the editor's bake recorded for the originals.
+	const std::set<std::string> waitsOn = { "brawl/brawl.fist", "melee/melee.bat", "sword/sword.blade" };
+	int owners = 0, alike = 0, built = 0;
+	for ( fs::directory_iterator mod( root / "server_mods", error ), end; mod != end; mod.increment( error ) )
+	{
+		const fs::path client = mod->path() / "client";
+		const fs::path twin = twins / "server_mods" / mod->path().filename() / "client";
+		for ( fs::directory_iterator it( client / "motions", error ), done; it != done; it.increment( error ) )
+		{
+			std::string partsText, why, expected, text;
+			sheet::OwnerParts owner;
+			if ( it->path().extension() != ".cfg" || read( it->path(), partsText ) == false || sheet::ReadParts( partsText, owner, why ) == false )
+			{
+				continue;
+			}
+			const bool twinned = std::any_of( owner.sheets.begin(), owner.sheets.end(), [&]( const sheet::OwnerParts::Sheet& s ) { return fs::exists( twin / s.path ); } );
+			if ( twinned == false )
+			{
+				continue;
+			}
+			++owners;
+			const std::string name = mod->path().filename().string() + "/" + it->path().stem().string();
+			auto original = [&]( const std::string& path, std::string& out ) { return read( client / path, out ); };
+			auto mine = [&]( const std::string& path, std::string& out ) { return read( twin / path, out ) || read( client / path, out ); };
+			auto list = [&twin]() { return sheet::SheetsInFolder( twin.string() ); };
+			const bool made = sheet::MotionsFromParts( owner, mine, text, why, list );
+			if ( made == false )
+			{
+				std::printf( "    %s: %s\n", name.c_str(), why.c_str() );
+				continue;
+			}
+			++built;
+			if ( waitsOn.count( name ) != 0 )
+			{
+				++alike;
+				continue;
+			}
+			sheet::MotionsFromParts( owner, original, expected, why );
+			if ( expected == text )
+			{
+				++alike;
+			}
+			else
+			{
+				size_t at = 0;
+				while ( at < text.size() && at < expected.size() && text[at] == expected[at] )
+				{
+					++at;
+				}
+				std::printf( "    %s: its motions differ from version 1's at \"%s\" (version 1: \"%s\")\n", name.c_str(),
+							 text.substr( at > 30 ? at - 30 : 0, 100 ).c_str(), expected.substr( at > 30 ? at - 30 : 0, 100 ).c_str() );
+			}
+		}
+	}
+	std::printf( "    %d motion owners: %d compiled, %d as version 1's (the fist's, the bat's and the sword's not compared)\n", owners, built, alike );
+	CHECK( owners >= 10 && built == owners && alike == owners );
+
+	// Version 2's mistakes, at their lines.
+	sheet::SetSheetLoader( nullptr );
+	sheet::SetSheetLister( nullptr );
+	auto errorsOf = []( const std::string& text ) {
+		sheet::Strings errors;
+		sheet::ParseRules( text, errors );
+		return errors;
+	};
+	auto says = []( const sheet::Strings& errors, const std::string& line, const std::string& part ) {
+		for ( const std::string& e : errors )
+		{
+			if ( e.rfind( "line " + line + ":", 0 ) == 0 && e.find( part ) != std::string::npos )
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	const std::string head = "cbsheet 2\nitem a.thing\n";
+	CHECK( says( errorsOf( "cbsheet 2\nitem Thing\n" ), "2", "its mod" ) );
+	CHECK( says( errorsOf( head + "ability fire\n\tstarts when use pressed\n" ), "3", "starts with a capital" ) );
+	CHECK( says( errorsOf( head + "ability Fire\n\tstarts when use pressed\n\tcooldown 0.4 m\n" ), "5", "it wants a time (s)" ) );
+	CHECK( says( errorsOf( head + "ability Fire\n\tstarts when use pressed\n\tcooldown 0.4\n" ), "5", "0.4 s" ) );
+	CHECK( says( errorsOf( head + "ability Fire\n\tstarts when use pressed and rounds > 0\n" ), "4", "no such name here" ) );
+	CHECK( says( errorsOf( head + "ability Fire\n\tstarts when use pressed\ntuning\n\tn 1\n" ), "5", "comes before ability" ) );
+	CHECK( says( errorsOf( head + "ability Fire\n\truns while use held\n\ton end\n\t\temit a.b\n" ), "5", "not yet" ) );
+	CHECK( says( errorsOf( head + "ability Fire\n\tstarts when use pressed\n\tdo\n\t\tlet t = first player along aim, within 9 m\n" ), "6", "not yet" ) );
+	CHECK( says( errorsOf( head + "state\n\tn int\nability Fire\n\tstarts when use pressed and !n\n" ), "6", "write not" ) );
+	CHECK( says( errorsOf( head + "state\n\tn int\nability Fire\n\truns while n > 0\n\tevery tick\n\t\tn -= 1\n" ), "8", "per second" ) );
+	CHECK( says( errorsOf( head + "state\n\ton bool\n" ), "4", "a word of the language" ) );
+	CHECK( says( errorsOf( "cbsheet 2\nitem a.rifle extends a.gun\n" ), "2", "no item file" ) );
+	CHECK( says( errorsOf( "cbsheet 2\ncommon a\nability Fire\n\tstarts when jump pressed\n" ), "3", "never an ability" ) );
+	CHECK( says( errorsOf( head + "reactions\n\ton a.hit, seen by holder only     at target/Head: sound x\n" ), "4", "about one" ) );
+	CHECK( says( errorsOf( head + "ability Fire\n\tstarts when use pressed\n\tblocked by guard\n" ), "5", "each says which" ) );
+
+	// What it extends and its mod's common file: found by their kind lines; their mistakes said at its
+	// kind line, with theirs.
+	const std::string gun = "cbsheet 2\nitem a.gun\ntuning\n\tn 1\nability Fire\n\tstarts when use pressed and n > 0\n\tdo\n\t\tfly\n";
+	const std::string common = "cbsheet 2\ncommon a\nstate of owner\n\tcombo int\n";
+	sheet::SetSheetLoader( [gun, common]( const std::string& path, std::string& out ) {
+		out = path == "res://gun.cbsheet" ? gun : common;
+		return path == "res://gun.cbsheet" || path == "res://common.cbsheet";
+	} );
+	sheet::SetSheetLister( []() { return sheet::Strings{ "res://gun.cbsheet", "res://common.cbsheet" }; } );
+	sheet::Strings extendErrors;
+	const std::vector<sheet::Rule> extended = sheet::ParseRules(
+		"cbsheet 2\nitem a.rifle extends gun\ntuning\n\tn 3\nreplace ability Fire\n\tstarts when use pressed and n > combo\n\tdo\n\t\tcombo += 1\n", extendErrors );
+	CHECK( extendErrors.empty() && extended.size() == 1 &&
+		   extended[0].properties.Get( "conditions", sheet::Strings() ).AsStrings() == sheet::Strings{ "3 > a.combo" } );
+	sheet::Strings baseErrors;
+	sheet::ParseRules( "cbsheet 2\nitem a.rifle extends gun\n", baseErrors );
+	CHECK( says( baseErrors, "2", "in res://gun.cbsheet line 8" ) );
+	sheet::Strings unreplaced;
+	sheet::ParseRules( "cbsheet 2\nitem a.rifle extends gun\nability Fire\n\tstarts when use pressed\n", unreplaced );
+	CHECK( says( unreplaced, "3", "replace ability Fire" ) );
+	sheet::SetSheetLoader( nullptr );
+	sheet::SetSheetLister( nullptr );
 }
 
 // The arena's walls (M280): the baked map (godot/maps/arena.cbmap) as the server loads it.
@@ -15997,6 +16213,7 @@ int main( int argc, char** argv )
 		{ "arena_walls", TestArenaWalls },
 		{ "sheets_golden", TestSheetsGolden },
 		{ "sheets_version1", TestSheetsVersion1 },
+		{ "sheets_version2", TestSheetsVersion2 },
 		{ "motions_golden", TestMotionsGolden },
 		{ "rollback_reset", TestRollbackReset },
 		{ "gameplay_sanity", TestGameplaySanity },

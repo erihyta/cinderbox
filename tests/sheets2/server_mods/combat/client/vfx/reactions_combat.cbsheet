@@ -1,0 +1,8 @@
+cbsheet 2
+reactions combat
+
+# Version 2 of server_mods/combat/client/vfx/reactions_combat.cbsheet (M310): it compiles to the same rules.
+from combat: hurt, killed
+
+on hurt, seen by actor only       at point: flash rgba(0.8, 0.05, 0.05, 0.24) for 0.3 s   # said at who is hurt
+on killed, seen by target only    at point: flash rgba(0.6, 0, 0, 0.55) for 1.2 s        # said at the killer

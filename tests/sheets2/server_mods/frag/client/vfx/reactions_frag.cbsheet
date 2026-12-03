@@ -1,0 +1,12 @@
+cbsheet 2
+reactions frag
+
+# Version 2 of server_mods/frag/client/vfx/reactions_frag.cbsheet (M310): it compiles to the same rules.
+from frag: thrown, blast
+
+on thrown     at point: sound jump -10 dB, pitch 0.7, jitter 0.1, range 25 m
+on blast
+	at point
+		sound prop_destroy 2 dB, pitch 0.55, jitter 0.08, range 80 m
+		effect frag_blast for 2 s
+		shake 0.25 for 0.35 s

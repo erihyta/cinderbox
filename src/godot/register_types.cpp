@@ -26,7 +26,10 @@
 
 #include <gdextension_interface.h>
 #include <godot_cpp/classes/editor_plugin_registration.hpp>
+#include <godot_cpp/classes/dir_access.hpp>
+#include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/file_access.hpp>
+#include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/defs.hpp>
 #include <godot_cpp/godot.hpp>
@@ -86,6 +89,55 @@ void InitializeCinderbox( ModuleInitializationLevel level )
 			const godot::CharString utf8 = godot::FileAccess::get_file_as_string( file ).utf8();
 			text.assign( utf8.get_data(), size_t( utf8.length() ) );
 			return true;
+		} );
+		// Where a version 2 sheet finds what it extends and its mod's common file: the items'
+		// cooked sheets, and in the editor the project's files (looked over at most once a second).
+		cb::sheet::SetSheetLister( []() {
+			cb::sheet::Strings out;
+			const godot::PackedStringArray cooked = cb::gd::cooked_looks::SheetPaths();
+			for ( int64_t i = 0; i < cooked.size(); ++i )
+			{
+				const godot::CharString utf8 = cooked[i].utf8();
+				out.emplace_back( utf8.get_data(), size_t( utf8.length() ) );
+			}
+			if ( godot::Engine::get_singleton()->is_editor_hint() == false )
+			{
+				return out;
+			}
+			static cb::sheet::Strings files;
+			static uint64_t when = 0;
+			const uint64_t now = godot::Time::get_singleton()->get_ticks_msec();
+			if ( files.empty() || now - when > 1000 )
+			{
+				files.clear();
+				when = now;
+				std::vector<godot::String> open = { "res://" };
+				while ( open.empty() == false )
+				{
+					const godot::String dir = open.back();
+					open.pop_back();
+					const godot::PackedStringArray subs = godot::DirAccess::get_directories_at( dir );
+					for ( int64_t i = 0; i < subs.size(); ++i )
+					{
+						const godot::String sub = subs[i];
+						if ( sub.begins_with( "." ) == false && sub != "bin" && sub != "starters" && sub != "placeholder" && sub != "addons" )
+						{
+							open.push_back( dir.path_join( sub ) );
+						}
+					}
+					const godot::PackedStringArray names = godot::DirAccess::get_files_at( dir );
+					for ( int64_t i = 0; i < names.size(); ++i )
+					{
+						if ( names[i].ends_with( ".cbsheet" ) )
+						{
+							const godot::CharString utf8 = dir.path_join( names[i] ).utf8();
+							files.emplace_back( utf8.get_data(), size_t( utf8.length() ) );
+						}
+					}
+				}
+			}
+			out.insert( out.end(), files.begin(), files.end() );
+			return out;
 		} );
 	}
 	GDREGISTER_CLASS( cb::gd::CinderboxSkeleton );

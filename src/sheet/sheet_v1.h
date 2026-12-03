@@ -26,6 +26,7 @@
 #include "sheet_rules.h"
 
 #include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -33,11 +34,11 @@ namespace cb::sheet
 {
 
 // The version a sheet's first line says ("cbsheet N"): 0 without one, -1 when it names one this
-// compiler does not read.
+// compiler does not read. 2: version 2 (docs/sheets2.md, sheet_v2.h), read into the same rules.
 int SheetVersion( const std::string& text );
-// What is said of a sheet that is not version 1 (the server reading a mod's sheets, publishing,
-// cb_sheet check, the editor); empty for a version 1 sheet, or one with nothing in it.
-std::string NotVersion1( const std::string& text );
+// What is said of a sheet this compiler does not read (the server reading a mod's sheets, publishing,
+// cb_sheet check, the editor); empty for a sheet of version 1 or 2, or one with nothing in it.
+std::string NotReadable( const std::string& text );
 
 // A version 1 sheet in the one style: indented with tabs (four columns each), no spaces at the ends
 // of lines, at most one blank line in a row, one newline at the end. False, with why, when the
@@ -90,6 +91,9 @@ struct Declaration
 	double value = 0.0;			// a param's; an item field's start
 };
 std::vector<Declaration> ReadDeclarations( const std::string& text, Strings& errors );
+// The names a sheet declares as its expressions may write them: whole (gun.rounds), and in a
+// version 2 sheet as written too (rounds, tk.reach): what the editor colours as a name.
+std::set<std::string> DeclaredNames( const std::string& text );
 
 // --- One sheet for many items (M289) --------------------------------------------------------------
 //
@@ -114,6 +118,17 @@ using SheetLoader = std::function<bool( const std::string& path, std::string& te
 void SetSheetLoader( SheetLoader loader );
 const SheetLoader& TheSheetLoader();
 
+// The res:// paths of the sheets a loader reads: what a version 2 sheet finds the file it
+// extends and its mod's common file among, each by its kind line ("item gun", "common brawl"). Each
+// host's, with its loader. None: neither is found.
+using SheetLister = std::function<Strings()>;
+void SetSheetLister( SheetLister lister );
+const SheetLister& TheSheetLister();
+// The sheets of a project's folder as res:// paths, as the cook takes them (not under bin/, starters/,
+// placeholder/ or a folder whose name starts with a dot): cb_sheet's and the tests' lister.
+Strings SheetsInFolder( const std::string& folder );
+
 inline constexpr int kFromUsed = 100000;
+inline constexpr int kFromCommon = 200000; // a version 2 sheet's mod's common file's lines
 
 } // namespace cb::sheet

@@ -57,7 +57,7 @@ std::vector<fs::path> Files( const std::string& tail )
 {
 	std::vector<fs::path> out;
 	const fs::path root = Root();
-	for ( const char* top : { "characters", "godot", "mods_src", "sdk", "server_mods", "tests/sheets" } )
+	for ( const char* top : { "characters", "godot", "mods_src", "sdk", "server_mods", "tests/sheets", "tests/sheets2" } )
 	{
 		std::error_code ec;
 		fs::recursive_directory_iterator it( root / top, fs::directory_options::skip_permission_denied, ec ), end;
@@ -150,6 +150,7 @@ struct Shipped
 	ModSchema schema;
 	sheet::Names names;
 	std::string used; // what a sheet's "uses" is given
+	std::string base, common; // what a version 2 sheet extends, and its mod's common file
 	std::vector<std::string> expressions;
 	std::vector<std::string> sheets;
 	std::vector<Owner> owners;
@@ -169,6 +170,8 @@ const Shipped& TheShipped()
 		s.schema = SchemaOf( names );
 		sheet::ReadNames( names, s.names );
 		s.used = ReadFile( root / "tests/sheets/every_word.cbsheet" );
+		s.base = ReadFile( root / "tests/sheets2/server_mods/gun/client/prefabs/gun.cbsheet" );
+		s.common = ReadFile( root / "tests/sheets2/server_mods/brawl/client/common.cbsheet" );
 		s.expressions = { "", "1", "true", "a + b * 2", "(a + b) * 2", "-a", "not a and b or c", "!a == 3", "?combat.health", "combat.health < 50",
 						  "$other:combat.health > 0", "^^:combat.dead", "item:gun.rounds > 0", "held.jump and not grounded",
 						  "motion.dash.moves.Dash", "ready.brawl.fist", "remaining.stunned * 2", "curve(Falloff, distance / 8)",
@@ -294,9 +297,11 @@ void Expression( const std::string& text, const Shipped& s )
 void Sheet( const std::string& text, const Shipped& s )
 {
 	sheet::SetSheetLoader( [&s]( const std::string& path, std::string& out ) {
-		out = s.used;
+		out = path == "res://base.cbsheet" ? s.base : path == "res://common.cbsheet" ? s.common : s.used;
 		return path.rfind( "res://", 0 ) == 0;
 	} );
+	// (A version 2 sheet's extends and common file: found among these by their kind lines.)
+	sheet::SetSheetLister( []() { return sheet::Strings{ "res://base.cbsheet", "res://common.cbsheet" }; } );
 	// (SheetMistakes parses it, reads its declarations and checks its expressions and names.)
 	sheet::Strings errors, mistakes;
 	sheet::SheetMistakes( text, s.names, mistakes );
@@ -306,6 +311,7 @@ void Sheet( const std::string& text, const Shipped& s )
 		sheet::ParseRules( formatted, errors );
 	}
 	sheet::SetSheetLoader( nullptr );
+	sheet::SetSheetLister( nullptr );
 }
 
 void MotionSet( const Owner& base, size_t which, const std::string& text, const Shipped& s )

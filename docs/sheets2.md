@@ -1,16 +1,20 @@
 # Sheets, version 2
 
-The sheet language as [step 6c](step6c-plan.md) will make it (M309: **specified, not built**; the
-owner reads it first). It is the language the review's chat made up from scratch (the plan's §3), made
-whole: every construct of version 1 ([sheets.md](sheets.md)) has a place, and nothing here moves the
-line between a sheet and a mod's C++ (D2, D3). It compiles to the rules the simulation and the game run
-today; the few things they cannot run yet are marked **(new)**.
+The sheet language as [step 6c](step6c-plan.md) makes it. It is the language the review's chat made
+up from scratch (the plan's §3), made whole: every construct of version 1 ([sheets.md](sheets.md)) has
+a place, and nothing here moves the line between a sheet and a mod's C++ (D2, D3). It compiles to the
+rules the simulation and the game run today; the few things they cannot run yet are marked **(new)**.
+
+**Built (M310)**: a `cbsheet 2` file is read wherever a sheet is (the server, the game, the editor, the
+cook, `cb_sheet check`) into today's rules (`src/sheet/sheet_v2.cpp`). What is marked **(new)** is a
+mistake that says it is not yet (M311 builds it). `tests/sheets2` holds 33 shipped sheets in version 2, each
+compiling to what its version 1 does.
 
 ## At a glance
 
 ```
 cbsheet 2
-item Pistol extends Gun                     # the first line says what the file is
+item gun.pistol extends gun                 # what the file is: its name's first part is its mod
 
 tuning                                      # numbers a variant or a mod may change
     capacity 12
@@ -30,7 +34,7 @@ reactions                                   # what the viewer sees and hears; ch
 
 | Idea | Version 2 |
 |---|---|
-| What a file is | its first line after `cbsheet 2`: `item`, `player`, `common`, `reactions`, `hud` |
+| What a file is | its first line after `cbsheet 2`: `item`, `player`, `common`, `reactions`, `hud`, and its name, whose first part is its mod (`item gun.pistol`) |
 | Where each kind of thing is | one section each: `tuning`, `assets`, `state`, `inputs`, `events`, then `define`s and `routine`s, abilities, `reactions` |
 | How an ability starts | `starts on EVENT`, `starts when CONDITION` (once, the tick it turns true), or `runs while CONDITION`. Nothing else |
 | Time | a step: `wait T`, `wait until C or T`, `every T`, `every tick`, `for T` on a line. Indenting means only "for each", "if", and a block's lines |
@@ -40,25 +44,28 @@ reactions                                   # what the viewer sees and hears; ch
 | Words | one word, one meaning ([below](#words)): `at` is always a place, `by` adds, `to` sets |
 | Names | a dot means "inside", as in Luau: `combat.hurt` (a mod's), `target.health` (an entity's field), `Hold.active` (an ability's), `shot.hit` (an event's). A bare name is this mod's or imported (`from combat: health, dead`) |
 | Events | declared with named fields: `event shot(hit: entity?, hit_point: point)`; a reaction reads `shot.hit`, `if hit is player` |
-| A variant | `item Rifle extends Gun`: its `tuning` and `assets` lines replace the base's by name; `replace ability Fire` replaces one whole |
+| A variant | `item gun.rifle extends gun`: its `tuning` and `assets` lines replace the base's by name; `replace ability Fire` replaces one whole |
 
 ## A file
 
 ```
 cbsheet 2
-KIND NAME [extends NAME]
+KIND MOD.NAME [extends NAME]
 SECTIONS
 ```
 
 | Kind | What it is | Version 1 |
 |---|---|---|
-| `item NAME` | abilities that come with an item (a weapon, a skill in a slot, a throwable): the sheet of its scene's `CbRules`. A sheet that only others extend is an item too (`item Gun`) | an item's sheet |
-| `player NAME` | abilities every player has (dash, flight): a `CbMotionSet`'s sheet | a motion set's sheet |
-| `common NAME` | what several of a mod's files share: its fields on players and the world, inputs, events, tags, statuses, assets, defines and routines. Never an ability, `tuning` or `reactions` (a mistake). One a mod | declarations repeated in each sheet, or in a reactions sheet |
-| `reactions NAME` | the viewer's reactions to a mod's events, not about one item (the hurt flash, the blast's sound) | a `vfx/reactions_*.cbsheet` |
-| `hud NAME` | a HUD scene's lines | a `ui/*_hud.cbsheet` |
+| `item MOD.KIND` | abilities that come with an item (a weapon, a skill in a slot, a throwable): the sheet of its scene's `CbRules`, named as the item kind is (`item gun.pistol`, `item frag.grenade`). A sheet that only others extend is an item too (`item gun`) | an item's sheet |
+| `player MOD.NAME` | abilities every player has (dash, flight): a `CbMotionSet`'s sheet, named as the set is (`player flight.moves`) | a motion set's sheet |
+| `common MOD` | what several of a mod's files share: its fields on players and the world, inputs, events, tags, statuses, assets, defines and routines. Never an ability, `tuning` or `reactions` (a mistake). One a mod | declarations repeated in each sheet, or in a reactions sheet |
+| `reactions MOD[.NAME]` | the viewer's reactions to a mod's events, not about one item (the hurt flash, the blast's sound) | a `vfx/reactions_*.cbsheet` |
+| `hud MOD.NAME` | a HUD scene's lines | a `ui/*_hud.cbsheet` |
 
-`extends` names another file of the same project by its name (`item Gun` in `prefabs/gun.cbsheet`).
+**The name's first part is the file's mod**: whose a bare name is. The file says it, so it means the same
+wherever it is read (the game holds every mod's sheets at once). `extends` names another file of the
+same mod by its name (`extends gun`: the file whose kind line is `item gun`); a mod's other files see
+its `common` file without naming it. Each is found among the project's sheets by its kind line.
 Right after the kind line come the `from MOD: NAME, …` lines (what it reads of other mods), then its
 sections in this order: `tuning`, `assets`, `state`, `inputs`, `events`, `tags`, `statuses`, `define`s
 and `routine`s, abilities, `reactions`. A `reactions` file has its reactions alone, a `hud` file its
@@ -71,7 +78,9 @@ and `routine`s, abilities, `reactions`. A `reactions` file has its reactions alo
   (`shot.hit`), a value a query gives what it found (`b.distance`).
 - A bare name is the file's mod's: in the gun mod `rounds` is `gun.rounds`, `capacity` is
   `gun.capacity`. What the mod's C++ reads is the same name. It may always be written whole
-  (`flight.on`), and must be when its bare form is a word of the language (`on`).
+  (`flight.on`), and must be when its bare form is a word of the language (`on`, `push`, `release`,
+  `blocked`: `frag.push`). Tags, statuses, inputs and abilities are named as they are (`guard`,
+  `stunned`, `use2`, `Fire`): a player's, as in version 1.
 - Another mod's name is written whole, `combat.health`, or imported once and then bare:
   `from combat: health, dead` (from the mod's `common` file, or what its C++ declares). Every name a
   file reads is then known when the file is checked alone.
@@ -141,7 +150,8 @@ assets
 
 A sound: its file (`assets/sfx/NAME.wav`), then `-5 dB`, `pitch 1.25`, `jitter 0.06`, `range 70 m`,
 `bus SFX`. An effect: its scene (`vfx/NAME.tscn`) and `for T`. `and` plays both. A reaction may also
-name a file in place (`sound tk_pull, range 40 m`).
+name a file in place (`sound tk_pull, range 40 m`). An asset is not named like a word of the language
+(`flash`, `sound`).
 
 ### `state`
 
@@ -168,9 +178,10 @@ After the type: `shared` (every player is sent it: a glow others see), `private`
 
 ### `inputs`
 
-`reload = key R`, `hold = secondary`, `fire = use`. `use` is the item's use: its own key, or the
-use button while it is in the hand. A name used in a condition: `reload pressed` (the tick it goes
-down), `fire held`, `hold released`. *Version 1: `action`, `pressed.X`, `held.X`, `using.KIND`.*
+`reload = key R` (a key a player presses, named as it is), `fire = use`, `hold = use2` (another
+input under a name of its own). `use` is the item's use: its own key, or the use button while it is
+in the hand. A name used in a condition: `reload pressed` (the tick it goes down), `fire held`, `hold
+released`. *Version 1: `action`, `pressed.X`, `held.X`, `using.KIND`.*
 
 ### `events`
 
@@ -282,7 +293,7 @@ held += bodies in sphere grab_radius at anchor                             # a s
 | Part | Means | Version 1 |
 |---|---|---|
 | `players`, `bodies`, `entities` | what it finds | `players`, `bodies`, (both) |
-| `in SHAPE [at PLACE] [turned to aim \| not turned]` | a sphere, a box with named axes (`across`, `up`, `ahead`), a capsule, or a scene's `Area3D` by name; turned as the body faces unless it says | `find SHAPE at (x, y, z) turned look` (axes only in comments) |
+| `in SHAPE [at PLACE] [turned to aim \| not turned]` | a sphere, a box with named axes (`across`, `up`, `ahead`), a capsule (`capsule 0.5 m 2 m`), or a scene's `Area3D` by name; turned as the body faces unless it says | `find SHAPE at (x, y, z) turned look` (axes only in comments) |
 | `first … along aim\|facing, SHAPE, within D` | a line thrown at once: the first it meets | `cast … range D holds …` (speed 0) |
 | `line along aim within D, speed V, holds level\|bodies\|players` | a line that flies; `while hook` lines act while it holds | `cast … speed V` |
 | `in sight` | not behind the level | the same |
@@ -332,6 +343,7 @@ Every line says whom it acts on.
 | `link with hook, reel V [, alone]` | a rope to what the line holds | `link reel V alone` |
 | `give WHO status S for T` | a timed status | `apply S for T on WHO` |
 | `release SET`, `X = none`, `remove item` | a set emptied; one made none; the item takes itself away | `remove self` |
+| `follow PATH over T` | carried along a `Path3D` of the scene | the same |
 
 ## `reactions`
 
@@ -340,7 +352,7 @@ What the viewer sees and hears. They change nothing.
 ```
 reactions
     on item.use
-        at Muzzle, attached:  flash
+        at Muzzle, attached:  muzzle_flash
         at Muzzle:            shot_sound
     on item.reach
         beam tracer between Muzzle and end_point
@@ -357,7 +369,7 @@ reactions
 | `on EVENT [if C]` | an event said at the item's holder (in an item), or anyone (in a `reactions` file) | `react on EVENT if C` |
 | `while C` | while it holds; what it set is put back, what it made taken away, after | `react while C` |
 | `seen by ROLE only` | only on the screen of the event's ROLE (`holder`, `actor`, `target`, a named field) | `if local` (its subject unsaid) |
-| `at PLACE[, attached]` | where: a part of the item's scene (`Muzzle`), a part of a player (`holder/Head`), an event's point (`point`, `end_point`, a named field); `attached`: it rides along | `at …` |
+| `at PLACE[, attached]` | where: a part of the item's scene (`Muzzle`), a part of a player (`holder/Head`), an event's point (`point`, `end_point`, a named field); `attached`: it rides along; `, up 0.1 m` (`across`, `up`, `ahead`): moved | `at …`, `offset X Y Z` |
 | `beam ASSET between PLACE and PLACE` | stretched from the first to the second | `at beam from …` |
 | `after T`, `chance P`, `cooldown T` | later; only so often | the same |
 | `server only` | only on the event the server says, not on one predicted | the same |
@@ -376,14 +388,15 @@ spaces.
 
 ```
 cbsheet 2
-hud UppercutSlot
-    control Line
-        text "[{key:slot3}]  UPPERCUT  READY" if brawl.uppercut.Rise.ready
-            else "[{key:slot3}]  UPPERCUT  {brawl.uppercut.Rise.cooldown}s"
-        bind modulate:r to 1 - 0.45 * brawl.uppercut.Rise.ready
-    control Combo
-        show if combo > 0
-        text "COMBO {combo}"
+hud brawl.uppercut_slot
+
+control Line
+    text "[{key:slot3}]  UPPERCUT  READY" if brawl.uppercut.Rise.ready
+        else "[{key:slot3}]  UPPERCUT  {brawl.uppercut.Rise.cooldown}s"
+    bind modulate:r to 1 - 0.45 * brawl.uppercut.Rise.ready
+control Combo
+    show if combo > 0
+    text "COMBO {combo}"
 ```
 
 `control PATH` (a control of the HUD scene), `show if C`, `text "…" [if C] [else "…"]`, `bind
@@ -411,7 +424,7 @@ A number that takes a unit without one is a mistake; one with the wrong unit too
 
 ```
 cbsheet 2
-item Gun                                    # gun.cbsheet: Pistol and Rifle extend it
+item gun                                    # gun.cbsheet: the pistol and the rifle extend it
 from item: use, use_failed, reload, reach, hit   # the item mod's events (its C++ shoots)
 
 tuning
@@ -464,14 +477,14 @@ and a gun put away mid-reload finishes it (the chat's `wait …, also while put 
 
 ```
 cbsheet 2
-item Rifle extends Gun
+item gun.rifle extends gun
 
 tuning
     capacity 30   fire_interval 0.1 s   damage 14 hp   range 120 m
     reload_time 2 s   kill_push 5 m/s   prop_push 2.5 m/s
 
 assets
-    flash        effect rifle_flash for 0.2 s
+    muzzle_flash effect rifle_flash for 0.2 s
     shot_sound   sound rifle_shot -7 dB, pitch 1.25, jitter 0.05, range 80 m
     tracer       effect rifle_tracer for 0.06 s
     hit_prop     sound rifle_ricochet -18 dB, jitter 0.3, range 30 m   and   effect rifle_spark for 1 s
@@ -492,7 +505,7 @@ replace ability Dry                         # empty while held: reload without l
 
 reactions
     on item.use
-        at Muzzle, attached:  flash
+        at Muzzle, attached:  muzzle_flash
         at Muzzle:            shot_sound
     on item.reach                                         beam tracer between Muzzle and end_point
     on item.hit if target is player                       at point: hit_player
@@ -515,7 +528,7 @@ tags      attack, punch, guard
 
 ```
 cbsheet 2
-item Telekinesis
+item brawl.telekinesis
 
 tuning
     pull_range 18 m   pull_radius 0.4 m   pull_speed 14 m/s   pull_time 0.6 s   pull_cooldown 4 s
@@ -526,8 +539,9 @@ state of owner
     held  bodies, max grab_max            # a set
 
 inputs
+    use2          = key MouseRight
     pull_or_throw = use
-    hold          = secondary
+    hold          = use2
 
 events
     event tk.pulled(target: player)
@@ -594,7 +608,7 @@ ability Grab
 
 ```
 cbsheet 2
-item Fist
+item brawl.fist
 
 inputs
     punch = use
@@ -634,10 +648,10 @@ ability ComboOver
 
 ```
 cbsheet 2
-item Frag
+item frag.grenade
 
-from frag: release, thrown, blast            # what the frag mod's C++ says and publishes
-from frag: radius, push, break_radius, rubble_seconds
+from frag: thrown, blast                     # what the frag mod's C++ says and publishes
+from frag: radius, break_radius, rubble_seconds   # (release and push: words, written whole)
 
 inputs
     throw = use
@@ -659,17 +673,17 @@ ability Blast
     as item                                    # the grenade lying in the world, on every machine
     do
         emit frag.blast
-        break level within break_radius of item, speed push, gone after rubble_seconds
+        break level within break_radius of item, speed frag.push, gone after rubble_seconds
         for each b in bodies in Blast, in sight
-            push b away by momentum 6 kg * push * falloff(b), max 30 m/s
-            push b up by momentum 6 kg * 0.35 * push * falloff(b), max 12 m/s
+            push b away by momentum 6 kg * frag.push * falloff(b), max 30 m/s
+            push b up by momentum 6 kg * 0.35 * frag.push * falloff(b), max 12 m/s
 ```
 
 `b.distance` is how far b is from the query's middle (the item, here).
 
 ```
 cbsheet 2
-player Flight                                # every player's
+player flight.moves                          # every player's
 
 state of owner
     flight.on  bool                          # (written whole: `on` is a word)
@@ -712,7 +726,7 @@ ability Thrust
 
 ```
 cbsheet 2
-reactions Combat                             # combat/vfx/combat.cbsheet
+reactions combat                             # combat/vfx/combat.cbsheet
 
 from combat: hurt, killed
 
@@ -732,7 +746,7 @@ on combat.killed, seen by target only      flash rgba(0.6, 0, 0, 0.55) for 1.2 s
 | `action X key K` | `inputs`: `X = key K` |
 | `tag`, `status` (repeated in every brawl sheet) | the `common` file's `tags`, `statuses` |
 | `let` | `define`, `routine` |
-| `uses res://…`, `replace motion` | `extends NAME`, `replace ability` |
+| `uses res://…`, `replace motion` | `extends NAME` (a file of the same mod, by its name), `replace ability` |
 | `motion X on use` / bare `use` | `ability X` + `starts when use pressed` / `runs while use held` |
 | `on press X`, `pressed.X`, `held.X`, `using.KIND` | `X pressed`, `X held` |
 | `when C` / `while C` | `starts when C` / `runs while C` |
@@ -763,12 +777,12 @@ on combat.killed, seen by target only      flash rgba(0.6, 0, 0, 0.55) for 1.2 s
 
 | Sheets | Kind | What they need besides today's rules |
 |---|---|---|
-| gun, pistol, rifle | `item` (pistol and rifle `extends Gun`) | `start Reload` |
+| gun, pistol, rifle | `item` (pistol and rifle `extends gun`) | `start Reload` |
 | bat, sword | `item` | `wait until … or …` for their strike (the second block goes) |
 | fist, dash_strike, uppercut, slam, guard, telekinesis | `item` (brawl), with `common brawl` | dash strike as one ability (a query's miss as `else`); the telekinesis's `held` set, `on end`, `stop … until` |
 | frag, shell, cannon, boots, hook | `item` | none |
 | dash_moves, flight_moves | `player` | none |
-| reactions (the game's), brawl, cannon, combat, dash, deathmatch, flight, frag, grapple, grenade, gun, melee, pickup, sword, neon | `reactions` | the engine's events by their places' names (`impact`'s strength is its `value`) |
+| reactions (the game's), brawl, cannon, combat, dash, deathmatch, flight, frag, grapple, grenade, gun, melee, pickup, sword, neon | `reactions` | the engine's events by their places' names (`value`; the engine's `impact` has a `strength` too) |
 | uppercut_hud, dash_strike_hud, slam_hud, guard_hud, hud_brawl, pistol_hud | `hud` | `text … else …` |
 | the flight mod's names (in `reactions_flight` today) | `common flight` | none |
 
@@ -805,3 +819,7 @@ Choices made in writing this, any of which can go another way:
 11. **One, or none, is `?`** (`grabbed body?`), as Luau writes an optional type (`Part?`), and as an
     event's field already was; the nothing is `none` (Luau says `nil`: `none` reads right to whoever
     does not know Luau). A set is a plural type and is empty, never none.
+12. **The file's name says its mod** (M310: `item gun.pistol`, `player flight.moves`, `common brawl`):
+    a bare name is its mod's, and the game holds every mod's sheets at once, so the file must say which
+    without its host's help. An item's name is its kind (the name tests and HUDs use: `item gun.pistol in
+    hand`, `brawl.uppercut.Rise.ready`); `extends gun` finds the file named `gun` of the same mod.

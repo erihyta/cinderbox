@@ -1,0 +1,40 @@
+cbsheet 2
+item gun.pistol extends gun
+
+# Version 2 of server_mods/gun/client/prefabs/pistol.cbsheet (M310): it compiles to the same rules.
+from item: use2
+from combat: dead
+from mark: seconds
+
+tuning
+	capacity 12   damage 25 hp   mark.range 80 m   mark.seconds 1 s
+
+assets
+	muzzle_flash  effect muzzle_flash for 0.3 s
+	shot_sound    sound gunshot -5 dB, jitter 0.06, range 70 m
+	tracer        effect tracer for 0.06 s
+	scan_beam     effect scan_beam for 0.15 s
+	mark_sound    sound dry_click -4 dB, pitch 1.8, range 25 m
+	dry_sound     sound dry_click -8 dB, range 12 m
+	reload_sound  sound reload -10 dB, range 25 m
+	hit_surface   sound ricochet -16 dB, jitter 0.3, range 30 m   and   effect bullet_spark for 1 s
+	hit_player    sound body_hit -8 dB, jitter 0.15, range 40 m   and   effect hit_puff for 1 s
+	hit_marker    sound hit_marker -6 dB
+
+inputs
+	use2 = key MouseRight
+
+reactions
+	on item.use
+		at Muzzle, attached: muzzle_flash
+		at Muzzle: shot_sound
+	on item.reach                                     beam tracer between Muzzle and end_point
+	on item.use2
+		beam scan_beam between Muzzle and end_point
+		at Muzzle: mark_sound
+	predict item.use2 when use2 pressed and not reloading and not dead, cooldown mark.seconds
+	on item.use_failed                                at Muzzle: dry_sound
+	on item.reload                                    at Muzzle: reload_sound
+	on item.hit if value == 0                         at point: hit_surface
+	on item.hit if value > 0                          at point: hit_player
+	on item.hit if value > 0, seen by holder only     at holder/Head: hit_marker

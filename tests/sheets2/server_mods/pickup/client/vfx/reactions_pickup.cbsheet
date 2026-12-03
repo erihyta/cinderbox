@@ -1,0 +1,8 @@
+cbsheet 2
+reactions pickup
+
+# Version 2 of server_mods/pickup/client/vfx/reactions_pickup.cbsheet (M310): it compiles to the same rules.
+from pickup: hold
+
+while pickup.target and hold == 0    at local.pickup.target, attached: effect prompt
+while pickup.target and hold > 0     at local.pickup.target, attached: effect prompt_hold

@@ -2530,6 +2530,16 @@ bool SheetText( const String& path, String& text )
 	return true;
 }
 
+PackedStringArray SheetPaths()
+{
+	PackedStringArray out;
+	for ( const auto& [path, text] : SheetTexts() )
+	{
+		out.push_back( path );
+	}
+	return out;
+}
+
 Node* Build( const String& scene )
 {
 	std::shared_ptr<const item::Item> cooked;

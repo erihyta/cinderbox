@@ -925,6 +925,13 @@ private:
 		{
 			m_settings["trigger"] = "use";
 		}
+		else if ( how == "on" && w.size() >= 5 && w[3].text == "use" && ( w[4].text == "pressed" || w[4].text == "held" ) && cut == 5 )
+		{
+			// Version 2's "starts when use pressed" and "runs while use held", whatever the
+			// item's use: once a press, or on while it is held (a bare "on use" is the item's way).
+			m_settings["trigger"] = "use";
+			m_settings["use"] = w[4].text;
+		}
 		else if ( how == "on" && w.size() >= 5 && w[3].text == "press" && cut == 5 )
 		{
 			m_settings["trigger"] = "press";
@@ -1198,7 +1205,7 @@ private:
 			// (M296) A while motion's += and -= go on every tick, a rate: the line says "per second".
 			// Nothing else does (until M296 a while's += was per second without saying so).
 			std::string text = RestFrom( line, w[1] );
-			const bool whileMotion = m_settings.Get( "trigger", "" ).AsString() == "while";
+			const bool whileMotion = m_settings.Get( "trigger", "" ).AsString() == "while" || m_settings.Get( "use", "" ).AsString() == "held";
 			const bool rate = w[2].text == "+=" || w[2].text == "-=";
 			const bool says = w.size() >= 6 && w[w.size() - 2].text == "per" && w.back().text == "second";
 			if ( whileMotion && rate && says == false )
@@ -2593,9 +2600,9 @@ std::vector<Rule> ParseRules( const std::string& text, Strings& errors )
 	{
 		return {};
 	}
-	if ( SheetVersion( text ) != 1 )
+	if ( NotReadable( text ).empty() == false )
 	{
-		errors.push_back( "line 1: " + NotVersion1( text ) );
+		errors.push_back( "line 1: " + NotReadable( text ) );
 		return {};
 	}
 	Strings found;

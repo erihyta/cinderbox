@@ -542,14 +542,19 @@ std::vector<std::pair<int, std::string>> SheetProblems( const std::string& text,
 		out.push_back( { line, Trimmed( colon != std::string::npos ? error.substr( colon + 1 ) : error ) } );
 	}
 	const Names names = given.known ? WithSheet( given, text ) : given;
-	// What a used sheet's rules get wrong is said at the uses line.
+	// What a used sheet's rules get wrong is said at the uses line; a version 2 sheet's
+	// extended file's and its mod's common file's, at its kind line (its second).
 	int usesLine = 0;
 	{
+		const bool version2 = SheetVersion( text ) == 2;
 		std::istringstream lines( text );
 		std::string line;
+		int code = 0;
 		for ( int n = 1; std::getline( lines, line ) && usesLine == 0; ++n )
 		{
-			usesLine = Trimmed( line ).rfind( "uses ", 0 ) == 0 ? n : 0;
+			const std::string trimmed = Trimmed( line );
+			code += trimmed.empty() || trimmed[0] == '#' ? 0 : 1;
+			usesLine = version2 ? ( code == 2 ? n : 0 ) : trimmed.rfind( "uses ", 0 ) == 0 ? n : 0;
 		}
 	}
 	std::vector<std::pair<int, std::string>> found;
@@ -592,7 +597,11 @@ std::vector<std::pair<int, std::string>> SheetProblems( const std::string& text,
 	}
 	for ( auto& [line, why] : found )
 	{
-		if ( line >= kFromUsed )
+		if ( line >= kFromCommon )
+		{
+			out.push_back( { usesLine > 0 ? usesLine : 1, "in its mod's common file, line " + std::to_string( line - kFromCommon ) + ": " + why } );
+		}
+		else if ( line >= kFromUsed )
 		{
 			out.push_back( { usesLine > 0 ? usesLine : 1, "in the sheet it uses, line " + std::to_string( line - kFromUsed ) + ": " + why } );
 		}

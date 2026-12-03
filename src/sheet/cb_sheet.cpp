@@ -81,7 +81,8 @@ void MotionMistakes( const std::filesystem::path& project, const std::string& pa
 			continue;
 		}
 		auto read = [&project]( const std::string& one, std::string& out ) { return Read( ( project / one ).string(), out ); };
-		if ( cb::sheet::MotionsFromParts( owner, read, text, why ) == false )
+		auto list = [&project]() { return cb::sheet::SheetsInFolder( project.string() ); };
+		if ( cb::sheet::MotionsFromParts( owner, read, text, why, list ) == false )
 		{
 			const std::string own = path + " line ";
 			errors.push_back( why.rfind( own, 0 ) == 0 ? "line " + why.substr( own.size() )
@@ -167,9 +168,16 @@ int main( int argc, char** argv )
 			{
 				project = project.parent_path();
 			}
+			// (With none above it, its own folder: never a whole drive's sheets.)
+			if ( fs::exists( project / "project.godot" ) == false )
+			{
+				project = fs::absolute( fs::path( file ) ).parent_path();
+			}
 			cb::sheet::SetSheetLoader( [project]( const std::string& path, std::string& out ) {
-				return path.rfind( "res://", 0 ) == 0 && Read( ( project / path.substr( 6 ) ).string(), out );
+				return path.rfind( "res://", 0 ) == 0 && Read( ( project / path.substr( 6 ) ).string(), out, true );
 			} );
+			// A version 2 sheet's extends and common file: among the project's sheets.
+			cb::sheet::SetSheetLister( [project]() { return cb::sheet::SheetsInFolder( project.string() ); } );
 		}
 		if ( command == "check" )
 		{

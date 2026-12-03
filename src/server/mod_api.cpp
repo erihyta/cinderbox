@@ -62,16 +62,26 @@ void Declarations::DeclareSheets( const std::vector<std::pair<std::string, std::
 		}
 		return false;
 	} );
+	// A version 2 sheet's extends and its mod's common file: among them, by their kind lines.
+	sheet::SetSheetLister( [&sheets]() {
+		sheet::Strings out;
+		for ( const auto& one : sheets )
+		{
+			out.push_back( "res://" + one.first );
+		}
+		return out;
+	} );
 	for ( const auto& [path, text] : sheets )
 	{
 		DeclareSheet( path, text );
 	}
 	sheet::SetSheetLoader( nullptr );
+	sheet::SetSheetLister( nullptr );
 }
 
 void Declarations::DeclareSheet( const std::string& path, const std::string& text )
 {
-	if ( const std::string why = sheet::NotVersion1( text ); why.empty() == false )
+	if ( const std::string why = sheet::NotReadable( text ); why.empty() == false )
 	{
 		m_errors.push_back( m_mod + ": " + path + ": " + why );
 		return;

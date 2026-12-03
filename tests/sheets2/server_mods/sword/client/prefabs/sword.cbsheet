@@ -1,0 +1,54 @@
+cbsheet 2
+item sword.blade
+
+# Version 2 of server_mods/sword/client/prefabs/sword.cbsheet (M310): it compiles to the same rules.
+# Its strike waits for the clip's marker, or goes on without it (version 1 wrote the strike twice).
+from pickup: hold_seconds
+
+tuning
+	hold_seconds 0.5 s
+
+inputs
+	use2 = key MouseRight
+
+events
+	event swing
+	event strike
+	event done
+	event hit(target: entity)
+	event sword.blocked
+	event parried
+
+tags      attack, block
+statuses  stunned
+
+ability Swing
+	starts when use pressed
+	tags attack
+	blocked by tag block, status stunned
+	cooldown 0.4 s
+	do
+		emit swing
+		wait until strike or 0.5 s
+		for each p in entities in box across 1.2 m up 1.6 m ahead 2.4 m, at up 1 m ahead 1.3 m, turned to aim, max 2
+			emit hit(p)
+			push p along facing by 6 m/s
+		wait until done or 1 s
+
+ability Block
+	runs while use2 held
+	tags block
+	blocked by tag attack, status stunned
+	every tick
+		movement walk 2 m/s, sprint 2 m/s, jump 0 m/s
+
+ability Reeling
+	runs while stunned
+	as carrier
+	every tick
+		movement walk 1 m/s, sprint 1 m/s, jump 0 m/s
+
+reactions
+	on hit              call Model/Sparks restart
+	on sword.blocked    call Model/Sparks restart
+	on parried          call Model/Sparks restart

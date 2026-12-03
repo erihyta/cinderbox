@@ -1,0 +1,10 @@
+cbsheet 2
+reactions deathmatch
+
+# Version 2 of server_mods/deathmatch/client/vfx/reactions_deathmatch.cbsheet (M310): it compiles to the same rules.
+from deathmatch: round_end
+from game: round_start
+
+on round_end                        at point: sound round_end -4 dB
+on round_end, seen by actor only    at point: flash rgba(1, 0.85, 0.3, 0.35) for 1 s
+on round_start                      at point: sound round_start -6 dB

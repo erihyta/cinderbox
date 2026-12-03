@@ -1,0 +1,27 @@
+cbsheet 2
+common brawl
+
+# What every brawl file shares (M310: the tests' own; M312 makes it the mod's).
+
+state of owner
+	combo       int
+	combo_left  timer
+
+events
+	event fist.strike
+	event fist.ready
+	event jab.hit(target: player)
+	event finisher.hit(target: player)
+	event guard.up
+	event slam.started
+	event slam.landed
+	event slam.hit(target: player)
+	event dash_strike.started
+	event dash_strike.hit(target: player)
+	event uppercut.started
+	event uppercut.hit(target: player)
+	event tk.pulled(target: player)
+	event tk.struck(target: player)
+
+tags      attack, punch, guard
+statuses  pulled

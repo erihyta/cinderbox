@@ -1,0 +1,8 @@
+cbsheet 2
+reactions grapple
+
+# Version 2 of server_mods/grapple/client/vfx/reactions_grapple.cbsheet (M310): it compiles to the same rules.
+from grapple: fired, hooked
+
+on fired      at actor/Hip: sound prop_spawn -10 dB, pitch 2, jitter 0.1, range 30 m
+on hooked     at point: effect land for 2 s

@@ -1,0 +1,7 @@
+cbsheet 2
+hud brawl.hud_brawl
+
+# Version 2 of server_mods/brawl/client/ui/hud_brawl.cbsheet (M310): it compiles to the same rules.
+control Combo
+	show if combo > 0
+	text "COMBO {combo}"

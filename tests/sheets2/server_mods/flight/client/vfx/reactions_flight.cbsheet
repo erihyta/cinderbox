@@ -1,0 +1,13 @@
+cbsheet 2
+reactions flight
+
+# Version 2 of server_mods/flight/client/vfx/reactions_flight.cbsheet (M310): it compiles to the same rules.
+on started
+	at point
+		sound prop_spawn -12 dB, pitch 0.7, range 30 m
+		effect jump for 2 s
+on stopped                at point: sound prop_destroy -14 dB, pitch 0.8, range 30 m
+on thrust, cooldown 0.2 s
+	at point
+		sound jump -12 dB, pitch 0.6, range 30 m
+		effect land for 2 s

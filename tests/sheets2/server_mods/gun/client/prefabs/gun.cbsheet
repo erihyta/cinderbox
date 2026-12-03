@@ -1,0 +1,49 @@
+cbsheet 2
+item gun
+
+# Version 2 of server_mods/gun/client/prefabs/gun.cbsheet (M310): it compiles to the same rules.
+# Every gun's trigger, its rounds and its reload; a gun's sheet extends this one.
+from item: use, use_failed, reach, hit
+
+tuning
+	capacity 10   fire_seconds 0.2 s   damage 10 hp   kill_push 6 m/s   prop_push 4 m/s
+	range 80 m   reload_seconds 1.5 s
+
+state
+	rounds       int = capacity
+	magazine     int = capacity
+	reloading    bool
+	reload_left  timer
+
+inputs
+	reload = key R
+
+ability Fire
+	starts when use pressed and rounds > 0 and not reloading
+	cooldown fire_seconds
+	do
+		rounds -= 1
+		emit item.use
+
+ability Dry
+	starts when use pressed and rounds <= 0 and not reloading
+	cooldown fire_seconds
+	do
+		reloading = true
+		reload_left = reload_seconds
+		emit item.use_failed
+		emit item.reload
+
+ability Reload
+	starts when reload pressed and not reloading and rounds < magazine
+	do
+		reloading = true
+		reload_left = reload_seconds
+		emit item.reload
+
+ability Reloaded                            # a timer: it ran in the holster too
+	starts when reloading and reload_left <= 0
+	as carrier
+	do
+		reloading = false
+		rounds = magazine
