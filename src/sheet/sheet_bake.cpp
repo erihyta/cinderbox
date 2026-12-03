@@ -597,8 +597,10 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 			return fail( "on use is for an item's sheet (a motion set's motions are everyone's)" );
 		}
 		// An item used while its key is held (use: a press, and while held) is in use while it is held:
-		// its use motions are on for as long, as a use made of nodes is.
-		if ( use == kItemUseHold )
+		// its use motions are on for as long, as a use made of nodes is. Version 2 says which:
+		// once a press (use pressed), or while it is held (use held), whatever the item's use.
+		const std::string says = p.Get( "use", "" ).AsString();
+		if ( says == "held" || ( says.empty() && use == kItemUseHold ) )
 		{
 			text += "when\twhile\n";
 			conditions.push_back( "using." + kind );

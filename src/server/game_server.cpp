@@ -130,7 +130,15 @@ bool GameServer::Start( const ServerOptions& options )
 				}
 				return false;
 			};
-			ok = sheet::MotionsFromParts( owner, read, set.text, setError );
+			auto list = [&sheets]() {
+				sheet::Strings out;
+				for ( const auto& one : sheets )
+				{
+					out.push_back( one.first );
+				}
+				return out;
+			};
+			ok = sheet::MotionsFromParts( owner, read, set.text, setError, list );
 		}
 		if ( ok == false )
 		{

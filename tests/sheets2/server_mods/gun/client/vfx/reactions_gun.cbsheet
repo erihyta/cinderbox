@@ -1,0 +1,7 @@
+cbsheet 2
+reactions gun
+
+# Version 2 of server_mods/gun/client/vfx/reactions_gun.cbsheet (M310): it compiles to the same rules.
+from mark: found
+
+on mark.found     at target, attached: effect mark_zone for 3 s

@@ -1,0 +1,9 @@
+cbsheet 2
+hud brawl.slam_hud
+
+# Version 2 of server_mods/brawl/client/ui/slam_hud.cbsheet (M310): it compiles to the same rules.
+control Line
+	text "[{key:slot4}]  GROUND SLAM  READY" if brawl.slam.Slam.ready
+		else "[{key:slot4}]  GROUND SLAM  {brawl.slam.Slam.cooldown}s"
+	bind modulate:r to 1 - 0.45 * brawl.slam.Slam.ready
+	bind modulate:b to 1 - 0.45 * brawl.slam.Slam.ready

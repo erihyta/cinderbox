@@ -202,7 +202,13 @@ const char* const kSheetWords[] = { "on", "while", "predict", "use", "show", "te
 								// (M292's)
 								"sight",
 								// (M296's)
-								"tag", "attached", "steer", "strength", "speed", "down", "per", "second" };
+								"tag", "attached", "steer", "strength", "speed", "down", "per", "second",
+								// (version 2's: docs/sheets2.md)
+								"common", "reactions", "extends", "tuning", "assets", "state", "inputs", "events", "statuses", "define",
+								"routine", "ability", "starts", "runs", "do", "tick", "each", "in", "pressed", "ends", "charges", "group",
+								"push", "movement", "lives", "marking", "give", "gone", "seen", "effect", "between", "control", "true",
+								"false", "by", "accel", "horizontal", "vertical", "aim", "across", "entities", "end_point", "camera",
+								"start", "stop", "with", "released", "else" };
 
 } // namespace
 
@@ -247,14 +253,8 @@ PackedStringArray Completions( const String& prefix )
 
 std::set<std::string> SheetNames( const String& text )
 {
-	std::set<std::string> out;
 	CharString utf8 = text.utf8();
-	sheet::Strings ignored;
-	for ( const sheet::Declaration& d : sheet::ReadDeclarations( std::string( utf8.get_data(), size_t( utf8.length() ) ), ignored ) )
-	{
-		out.insert( d.name );
-	}
-	return out;
+	return sheet::DeclaredNames( std::string( utf8.get_data(), size_t( utf8.length() ) ) );
 }
 
 String WordKind( const String& word, const std::set<std::string>* own )

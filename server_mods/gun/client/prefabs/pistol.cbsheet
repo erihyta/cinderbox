@@ -37,7 +37,7 @@ react on item.use2
 
 # PredictScan: the mark mod's scan (its use2), still the server's with a guess here, as often as
 # the mark mod allows one
-predict use2 as item.use2 if !hand.gun.reloading and !combat.dead
+predict use2 as item.use2 if not hand.gun.reloading and not combat.dead
 	cooldown mark.seconds
 
 # DrySound

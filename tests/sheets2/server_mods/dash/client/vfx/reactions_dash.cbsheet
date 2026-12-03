@@ -1,0 +1,14 @@
+cbsheet 2
+reactions dash
+
+# Version 2 of server_mods/dash/client/vfx/reactions_dash.cbsheet (M310): it compiles to the same rules.
+from dash: started, double_jump
+
+on started
+	at point
+		sound prop_spawn -10 dB, pitch 1.6, jitter 0.1, range 30 m
+		effect land for 2 s
+on double_jump
+	at point
+		sound jump -12 dB, pitch 1.4, range 25 m
+		effect jump for 2 s

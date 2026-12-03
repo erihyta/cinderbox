@@ -332,12 +332,30 @@ void UseSimulationMoveParameters()
 }
 
 bool MotionsFromParts( const OwnerParts& owner, const std::function<bool( const std::string& path, std::string& text )>& read, std::string& text,
-					   std::string& error )
+					   std::string& error, const std::function<Strings()>& list )
 {
 	UseSimulationMoveParameters();
-	// "uses res://...": among the item's sheets, by their paths in it.
+	// "uses res://...": among the item's sheets, by their paths in it. A version 2 sheet's
+	// extends and common file: among `list`.
 	const SheetLoader before = TheSheetLoader();
+	const SheetLister listed = TheSheetLister();
 	SetSheetLoader( [&read]( const std::string& path, std::string& out ) { return read( path.rfind( "res://", 0 ) == 0 ? path.substr( 6 ) : path, out ); } );
+	SetSheetLister( [&list]() {
+		Strings out;
+		for ( const std::string& one : list ? list() : Strings() )
+		{
+			out.push_back( one.rfind( "res://", 0 ) == 0 ? one : "res://" + one );
+		}
+		return out;
+	} );
+	struct Restore
+	{
+		SheetLister lister;
+		~Restore()
+		{
+			SetSheetLister( lister );
+		}
+	} restore{ listed };
 	std::vector<std::string> texts;
 	for ( const OwnerParts::Sheet& sheet : owner.sheets )
 	{

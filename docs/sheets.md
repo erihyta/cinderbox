@@ -6,8 +6,9 @@ simulation runs: every machine (the server, every client) runs the same lines on
 what a player does to bodies is predicted on their own screen and rolled back like movement. Its
 **reactions, predictions and HUD lines** are the viewer's: sounds, effects, a guess of what the
 server will say, a label. A mod's C++ keeps only what the server alone should decide (damage,
-score, rounds). This page is the reference: **everything on it is built**; what is planned is listed
-[at the end](#planned), and where the language goes next is [step6-plan.md](step6-plan.md).
+score, rounds). This page is the reference for version 1: **everything on it is built**; what is
+planned is listed [at the end](#planned). **Version 2** ([sheets2.md](sheets2.md), `cbsheet 2`) is read
+too, wherever a sheet is, into the same rules; every shipped sheet moves to it in step 6c.
 
 ```
 a .cbsheet sheet ──the server compiles it──> the motions ──> every simulation runs them (server and clients)

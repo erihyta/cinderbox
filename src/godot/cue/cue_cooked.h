@@ -8,6 +8,7 @@
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/variant/array.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
 #include <godot_cpp/variant/string.hpp>
 
@@ -21,6 +22,8 @@ namespace cb::gd::cooked_looks
 godot::Ref<godot::AudioStream> Sound( const godot::String& path );
 // A sheet's text from the items, by its path. False: none.
 bool SheetText( const godot::String& path, godot::String& text );
+// The paths of the items' sheets: what a version 2 sheet finds what it extends among.
+godot::PackedStringArray SheetPaths();
 // The nodes of a scene's complete cooked look (null: none: its scene is loaded as before).
 godot::Node* Build( const godot::String& scene );
 // An item's scene (a copy: the editor's, unsaved edits and all) cooked in memory and drawn as the game

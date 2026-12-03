@@ -1,0 +1,44 @@
+cbsheet 2
+item melee.bat
+
+# Version 2 of server_mods/melee/client/prefabs/bat.cbsheet (M310): it compiles to the same rules.
+# Its strike waits for the clip's marker, or goes on without it (version 1 wrote the strike twice).
+from pickup: hold_seconds
+
+tuning
+	hold_seconds 0.5 s
+
+state
+	hot_left  timer shared
+
+events
+	event swing
+	event strike
+	event done
+	event hit(target: entity)
+
+define arc = entities in box across 1.4 m up 1.4 m ahead 1.9 m, at up 1 m ahead 1.05 m, turned to aim, players first, max 2
+
+ability Swing
+	starts when use pressed
+	cooldown 0.3 s
+	do
+		emit swing
+		wait until strike or 0.6 s
+		for each p in arc
+			emit hit(p)
+			if p is player
+				hot_left = 2 s
+				push p along facing by 2 m/s
+			else
+				push p along facing by 7 m/s
+		wait until done or 1.3 s
+
+reactions
+	while hot_left > 0
+		set Model/Barrel:surface_material_override/0:emission_energy_multiplier to 4.0
+	on swing
+		play AnimationPlayer slash
+		after 0.14 s
+			call Model/Sparks restart
+	on hit     call Model/Sparks restart

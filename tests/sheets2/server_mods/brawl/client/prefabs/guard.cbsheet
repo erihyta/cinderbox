@@ -1,0 +1,10 @@
+cbsheet 2
+item brawl.guard
+
+# Version 2 of server_mods/brawl/client/prefabs/guard.cbsheet (M310): it compiles to the same rules.
+ability Use
+	runs while use held
+	tags guard
+	every tick
+		emit guard.up
+		movement jump 0 m/s, sprint 1.5 m/s, walk 1.5 m/s

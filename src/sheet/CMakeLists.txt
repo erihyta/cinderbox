@@ -14,6 +14,7 @@ add_library(cb_sheet STATIC
 	sheet_text.cpp
 	sheet_tree.cpp
 	sheet_v1.cpp
+	sheet_v2.cpp
 	sheet_value.cpp
 )
 target_include_directories(cb_sheet PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")

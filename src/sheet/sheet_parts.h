@@ -109,7 +109,9 @@ void UseSimulationMoveParameters();
 
 // An owner's motions file (sim/motions.h: what the server sends every simulation), compiled from its
 // sheets, which `read` gives by their paths in the item, and their recorded parts. False with error.
+// `list` gives the paths of the item's sheets, among which a version 2 sheet finds what it
+// extends and its mod's common file (none: neither is found).
 bool MotionsFromParts( const OwnerParts& owner, const std::function<bool( const std::string& path, std::string& text )>& read, std::string& text,
-					   std::string& error );
+					   std::string& error, const std::function<Strings()>& list = nullptr );
 
 } // namespace cb::sheet

@@ -1,0 +1,10 @@
+cbsheet 2
+reactions example_neon
+
+# Version 2 of mods_src/example_neon/vfx/reactions_neon.cbsheet (M310): it compiles to the same rules.
+on landed if actor is player, seen by actor only
+	at point, up 0.1 m
+		sound neon_blip -14 dB, jitter 0.25
+		effect prop_spawn for 2 s
+on destroying if actor is heavy_crate                       at point: effect prop_spawn for 3 s
+on spawned if actor is prop, seen by actor only, cooldown 0.4 s     at point: flash rgba(1, 0.2, 0.8, 0.12) for 0.12 s

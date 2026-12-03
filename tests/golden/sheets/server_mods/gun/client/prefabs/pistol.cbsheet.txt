@@ -147,7 +147,7 @@ rule CbPrediction line 40 head 0 prediction
   action: text "use2"
   cue: text "item.use2"
   conditions: texts
-    - "!hand.gun.reloading and !combat.dead"
+    - "not hand.gun.reloading and not combat.dead"
   cooldown: float 1
 rule CbReaction line 47 head 44
   when: int 0

@@ -1,6 +1,7 @@
 #include "sheet_tree.h"
 
 #include "sheet_text.h"
+#include "sheet_v2.h"
 
 #include <algorithm>
 #include <functional>
@@ -448,7 +449,16 @@ bool IsDeclaration( const std::string& verb )
 
 std::string Source::Mistake( int line, const std::string& why ) const
 {
+	if ( line >= kFromCommon )
+	{
+		return "line " + Number( commonLine ) + ": in " + common + " line " + Number( line - kFromCommon ) + ": " + why;
+	}
 	return line >= kFromUsed ? "line " + Number( usesLine ) + ": in " + used + " line " + Number( line - kFromUsed ) + ": " + why : "line " + Number( line ) + ": " + why;
+}
+
+int Source::Own( int line ) const
+{
+	return line >= kFromCommon ? commonLine : line >= kFromUsed ? usesLine : line;
 }
 
 Source Compose( const std::string& text, Strings& errors )
@@ -593,7 +603,7 @@ std::vector<Declaration> DeclarationsOf( const Source& source, Strings& errors )
 				   NameStart( name[0] );
 		};
 		Declaration d;
-		d.line = number >= kFromUsed ? source.usesLine : number;
+		d.line = source.Own( number );
 		bool ok = w.size() >= 2 && nameOk( w[1].text );
 		if ( ok )
 		{
@@ -723,7 +733,8 @@ std::string Node::Verb() const
 Tree ReadTree( const std::string& text, Strings& errors )
 {
 	Tree tree;
-	tree.source = Compose( text, errors );
+	// A version 2 sheet is read into the same lines, in version 1's spelling: one lowering.
+	tree.source = SheetVersion( text ) == 2 ? ReadVersion2( text, errors ) : Compose( text, errors );
 	const Source& source = tree.source;
 	for ( const Declaration& d : DeclarationsOf( source, errors ) )
 	{

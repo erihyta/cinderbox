@@ -38,14 +38,20 @@ std::string CodeOf( const std::string& line );
 std::vector<std::string> LinesOf( const std::string& text );
 
 // A sheet's lines with what it uses composed in (M289), each with its number: this sheet's (from 1),
-// or kFromUsed + the used sheet's. The version line and the uses line are not among them.
+// or kFromUsed + the used sheet's. The version line and the uses line are not among them. A version
+// 2 sheet's are the lowering's lines (sheet_v2.h): what it extends is the used sheet, and its
+// mod's common file's lines are kFromCommon + N.
 struct Source
 {
 	std::vector<std::pair<std::string, int>> lines;
 	std::string used; // the sheet it uses ("": none)
 	int usesLine = 0;
+	std::string common; // (version 2) its mod's common file ("": none)
+	int commonLine = 0;
 	// "line N: why" for one of its lines (a used sheet's: "line USES: in PATH line N: why").
 	std::string Mistake( int line, const std::string& why ) const;
+	// The line of this sheet a line is said at: its own, or the uses (common) line.
+	int Own( int line ) const;
 };
 Source Compose( const std::string& text, Strings& errors );
 

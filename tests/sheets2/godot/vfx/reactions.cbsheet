@@ -1,0 +1,24 @@
+cbsheet 2
+reactions game
+
+# Version 2 of godot/vfx/reactions.cbsheet (M310): it compiles to the same rules.
+on spawned if actor is prop, cooldown 0.05 s
+	at point
+		sound prop_spawn -8 dB, jitter 0.15, range 40 m
+		effect prop_spawn for 3 s
+on destroying if actor is prop, cooldown 0.08 s
+	at point
+		sound prop_destroy -12 dB, jitter 0.2, range 35 m
+		effect prop_destroy for 3 s
+on jumped if actor is player
+	at point
+		sound jump -14 dB, jitter 0.1, range 25 m
+		effect jump for 2 s
+on landed if actor is player
+	at point
+		sound land -10 dB, jitter 0.12, range 30 m
+		effect land for 2 s
+on spawned if actor is bouncy_ball                   at actor, attached: effect bouncy_trail for 25 s
+on footstep if actor is player                       at point: sound footstep -20 dB, jitter 0.18, range 18 m
+on impact if strength >= 2.5, cooldown 0.03 s        at point: sound impact -18 dB, jitter 0.25, range 30 m
+on impact if strength >= 8.0, cooldown 0.1 s         at point: effect prop_destroy for 1.5 s

@@ -1,0 +1,14 @@
+cbsheet 2
+reactions cannon
+
+# Version 2 of server_mods/cannon/client/vfx/reactions_cannon.cbsheet (M310): it compiles to the same rules.
+from cannon: fired, ball.smash
+
+on fired
+	at point
+		sound impact 4 dB, pitch 0.45, jitter 0.05, range 60 m
+		shake 0.12 for 0.2 s
+on ball.smash
+	at point
+		sound prop_destroy 2 dB, pitch 0.7, jitter 0.1, range 70 m
+		effect dust for 2.5 s

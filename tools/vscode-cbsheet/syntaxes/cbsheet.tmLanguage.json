@@ -43,7 +43,7 @@
 		},
 		"block": {
 			"comment": "A block's first word, at the start of a line: what it is, and its name.",
-			"match": "^(replace\\s+)?(motion|react|hud|predict|use|show|text|bind)\\b(\\s+[A-Z][A-Za-z0-9_]*)?",
+			"match": "^\\s*(replace\\s+)?(motion|react|hud|predict|use|show|text|bind|ability|control|on|while)\\b(\\s+[A-Z][A-Za-z0-9_]*)?",
 			"captures": {
 				"1": {
 					"name": "keyword.other.cbsheet"
@@ -57,11 +57,11 @@
 			}
 		},
 		"declaration": {
-			"match": "^(field|event|action|param|status|tag|let|uses|cbsheet)\\b",
+			"match": "^\\s*(field|event|action|param|status|tag|let|uses|cbsheet|item|player|common|reactions|extends|from|tuning|assets|state|inputs|events|tags|statuses|define|routine)\\b",
 			"name": "storage.modifier.cbsheet"
 		},
 		"keyword": {
-			"match": "\\b(on|while|when|if|else|wait|for|within|or|every|timeout|lasts|cooldown|until|uses|refill|ground|tags|blocked|by|cancels|shared|release|tap|hold|press|item|holder|carrier|owner|change|emit|value|end|apply|find|grab|cast|range|speed|holds|level|bodies|players|first|self|max|turned|look|facing|move|up|world|to|away|toward|at|hit|target|along|turn|impulse|force|kind|velocity|momentum|acceleration|top|ramp|react|link|length|reel|alone|launch|new|carried|lift|ahead|seconds|from|follow|over|break|radius|remove|throw|marks|replace|nothing|vertical|horizontal|all|sphere|box|capsule|ray|as|actor|me|local|create|sound|volume|pitch|jitter|bus|play|set|call|shake|flash|life|chance|after|server|only|known|of|is|active|ready|remaining|timer|int|float|bool|private|key|everyone|hud|text|bind|scene|beam|point|here|attached|steer|strength|down|per|second)\\b",
+			"match": "\\b(on|while|when|if|else|wait|for|within|or|every|timeout|lasts|cooldown|until|uses|refill|ground|tags|blocked|by|cancels|shared|release|tap|hold|press|item|holder|carrier|owner|change|emit|value|end|apply|find|grab|cast|range|speed|holds|level|bodies|players|first|self|max|turned|look|facing|move|up|world|to|away|toward|at|hit|target|along|turn|impulse|force|kind|velocity|momentum|acceleration|top|ramp|react|link|length|reel|alone|launch|new|carried|lift|ahead|seconds|from|follow|over|break|radius|remove|throw|marks|replace|nothing|vertical|horizontal|all|sphere|box|capsule|ray|as|actor|me|local|create|sound|volume|pitch|jitter|bus|play|set|call|shake|flash|life|chance|after|server|only|known|of|is|active|ready|remaining|timer|int|float|bool|private|key|everyone|hud|text|bind|scene|beam|point|here|attached|steer|strength|down|per|second|starts|runs|do|tick|each|in|pressed|released|ends|charges|group|push|movement|lives|marking|give|gone|seen|effect|between|accel|aim|across|entities|end_point|camera|start|stop|with|let)\\b",
 			"name": "keyword.control.cbsheet"
 		},
 		"logic": {
@@ -69,7 +69,7 @@
 			"name": "keyword.operator.logical.cbsheet"
 		},
 		"number": {
-			"match": "(?<![A-Za-z_.])-?[0-9]+(\\.[0-9]+)?(\\s*(s|m|m/s|deg)\\b)?",
+			"match": "(?<![A-Za-z_.])-?[0-9]+(\\.[0-9]+)?(\\s*(kg·m/s|m/s²|m/s|°/s|deg|kg|dB|hp|°|m|s)(?![A-Za-z0-9_]))?",
 			"name": "constant.numeric.cbsheet"
 		},
 		"name": {
