@@ -1,22 +1,22 @@
-rule CbFieldBinding line 5 head 0
+rule CbFieldBinding line 7 head 0
   conditions: texts
-    - "not using.brawl.guard"
-  hides: bool false
-  text_format: text "[{key:slot5}]  GUARD (hold)"
-  target: text "Line"
-rule CbFieldBinding line 6 head 0
-  conditions: texts
-    - "using.brawl.guard"
+    - "motion.brawl.guard.Guard"
   hides: bool false
   text_format: text "GUARDING"
   target: text "Line"
 rule CbFieldBinding line 7 head 0
+  conditions: texts
+    - "not motion.brawl.guard.Guard"
+  hides: bool false
+  text_format: text "[{key:slot5}]  GUARD (hold)"
+  target: text "Line"
+rule CbFieldBinding line 9 head 0
   hides: bool false
   property: text "modulate:r"
-  field: text "1 - 0.45 * using.brawl.guard"
+  field: text "1 - 0.45 * motion.brawl.guard.Guard"
   target: text "Line"
-rule CbFieldBinding line 8 head 0
+rule CbFieldBinding line 10 head 0
   hides: bool false
   property: text "modulate:b"
-  field: text "1 - 0.45 * using.brawl.guard"
+  field: text "1 - 0.45 * motion.brawl.guard.Guard"
   target: text "Line"

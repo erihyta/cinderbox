@@ -1806,8 +1806,7 @@ void TestSheetsGolden()
 	for ( fs::recursive_directory_iterator it( root, fs::directory_options::skip_permission_denied, error ), end; it != end; it.increment( error ) )
 	{
 		const std::string name = it->path().filename().string();
-		// (tests/sheets2: version 2's copies of the shipped sheets, TestSheetsVersion2's.)
-		if ( it->is_directory() && ( name.empty() || name[0] == '.' || name == "bin" || name == "build" || name == "_deps" || name == "sheets2" ) )
+		if ( it->is_directory() && ( name.empty() || name[0] == '.' || name == "bin" || name == "build" || name == "_deps" ) )
 		{
 			it.disable_recursion_pending();
 			continue;
@@ -1826,13 +1825,21 @@ void TestSheetsGolden()
 		std::ifstream in( root / relative, std::ios::binary );
 		std::stringstream text;
 		text << in.rdbuf();
-		// ("uses res://...": the project's, the folder above with a project.godot.)
+		// (The SDK's starters name MODNAME, which a new mod's name replaces.)
+		std::string sheetText = text.str();
+		for ( size_t at = 0; relative.rfind( "sdk/starters/", 0 ) == 0 && ( at = sheetText.find( "MODNAME", at ) ) != std::string::npos; )
+		{
+			sheetText.replace( at, 7, "demo" );
+		}
+		// (Its extends and common file: among the project's sheets, the folder above with a project.godot.)
 		{
 			fs::path project = ( root / relative ).parent_path();
 			while ( project.has_parent_path() && project != project.parent_path() && fs::exists( project / "project.godot" ) == false )
 			{
 				project = project.parent_path();
 			}
+			// (With none above it, its own folder: never a whole drive's sheets.)
+			project = fs::exists( project / "project.godot" ) ? project : ( root / relative ).parent_path();
 			sheet::SetSheetLoader( [project]( const std::string& path, std::string& out ) {
 				std::ifstream used( project / path.substr( path.rfind( "res://", 0 ) == 0 ? 6 : 0 ), std::ios::binary );
 				std::stringstream all;
@@ -1840,9 +1847,10 @@ void TestSheetsGolden()
 				out = all.str();
 				return used.good() || out.empty() == false;
 			} );
+			sheet::SetSheetLister( [project]() { return sheet::SheetsInFolder( project.string() ); } );
 		}
 		sheet::Strings errors;
-		const std::vector<sheet::Rule> rules = sheet::ParseRules( text.str(), errors );
+		const std::vector<sheet::Rule> rules = sheet::ParseRules( sheetText, errors );
 		const std::string dump = sheet::Dump( rules, errors );
 		const fs::path golden = root / "tests" / "golden" / "sheets" / ( relative + ".txt" );
 		if ( update )
@@ -1875,6 +1883,8 @@ void TestSheetsGolden()
 		}
 		++same;
 	}
+	sheet::SetSheetLister( nullptr );
+	sheet::SetSheetLoader( nullptr );
 	std::printf( "    %zu sheets: %d as their golden files say, %d differ, %d without one%s\n", sheets.size(), same, differ, missing,
 				 update ? " (golden files written)" : "" );
 	CHECK( sheets.size() >= 40 && differ == 0 && missing == 0 );
@@ -1918,7 +1928,8 @@ void TestMotionsGolden()
 			sheet::OwnerParts owner;
 			read( it->path(), partsText );
 			auto sheetOf = [&]( const std::string& path, std::string& out ) { return read( client / path, out ); };
-			if ( sheet::ReadParts( partsText, owner, why ) == false || sheet::MotionsFromParts( owner, sheetOf, text, why ) == false )
+			auto list = [&client]() { return sheet::SheetsInFolder( client.string() ); };
+			if ( sheet::ReadParts( partsText, owner, why ) == false || sheet::MotionsFromParts( owner, sheetOf, text, why, list ) == false )
 			{
 				std::printf( "    %s: %s\n", name.c_str(), why.c_str() );
 				++failed;
@@ -1958,10 +1969,10 @@ void TestMotionsGolden()
 	CHECK( owners >= 16 && differ == 0 && missing == 0 && failed == 0 );
 }
 
-// Version 1 of the sheets (M285: sheet_v1.h): every shipped sheet is version 1, in the one style,
-// and compiles with no mistake (M293: read as a tree, sheet_tree.h); version 0 is not read; and the
-// mistakes say their line.
-void TestSheetsVersion1()
+// Every sheet that ships is version 2 (docs/sheets.md), in the one style (cb_sheet fmt), and
+// compiles with no mistake, with what it extends and its mod's common file; a sheet of version 0 or
+// 1 is not read.
+void TestSheetsShipped()
 {
 	namespace fs = std::filesystem;
 	const fs::path root = CB_SOURCE_DIR;
@@ -1971,53 +1982,45 @@ void TestSheetsVersion1()
 		text << in.rdbuf();
 		return text.str();
 	};
-	int sheets = 0, version1 = 0, version2 = 0, styled = 0, clean = 0;
+	int sheets = 0, version2 = 0, styled = 0, clean = 0;
 	std::error_code error;
 	for ( fs::recursive_directory_iterator it( root, fs::directory_options::skip_permission_denied, error ), end; it != end; it.increment( error ) )
 	{
 		const std::string name = it->path().filename().string();
-		if ( it->is_directory() && ( name.empty() || name[0] == '.' || name == "bin" || name == "build" || name == "_deps" || name == "golden" ||
-									 name == "sheets2" ) )
+		if ( it->is_directory() && ( name.empty() || name[0] == '.' || name == "bin" || name == "build" || name == "_deps" || name == "golden" ) )
 		{
 			it.disable_recursion_pending();
 			continue;
 		}
-		// (The sheets of mistakes have them on purpose.)
+		// (The sheets of mistakes have them on purpose; the rifle's is local, as the rest of its look.)
 		if ( it->is_regular_file() == false || it->path().extension() != ".cbsheet" || name == "check_rules_bad.cbsheet" || name == "every_mistake.cbsheet" ||
 			 name == "rifle.cbsheet" )
 		{
 			continue;
 		}
 		++sheets;
-		const std::string text = read( it->path() );
-		const int version = sheet::SheetVersion( text );
-		if ( version != 1 && version != 2 )
+		const std::string relative = fs::relative( it->path(), root ).generic_string();
+		std::string text = read( it->path() );
+		// (The SDK's starters name MODNAME, which a new mod's name replaces.)
+		for ( size_t at = 0; relative.rfind( "sdk/starters/", 0 ) == 0 && ( at = text.find( "MODNAME", at ) ) != std::string::npos; )
 		{
-			std::printf( "    %s: not version 1 or 2\n", fs::relative( it->path(), root ).generic_string().c_str() );
+			text.replace( at, 7, "demo" );
+		}
+		if ( sheet::SheetVersion( text ) != 2 )
+		{
+			std::printf( "    %s: not version 2\n", relative.c_str() );
 			continue;
 		}
-		( version == 1 ? version1 : version2 ) += 1;
-		std::string formatted, why;
-		if ( version == 2 )
-		{
-			++styled; // (version 2 has no one style yet: cb_sheet fmt is version 1's)
-		}
-		else if ( sheet::FormatVersion1( text, formatted, why ) && formatted == text )
-		{
-			++styled;
-		}
-		else
-		{
-			std::printf( "    %s: not in the one style %s\n", fs::relative( it->path(), root ).generic_string().c_str(), why.c_str() );
-		}
-		sheet::Strings errors;
-		// (With what it uses in it, M289: from its project's folder.)
+		++version2;
+		// (What it extends, its mod's common file: from its project's folder.)
 		{
 			fs::path project = it->path().parent_path();
 			while ( project.has_parent_path() && project != project.parent_path() && fs::exists( project / "project.godot" ) == false )
 			{
 				project = project.parent_path();
 			}
+			// (With none above it, its own folder: never a whole drive's sheets.)
+			project = fs::exists( project / "project.godot" ) ? project : it->path().parent_path();
 			sheet::SetSheetLoader( [project]( const std::string& path, std::string& out ) {
 				std::ifstream used( project / path.substr( path.rfind( "res://", 0 ) == 0 ? 6 : 0 ), std::ios::binary );
 				std::stringstream all;
@@ -2027,59 +2030,61 @@ void TestSheetsVersion1()
 			} );
 			sheet::SetSheetLister( [project]() { return sheet::SheetsInFolder( project.string() ); } );
 		}
+		std::string formatted, why;
+		if ( sheet::FormatSheet( text, formatted, why ) && formatted == text )
+		{
+			++styled;
+		}
+		else
+		{
+			std::printf( "    %s: not in the one style %s\n", relative.c_str(), why.c_str() );
+		}
+		sheet::Strings errors;
 		sheet::ParseRules( text, errors );
-		sheet::SetSheetLister( nullptr );
 		if ( errors.empty() )
 		{
 			++clean;
 		}
 		else
 		{
-			std::printf( "    %s: %s\n", fs::relative( it->path(), root ).generic_string().c_str(), errors.front().c_str() );
+			std::printf( "    %s: %s\n", relative.c_str(), errors.front().c_str() );
 		}
 	}
-	std::printf( "    %d sheets: %d version 1, %d version 2, %d in the one style, %d with no mistake\n", sheets, version1, version2, styled, clean );
-	CHECK( sheets >= 40 && version1 + version2 == sheets && styled == sheets && clean == sheets );
+	sheet::SetSheetLoader( nullptr );
+	sheet::SetSheetLister( nullptr );
+	std::printf( "    %d sheets: %d version 2, %d in the one style, %d with no mistake\n", sheets, version2, styled, clean );
+	CHECK( sheets >= 40 && version2 == sheets && styled == sheets && clean == sheets );
 
-	// Version 0 (the spelling before M285) is not read (M293).
-	sheet::Strings old;
-	CHECK( sheet::ParseRules( "on item.use\n    sound res://x.wav\n", old ).empty() && old.size() == 1 && old[0].find( "no longer read" ) != std::string::npos );
-
-	// Version 1's mistakes, at their lines.
-	auto errorsOf = []( const std::string& text ) {
+	// Not read: version 0 (no version line), version 1, a later one; nothing else is said of them.
+	auto refusal = []( const std::string& text ) {
 		sheet::Strings errors;
-		sheet::ParseRules( text, errors );
-		return errors;
+		const bool none = sheet::ParseRules( text, errors ).empty();
+		return none && errors.size() == 1 ? errors[0] : std::string( "(read)" );
 	};
-	auto says = []( const sheet::Strings& errors, const std::string& line, const std::string& part ) {
-		for ( const std::string& e : errors )
-		{
-			if ( e.rfind( "line " + line + ":", 0 ) == 0 && e.find( part ) != std::string::npos )
-			{
-				return true;
-			}
-		}
-		return false;
-	};
-	const sheet::Strings bad = errorsOf( "cbsheet 1\non x\n\tsound a\nreact on y\n\tat Muzzle\nreact on z if actor is player\n\tsound b\n"
-										 "motion M on use\n\twait for a or 0.3\n\temit b\n\twait 1\nreact on w\n\tas holder\n\t\tsound c volume loud\n" );
-	CHECK( says( bad, "2", "react on" ) );					 // version 0's way to start a reaction
-	CHECK( says( bad, "5", "nothing is under it" ) );		 // a scope with no lines
-	CHECK( says( bad, "7", "must be under as actor" ) );	 // what its subject is, with no subject
-	CHECK( says( bad, "9", "last wait" ) == false );		 // (a wait ... or S may stand anywhere since M287)
-	CHECK( says( bad, "14", "volume wants a number" ) );	 // an option's mistake, at its line
-	CHECK( says( errorsOf( "cbsheet 3\n" ), "1", "version 1 and 2" ) ); // a later version
-	CHECK( says( errorsOf( "cbsheet 1\nlet up = 5\n" ), "2", "a word of the language" ) ); // (M293: "along up" would have become a marker)
-	CHECK( says( errorsOf( "cbsheet 1\nmotion M on use\n\temit a\n\t\temit b\n" ), "4", "nothing goes under \"emit\"" ) );
-	// What a reaction is, from its block's settings and the scopes it is under.
+	CHECK( refusal( "on item.use\n    sound res://x.wav\n" ).find( "line 1: a sheet's first line says its version: cbsheet 2" ) == 0 );
+	CHECK( refusal( "cbsheet 1\nreact on a\n\tsound b\n" ).find( "version 1 is no longer read" ) != std::string::npos );
+	CHECK( refusal( "cbsheet 3\n" ).find( "version 2 (cbsheet 2)" ) != std::string::npos );
+	std::string formatted, why;
+	CHECK( sheet::FormatSheet( "cbsheet 1\nreact on a\n\tsound b\n", formatted, why ) == false );
+}
+
+// Version 2 of the sheets (sheet_v2.h, docs/sheets.md): what a reaction becomes, the lines its rules
+// are said at, its declarations and units; its mistakes, at their lines; what it extends and its mod's
+// common file. (Every shipped sheet's rules: sheets_golden; their motions: motions_golden.)
+void TestSheetsVersion2()
+{
+	sheet::UseSimulationMoveParameters();
+	sheet::SetSheetLoader( nullptr );
+	sheet::SetSheetLister( nullptr );
+	// What a reaction is: its event, its conditions (whose kind, who sees it), its settings, where.
 	sheet::Strings fine;
-	const std::vector<sheet::Rule> shake =
-		sheet::ParseRules( "cbsheet 1\nreact on a if actor is prop and local\n\tcooldown 0.1\n\tas actor\n\t\tat point\n\t\t\tshake 0.2 for 0.1\n", fine );
+	const std::vector<sheet::Rule> shake = sheet::ParseRules(
+		"cbsheet 2\nreactions a\nfrom a: b\n\non b if actor is prop, seen by actor only, cooldown 0.1 s     at point: shake 0.2 for 0.1 s\n", fine );
 	std::vector<sheet::Rule> expected( 1 );
 	{
 		sheet::Dict& p = expected[0].properties;
 		p["when"] = 0;
-		p["event"] = "a";
+		p["event"] = "a.b";
 		p["conditions"] = sheet::Strings{ "is_local" };
 		p["subject_kind"] = "prop";
 		p["cooldown"] = 0.1;
@@ -2089,259 +2094,59 @@ void TestSheetsVersion1()
 		p["shake_time"] = 0.1;
 	}
 	CHECK( fine.empty() && shake.size() == 1 && sheet::DumpMeaning( shake, fine ) == sheet::DumpMeaning( expected, fine ) );
+	if ( shake.size() == 1 && sheet::DumpMeaning( shake, fine ) != sheet::DumpMeaning( expected, fine ) )
+	{
+		std::printf( "    %s\n", sheet::DumpMeaning( shake, fine ).c_str() );
+	}
+	// Each action a rule, said at its own line; the reaction's first line is its head.
 	sheet::Strings none;
-	const std::vector<sheet::Rule> rules = sheet::ParseRules( "cbsheet 1\n\n# a\nreact on a\n\tsound b\n\tsound c\n", none );
-	CHECK( none.empty() && rules.size() == 2 && rules[0].line == 5 && rules[1].line == 6 && rules[0].head == 4 );
+	const std::vector<sheet::Rule> rules = sheet::ParseRules( "cbsheet 2\nreactions a\nfrom a: b\n\n# a\non b\n\tsound c\n\tsound d\n", none );
+	CHECK( none.empty() && rules.size() == 2 && rules[0].line == 7 && rules[1].line == 8 && rules[0].head == 6 );
 
-	// Declarations (M286), params as their numbers, units.
+	// Declarations: the sections' names, whole; a tuning's number wherever it is read, with its unit.
 	sheet::Strings declErrors;
-	const std::vector<sheet::Declaration> declared = sheet::ReadDeclarations(
-		"cbsheet 1\nfield a.x int\nfield a.y bool shared\nfield a.n int on item = 3\nevent a.e everyone\naction go key G\nparam a.top 25 m/s\n"
-		"field a.x float\nfield a.bad int on world shared\nparam a.top 3\n",
-		declErrors );
-	CHECK( declared.size() == 6 && declared[1].shared && declared[2].on == "item" && declared[2].value == 3.0 && declared[3].everyone &&
-		   declared[4].key == "G" && declared[5].kind == sheet::Declaration::Kind::Param && declared[5].value == 25.0 );
-	CHECK( says( declErrors, "8", "declared at line 2" ) && says( declErrors, "9", "field NAME" ) && says( declErrors, "10", "declared at line 7" ) );
+	const std::vector<sheet::Declaration> declared = sheet::ReadDeclarations( "cbsheet 2\n"			   // 1
+																			  "item a.thing\n"		   // 2
+																			  "tuning\n"			   // 3
+																			  "\ttop 25 m/s\n"		   // 4
+																			  "state\n"				   // 5
+																			  "\tn int = 3\n"		   // 6
+																			  "state of owner\n"	   // 7
+																			  "\tx int\n"			   // 8
+																			  "\ty bool shared\n"	   // 9
+																			  "\tx float\n"			   // 10: x again
+																			  "inputs\n"			   // 11
+																			  "\tgo = key G\n"		   // 12
+																			  "events\n"			   // 13
+																			  "\tevent e everyone\n",  // 14
+																			  declErrors );
+	auto declaration = [&]( const std::string& name ) {
+		for ( const sheet::Declaration& d : declared )
+		{
+			if ( d.name == name )
+			{
+				return d;
+			}
+		}
+		return sheet::Declaration{};
+	};
+	CHECK( declaration( "a.top" ).kind == sheet::Declaration::Kind::Param && declaration( "a.top" ).value == 25.0 );
+	CHECK( declaration( "a.n" ).on == "item" && declaration( "a.n" ).value == 3.0 && declaration( "a.y" ).shared && declaration( "a.e" ).everyone &&
+		   declaration( "go" ).key == "G" );
+	CHECK( declErrors.size() == 1 && declErrors[0].rfind( "line 10: x is declared at line 8 already", 0 ) == 0 );
+	if ( declErrors.size() != 1 )
+	{
+		for ( const std::string& e : declErrors )
+		{
+			std::printf( "    %s\n", e.c_str() );
+		}
+	}
 	sheet::Strings unitErrors;
-	const std::vector<sheet::Rule> timed = sheet::ParseRules(
-		"cbsheet 1\nparam a.reach 2 m\nmotion M on use if a.reach > 1\n\tcooldown 0.4 s\n\tlasts 2 m\n\timpulse 9 m/s along up\n", unitErrors );
-	CHECK( timed.size() == 1 && timed[0].properties.Get( "cooldown", 0.0 ).AsFloat() == 0.4 &&
+	const std::vector<sheet::Rule> timed = sheet::ParseRules( "cbsheet 2\nitem a.thing\ntuning\n\treach 2 m\nability M\n\tstarts when use pressed and reach > 1\n"
+															  "\tcooldown 0.4 s\n\tdo\n\t\tpush owner up by 9 m/s\n",
+															  unitErrors );
+	CHECK( unitErrors.empty() && timed.size() == 1 && timed[0].properties.Get( "cooldown", 0.0 ).AsFloat() == 0.4 &&
 		   timed[0].properties.Get( "conditions", sheet::Strings() ).AsStrings() == sheet::Strings{ "2 > 1" } );
-	CHECK( unitErrors.size() == 1 && says( unitErrors, "5", "lasts takes a time" ) );
-
-	// One sheet, many items (M289): uses, a param of its own, replace, let.
-	const std::string base = "cbsheet 1\nparam a.n 2\nmotion M on press go if a.x > a.n\n\temit e\nmotion K on press go\n\temit k\nmotion Bad on press go\n\tfly\n";
-	sheet::SetSheetLoader( [base]( const std::string& path, std::string& out ) {
-		out = base;
-		return path == "res://base.cbsheet";
-	} );
-	sheet::Strings usedErrors;
-	const std::vector<sheet::Rule> composed = sheet::ParseRules(
-		"cbsheet 1\nuses res://base.cbsheet\nparam a.n 5\nreplace motion K on press go\n\temit k2\nlet b = 3\nmotion L on press go if a.x > b\n\temit l\n", usedErrors );
-	auto conditionOf = [&]( const std::string& name ) {
-		for ( const sheet::Rule& r : composed )
-		{
-			if ( r.properties.Get( "name", "" ).AsString() == name )
-			{
-				const sheet::Strings c = r.properties.Get( "conditions", sheet::Strings() ).AsStrings();
-				return c.empty() ? std::string() : c.front();
-			}
-		}
-		return std::string( "(none)" );
-	};
-	CHECK( conditionOf( "M" ) == "a.x > 5" && conditionOf( "L" ) == "a.x > 3" && conditionOf( "K" ).empty() );
-	CHECK( usedErrors.size() == 1 && says( usedErrors, "2", "in res://base.cbsheet line 8" ) ); // (its mistake, at the uses line)
-	sheet::Strings unreplaced;
-	sheet::ParseRules( "cbsheet 1\nuses res://base.cbsheet\nmotion K on press go\n\temit k3\n", unreplaced );
-	CHECK( says( unreplaced, "3", "write replace" ) );
-	sheet::Strings missing;
-	sheet::ParseRules( "cbsheet 1\nuses res://nowhere.cbsheet\n", missing );
-	CHECK( says( missing, "2", "no such sheet" ) );
-	sheet::SetSheetLoader( nullptr );
-}
-
-// Version 2 of the sheets (sheet_v2.h, docs/sheets2.md). tests/sheets2 holds version 2 copies of
-// the shipped sheets that need nothing the simulation does not do yet, each at its original's path
-// (and the brawl and flight mods' common files, which version 1 has no place for). Each reads with no
-// mistake; its reactions, predictions and HUD lines are its original's; and an item's or a motion
-// set's motions compile to its original's, against the parts its bake recorded. The strikes that
-// waited with within and a timeout written twice (the fist, the bat, the sword) are one wait until
-// ... or ... now (a goon: the same behaviour since M287, not the same text), so theirs are compiled
-// but not compared. Then version 2's mistakes, at their lines.
-// A motions file's text with each block's lines grouped by the list the motions compiler keeps them in
-// (changes, emits, statuses, parameters, breaks, ends, orders, effects with the lines that belong to
-// them), each in its own order: two texts the same so compile to the same motions.
-std::string CanonicalMotions( const std::string& text )
-{
-	std::istringstream in( text );
-	std::string line, out;
-	std::map<std::string, std::vector<std::string>> groups;
-	std::string last;
-	auto flush = [&]() {
-		for ( const auto& [kind, lines] : groups )
-		{
-			for ( const std::string& one : lines )
-			{
-				out += one + "\n";
-			}
-		}
-		groups.clear();
-		last.clear();
-	};
-	bool inFind = false;
-	while ( std::getline( in, line ) )
-	{
-		const std::string word = line.substr( 0, line.find( '\t' ) );
-		std::string kind = word == "change" || word == "emit" || word == "apply" || word == "param" || word == "end" || word == "remove" ? word
-						   : word == "break"																		 ? std::string( "break" )
-						   : word == "start" || word == "stop"														 ? std::string( "order" )
-						   : word == "impulse" || word == "impulse_momentum" || word == "force" || word == "link" || word == "launch" ||
-								   word == "launch_carried" || word == "follow"
-							   ? std::string( "effect" )
-						   : ( word == "for" || word == "cap" || word == "toward" || word == "turn" || word == "marks" || word == "from" || word == "point" ) &&
-								   last.empty() == false
-							   ? last
-							   : std::string();
-		inFind = word == "find" || word == "findset" ? true : word == "endfind" ? false : inFind;
-		if ( kind.empty() || inFind || word == "endfind" )
-		{
-			flush();
-			out += line + "\n";
-			continue;
-		}
-		groups[kind].push_back( line );
-		last = kind == "effect" || kind == "break" ? kind : std::string(); // (what a for, cap, ... after it belongs to)
-	}
-	flush();
-	return out;
-}
-
-void TestSheetsVersion2()
-{
-	sheet::UseSimulationMoveParameters();
-	namespace fs = std::filesystem;
-	const fs::path root = CB_SOURCE_DIR;
-	const fs::path twins = root / "tests" / "sheets2";
-	auto read = []( const fs::path& path, std::string& text ) {
-		std::ifstream in( path, std::ios::binary );
-		std::stringstream all;
-		all << in.rdbuf();
-		text = all.str();
-		return in.good() && text.empty() == false;
-	};
-	// A project's sheets, as a host gives them: its folder's.
-	auto useProject = [&read]( const fs::path& project ) {
-		sheet::SetSheetLoader( [project, read]( const std::string& path, std::string& out ) {
-			return read( project / path.substr( path.rfind( "res://", 0 ) == 0 ? 6 : 0 ), out );
-		} );
-		sheet::SetSheetLister( [project]() { return sheet::SheetsInFolder( project.string() ); } );
-	};
-	auto projectOf = [&root]( fs::path at ) {
-		while ( at.has_parent_path() && at != root && fs::exists( at / "project.godot" ) == false )
-		{
-			at = at.parent_path();
-		}
-		return at;
-	};
-	auto withoutMotions = []( const std::vector<sheet::Rule>& rules, const sheet::Strings& errors ) {
-		std::vector<sheet::Rule> kept;
-		for ( const sheet::Rule& r : rules )
-		{
-			if ( r.type != "motion" )
-			{
-				kept.push_back( r );
-			}
-		}
-		return sheet::DumpMeaning( kept, errors );
-	};
-	int count = 0, clean = 0, same = 0, compared = 0;
-	std::error_code error;
-	for ( fs::recursive_directory_iterator it( twins, error ), end; it != end; it.increment( error ) )
-	{
-		if ( it->is_regular_file() == false || it->path().extension() != ".cbsheet" )
-		{
-			continue;
-		}
-		++count;
-		const std::string relative = fs::relative( it->path(), twins ).generic_string();
-		const fs::path original = root / relative;
-		const fs::path project = projectOf( original.parent_path() );
-		std::string text, was;
-		read( it->path(), text );
-		useProject( twins / fs::relative( project, root ) );
-		sheet::Strings errors;
-		const std::vector<sheet::Rule> rules = sheet::ParseRules( text, errors );
-		if ( errors.empty() )
-		{
-			++clean;
-		}
-		else
-		{
-			std::printf( "    %s: %s\n", relative.c_str(), errors.front().c_str() );
-		}
-		if ( read( original, was ) == false )
-		{
-			continue; // (a common file: version 1 has none)
-		}
-		++compared;
-		useProject( project );
-		sheet::Strings originalErrors;
-		const std::vector<sheet::Rule> originalRules = sheet::ParseRules( was, originalErrors );
-		if ( withoutMotions( rules, errors ) == withoutMotions( originalRules, originalErrors ) )
-		{
-			++same;
-		}
-		else
-		{
-			const std::string a = withoutMotions( rules, errors ), b = withoutMotions( originalRules, originalErrors );
-			size_t at = 0;
-			while ( at < a.size() && at < b.size() && a[at] == b[at] )
-			{
-				++at;
-			}
-			std::printf( "    %s: its reactions differ from version 1's at \"%s\" (version 1: \"%s\")\n", relative.c_str(), a.substr( at > 40 ? at - 40 : 0, 120 ).c_str(),
-						 b.substr( at > 40 ? at - 40 : 0, 120 ).c_str() );
-		}
-	}
-	std::printf( "    %d version 2 sheets: %d with no mistake; %d of %d mean what their version 1 does (motions aside)\n", count, clean, same, compared );
-	CHECK( count >= 30 && clean == count && same == compared );
-
-	// Their motions, against the parts the editor's bake recorded for the originals.
-	const std::set<std::string> waitsOn = { "brawl/brawl.fist", "melee/melee.bat", "sword/sword.blade" };
-	int owners = 0, alike = 0, built = 0;
-	for ( fs::directory_iterator mod( root / "server_mods", error ), end; mod != end; mod.increment( error ) )
-	{
-		const fs::path client = mod->path() / "client";
-		const fs::path twin = twins / "server_mods" / mod->path().filename() / "client";
-		for ( fs::directory_iterator it( client / "motions", error ), done; it != done; it.increment( error ) )
-		{
-			std::string partsText, why, expected, text;
-			sheet::OwnerParts owner;
-			if ( it->path().extension() != ".cfg" || read( it->path(), partsText ) == false || sheet::ReadParts( partsText, owner, why ) == false )
-			{
-				continue;
-			}
-			const bool twinned = std::any_of( owner.sheets.begin(), owner.sheets.end(), [&]( const sheet::OwnerParts::Sheet& s ) { return fs::exists( twin / s.path ); } );
-			if ( twinned == false )
-			{
-				continue;
-			}
-			++owners;
-			const std::string name = mod->path().filename().string() + "/" + it->path().stem().string();
-			auto original = [&]( const std::string& path, std::string& out ) { return read( client / path, out ); };
-			auto mine = [&]( const std::string& path, std::string& out ) { return read( twin / path, out ) || read( client / path, out ); };
-			auto list = [&twin]() { return sheet::SheetsInFolder( twin.string() ); };
-			const bool made = sheet::MotionsFromParts( owner, mine, text, why, list );
-			if ( made == false )
-			{
-				std::printf( "    %s: %s\n", name.c_str(), why.c_str() );
-				continue;
-			}
-			++built;
-			if ( waitsOn.count( name ) != 0 )
-			{
-				++alike;
-				continue;
-			}
-			sheet::MotionsFromParts( owner, original, expected, why );
-			if ( CanonicalMotions( expected ) == CanonicalMotions( text ) )
-			{
-				++alike;
-			}
-			else
-			{
-				size_t at = 0;
-				while ( at < text.size() && at < expected.size() && text[at] == expected[at] )
-				{
-					++at;
-				}
-				std::printf( "    %s: its motions differ from version 1's at \"%s\" (version 1: \"%s\")\n", name.c_str(),
-							 text.substr( at > 30 ? at - 30 : 0, 100 ).c_str(), expected.substr( at > 30 ? at - 30 : 0, 100 ).c_str() );
-			}
-		}
-	}
-	std::printf( "    %d motion owners: %d compiled, %d as version 1's (the fist's, the bat's and the sword's not compared)\n", owners, built, alike );
-	CHECK( owners >= 10 && built == owners && alike == owners );
 
 	// Version 2's mistakes, at their lines.
 	sheet::SetSheetLoader( nullptr );
@@ -5969,24 +5774,25 @@ void TestSheetNames()
 	sheet::Names none;
 	CHECK( sheet::ReadNames( "not a names file\n", none ) == false && none.known == false );
 
-	const std::string sheet = "cbsheet 1\n"							 // 1
-							  "field frag.own float\n"				 // 2
-							  "react on frag.blsat\n"				 // 3: an event
-							  "\tas actor\n"						 // 4
-							  "\t\tsound jump\n"					 // 5
-							  "\t\tsound jump volume_by frag.pusj\n" // 6: a value
-							  "react while combat.helth < 5\n"		 // 7: a condition
-							  "\tsound jump\n"						 // 8
-							  "hud Bar\n"							 // 9
-							  "\tbind value = frag.raduis\n"		 // 10: a HUD line
-							  "motion Blast on frag.blast if frag.own > frag.pushh\n" // 11: its if, the sheet's own field fine
-							  "\tif frag.pusx > 0\n"				 // 12: an if in it (said at its lines)
-							  "\t\temit combat.hurt value frag.pusk\n" // 13: an emit's value
-							  "\tapply stunnd for 1 s\n"			 // 14: a status
-							  "\tbreak radius frag.radiu speed frag.push seconds 2\n" // 15: a break
-							  "\tfind Blast bodies\n"				 // 16
-							  "\t\timpulse 6 * frag.pusj along away\n" // 17: an impulse in a find
-							  "\tlaunch new frag.grenad speed 4\n";	 // 18: an item kind
+	const std::string sheet = "cbsheet 2\n"												  // 1
+							  "item frag.thing\n"										  // 2
+							  "from combat: hurt, helth\n"								  // 3: another mod's
+							  "state of owner\n"										  // 4
+							  "\town float\n"											  // 5
+							  "ability Blast\n"											  // 6
+							  "\tstarts on frag.blast if own > frag.pushh\n"			  // 7: its condition, the file's own field fine
+							  "\tdo\n"													  // 8
+							  "\t\tif frag.pusx > 0\n"									  // 9: an if in it
+							  "\t\t\temit hurt\n"										  // 10
+							  "\t\tbreak level within frag.radiu, speed frag.push, gone after 2 s\n" // 11: a break
+							  "\t\tfor each b in bodies in Blast\n"						  // 12
+							  "\t\t\tpush b away by 6 m/s * frag.pusj\n"				  // 13: a push in a find
+							  "\t\tlaunch new frag.grenad along aim, speed 4 m/s\n"		  // 14: an item kind
+							  "reactions\n"												  // 15
+							  "\ton frag.blsat\n"										  // 16: an event
+							  "\t\tsound jump\n"										  // 17
+							  "\t\tsound jump -3 dB\n"									  // 18
+							  "\twhile helth < 5                  sound jump\n";		  // 19: a condition
 	const auto problems = sheet::SheetProblems( sheet, names );
 	auto at = [&]( int line, const char* saying ) {
 		for ( const auto& [l, why] : problems )
@@ -6002,23 +5808,22 @@ void TestSheetNames()
 	{
 		std::printf( "    line %d: %s\n", line, why.c_str() );
 	}
-	CHECK( at( 3, "frag.blsat" ) && at( 3, "did you mean frag.blast" ) );
-	CHECK( at( 6, "frag.pusj" ) && at( 7, "combat.helth" ) && at( 10, "frag.raduis" ) );
-	CHECK( at( 11, "frag.pushh" ) && at( 11, "frag.own" ) == false && at( 13, "frag.pusx" ) );
-	CHECK( at( 13, "frag.pusk" ) && at( 14, "stunnd" ) && at( 15, "frag.radiu" ) && at( 15, "frag.push\"" ) == false );
-	CHECK( at( 17, "frag.pusj" ) && at( 18, "frag.grenad" ) );
+	CHECK( at( 16, "frag.blsat" ) && at( 16, "did you mean frag.blast" ) && at( 19, "combat.helth" ) );
+	CHECK( at( 7, "frag.pushh" ) && at( 7, "frag.own" ) == false && at( 10, "frag.pusx" ) ); // (an if: said at its lines)
+	CHECK( at( 11, "frag.radiu" ) && at( 11, "frag.push\"" ) == false && at( 13, "frag.pusj" ) && at( 14, "frag.grenad" ) );
 	// Said once, though the reaction is a rule for each of its sounds.
-	CHECK( std::count_if( problems.begin(), problems.end(), []( const auto& p ) { return p.first == 3; } ) == 1 );
+	CHECK( std::count_if( problems.begin(), problems.end(), []( const auto& p ) { return p.first == 16; } ) == 1 );
+	// A HUD's line.
+	const auto hud = sheet::SheetProblems( "cbsheet 2\nhud frag.bar\ncontrol Bar\n\tbind value to frag.raduis\n", names );
+	CHECK( hud.size() == 1 && hud[0].first == 4 && hud[0].second.find( "frag.raduis" ) != std::string::npos );
 
 	// Without names: the expressions are still compiled.
-	const std::string broken = "cbsheet 1\n"
-							   "react while combat.health <\n"
-							   "\tsound jump\n"
-							   "react on combat.hurt if curve(Falloff, 2) > 0\n"
-							   "\tsound jump\n"
-							   "hud Bar\n"
-							   "\tbind value = " +
-							   std::string( 10000, '(' ) + "1" + std::string( 10000, ')' ) + "\n";
+	const std::string broken = "cbsheet 2\n"
+							   "reactions combat\n"
+							   "from combat: health, hurt\n"
+							   "while health <                  sound jump\n"
+							   "on hurt if curve(Falloff, 2) > 0          sound jump\n" +
+							   std::string( "on hurt if " ) + std::string( 10000, '(' ) + "1" + std::string( 10000, ')' ) + "    sound jump\n";
 	const auto said = sheet::SheetProblems( broken, none );
 	for ( const auto& [line, why] : said )
 	{
@@ -6027,36 +5832,45 @@ void TestSheetNames()
 	auto saidAt = [&]( int line, const char* saying ) {
 		return std::any_of( said.begin(), said.end(), [&]( const auto& p ) { return p.first == line && p.second.find( saying ) != std::string::npos; } );
 	};
-	CHECK( saidAt( 2, "unexpected end" ) && saidAt( 4, "no curves" ) && saidAt( 7, "nested" ) && said.size() == 3 );
+	CHECK( saidAt( 4, "unexpected end" ) && saidAt( 5, "no curves" ) && saidAt( 6, "nested" ) && said.size() == 5 ); // (curve and Falloff: no names here either)
 
-	// 64 levels as written, wherever an expression goes: a motion's if, its else and a find's if (which
-	// the compiler joins to the ones they are under) too; 65 is said at the if's own line.
+	// 64 levels as written, wherever an expression goes: an ability's start, its if, its else and an if
+	// in a for each (which the compiler joins to the ones they are under) too; 65 is said at the if's
+	// own line.
 	{
 		auto deep = []( int levels ) { return std::string( size_t( levels ), '(' ) + "1" + std::string( size_t( levels ), ')' ) + " > 0"; };
 		auto sheetOf = [&]( int levels ) {
 			const std::string d = deep( levels );
-			return "cbsheet 1\n"
-				   "motion Go on use if " + d + "\n"	   // 2
-				   "\tif " + d + "\n"					   // 3
-				   "\t\tif " + d + "\n"				   // 4
-				   "\t\t\temit x.a\n"					   // 5
-				   "\telse\n"							   // 6
-				   "\t\temit x.b\n"					   // 7
-				   "\tfind Blast bodies\n"				   // 8
-				   "\t\tif " + d + "\n"				   // 9
-				   "\t\t\timpulse 1 along up\n"		   // 10
-				   "react while " + d + "\n"			   // 11
-				   "\tsound jump\n"					   // 12
-				   "hud Bar\n"							   // 13
-				   "\tshow if " + d + "\n";			   // 14
+			return "cbsheet 2\n"								   // 1
+				   "item x.thing\n"								   // 2
+				   "events\n"									   // 3
+				   "\tevent a\n"								   // 4
+				   "\tevent b\n"								   // 5
+				   "ability Go\n"								   // 6
+				   "\tstarts when use pressed and " + d + "\n"	   // 7
+				   "\tdo\n"										   // 8
+				   "\t\tif " + d + "\n"							   // 9
+				   "\t\t\tif " + d + "\n"						   // 10
+				   "\t\t\t\temit a\n"							   // 11
+				   "\t\telse\n"									   // 12
+				   "\t\t\temit b\n"								   // 13
+				   "\t\tfor each p in bodies in Blast\n"		   // 14
+				   "\t\t\tif " + d + "\n"						   // 15
+				   "\t\t\t\tpush p up by 1 m/s\n"				   // 16
+				   "reactions\n"								   // 17
+				   "\twhile " + d + "    sound jump\n";			   // 18
 		};
-		const auto at64 = sheet::SheetProblems( sheetOf( expr::kMaxNesting ), none );
+		auto hudOf = [&]( int levels ) { return "cbsheet 2\nhud x.bar\ncontrol Bar\n\tshow if " + deep( levels ) + "\n"; };
+		auto at64 = sheet::SheetProblems( sheetOf( expr::kMaxNesting ), none );
+		const auto hud64 = sheet::SheetProblems( hudOf( expr::kMaxNesting ), none );
+		at64.insert( at64.end(), hud64.begin(), hud64.end() );
 		for ( const auto& [line, why] : at64 )
 		{
 			std::printf( "    64 deep, line %d: %.120s\n", line, why.c_str() );
 		}
 		CHECK( at64.empty() );
 		const auto at65 = sheet::SheetProblems( sheetOf( expr::kMaxNesting + 1 ), none );
+		const auto hud65 = sheet::SheetProblems( hudOf( expr::kMaxNesting + 1 ), none );
 		auto deepAt = [&]( int line ) {
 			return std::any_of( at65.begin(), at65.end(), [&]( const auto& p ) { return p.first == line && p.second.find( "more than 64" ) != std::string::npos; } );
 		};
@@ -6064,11 +5878,14 @@ void TestSheetNames()
 		{
 			std::printf( "    65 deep, line %d: %.120s\n", line, why.c_str() );
 		}
-		// (The motion is left out at its first mistake's if: what is under that if is not read further.)
-		CHECK( deepAt( 3 ) && deepAt( 9 ) && deepAt( 11 ) && deepAt( 14 ) );
-		const auto head = sheet::SheetProblems( "cbsheet 1\nmotion Go on use if " + deep( expr::kMaxNesting + 1 ) + "\n\temit x.a\n", none );
-		CHECK( head.size() == 1 && head[0].first == 2 && head[0].second.find( "more than 64" ) != std::string::npos );
-		CHECK( std::none_of( at65.begin(), at65.end(), []( const auto& p ) { return p.first == 5 || p.first == 7 || p.first == 10; } ) );
+		// (The ability is left out at its first mistake's if: what is under that if is not read further.)
+		CHECK( deepAt( 9 ) && deepAt( 15 ) && deepAt( 18 ) );
+		CHECK( hud65.size() == 1 && hud65[0].first == 4 && hud65[0].second.find( "more than 64" ) != std::string::npos );
+		const auto head = sheet::SheetProblems( "cbsheet 2\nitem x.thing\nevents\n\tevent a\nability Go\n\tstarts when use pressed and " +
+													deep( expr::kMaxNesting + 1 ) + "\n\tdo\n\t\temit a\n",
+												none );
+		CHECK( head.size() == 1 && head[0].first == 6 && head[0].second.find( "more than 64" ) != std::string::npos );
+		CHECK( std::none_of( at65.begin(), at65.end(), []( const auto& p ) { return p.first == 11 || p.first == 13 || p.first == 16; } ) );
 	}
 	// Every sheet that ships says nothing more than it did (its own mistakes only: every_mistake).
 	sheet::Strings mistakes;
@@ -8257,9 +8074,9 @@ void TestMotionBlastCover()
 {
 	ModSchema schema;
 	schema.actions.push_back( { "blast", 0, "Q" } );
-	const std::string sheetText = "cbsheet 1\nmotion Blast on press blast\n"
-								  "\tfind sphere 6 bodies in sight\n"
-								  "\t\timpulse 6 * 12 kind momentum top 30 along away\n";
+	const std::string sheetText = "cbsheet 2\nplayer t.moves\ninputs\n\tblast = key Q\nability Blast\n\tstarts when blast pressed\n\tdo\n"
+								  "\t\tfor each b in bodies in sphere 6 m, in sight\n"
+								  "\t\t\tpush b away by momentum 6 kg * 12, max 30 m/s\n";
 	std::string errors;
 	const std::string text = SheetMotionsText( sheetText, errors );
 	CHECK( errors.empty() );
@@ -8347,40 +8164,67 @@ void TestMotionBlastCover()
 void TestMotionTelekinesis()
 {
 	ModSchema schema;
-	schema.events = { "tk.pulled", "tk.struck", "bat.hit" };
+	schema.events = { "t.tk.pulled", "t.tk.struck", "t.bat.hit" };
 	schema.statuses = { "pulled" };
 	schema.actions.push_back( { "pull", 0, "Q" } );
 	schema.actions.push_back( { "hold", 1, "E" } );
-	schema.actions.push_back( { "throw", 2, "R" } );
+	schema.actions.push_back( { "toss", 2, "R" } );
 	schema.actions.push_back( { "bat", 3, "F" } );
-	const std::string sheetText = "cbsheet 1\n"
-								  "motion Pull on press pull\n"
+	const std::string sheetText = "cbsheet 2\n"
+								  "player t.moves\n"
+								  "inputs\n"
+								  "\tpull = key Q\n"
+								  "\thold = key E\n"
+								  "\ttoss = key R\n"
+								  "\tbat = key F\n"
+								  "events\n"
+								  "\tevent tk.pulled(target: player)\n"
+								  "\tevent tk.struck(target: player)\n"
+								  "\tevent bat.hit(target: entity)\n"
+								  "statuses  pulled\n"
+								  "define anchor = point 6 m along aim, stopped by level\n"
+								  "ability Pull\n"
+								  "\tstarts when pull pressed\n"
 								  "\tlasts 0.6 s\n"
-								  "\tcast sphere 0.4 range 18 holds players\n"
-								  "\t\temit tk.pulled\n"
-								  "\t\tapply pulled for 0.6 s on target\n"
-								  "\t\tsteer on target toward owner speed 14 strength 60\n"
-								  "motion Hold while held.hold\n"
-								  "\tgrab sphere 3 bodies max 8 at look 6\n"
-								  "\t\tsteer toward look 6 speed 12 strength 40\n"
-								  "motion Throw on press throw if active Hold\n"
-								  "\tfind sphere 3 bodies max 8 at look 6\n"
-								  "\t\tthrow 30 along look marks tk.struck for 2 s\n"
-								  "motion Bat on press bat\n"
-								  "\tfind box (1.4, 1.4, 1.9) at (0, -0.8, 1.05) players first max 2\n"
-								  "\t\temit bat.hit\n"
-								  "\t\tif player\n"
-								  "\t\t\timpulse 2 along facing\n"
-								  "\t\telse\n"
-								  "\t\t\timpulse 7 along facing\n";
+								  "\tdo\n"
+								  "\t\tlet target = first player along aim, sphere 0.4 m, within 18 m\n"
+								  "\t\tif target\n"
+								  "\t\t\temit tk.pulled(target)\n"
+								  "\t\t\tgive target status pulled for 0.6 s\n"
+								  "\t\t\tsteer target toward owner, speed 14 m/s, accel 60 m/s\u00b2\n"
+								  "ability Hold\n"
+								  "\truns while hold held\n"
+								  "\tevery tick\n"
+								  "\t\tmovement walk 7 m/s\n"
+								  "ability Throw\n"
+								  "\tstarts when toss pressed and Hold.active\n"
+								  "\tdo\n"
+								  "\t\tfor each b in bodies in sphere 3 m at anchor, max 8\n"
+								  "\t\t\tthrow b along aim, speed 30 m/s, marking tk.struck for 2 s\n"
+								  "ability Bat\n"
+								  "\tstarts when bat pressed\n"
+								  "\tdo\n"
+								  "\t\tfor each p in entities in box across 1.4 m up 1.4 m ahead 1.9 m, at up -0.8 m ahead 1.05 m, players first, max 2\n"
+								  "\t\t\temit bat.hit(p)\n"
+								  "\t\t\tif p is player\n"
+								  "\t\t\t\tpush p along facing by 2 m/s\n"
+								  "\t\t\telse\n"
+								  "\t\t\t\tpush p along facing by 7 m/s\n";
 	std::string errors;
-	const std::string text = SheetMotionsText( sheetText, errors );
+	std::string text = SheetMotionsText( sheetText, errors );
 	CHECK( errors.empty() );
 	if ( errors.empty() == false )
 	{
 		std::printf( "    %s\n", errors.c_str() );
 		return;
 	}
+	// The hold grabs what is in a ball 6 m along the look and steers it to its middle: no sheet says a
+	// grab (the telekinesis keeps a set), so the simulation's is written here, as its motions text.
+	const size_t hold = text.find( "motion\tHold\n" ), throws = text.find( "motion\tThrow\n" );
+	CHECK( hold != std::string::npos && throws != std::string::npos && hold < throws );
+	text.replace( hold, throws - hold,
+				  "motion\tHold\nwhen\twhile\nif\t( held.hold )\nfind\tbodies\t0\t8\tfacing\tgrab\npoint\tlook\t6\nshape\t3\t0\t0\t0\n"
+				  "force\tfound\tmove\tvelocity\t40\t12\t0\t0\ntoward\tlook\t6\nendfind\n" );
 	schema.motionSets.push_back( { "t", "t.moves", text } );
 	std::string warnings;
 	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
@@ -8578,7 +8422,7 @@ void TestMotionTelekinesis()
 	CHECK( HasMotionStatus( sim.GetMotionState( sim.FindEntity( p1 ) ), 0, sim.Tick() ) == false );
 }
 
-// What version 2 asks of the simulation (sheet_v2.h, docs/sheets2.md), on the telekinesis as the spec
+// What version 2 asks of the simulation (sheet_v2.h, docs/sheets.md), on the telekinesis as the spec
 // writes it: a set of the player's kept across abilities (held += what is in a sphere, steer held, for
 // each b in held, release held, held is empty), a let's line that holds or misses (if target, else), what
 // an ability does when it ends (on end), one stopping another until a press (stop ... until), one
@@ -16585,7 +16429,7 @@ int main( int argc, char** argv )
 		{ "toss", TestToss },
 		{ "arena_walls", TestArenaWalls },
 		{ "sheets_golden", TestSheetsGolden },
-		{ "sheets_version1", TestSheetsVersion1 },
+		{ "sheets_shipped", TestSheetsShipped },
 		{ "sheets_version2", TestSheetsVersion2 },
 		{ "motion_version2", TestMotionVersion2 },
 		{ "motions_golden", TestMotionsGolden },

@@ -1,17 +1,19 @@
 extends SceneTree
-## Checks what a rules sheet's motion blocks bake to (docs/sheets.md):
+## Checks what a sheet's abilities bake to (docs/sheets.md), with the parts of the scene they name:
 ##
 ##   godot --headless --path godot --script res://addons/cinderbox_maps/check_motion_blocks.gd
 ##
-## A motion block in a sheet under a CbMotionSet, or under a CbItem, bakes into a motions file of
-## version 3: steps (wait for, wait S, a timeout), guards (if, else: as conditions written into the
-## file), ends, a move's seconds, an edge (when). The reactions
-## of the same sheet are still made into nodes; the motion blocks are not. A block that cannot run
-## refuses the bake and says its file and line. Exit code 0 when everything held.
+## A sheet under a CbMotionSet (a player file), or under a CbItem (an item's), bakes into a motions
+## file of version 3: steps (wait, wait until ... or ...), guards (if, else: conditions written into
+## the file), ends, a movement's seconds, an edge (starts when). Regions, markers and paths are the
+## scene's. A sheet that cannot run refuses the bake and says its file and line. Exit code 0 when
+## everything held.
 
 const SHEET := "res://addons/cinderbox_maps/check_motion_blocks.cbsheet"
-## The sheet each check writes: a file of its own, removed at the end (a sheet is a text file, M297.3).
+## The sheet each check writes: a file of its own, removed at the end (a sheet is a text file).
 const SCRATCH := "res://addons/cinderbox_maps/check_motion_blocks_scratch.cbsheet"
+## A player file's head: what each check's abilities start with.
+const MOVES := "cbsheet 2\nplayer test.moves\n"
 
 var _failures := 0
 
@@ -37,15 +39,16 @@ func _set_with(file: String) -> CbMotionSet:
 	return set
 
 
-## A check's sheet: its version line, then the lines a check writes (so they start at line 2).
+## A check's sheet, as written.
 func _scratch(text: String) -> void:
 	var f := FileAccess.open(SCRATCH, FileAccess.WRITE)
-	f.store_string(text if text.begins_with("cbsheet") else "cbsheet 1\n" + text)
+	f.store_string(text)
 	f.close()
 
 
+## A player file's sheet that refuses the bake, saying `says`.
 func _refused(what: String, text: String, says: String) -> void:
-	_scratch(text)
+	_scratch(MOVES + text)
 	var set := _set_with(SCRATCH)
 	var baked: Dictionary = set.bake()
 	var error := String(baked["error"])
@@ -66,34 +69,35 @@ func _process(_delta: float) -> bool:
 
 
 func _run() -> void:
-	print("check_motion_blocks: a sheet's motion blocks bake into the motions file")
+	print("check_motion_blocks: a sheet's abilities bake into the motions file")
 	var set: CbMotionSet = root.get_node("Moves")
 	var baked: Dictionary = set.bake()
 	var text := String(baked["text"])
 	_check("the set bakes", text.is_empty() == false, String(baked["error"]))
 	_check("as a file of version 3", text.begins_with("cinderbox_motions\t3\n"))
-	_check("the sheet's three motions", int(baked["motions"]) == 3, str(baked["motions"]))
-	var slam := "motion\tSlam\nwhen\tpress\tslam\nif\t( not grounded )\ncooldown\t2\nduration\t3\nemit\tslam.started\n" + \
+	_check("the sheet's three abilities", int(baked["motions"]) == 3, str(baked["motions"]))
+	var slam := "motion\tSlam\nwhen\tpress\tslam\nif\t( not grounded )\ncooldown\t2\nduration\t3\nemit\ttest.started\n" + \
 		"impulse\tself\t25\tworld\tvertical\t0\t-1\t0\nparam\tgravity\t30\n" + \
-		"step\t0\t2\tgrounded\nemit\tslam.landed\n" + \
-		"guard\t( slam.big > 0 )\nemit\tslam.big_landed\nparam\twalk_speed\t0\t0.5\n" + \
-		"guard\tnot ( slam.big > 0 )\nemit\tslam.small_landed\n" + \
-		"guard\tnot ( slam.big > 0 ) and ( slam.loud )\nemit\tslam.loud\n" + \
-		"guard\nchange\tslam.count\t+=\t1\ntimeout\nemit\tslam.missed\n"
-	_check("a dive and a landing: a step, ifs as guards, a timeout", text.contains(slam), text)
-	_check("an edge: once, as it turns true", text.contains("motion\tLand\nwhen\tedge\tgrounded\nif\t( not motion.Slam )\nemit\tlanded\n"))
-	var later := "motion\tLater\nwhen\tpress\tlater\nuses\t2\t3\nemit\tlater.a\nstep\t0.5\t0\nemit\tlater.b\n" + \
-		"guard\t( later.stop )\nend\nguard\nparam\tfriction\t0\t1\n"
-	_check("a wait by time, an end under an if, a move's seconds", text.contains(later))
+		"step\t0\t2\tgrounded\ngoon\nemit\ttest.landed\n" + \
+		"guard\t( test.big > 0 )\nemit\ttest.big_landed\nparam\twalk_speed\t0\t0.5\n" + \
+		"guard\tnot ( test.big > 0 )\nemit\ttest.small_landed\n" + \
+		"guard\tnot ( test.big > 0 ) and ( test.loud )\nemit\ttest.loud_landed\n" + \
+		"guard\nchange\ttest.count\t+=\t1\n"
+	_check("a dive and a landing: a step that goes on, ifs as guards", text.contains(slam), text)
+	_check("an edge: once, as its whole condition turns true", text.contains("motion\tLand\nwhen\tedge\tgrounded and not motion.Slam\nemit\ttest.touched\n"), text)
+	var later := "motion\tLater\nwhen\tpress\tlater\nuses\t2\t3\nemit\ttest.later_a\nstep\t0.5\t0\nemit\ttest.later_b\n" + \
+		"guard\t( test.halt )\nend\nguard\nparam\tfriction\t0\t1\n"
+	_check("a wait by time, an end under an if, a movement's seconds", text.contains(later), text)
 	var rules := set.get_node("Rules") as CbRules
-	_check("the sheet's reaction is still a node; its motions are not", rules.get_reaction_count() == 1 and rules.get_problems().is_empty(),
+	_check("its abilities are not nodes", rules.get_reaction_count() == 0 and rules.get_problems().is_empty(),
 		"%d %s" % [rules.get_reaction_count(), rules.get_problems()])
 	set.queue_free()
 
 	# Under an item: its use, and who may run the others (whoever has it out, or carries it).
-	_scratch("motion Smash on use\n\temit hammer.smash\n\twait for grounded\n\temit hammer.landed\n" +
-		"motion Glow when speed > 5\n\tfor carrier\n\temit hammer.fast\n" +
-		"motion Spin on press spin\n\temit hammer.spin\n")
+	_scratch("cbsheet 2\nitem test.hammer\ninputs\n\tspin = key G\nevents\n\tevent smash\n\tevent landed\n\tevent fast\n\tevent spun\n" +
+		"ability Smash\n\tstarts when use pressed\n\tdo\n\t\temit smash\n\t\twait until grounded\n\t\temit landed\n" +
+		"ability Glow\n\tstarts when speed > 5\n\tas carrier\n\tdo\n\t\temit fast\n" +
+		"ability Spin\n\tstarts when spin pressed\n\tdo\n\t\temit spun\n")
 	var item := CbItem.new()
 	item.name = "Hammer"
 	item.kind = "test.hammer"
@@ -104,16 +108,18 @@ func _run() -> void:
 	var motions: Dictionary = item.bake_motions()
 	var item_text := String(motions["text"])
 	_check("an item's sheet bakes with it", item_text.begins_with("cinderbox_motions\t3\n"), String(motions["error"]))
-	_check("on use: the item's use", item_text.contains("motion\tSmash\nwhen\tevent\ttest.hammer.used\nemit\thammer.smash\nstep\t0\t0\tgrounded\n"))
-	_check("for carrier: whoever has it", item_text.contains("motion\tGlow\nwhen\tedge\tspeed > 5\nif\t( carried.test.hammer )\n"))
-	_check("by default: whoever has it out", item_text.contains("motion\tSpin\nwhen\tpress\tspin\nif\t( test.hammer )\n"))
+	_check("use pressed: the item's use", item_text.contains("motion\tSmash\nwhen\tevent\ttest.hammer.used\nemit\ttest.smash\nstep\t0\t0\tgrounded\n"), item_text)
+	_check("as carrier: whoever has it", item_text.contains("motion\tGlow\nwhen\tedge\tspeed > 5\nif\t( carried.test.hammer )\n"), item_text)
+	_check("by default: whoever has it out", item_text.contains("motion\tSpin\nwhen\tpress\tspin\nif\t( test.hammer )\n"), item_text)
 	item.free()
 
-	# Finds: a region drawn in the scene (an Area3D, a box ahead), or one written in the line.
-	_scratch("motion Wave on press wave\n\tfind Wave players bodies\n\t\timpulse 9 along away\n\t\timpulse 4 along up\n" +
-		"\t\tmove for 1 walk_speed 0\n\t\temit wave.hit\n" +
-		"motion Poke on press poke\n\tfind Cone players max 1 along look\n\t\temit poke.hit\n" +
-		"motion Near on press near\n\tif not grounded\n\t\tfind sphere 2 self\n\t\t\timpulse 3 on self along up\n\temit near.done\n")
+	# Queries: a region drawn in the scene (an Area3D, a box ahead), or one written in the line.
+	_scratch(MOVES + "inputs\n\twave = key Q\n\tpoke = key E\n\tnear = key R\nevents\n\tevent hit(target: entity)\n\tevent poked(target: player)\n\tevent done\n" +
+		"ability Wave\n\tstarts when wave pressed\n\tdo\n\t\tfor each p in entities in Wave\n\t\t\tpush p away by 9 m/s\n\t\t\tpush p up by 4 m/s\n" +
+		"\t\t\tmovement walk 0 m/s, for 1 s\n\t\t\temit hit(p)\n" +
+		"ability Poke\n\tstarts when poke pressed\n\tdo\n\t\tfor each p in players in Cone, turned to aim, max 1\n\t\t\temit poked(p)\n" +
+		"ability Near\n\tstarts when near pressed\n\tdo\n\t\tif not grounded\n\t\t\tfor each b in bodies in sphere 2 m\n\t\t\t\tpush b up by 3 m/s\n" +
+		"\t\temit done\n")
 	var finds := _set_with(SCRATCH)
 	var region := Area3D.new()
 	region.name = "Wave"
@@ -133,16 +139,17 @@ func _run() -> void:
 	finds.add_child(cone)
 	var found: Dictionary = finds.bake()
 	var found_text := String(found["text"])
-	_check("finds bake", found_text.is_empty() == false, String(found["error"]))
+	_check("queries bake", found_text.is_empty() == false, String(found["error"]))
 	_check("a region: its sphere, then what happens to each", found_text.contains("motion\tWave\nwhen\tpress\twave\nfind\tall\t0\t16\tfacing\n" +
-		"shape\t4\t0\t1\t0\nimpulse\tfound\t9\taway\tnone\nimpulse\tfound\t4\tup\tnone\nparam\twalk_speed\t0\t1\nemit\twave.hit\nendfind\n"), found_text)
-	_check("a box ahead: turned to the simulation's forward (+Z), players, one, by the look",
-		found_text.contains("find\tplayers\t0\t1\tlook\nshape\t0\t0.5\t0\t3\t-0.5\t0\t3\t0.5\t2\t3\t-0.5\t2\t3\t0.5\t0\t0.5\t"))
-	_check("written in the line, the player itself, under an if",
-		found_text.contains("guard\t( not grounded )\nfind\tall\t1\t16\tfacing\nshape\t2\t0\t0\t0\nimpulse\tself\t3\tup\tnone\nendfind\nguard\nemit\tnear.done\n"))
+		"shape\t4\t0\t1\t0\nimpulse\tfound\t9\taway\tnone\nimpulse\tfound\t4\tup\tnone\nparam\twalk_speed\t0\t1\nemit\ttest.hit\nendfind\n"), found_text)
+	_check("a box ahead: turned to the simulation's forward (+Z), players, one, with the aim",
+		found_text.contains("find\tplayers\t0\t1\tlook\nshape\t0\t0.5\t0\t3\t-0.5\t0\t3\t0.5\t2\t3\t-0.5\t2\t3\t0.5\t0\t0.5\t"), found_text)
+	_check("written in the line, under an if",
+		found_text.contains("guard\t( not grounded )\nfind\tbodies\t0\t16\tfacing\nshape\t2\t0\t0\t0\nimpulse\tfound\t3\tup\tnone\nendfind\nguard\nemit\ttest.done\n"),
+		found_text)
 	finds.free()
 
-	# A find's region under an item is not part of the item's body.
+	# A region under an item is not part of the item's body.
 	var holder := CbItem.new()
 	holder.kind = "test.wand"
 	var body := CollisionShape3D.new()
@@ -158,50 +165,47 @@ func _run() -> void:
 	_check("an Area3D under an item is not its body", item_lines.contains("box") and not item_lines.contains("sphere"), item_lines.substr(0, 400))
 	holder.free()
 
-	# Casts: a line thrown when the motion starts; what is under it happens while it holds.
-	_scratch("motion Grab on press grab if not linked\n\tuntil pressed.grab\n\temit grab.thrown\n" +
-		"\tcast sphere 0.5 range 10 speed 30 holds bodies players\n\t\temit grab.held\n\t\tlink length 2\n\t\timpulse 3 along up\n" +
-		"motion Swipe on press swipe\n\tcast Blade range 3\n\t\timpulse 6 along look\n")
+	# Lines thrown: one at once (the first it meets, or none), one that flies and holds.
+	_scratch(MOVES + "inputs\n\tgrab = key Q\n\tswipe = key E\nevents\n\tevent thrown\n\tevent took\n\tevent swiped(target: entity)\n" +
+		"ability Grab\n\tstarts when grab pressed and not linked\n\tends when grab pressed\n\tdo\n\t\temit thrown\n" +
+		"\t\tlet hook = line along aim within 10 m, speed 30 m/s, holds bodies players\n\t\twhile hook\n\t\t\temit took\n\t\t\tlink with hook, length 2 m\n" +
+		"ability Swipe\n\tstarts when swipe pressed\n\tdo\n\t\tlet target = first entity along aim, sphere 0.5 m, within 3 m\n\t\tif target\n" +
+		"\t\t\temit swiped(target)\n\t\t\tpush target along aim by 6 m/s\n")
 	var casts := _set_with(SCRATCH)
-	var blade := CollisionShape3D.new()
-	blade.name = "Blade"
-	var flat := BoxShape3D.new()
-	flat.size = Vector3(2, 0.1, 0.1)
-	blade.shape = flat
-	casts.add_child(blade)
 	var cast_baked: Dictionary = casts.bake()
 	var cast_text := String(cast_baked["text"])
-	_check("casts bake", cast_text.is_empty() == false, String(cast_baked["error"]))
-	_check("a ball thrown to fly: the probe, what it holds, its shape, its event, on what it holds",
-		cast_text.contains("motion\tGrab\nwhen\tpress\tgrab\nif\t( not linked )\nuntil\t( pressed.grab )\nemit\tgrab.thrown\n" +
-		"probe\t10\t30\nholds\tbodies\tplayers\nprobe_shape\t0.5\t0\t0\t0\nhold_emit\tgrab.held\nlink\thit\t2\t0\nimpulse\thit\t3\tup\tnone\n"), cast_text)
-	_check("a blade drawn in the scene, around its own origin, at once",
-		cast_text.contains("motion\tSwipe\nwhen\tpress\tswipe\nprobe\t3\t0\nprobe_shape\t0\t1\t-0.05\t0.05\t-1\t-0.05\t0.05\t"))
+	_check("lines bake", cast_text.is_empty() == false, String(cast_baked["error"]))
+	_check("a line that flies: the probe, what it holds, its event, a rope to it",
+		cast_text.contains("motion\tGrab\nwhen\tpress\tgrab\nif\t( not linked )\nuntil\t( pressed.grab )\nemit\ttest.thrown\n" +
+		"probe\t10\t30\nholds\tbodies\tplayers\nhold_emit\ttest.took\nlink\thit\t2\t0\n"), cast_text)
+	_check("one at once, a ball 0.5 m round, or none: what it does to what it met",
+		cast_text.contains("motion\tSwipe\nwhen\tpress\tswipe\nprobe\t3\t0\nprobe_optional\nholds\tbodies\tplayers\nprobe_shape\t0.5\t0\t0\t0\n" +
+		"hold_emit\ttest.swiped\nimpulse\thit\t6\tlook\tnone\n"), cast_text)
 	casts.free()
-	_refused("a cast in a later step", "motion A on press a\n\twait 1\n\tcast ray range 5\n\t\timpulse 1\n", "line 4: a cast is thrown when the motion starts")
-	_refused("a cast under an if", "motion A on press a\n\tif grounded\n\t\tcast ray range 5\n", "line 4: a cast is thrown when the motion starts")
-	_refused("two casts", "motion A on press a\n\tcast ray range 5\n\tcast ray range 5\n", "line 4: a motion casts once")
-	_refused("an impulse beside a cast", "motion A on press a\n\timpulse 3\n\tcast ray range 5\n", "line 3: with a cast")
-	_refused("two events when it holds", "motion A on press a\n\tcast ray range 5\n\t\temit x\n\t\temit y\n", "line 5: a cast says one event")
-	_refused("a cast with no range", "motion A on press a\n\tcast ray\n", "line 3: cast SHAPE range R")
+	_refused("a let in a later step", "inputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tdo\n\t\twait 1 s\n" +
+		"\t\tlet t = first player along aim, within 5 m\n\t\tif t\n\t\t\tpush t up by 1 m/s\n", "line 9:")
+	_refused("a let's lines not under its if", "inputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tdo\n" +
+		"\t\tlet t = first player along aim, within 5 m\n", "line 8: let t ...: what it does to what its line holds goes under if t")
 
-	# Numbers that are expressions. (A curve was drawn in a CbCurve beside the sheet until M268: a sheet
+	# Amounts that are expressions. (A curve was drawn in a CbCurve beside the sheet until M268: a sheet
 	# has none now.)
-	_scratch("motion Wave on press wave\n\tfind sphere 6\n\t\timpulse 9 * wave.power along away\n" +
-		"\tforce 2 * dash.power along up\n")
+	_scratch(MOVES + "state of owner\n\tpower float\ninputs\n\twave = key Q\nability Wave\n\tstarts when wave pressed\n\tlasts 1 s\n\tdo\n" +
+		"\t\tfor each p in entities in sphere 6 m\n\t\t\tpush p away by 9 m/s * power\n\t\tforce owner up by 2 m/s² * power\n")
 	var amounts := _set_with(SCRATCH)
 	var amount_baked: Dictionary = amounts.bake()
 	var amount_text := String(amount_baked["text"])
 	_check("expressions bake", amount_text.is_empty() == false, String(amount_baked["error"]))
-	_check("an expression where an impulse's speed is, and a force's strength",
-		amount_text.contains("impulse\tfound\t9 * wave.power\taway\tnone\n") and amount_text.contains("force\tself\tup\taccel\t2 * dash.power\t0\t0\t0\n"), amount_text)
+	_check("an expression where a push's speed is, and a force's strength",
+		amount_text.contains("impulse\tfound\t9 * test.power\taway\tnone\n") and amount_text.contains("force\tself\tup\taccel\t2 * test.power\t0\t0\t0\n"),
+		amount_text)
 	amounts.free()
-	_refused("a curve", "motion A on press a\n\timpulse curve(Falloff, 1) along up\n", "line 2: curve(Falloff, ...): a sheet has no curves")
+	_refused("a curve", "inputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tdo\n\t\tpush owner up by curve(Falloff, 1)\n",
+		"line 8: \"curve\"")
 
 	# Markers and paths drawn in the scene: a muzzle tilted 30 degrees up, an arc 4 m ahead.
-	_scratch("motion Shoot on press shoot\n\tlaunch new test.ball speed (2 * power.x) along Muzzle from Muzzle\n" +
-		"motion Sidestep on press sidestep\n\timpulse 10 along look turn (90, 0)\n" +
-		"motion Leap on press leap\n\tlasts 1\n\tmove gravity 0\n\tfollow Arc over 1\n")
+	_scratch(MOVES + "state of owner\n\tpower float\ninputs\n\tshoot = key Q\n\tleap = key E\n" +
+		"ability Shoot\n\tstarts when shoot pressed\n\tdo\n\t\tlaunch new test.ball along Muzzle, speed 2 m/s * power, from Muzzle\n" +
+		"ability Leap\n\tstarts when leap pressed\n\tlasts 1 s\n\tdo\n\t\tmovement gravity 0 m/s²\n\t\tfollow Arc over 1 s\n")
 	var drawn := _set_with(SCRATCH)
 	var muzzle := Marker3D.new()
 	muzzle.name = "Muzzle"
@@ -225,10 +229,9 @@ func _run() -> void:
 			shoot = each
 	var shot := shoot.split("\t")
 	_check("a launch along the marker: its forward turned to +Z, 30 degrees up; its speed an expression",
-		shot.size() == 10 and shot[2] == "(2 * power.x)" and shot[3] == "marker" and shot[7] == "0" and absf(float(shot[8]) - 0.5) < 0.001 and
+		shot.size() == 10 and shot[2] == "2 * test.power" and shot[3] == "marker" and shot[7] == "0" and absf(float(shot[8]) - 0.5) < 0.001 and
 		absf(float(shot[9]) - 0.866) < 0.001, shoot)
-	_check("from the marker's place, turned to +Z", drawn_text.contains("\nfrom\t-0.3\t1.5\t0.5\n"))
-	_check("a turn after its effect", drawn_text.contains("impulse\tself\t10\tlook\tnone\nturn\t90\t0\n"))
+	_check("from the marker's place, turned to +Z", drawn_text.contains("\nfrom\t-0.3\t1.5\t0.5\n"), drawn_text)
 	var arc_line := ""
 	for each in drawn_text.split("\n"):
 		if each.begins_with("path\tArc\t"):
@@ -236,15 +239,17 @@ func _run() -> void:
 	var arc_words := arc_line.split("\t")
 	_check("a path: 32 points from where it starts, its end 4 m ahead (+Z)", arc_words.size() == 98 and arc_words[2] == "0" and
 		arc_words[4] == "0" and absf(float(arc_words[97]) - 4.0) < 0.01 and absf(float(arc_words[96])) < 0.01, arc_line.substr(0, 120))
-	_check("written up front, and followed", drawn_text.contains("motion\tLeap\npath\tArc\t") and drawn_text.contains("follow\tArc\t1\n"))
+	_check("written up front, and followed", drawn_text.contains("motion\tLeap\npath\tArc\t") and drawn_text.contains("follow\tArc\t1\n"), drawn_text)
 	drawn.free()
-	_refused("along a marker that is not there", "motion A on press a\n\timpulse 3 along Nope\n", "line 3: along Nope: no Node3D")
-	_refused("a path that is not there", "motion A on press a\n\tlasts 1\n\tfollow Nope over 1\n", "line 2: follow Nope: no Path3D")
-	_refused("a turn of one number", "motion A on press a\n\timpulse 3 along look turn (90)\n", "line 3: turn (yaw, pitch)")
+	_refused("along a marker that is not there", "inputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tdo\n" +
+		"\t\tlaunch new test.ball along Nope, speed 3 m/s\n", "line 8: along Nope: no Node3D")
+	_refused("a path that is not there", "inputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tlasts 1 s\n\tdo\n\t\tfollow Nope over 1 s\n",
+		"follow Nope: no Path3D")
 
-	# An item's own motion: on its expiry, where it lies; walls broken, itself removed.
-	_scratch("motion Blast on expired\n\ton item\n\temit bomb.boom\n\tbreak radius bomb.radius speed 12\n\tfind sphere 4 bodies\n" +
-		"\t\timpulse 10 along away\n\tremove self\n")
+	# An item's own ability: on its expiry, where it lies; walls broken, itself removed.
+	_scratch("cbsheet 2\nitem test.bomb\ntuning\n\tradius 3 m\nevents\n\tevent boom\n" +
+		"ability Blast\n\tstarts on expired\n\tas item\n\tdo\n\t\temit boom\n\t\tbreak level within radius, speed 12 m/s\n" +
+		"\t\tfor each b in bodies in sphere 4 m\n\t\t\tpush b away by 10 m/s\n\t\tremove item\n")
 	var bomb := CbItem.new()
 	bomb.name = "Bomb"
 	bomb.kind = "test.bomb"
@@ -254,26 +259,23 @@ func _run() -> void:
 	bomb.add_child(bomb_rules)
 	var bomb_baked: Dictionary = bomb.bake_motions()
 	var bomb_text := String(bomb_baked["text"])
-	_check("an item's own motion: on its expiry, on item, no one's hand asked",
-		bomb_text.contains("motion\tBlast\nwhen\tevent\ttest.bomb.expired\nowner\titem\nemit\tbomb.boom\nbreak\tbomb.radius\t12\t0\n" +
+	_check("an item's own ability: on its expiry, as item, no one's hand asked",
+		bomb_text.contains("motion\tBlast\nwhen\tevent\ttest.bomb.expired\nowner\titem\nemit\ttest.boom\nbreak\t3\t12\t0\n" +
 		"find\tbodies\t0\t16\tfacing\nshape\t4\t0\t0\t0\nimpulse\tfound\t10\taway\tnone\nendfind\nremove\n"), bomb_text + String(bomb_baked["error"]))
 	bomb.free()
-	_refused("on item in a motion set", "motion A on expired\n\ton item\n\temit x\n", "line 2: on item is for an item's sheet")
-	_refused("a break with no radius", "motion A on press a\n\tbreak speed 3\n", "line 3: break radius R")
+	_refused("as item in a player file", "ability A\n\tstarts on expired\n\tas item\n\tdo\n\t\tend\n", "line 5:")
 
-	# A repeat (every), and an impulse of momentum.
-	_scratch("motion Flame on press flame\n\tlasts 1\n\temit flame.on\n\tevery 0.1\n\tfind sphere 3 players\n\t\timpulse 0.6 along away\n" +
-		"\timpulse 400 along up kind momentum\n")
+	# A repeat (every T), and a push of momentum.
+	_scratch(MOVES + "inputs\n\tflame = key Q\nevents\n\tevent lit\nability Flame\n\tstarts when flame pressed\n\tlasts 1 s\n\tdo\n\t\temit lit\n" +
+		"\t\tevery 0.1 s\n\t\t\tfor each p in players in sphere 3 m\n\t\t\t\tpush p away by 0.6 m/s\n\t\t\tpush owner up by momentum 400 kg·m/s\n")
 	var flame := _set_with(SCRATCH)
 	var flame_baked: Dictionary = flame.bake()
 	var flame_text := String(flame_baked["text"])
-	_check("every: what follows repeats; an impulse of momentum", flame_text.contains("emit\tflame.on\nevery\t0.1\nfind\tplayers\t0\t16\tfacing\n" +
+	_check("every: its lines repeat; a push of momentum", flame_text.contains("emit\ttest.lit\nevery\t0.1\nfind\tplayers\t0\t16\tfacing\n" +
 		"shape\t3\t0\t0\t0\nimpulse\tfound\t0.6\taway\tnone\nendfind\nimpulse_momentum\tself\t400\tup\tnone\n"), flame_text + String(flame_baked["error"]))
 	flame.free()
-	_refused("every under an if", "motion A on press a\n\tif grounded\n\t\tevery 1\n", "line 4: \"every\" is the motion's")
-	_refused("an impulse of a kind there is not", "motion A on press a\n\timpulse 3 along up kind mass\n", "line 3: kind velocity or momentum")
 
-	# The SDK's starter sheet (a new mod's motions) bakes, its name filled in.
+	# The SDK's starter sheet (a new mod's abilities) bakes, its name filled in.
 	var starter := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../sdk/starters/motion_set.cbsheet"))
 	_scratch(starter.replace("MODNAME", "demo"))
 	var demo := _set_with(SCRATCH)
@@ -284,25 +286,23 @@ func _run() -> void:
 	demo.free()
 
 	# What refuses the bake, with its file and line.
-	_refused("a find of a node that is not there", "motion A on press a\n\tfind Nope\n\t\temit x\n", "line 3: find: no node Nope")
-	_refused("a force inside a find", "motion A on press a\n\tfind sphere 2\n\t\tforce 3\n",
-		"line 4: \"force\" cannot stand in a find: there a line is change, emit, impulse, throw, if, else, move for, apply, keep or drop")
-	_refused("a move inside a find with no seconds", "motion A on press a\n\tfind sphere 2\n\t\tmove walk_speed 0\n", "line 4: \"move\" cannot stand in a find")
-	_refused("away outside a find", "motion A on press a\n\timpulse 3 along away\n", "what a find found")
-	_refused("a timeout's lasting statement", "motion A on press a\n\twait for grounded within 1\n\ttimeout\n\tmove friction 0\n",
-		"line 5: \"move\" cannot stand in a timeout")
+	_refused("a region that is not there", "inputs\n\ta = key Q\nevents\n\tevent x(target: player)\nability A\n\tstarts when a pressed\n\tdo\n" +
+		"\t\tfor each p in players in Nope\n\t\t\temit x(p)\n", "line 10: no node Nope")
+	_refused("a force inside a for each", "inputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tdo\n\t\tfor each p in players in sphere 2 m\n" +
+		"\t\t\tforce p up by 3 m/s²\n", "line 9: force lasts: not in a for each")
+	_refused("away outside a for each", "inputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tdo\n\t\tpush owner away by 3 m/s\n", "line 8: away is from what a for each found")
 
-	_run_regular()
+	_run_items()
 	_run_amounts()
-	_refused("a line not indented under its motion", "motion A on press a\nemit x\n", "line 3: \"emit\" starts no block")
-	_refused("an else with no if", "motion A on press a\n\telse\n", "line 3: an else comes right after an if's lines")
-	_refused("a setting under an if", "motion A on press a\n\tif x\n\t\tcooldown 1\n", "line 4: \"cooldown\" is the motion's")
-	_refused("a setting after a step", "motion A on press a\n\twait for grounded\n\tcooldown 1\n", "line 4: \"cooldown\" is the motion's: before")
-	_refused("a while with steps", "motion A while flying\n\twait 1\n\temit x\n", "a while motion has no steps")
-	_refused("on use in a motion set", "motion A on use\n\temit x\n", "line 2: on use is for an item's sheet")
-	_refused("two motions of one name", "motion A on press a\n\temit x\nmotion A on press b\n\temit y\n", "line 4: there is a motion named A already")
-	_refused("a line no motion has", "motion A on press a\n\tfly 3\n", "line 3: \"fly\" is not a line of a motion")
-	_refused("a timeout of nothing", "motion A on press a\n\temit x\n\ttimeout\n", "line 4: a timeout comes right after")
+	_refused("a line not indented under its ability", "inputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tdo\nemit x\n", "line 7: do: its lines go under it")
+	_refused("an else with no if", "inputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tdo\n\t\telse\n",
+		"line 8: an else comes right after an if's lines")
+	_refused("a runs while with steps", "ability A\n\truns while grounded\n\tdo\n\t\twait 1 s\n", "line 5: a runs while ability's lines are")
+	_refused("use in a player file", "ability A\n\tstarts when use pressed\n\tdo\n\t\tend\n", "line 4: use is an item's")
+	_refused("two abilities of one name", "inputs\n\ta = key Q\nability A\n\tstarts when a pressed\nability A\n\tstarts when a pressed\n",
+		"line 7: there is an ability A already")
+	_refused("a line no ability has", "inputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tdo\n\t\tfly 3\n",
+		"line 8: \"fly\" is not something an ability does")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SCRATCH))
 
 	print("check_motion_blocks: %s" % ("all held" if _failures == 0 else "%d FAILED" % _failures))
@@ -325,89 +325,59 @@ func _item_bake(text: String, kind: String, use: int = 1) -> String:
 	return String(baked["text"]) if String(baked["text"]).is_empty() == false else "ERROR " + String(baked["error"])
 
 
-# What a motion set's sheet bakes to (its text, or its error).
+# What a player file's sheet bakes to (its text, or its error).
 func _set_bake(text: String) -> String:
-	_scratch(text)
+	_scratch(MOVES + text)
 	var set := _set_with(SCRATCH)
 	var baked: Dictionary = set.bake()
 	set.free()
 	return String(baked["text"]) if String(baked["text"]).is_empty() == false else "ERROR " + String(baked["error"])
 
 
-# The language made regular (M213): one table of where a line may stand, one word per role, one
-# spelling per direction, one origin for shapes, and "use" a motion.
-func _run_regular() -> void:
-	# use [if ...] is motion Use on use [if ...], word for word: the same bake.
-	var body := "\tcooldown 0.4\n\tchange t.charges -= 1\n\temit t.dashed\n\timpulse 11 replace horizontal\n\tmove for 0.18 friction 0\n"
-	var short := _item_bake("use if t.charges > 0\n" + body, "test.boots")
-	var long := _item_bake("motion Use on use if t.charges > 0\n" + body, "test.boots")
-	_check("use is motion Use on use, word for word", short == long and short.contains("motion\tUse\nwhen\tevent\ttest.boots.used\n" +
-		"if\t( t.charges > 0 )\ncooldown\t0.4\nchange\tt.charges\t-=\t1\nemit\tt.dashed\nimpulse\tself\t11\tmove\thorizontal\nparam\tfriction\t0\t0.18\n"), short)
-	var both := _item_bake("use\n\temit a\nmotion Use on use\n\temit b\n", "test.boots")
-	_check("one Use an item", both.begins_with("ERROR") and both.contains("named Use already"), both)
-	var held := _item_bake("use\n\temit t.guard\n\tmove walk_speed 1.5\n", "test.guard", 2)
-	_check("an item used while held: its use is on while it is held",
-		held.contains("motion\tUse\nwhen\twhile\nif\t( using.test.guard )\nemit\tt.guard\nparam\twalk_speed\t1.5\n"), held)
-	var casting := _item_bake("use\n\tcast ray range 4\n\t\timpulse 10 on target along look\n", "test.rod")
-	_check("a use may cast (it is a motion)", casting.contains("motion\tUse\nwhen\tevent\ttest.rod.used\nprobe\t4\t0\nimpulse\thit\t10\tlook\tnone\n"), casting)
-
-	# One word for what a block is about: target (found, hit the older words).
-	var targets := _set_bake("motion A on press a\n\tfind sphere 2\n\t\timpulse 3 on target along up\n" +
-		"motion B on press b\n\tcast ray range 5\n\t\timpulse 4 on target along up\n")
-	_check("on target: what a find found, what a cast holds", targets.contains("impulse\tfound\t3\tup\tnone\nendfind\n") and
-		targets.contains("probe\t5\t0\nimpulse\thit\t4\tup\tnone\n"), targets)
-	_refused("on target outside a find or a cast", "motion A on press a\n\timpulse 3 on target along up\n", "line 3: on target is what a find found")
-
-	# One spelling per direction: along world (x, y, z); a find's shape turned facing, look or none.
-	var down := _set_bake("motion A on press a\n\timpulse 9 along world (0, -1, 0)\nmotion B on press b\n\timpulse 9 along world direction (0, -1, 0)\n")
-	_check("along world (x, y, z), and the older along world direction (...)", down.count("impulse\tself\t9\tworld\tnone\t0\t-1\t0\n") == 2, down)
-	var turned := _set_bake("motion A on press a\n\tfind sphere 2 turned look\n\t\temit x\nmotion B on press b\n\tfind sphere 2 turned none\n\t\temit x\n" +
-		"motion C on press c\n\tfind sphere 2 along look\n\t\temit x\n")
-	_check("a find turned look, none; along look the older word", turned.count("find\tall\t0\t16\tlook\n") == 2 and turned.contains("find\tall\t0\t16\tworld\n"), turned)
-
-	# One origin for shapes: from the feet, drawn or written; at (x, y, z) moves either (right, up, ahead).
-	var placed := _set_bake("motion A on press a\n\tfind sphere 2 at (0, 1, 3)\n\t\temit x\n")
+# An item's abilities: its use pressed or held, what may stand where, an item's own.
+func _run_items() -> void:
+	var boots := _item_bake("cbsheet 2\nitem test.boots\nstate of owner\n\tleft int\nevents\n\tevent dashed\n" +
+		"ability Use\n\tstarts when use pressed and left > 0\n\tcooldown 0.4 s\n\tdo\n\t\tleft -= 1\n\t\temit dashed\n" +
+		"\t\tpush owner along move to 11 m/s, horizontal\n\t\tmovement friction 0, for 0.18 s\n", "test.boots")
+	_check("use pressed: on the item's use", boots.contains("motion\tUse\nwhen\tevent\ttest.boots.used\n" +
+		"if\t( test.left > 0 )\ncooldown\t0.4\nchange\ttest.left\t-=\t1\nemit\ttest.dashed\nimpulse\tself\t11\tmove\thorizontal\nparam\tfriction\t0\t0.18\n"), boots)
+	var held := _item_bake("cbsheet 2\nitem test.guard\nevents\n\tevent up\nability Guard\n\truns while use held\n\ton start\n\t\temit up\n" +
+		"\tevery tick\n\t\tmovement walk 1.5 m/s\n", "test.guard", 2)
+	_check("use held: on while it is held",
+		held.contains("motion\tGuard\nwhen\twhile\nif\t( using.test.guard )\nemit\ttest.up\nparam\twalk_speed\t1.5\n"), held)
+	var placed := _set_bake("inputs\n\ta = key Q\nevents\n\tevent x(target: entity)\nability A\n\tstarts when a pressed\n\tdo\n" +
+		"\t\tfor each p in entities in sphere 2 m, at up 1 m ahead 3 m\n\t\t\temit x(p)\n")
 	_check("a shape written in the line, moved: a metre up, 3 m ahead (+Z)", placed.contains("shape\t2\t0\t1\t3\n"), placed)
-
-	# A find's change: the owner's field, once for each thing found.
-	var counted := _set_bake("motion A on press a\n\tfind sphere 2 players\n\t\tchange t.hits += 1\n\t\temit x\n")
-	_check("change in a find", counted.contains("find\tplayers\t0\t16\tfacing\nshape\t2\t0\t0\t0\nchange\tt.hits\t+=\t1\nemit\tx\nendfind\n"), counted)
-
-	# Where a line may stand: one table, one way of saying no.
-	_refused("a launch in a find", "motion A on press a\n\tfind sphere 2\n\t\tlaunch carried\n",
-		"line 4: \"launch\" cannot stand in a find: there a line is change, emit, impulse, throw, if, else, move for, apply, keep or drop")
-	_refused("a link in a find", "motion A on press a\n\tfind sphere 2\n\t\tlink length 2\n", "line 4: \"link\" cannot stand in a find")
-	_refused("a change in a cast", "motion A on press a\n\tcast ray range 3\n\t\tchange t.x = 1\n",
-		"line 4: \"change\" cannot stand in a cast: there a line is emit, impulse, throw, move for, apply, move, force, steer or link")
-	_refused("a force after an every", "motion A on press a\n\tlasts 1\n\tevery 0.5\n\tforce 3 along up\n", "line 5: \"force\" cannot stand after an every")
-	_refused("a second every in a step", "motion A on press a\n\tlasts 1\n\tevery 0.5\n\temit x\n\tevery 0.2\n", "line 6: \"every\" cannot stand after an every")
-	_refused("an every in a timeout", "motion A on press a\n\twait for grounded within 1\n\ttimeout\n\tevery 0.5\n", "line 5: \"every\" cannot stand in a timeout")
-	_refused("remove in a player's motion", "motion A on press a\n\tremove self\n", "line 3: \"remove\" is an item's motion's (on item)")
-	var lasting := _item_bake("motion Boom on expired\n\ton item\n\tforce 3 along up\n", "test.bomb")
-	_check("a force in an item's motion: it happens in one tick", lasting.contains("line 4: \"force\" cannot stand in an item's motion (it happens in one tick)"), lasting)
-	var waits := _item_bake("motion Boom on expired\n\ton item\n\twait 1\n\temit x\n", "test.bomb")
-	_check("a step in an item's motion", waits.contains("happens in one tick, on an event said at it: no wait or timeout"), waits)
-	var before := _item_bake("motion Boom on expired\n\tremove self\n\ton item\n", "test.bomb")
-	_check("remove before on item is said: fine", before.contains("owner\titem\nremove\n"), before)
+	var counted := _set_bake("state of owner\n\thits int\ninputs\n\ta = key Q\nevents\n\tevent x(target: player)\nability A\n\tstarts when a pressed\n\tdo\n" +
+		"\t\tfor each p in players in sphere 2 m\n\t\t\thits += 1\n\t\t\temit x(p)\n")
+	_check("a field changed in a for each: the owner's, once for each found",
+		counted.contains("find\tplayers\t0\t16\tfacing\nshape\t2\t0\t0\t0\nchange\ttest.hits\t+=\t1\nemit\ttest.x\nendfind\n"), counted)
+	_refused("a launch in a for each", "inputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tdo\n\t\tfor each p in players in sphere 2 m\n" +
+		"\t\t\tlaunch carried along aim, speed 3 m/s\n", "line 9:")
+	_refused("remove item in a player file", "inputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tdo\n\t\tremove item\n", "line 8:")
+	var lasting := _item_bake("cbsheet 2\nitem test.bomb\nability Boom\n\tstarts on expired\n\tas item\n\tdo\n\t\tforce owner up by 3 m/s²\n", "test.bomb")
+	_check("a force in an item's own ability: it happens in one tick", lasting.begins_with("ERROR") and lasting.contains("line 7:"), lasting)
+	var waits := _item_bake("cbsheet 2\nitem test.bomb\nevents\n\tevent x\nability Boom\n\tstarts on expired\n\tas item\n\tdo\n\t\twait 1 s\n\t\temit x\n",
+		"test.bomb")
+	_check("a wait in an item's own ability", waits.begins_with("ERROR") and waits.contains("happens in one tick"), waits)
 
 
-# Every amount may be an expression (M214): the words up to the next option word, written in the
-# number's place; times, counts and directions stay numbers.
+# Every amount may be an expression: times, counts and directions stay numbers.
 func _run_amounts() -> void:
-	var moves := _set_bake("motion A on press a\n\tlasts 1\n\tmove walk_speed 2 * t.power sprint_speed 3\n")
-	_check("a move's values: an expression up to the next parameter", moves.contains("param\twalk_speed\t2 * t.power\n") and
-		moves.contains("param\tsprint_speed\t3\n"), moves)
-	var changed := _set_bake("motion A on press a\n\tchange t.n += t.power + 1\n")
-	_check("a change's value", changed.contains("change\tt.n\t+=\tt.power + 1\n"), changed)
-	var top := _set_bake("motion A on press a\n\tlasts 1\n\tsteer along up speed 2 * t.power strength 50\n")
-	_check("a steer's speed", top.contains("force\tself\tup\tvelocity\t50\t2 * t.power\t0\t0\n"), top)
-	var rope := _set_bake("motion A on press a\n\tcast ray range 5\n\t\tlink length 2 + t.extra reel t.reel\n")
-	_check("a link's length and reel", rope.contains("link\thit\t2 + t.extra\tt.reel"), rope)
-	var thrown := _set_bake("motion A on press a\n\tlaunch new test.ball speed t.speed + 1 lift t.lift ahead 0.5 seconds 2 * t.life along up\n")
-	_check("a launch's speed, lift and seconds", thrown.contains("launch\ttest.ball\tt.speed + 1\tup\tt.lift\t0.5\t2 * t.life\n"), thrown)
-	var given := _set_bake("motion A on press a\n\tfind sphere 3 players\n\t\tmove for 1 walk_speed distance\n")
-	_check("a move a find gives: its value an expression", given.contains("param\twalk_speed\tdistance\t1\n"), given)
-	var walls := _set_bake("motion A on press a\n\tbreak radius 2 * t.r speed 10\n")
-	_check("a break's numbers of several words", walls.contains("break\t2 * t.r\t10\t0\n"), walls)
-	_refused("a move's seconds from an expression", "motion A on press a\n\tmove for t.x walk_speed 1\n", "line 3: move for S: its seconds are a number")
-	_refused("a move of a parameter there is not", "motion A on press a\n\tlasts 1\n\tmove fly_power 3\n", "line 4: move: \"fly_power\" is not a movement parameter")
+	const HEAD := "state of owner\n\tpower float\n\tn int\n\textra float\ninputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tlasts 1 s\n\tdo\n"
+	var moves := _set_bake(HEAD + "\t\tmovement walk 2 m/s * power, sprint 3 m/s\n")
+	_check("a movement's values: expressions", moves.contains("param\twalk_speed\t2 * test.power\n") and moves.contains("param\tsprint_speed\t3\n"), moves)
+	var changed := _set_bake(HEAD + "\t\tn += power + 1\n")
+	_check("a change's value", changed.contains("change\ttest.n\t+=\ttest.power + 1\n"), changed)
+	var top := _set_bake(HEAD + "\t\tsteer owner along aim, speed 2 m/s * power, accel 50 m/s²\n")
+	_check("a steer's speed", top.contains("force\tself\tlook\tvelocity\t50\t2 * test.power\t0\t0\n"), top)
+	var thrown := _set_bake(HEAD + "\t\tlaunch new test.ball along aim, speed 1 m/s + power, lift 2 m/s, ahead 0.5 m, lives 2 s * power\n")
+	_check("a launch's speed and life", thrown.contains("launch\ttest.ball\t1 + test.power\t") and thrown.contains("2 * test.power"), thrown)
+	var given := _set_bake(HEAD + "\t\tfor each p in players in sphere 3 m\n\t\t\tmovement walk 1 m/s * p.distance, for 1 s\n")
+	_check("a movement a for each gives: its value an expression", given.contains("param\twalk_speed\t1 * distance\t1\n"), given)
+	var walls := _set_bake(HEAD + "\t\tbreak level within 2 m * power, speed 10 m/s\n")
+	_check("a break's numbers of several words", walls.contains("break\t2 * test.power\t10\t0\n"), walls)
+	_refused("a movement's seconds from an expression", "state of owner\n\tpower float\ninputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tdo\n" +
+		"\t\tmovement walk 1 m/s, for power\n", "line 10:")
+	_refused("a movement of a parameter there is not", "inputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tlasts 1 s\n\tdo\n" +
+		"\t\tmovement fly_power 3\n", "line 9:")

@@ -1,28 +1,9 @@
-cbsheet 1
+cbsheet 2
+reactions sword
 
-# reactions_sword.tscn's reactions, as a rules sheet (CbRules: docs/looks.md, Rules sheets). Plain
-# paths are from the scene's root.
+# How the sword sounds (vfx/reactions_sword.tscn reads this sheet). Plain paths are from the scene's root.
 
-# Swing
-react on sword.swing
-	as actor
-		at actor/RightHand
-			sound sword_swing volume -4 jitter 0.08 range 30 m
-
-# Hit
-react on sword.hit
-	as actor
-		at point
-			sound sword_hit volume -2 jitter 0.1 range 40 m
-
-# Blocked: a clang where the blades met.
-react on sword.blocked
-	as actor
-		at point
-			sound sword_clang volume -2 jitter 0.1 range 45 m
-
-# Parried: a ringing clang.
-react on sword.parried
-	as actor
-		at point
-			sound sword_parry volume 0 jitter 0.05 range 50 m
+on swing            at actor/RightHand: sound sword_swing -4 dB, jitter 0.08, range 30 m
+on hit              at point: sound sword_hit -2 dB, jitter 0.1, range 40 m
+on sword.blocked    at point: sound sword_clang -2 dB, jitter 0.1, range 45 m
+on parried          at point: sound sword_parry 0 dB, jitter 0.05, range 50 m

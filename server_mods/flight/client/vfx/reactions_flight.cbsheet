@@ -1,35 +1,14 @@
-cbsheet 1
+cbsheet 2
+reactions flight
 
-# reactions_flight.tscn's reactions, as a rules sheet (CbRules: docs/looks.md, Rules sheets). Plain paths are
-# from the scene's root.
+# How flying looks (vfx/reactions_flight.tscn reads this sheet). Plain paths are from the scene's root.
 
-# The flight mod's names (its C++ finds them). Here, not in motion_sets/flight_moves.cbsheet: a
-# motion set's scene and sheet are not in the mod's item (only what they bake to is).
-field flight.on bool
-field flight.fuel float
-field flight.jetpack_on bool on world
-event flight.started
-event flight.stopped
-event flight.thrust
-action fly key T
-
-# Started
-react on flight.started
-	as actor
-		at point
-			sound prop_spawn volume -12 pitch 0.7 range 30 m
-			create jump for 2 s
-
-# Stopped
-react on flight.stopped
-	as actor
-		at point
-			sound prop_destroy volume -14 pitch 0.8 range 30 m
-
-# Thrust
-react on flight.thrust
-	cooldown 0.2 s
-	as actor
-		at point
-			sound jump volume -12 pitch 0.6 range 30 m
-			create land for 2 s
+on started
+	at point
+		sound prop_spawn -12 dB, pitch 0.7, range 30 m
+		effect jump for 2 s
+on stopped                at point: sound prop_destroy -14 dB, pitch 0.8, range 30 m
+on thrust, cooldown 0.2 s
+	at point
+		sound jump -12 dB, pitch 0.6, range 30 m
+		effect land for 2 s

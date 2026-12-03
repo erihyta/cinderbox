@@ -1,24 +1,12 @@
-cbsheet 1
+cbsheet 2
+reactions example_neon
 
-# reactions_neon.tscn's reactions, as a rules sheet (CbRules: docs/looks.md, Rules sheets). Plain paths are
-# from the scene's root.
+# The example restyle's world reactions (vfx/reactions_neon.tscn reads this sheet): a blip where you
+# land, a burst where a heavy crate breaks, a flash when a prop appears near you.
 
-# LocalLand
-react on landed if actor is player and local
-	as actor
-		at point offset 0 0.1 0
-			sound neon_blip volume -14 jitter 0.25
-			create prop_spawn for 2
-
-# CrateBreak
-react on destroying if actor is heavy_crate
-	as actor
-		at point
-			create prop_spawn for 3
-
-# SpawnFlash
-react on spawned if actor is prop and local
-	cooldown 0.4
-	as actor
-		at point
-			flash rgba(1, 0.2, 0.8, 0.12) for 0.12
+on landed if actor is player, seen by actor only
+	at point, up 0.1 m
+		sound neon_blip -14 dB, jitter 0.25
+		effect prop_spawn for 2 s
+on destroying if actor is heavy_crate                       at point: effect prop_spawn for 3 s
+on spawned if actor is prop, seen by actor only, cooldown 0.4 s     flash rgba(1, 0.2, 0.8, 0.12) for 0.12 s

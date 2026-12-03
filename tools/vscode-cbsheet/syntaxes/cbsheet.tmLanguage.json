@@ -43,7 +43,7 @@
 		},
 		"block": {
 			"comment": "A block's first word, at the start of a line: what it is, and its name.",
-			"match": "^\\s*(replace\\s+)?(motion|react|hud|predict|use|show|text|bind|ability|control|on|while)\\b(\\s+[A-Z][A-Za-z0-9_]*)?",
+			"match": "^\\s*(replace\\s+)?(ability|control|on|while|predict|show|text|bind|do|every|routine)\\b(\\s+[A-Z][A-Za-z0-9_]*)?",
 			"captures": {
 				"1": {
 					"name": "keyword.other.cbsheet"
@@ -57,11 +57,11 @@
 			}
 		},
 		"declaration": {
-			"match": "^\\s*(field|event|action|param|status|tag|let|uses|cbsheet|item|player|common|reactions|extends|from|tuning|assets|state|inputs|events|tags|statuses|define|routine)\\b",
+			"match": "^\\s*(cbsheet|item|player|common|reactions|hud|from|tuning|assets|state|inputs|events|event|tags|statuses|define)\\b",
 			"name": "storage.modifier.cbsheet"
 		},
 		"keyword": {
-			"match": "\\b(on|while|when|if|else|wait|for|within|or|every|timeout|lasts|cooldown|until|uses|refill|ground|tags|blocked|by|cancels|shared|release|tap|hold|press|item|holder|carrier|owner|change|emit|value|end|apply|find|grab|cast|range|speed|holds|level|bodies|players|first|self|max|turned|look|facing|move|up|world|to|away|toward|at|hit|target|along|turn|impulse|force|kind|velocity|momentum|acceleration|top|ramp|react|link|length|reel|alone|launch|new|carried|lift|ahead|seconds|from|follow|over|break|radius|remove|throw|marks|replace|nothing|vertical|horizontal|all|sphere|box|capsule|ray|as|actor|me|local|create|sound|volume|pitch|jitter|bus|play|set|call|shake|flash|life|chance|after|server|only|known|of|is|active|ready|remaining|timer|int|float|bool|private|key|everyone|hud|text|bind|scene|beam|point|here|attached|steer|strength|down|per|second|starts|runs|do|tick|each|in|pressed|released|ends|charges|group|push|movement|lives|marking|give|gone|seen|effect|between|accel|aim|across|entities|end_point|camera|start|stop|with|let)\\b",
+			"match": "\\b(starts|runs|as|blocked|by|cancels|cooldown|group|charges|refill|lasts|ends|tick|start|stop|end|wait|until|if|else|for|each|let|emit|push|force|steer|movement|launch|throw|break|link|give|status|remove|release|follow|at|beam|after|chance|sound|effect|play|set|call|shake|flash|seen|server|only|on|when|while|of|to|in|with|none|pressed|held|released|key|owner|holder|actor|target|local|world|carrier|item|along|aim|facing|camera|ground|toward|away|up|down|ahead|across|between|speed|accel|ramp|lift|lives|sphere|box|capsule|within|first|line|holds|level|bodies|body|players|player|entities|entity|max|turned|sight|attached|end_point|point|pitch|jitter|range|bus|blend|momentum|horizontal|vertical|alone|reel|length|marking|gone|new|carried|empty|everyone|shared|private|int|float|bool|timer|active|ready|walk|sprint|jump|air|control|friction|gravity|per|second|fall|is|extends|of|rgba)\\b",
 			"name": "keyword.control.cbsheet"
 		},
 		"logic": {

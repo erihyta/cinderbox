@@ -78,9 +78,9 @@ public:
 	{
 		return m_animationPack;
 	}
-	// (Its own fields and its numbers are its sheet's since M286: "field gun.rounds int on item = 12",
-	// "param gun.damage 25" (docs/sheets.md, Declarations), baked into items/<kind>.cfg.)
-	// (Its "When used" fields went in M294: an item's use is its sheet's use block.)
+	// (Its own fields and its numbers are its sheet's: its state and its tuning (docs/sheets.md),
+	// baked into items/<kind>.cfg.)
+	// (Its "When used" fields went in M294: an item's use is its sheet's abilities'.)
 	// Its own HUD: a scene the game shows over the screen for the viewer's own player while it has one
 	// in the hand (HUD_IN_HAND) or carries one at all (HUD_CARRIED); once, however many copies.
 	enum HudShows

@@ -21,7 +21,7 @@
 #include <cmath>
 #include <vector>
 
-// A rules sheet's motion blocks, baked for the simulation (docs/sheets.md). Moved out of
+// A sheet's abilities, baked for the simulation (docs/sheets.md). Moved out of
 // cinderbox_motion.cpp in M268, when the motion nodes it baked through were deleted; since M283 the
 // bake is the sheet compiler's (src/sheet, sheet_bake.h), and this is the scene it asks about the
 // nodes a sheet names: a find's shape, a marker, a path.
@@ -141,7 +141,7 @@ public:
 		const Node* node = m_from != nullptr ? m_from->get_node_or_null( NodePath( path ) ) : nullptr;
 		if ( node == nullptr )
 		{
-			why = Std( "find: no node " + path + ( m_from != nullptr ? " (a path from " + String( m_from->get_name() ) + ")" : String() ) );
+			why = Std( "no node " + path + ( m_from != nullptr ? " (a path from " + String( m_from->get_name() ) + ")" : String() ) );
 			return false;
 		}
 		std::vector<const CollisionShape3D*> shapes;
@@ -161,7 +161,7 @@ public:
 		}
 		if ( shapes.empty() )
 		{
-			why = Std( "find: " + path + " is not an Area3D with CollisionShape3D children, or a CollisionShape3D" );
+			why = Std( String( path ) + " is not an Area3D with CollisionShape3D children, or a CollisionShape3D" );
 			return false;
 		}
 		auto point = []( const Vector3& p ) { return sheet::Float3{ p.x, p.y, p.z }; };
@@ -174,7 +174,7 @@ public:
 			Transform3D xf;
 			if ( FrameIn( piece, own ? node : m_root, xf ) == false )
 			{
-				why = Std( "find: " + path + " is not in the scene being baked" );
+				why = Std( String( path ) + " is not in the scene being baked" );
 				return false;
 			}
 			xf.origin += moved;
@@ -219,7 +219,7 @@ public:
 				PackedVector3Array points = hull->get_points();
 				if ( points.is_empty() || points.size() > 128 )
 				{
-					why = Std( "find: " + path + "'s convex shape has " + String::num_int64( points.size() ) + " points (1 to 128)" );
+					why = Std( String( path ) + "'s convex shape has " + String::num_int64( points.size() ) + " points (1 to 128)" );
 					return false;
 				}
 				for ( int64_t k = 0; k < points.size(); ++k )
@@ -229,7 +229,7 @@ public:
 			}
 			else
 			{
-				why = Std( "find: " + path + ": a find's shape is a sphere, a capsule, a box, a cylinder or a convex polygon" );
+				why = Std( String( path ) + ": a region's shape is a sphere, a capsule, a box, a cylinder or a convex polygon" );
 				return false;
 			}
 			out.push_back( made );

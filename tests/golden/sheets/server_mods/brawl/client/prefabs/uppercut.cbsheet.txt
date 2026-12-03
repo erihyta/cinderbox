@@ -1,6 +1,7 @@
-rule motion line 13 head 0
+rule motion line 9 head 0
   name: text "Rise"
   trigger: text "use"
+  use: text "pressed"
   conditions: texts
     - "not linked and grounded"
   tags: texts
@@ -8,8 +9,6 @@ rule motion line 13 head 0
   blocked: texts
     - "guard"
     - "pulled"
-  until: texts
-    - "brawl.uppercut.used or pressed.jump"
   cooldown: float 4
   lasts: float 0.05
   steps: list
@@ -20,24 +19,27 @@ rule motion line 13 head 0
               kind: text "emit"
               text: text "brawl.uppercut.started"
               guard: text ""
-              line: int 19
+              line: int 15
           - dict
               verb: text "cast"
               range: float 3
               along: text "facing"
+              optional: bool true
               kind: text "cast"
               shape: dict
                 kind: text "ray"
               holds: texts
+                - "bodies"
+                - "players"
               statements: list
                 - dict
-                    line: int 21
+                    line: int 18
                     verb: text "emit"
                     only: text ""
                     kind: text "emit"
                     text: text "brawl.uppercut.hit"
                 - dict
-                    line: int 22
+                    line: int 19
                     verb: text "impulse"
                     only: text ""
                     kind: text "part"
@@ -45,11 +47,11 @@ rule motion line 13 head 0
                       class: text "CbImpulse"
                       properties: dict
                         speed: float 12
-                        frame: int 3
                         replace: int 1
+                        frame: int 3
                         target: int 1
                 - dict
-                    line: int 23
+                    line: int 20
                     verb: text "impulse"
                     only: text ""
                     kind: text "part"
@@ -57,8 +59,8 @@ rule motion line 13 head 0
                       class: text "CbImpulse"
                       properties: dict
                         speed: float 6
+                        replace: int 1
                         target: int 0
                         frame: int 3
-                        replace: int 1
               guard: text ""
-              line: int 20
+              line: int 16

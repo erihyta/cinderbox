@@ -1,6 +1,7 @@
-rule motion line 34 head 0
+rule motion line 30 head 0
   name: text "Fire"
   trigger: text "use"
+  use: text "pressed"
   conditions: texts
     - "item:gun.rounds > 0 and not item:gun.reloading"
   cooldown: float 0.2
@@ -12,16 +13,17 @@ rule motion line 34 head 0
               kind: text "change"
               text: text "item:gun.rounds -= 1"
               guard: text ""
-              line: int 36
+              line: int 33
           - dict
               verb: text "emit"
               kind: text "emit"
               text: text "item.use"
               guard: text ""
-              line: int 37
-rule motion line 40 head 0
+              line: int 34
+rule motion line 38 head 0
   name: text "Dry"
   trigger: text "use"
+  use: text "pressed"
   conditions: texts
     - "item:gun.rounds <= 0 and not item:gun.reloading"
   cooldown: float 0.2
@@ -29,30 +31,18 @@ rule motion line 40 head 0
     - dict
         statements: list
           - dict
-              verb: text "change"
-              kind: text "change"
-              text: text "item:gun.reloading = 1"
-              guard: text ""
-              line: int 42
-          - dict
-              verb: text "change"
-              kind: text "change"
-              text: text "item:gun.reload_left = 1.5"
-              guard: text ""
-              line: int 43
-          - dict
               verb: text "emit"
               kind: text "emit"
               text: text "item.use_failed"
               guard: text ""
-              line: int 44
+              line: int 41
           - dict
-              verb: text "emit"
-              kind: text "emit"
-              text: text "item.reload"
+              verb: text "start"
+              kind: text "start"
+              text: text "Reload"
               guard: text ""
-              line: int 45
-rule motion line 48 head 0
+              line: int 42
+rule motion line 46 head 0
   name: text "Reload"
   trigger: text "press"
   action: text "reload"
@@ -66,19 +56,19 @@ rule motion line 48 head 0
               kind: text "change"
               text: text "item:gun.reloading = 1"
               guard: text ""
-              line: int 49
+              line: int 48
           - dict
               verb: text "change"
               kind: text "change"
               text: text "item:gun.reload_left = 1.5"
               guard: text ""
-              line: int 50
+              line: int 49
           - dict
               verb: text "emit"
               kind: text "emit"
               text: text "item.reload"
               guard: text ""
-              line: int 51
+              line: int 50
 rule motion line 54 head 0
   name: text "Reloaded"
   trigger: text "when"
@@ -92,10 +82,10 @@ rule motion line 54 head 0
               kind: text "change"
               text: text "item:gun.reloading = 0"
               guard: text ""
-              line: int 56
+              line: int 57
           - dict
               verb: text "change"
               kind: text "change"
               text: text "item:gun.rounds = item:gun.magazine"
               guard: text ""
-              line: int 57
+              line: int 58

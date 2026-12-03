@@ -1,9 +1,11 @@
-cbsheet 1
+cbsheet 2
+hud brawl.dash_strike_hud
 
-# The dash strike's line: READY in green, or the seconds its motion's cooldown has left (the local
+# The dash strike's line: READY in green, or the seconds its ability's cooldown has left (the local
 # player's own simulation counts it down).
-hud Line
-	text "[{key:slot2}]  DASH STRIKE  READY" if ready brawl.dash_strike.Strike
-	text "[{key:slot2}]  DASH STRIKE  {cooldown brawl.dash_strike.Strike}s" if not ready brawl.dash_strike.Strike
-	bind modulate:r = 1 - 0.45 * ready brawl.dash_strike.Strike
-	bind modulate:b = 1 - 0.45 * ready brawl.dash_strike.Strike
+
+control Line
+	text "[{key:slot2}]  DASH STRIKE  READY" if brawl.dash_strike.Strike.ready
+		else "[{key:slot2}]  DASH STRIKE  {brawl.dash_strike.Strike.cooldown}s"
+	bind modulate:r to 1 - 0.45 * brawl.dash_strike.Strike.ready
+	bind modulate:b to 1 - 0.45 * brawl.dash_strike.Strike.ready

@@ -152,4 +152,4 @@ func _stand_in_held() -> void:
 		return
 	_director.add_entity(_stand_in, "item", "thing", 20)
 	_director.add_stand_in(_stand_in, host, _a)
-	_director.cue("thing.flash", _stand_in, null, {})
+	_director.cue("thing.flash", _a, null, {})

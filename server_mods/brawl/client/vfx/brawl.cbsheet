@@ -1,54 +1,16 @@
-cbsheet 1
+cbsheet 2
+reactions brawl
 
-# How the brawler's kit sounds, for everyone: a thud where each hit lands, a whoosh on each skill,
-# a heavy thud where a slam lands. $at is who the event is about.
+# How the brawler's kit sounds, for everyone: a thud where each hit lands, a whoosh on each skill, a
+# heavy thud where a slam lands.
 
-react on brawl.jab.hit
-	as actor
-		at point
-			sound brawl_hit volume -6 jitter 0.1 range 40 m
-
-react on brawl.finisher.hit
-	as actor
-		at point
-			sound brawl_hit jitter 0.1 range 40 m
-
-react on brawl.dash_strike.hit
-	as actor
-		at point
-			sound brawl_hit volume -2 jitter 0.1 range 40 m
-
-react on brawl.uppercut.hit
-	as actor
-		at point
-			sound brawl_hit volume -2 jitter 0.1 range 40 m
-
-react on brawl.dash_strike.started
-	as actor
-		at actor/RightHand
-			sound brawl_swing volume -6 jitter 0.08 range 30 m
-
-react on brawl.uppercut.started
-	as actor
-		at actor/RightHand
-			sound brawl_swing volume -6 jitter 0.08 range 30 m
-
-react on brawl.slam.started
-	as actor
-		at actor/RightHand
-			sound brawl_swing volume -6 jitter 0.08 range 30 m
-
-react on brawl.slam.landed
-	as actor
-		at point
-			sound brawl_hit volume 4 pitch 0.5 range 60 m
-
-react on brawl.tk.pulled
-	as actor
-		at point
-			sound brawl_swing volume -2 pitch 0.6 range 40 m
-
-react on brawl.tk.struck
-	as actor
-		at point
-			sound brawl_hit volume 2 pitch 0.8 jitter 0.1 range 50 m
+on jab.hit                at point: sound brawl_hit -6 dB, jitter 0.1, range 40 m
+on finisher.hit           at point: sound brawl_hit, jitter 0.1, range 40 m
+on dash_strike.hit        at point: sound brawl_hit -2 dB, jitter 0.1, range 40 m
+on uppercut.hit           at point: sound brawl_hit -2 dB, jitter 0.1, range 40 m
+on dash_strike.started    at actor/RightHand: sound brawl_swing -6 dB, jitter 0.08, range 30 m
+on uppercut.started       at actor/RightHand: sound brawl_swing -6 dB, jitter 0.08, range 30 m
+on slam.started           at actor/RightHand: sound brawl_swing -6 dB, jitter 0.08, range 30 m
+on slam.landed            at point: sound brawl_hit 4 dB, pitch 0.5, range 60 m
+on tk.pulled              at point: sound brawl_swing -2 dB, pitch 0.6, range 40 m
+on tk.struck              at point: sound brawl_hit 2 dB, pitch 0.8, jitter 0.1, range 50 m

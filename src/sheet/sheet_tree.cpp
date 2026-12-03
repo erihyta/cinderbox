@@ -217,132 +217,6 @@ std::string WithoutUnits( const std::string& line, const std::function<void( con
 	return out + code.substr( from ) + line.substr( hash );
 }
 
-// --- Lets (M289): a name for some words ------------------------------------------------------------
-
-// The words of the language: a let cannot take one as its name (it would change what the word does
-// wherever it stands: "let up = 5" made "along up" a marker named 5).
-bool IsLanguageWord( const std::string& word )
-{
-	static const std::set<std::string> words = {
-		// blocks, declarations, settings
-		"cbsheet", "uses", "replace", "let", "field", "event", "action", "param", "status", "motion", "use", "react", "predict", "hud", "on", "while", "when",
-		"if", "else", "wait", "for", "within", "or", "timeout", "every", "end", "as", "at", "after", "chance", "cooldown", "server", "only", "refill",
-		"ground", "lasts", "until", "tags", "blocked", "by", "cancels", "holder", "carrier", "item", "shared", "private", "everyone", "key", "int", "float",
-		"bool", "timer",
-		// lines
-		"change", "emit", "value", "impulse", "force", "throw", "launch", "break", "find", "grab", "cast", "apply", "move", "link", "follow", "remove",
-		"self", "sound", "create", "play", "set", "call", "shake", "flash", "show", "text", "bind", "into", "held", "stance", "press", "release", "tap",
-		"hold",
-		// options
-		"along", "toward", "kind", "top", "ramp", "replace", "turn", "direction", "marks", "new", "carried", "speed", "lift", "ahead", "seconds", "from",
-		"radius", "players", "bodies", "max", "turned", "facing", "look", "none", "sight", "in", "first", "range", "holds", "level", "length", "reel",
-		"alone", "over", "offset", "beam", "point", "under", "off", "blend", "volume", "pitch", "jitter", "bus", "volume_by", "owner", "target", "found",
-		"hit", "up", "to", "away", "world", "nothing", "vertical", "horizontal", "all", "velocity", "momentum", "acceleration", "sphere", "box", "capsule",
-		"ray", "me", "actor", "local", "attached", "steer", "strength", "down", "per", "second", "tag",
-		// expressions
-		"not", "and", "is", "known", "active", "ready", "remaining", "of", "first_person", "grounded", "linked", "distance", "reach", "time", "player",
-		"prop", "true", "false" };
-	return words.count( word ) != 0;
-}
-
-void ApplyLets( std::vector<std::pair<std::string, int>>& lines, const Source& source, Strings& errors )
-{
-	std::map<std::string, std::string> lets;
-	for ( auto& [line, number] : lines )
-	{
-		if ( Column( line ) != 0 || Blank( line ) )
-		{
-			continue;
-		}
-		const std::string code = CodeOf( line );
-		const std::vector<Word> w = WordsOf( code );
-		if ( w[0].text != "let" )
-		{
-			continue;
-		}
-		if ( w.size() < 4 || w[2].text != "=" || NameStart( w[1].text[0] ) == false )
-		{
-			errors.push_back( source.Mistake( number, "let NAME = WORDS" ) );
-		}
-		else if ( IsLanguageWord( w[1].text ) )
-		{
-			errors.push_back( source.Mistake( number, "\"" + w[1].text + "\" is a word of the language: a let needs a name of its own" ) );
-		}
-		else
-		{
-			lets[w[1].text] = From( code, w, 3 );
-		}
-		line.clear();
-	}
-	if ( lets.empty() )
-	{
-		return;
-	}
-	for ( auto& [line, number] : lines )
-	{
-		const size_t hash = CommentAt( line );
-		std::string out;
-		for ( const Piece& p : PiecesOf( line.substr( 0, hash ) ) )
-		{
-			auto it = p.word ? lets.find( p.text ) : lets.end();
-			out += it != lets.end() ? it->second : p.text;
-		}
-		line = out + line.substr( hash );
-	}
-}
-
-// --- Composing (M289): a sheet's own parts in place of the used sheet's ----------------------------
-
-// A sheet's top-level parts: each a line at the line's start and the lines under it (blank lines and
-// comments among them), with its key: a declaration's kind and name, a block's head.
-struct Part
-{
-	std::string key;
-	bool replaces = false; // "replace BLOCK"
-	size_t first = 0, end = 0;
-};
-
-std::vector<Part> PartsOf( const std::vector<std::string>& lines )
-{
-	std::vector<Part> out;
-	for ( size_t k = 0; k < lines.size(); ++k )
-	{
-		if ( Blank( lines[k] ) || Column( lines[k] ) != 0 )
-		{
-			if ( out.empty() == false )
-			{
-				out.back().end = k + 1;
-			}
-			continue;
-		}
-		std::string code = CodeOf( lines[k] );
-		Part u;
-		u.first = k;
-		u.end = k + 1;
-		if ( code.rfind( "replace ", 0 ) == 0 )
-		{
-			u.replaces = true;
-			code = Strip( code.substr( 8 ) );
-		}
-		const std::vector<Word> w = WordsOf( code );
-		const std::string verb = w[0].text;
-		if ( ( IsDeclaration( verb ) || verb == "let" || verb == "motion" ) && w.size() >= 2 )
-		{
-			u.key = verb + " " + w[1].text;
-		}
-		else
-		{
-			// (A block's whole first line, its spaces made one.)
-			for ( const Word& one : w )
-			{
-				u.key += ( u.key.empty() ? "" : " " ) + one.text;
-			}
-		}
-		out.push_back( u );
-	}
-	return out;
-}
-
 // The tree of one block's lines under its first: each line under the nearest line before it that
 // starts less far in.
 Node BlockOf( const std::vector<Line>& lines, size_t first, size_t end )
@@ -459,115 +333,6 @@ std::string Source::Mistake( int line, const std::string& why ) const
 int Source::Own( int line ) const
 {
 	return line >= kFromCommon ? commonLine : line >= kFromUsed ? usesLine : line;
-}
-
-Source Compose( const std::string& text, Strings& errors )
-{
-	Source out;
-	const std::vector<std::string> lines = LinesOf( text );
-	auto plain = [&]() {
-		out.lines.clear();
-		for ( size_t k = 0; k < lines.size(); ++k )
-		{
-			out.lines.push_back( { lines[k], int( k + 1 ) } );
-		}
-		return out;
-	};
-	// Its uses line: the first block after the version, "uses PATH".
-	const std::vector<Part> own = PartsOf( lines );
-	const Part* uses = nullptr;
-	for ( const Part& u : own )
-	{
-		uses = u.key.rfind( "uses ", 0 ) == 0 ? &u : uses;
-	}
-	if ( uses == nullptr )
-	{
-		for ( const Part& u : own )
-		{
-			if ( u.replaces )
-			{
-				errors.push_back( "line " + Number( int( u.first + 1 ) ) + ": replace is for a sheet that uses another" );
-			}
-		}
-		return plain();
-	}
-	out.used = Strip( uses->key.substr( 5 ) );
-	out.usesLine = int( uses->first + 1 );
-	std::string usedText;
-	if ( TheSheetLoader() == nullptr || TheSheetLoader()( out.used, usedText ) == false )
-	{
-		errors.push_back( "line " + Number( out.usesLine ) + ": uses " + out.used + ": no such sheet (a res:// path)" );
-		return plain();
-	}
-	if ( SheetVersion( usedText ) != 1 )
-	{
-		errors.push_back( "line " + Number( out.usesLine ) + ": uses " + out.used + ": a version 1 sheet (cbsheet 1)" );
-		return plain();
-	}
-	const std::vector<std::string> theirs = LinesOf( usedText );
-	const std::vector<Part> base = PartsOf( theirs );
-	// This sheet's, by key: what takes the place of the used sheet's.
-	std::map<std::string, const Part*> mine;
-	for ( const Part& u : own )
-	{
-		if ( &u != uses && u.key.rfind( "cbsheet", 0 ) != 0 )
-		{
-			mine[u.key] = &u;
-		}
-	}
-	std::set<std::string> taken;
-	auto add = [&]( const std::vector<std::string>& from, size_t first, size_t end, int offset, bool dropReplace ) {
-		for ( size_t k = first; k < end; ++k )
-		{
-			std::string line = from[k];
-			if ( dropReplace && k == first && line.rfind( "replace ", 0 ) == 0 )
-			{
-				line = line.substr( 8 );
-			}
-			out.lines.push_back( { line, offset + int( k + 1 ) } );
-		}
-	};
-	out.lines.push_back( { "cbsheet 1", 1 } );
-	for ( const Part& u : base )
-	{
-		if ( u.key.rfind( "cbsheet", 0 ) == 0 )
-		{
-			continue;
-		}
-		if ( u.key.rfind( "uses ", 0 ) == 0 )
-		{
-			errors.push_back( "line " + Number( out.usesLine ) + ": uses " + out.used + ", which uses another: a sheet uses one at most, which uses none" );
-			continue;
-		}
-		auto it = mine.find( u.key );
-		if ( it == mine.end() )
-		{
-			add( theirs, u.first, u.end, kFromUsed, false );
-			continue;
-		}
-		const bool block = IsDeclaration( WordsOf( u.key )[0].text ) == false && u.key.rfind( "let ", 0 ) != 0;
-		if ( block && it->second->replaces == false )
-		{
-			errors.push_back( "line " + Number( int( it->second->first + 1 ) ) + ": " + out.used + " has this block (line " + Number( int( u.first + 1 ) ) +
-							  "): write replace before it" );
-		}
-		add( lines, it->second->first, it->second->end, 0, true );
-		taken.insert( u.key );
-	}
-	for ( const Part& u : own )
-	{
-		if ( &u == uses || u.key.rfind( "cbsheet", 0 ) == 0 || taken.count( u.key ) != 0 )
-		{
-			continue;
-		}
-		if ( u.replaces )
-		{
-			errors.push_back( "line " + Number( int( u.first + 1 ) ) + ": replace: " + out.used + " has no " + u.key );
-			continue;
-		}
-		add( lines, u.first, u.end, 0, false );
-	}
-	return out;
 }
 
 std::vector<Declaration> DeclarationsOf( const Source& source, Strings& errors )
@@ -733,8 +498,10 @@ std::string Node::Verb() const
 Tree ReadTree( const std::string& text, Strings& errors )
 {
 	Tree tree;
-	// A version 2 sheet is read into the same lines, in version 1's spelling: one lowering.
-	tree.source = SheetVersion( text ) == 2 ? ReadVersion2( text, errors ) : Compose( text, errors );
+	// A sheet is read into the lowering's lines (sheet_v2.h), each said at its own line.
+	const size_t before = errors.size();
+	tree.source = ReadVersion2( text, errors );
+	tree.read = errors.size() - before;
 	const Source& source = tree.source;
 	for ( const Declaration& d : DeclarationsOf( source, errors ) )
 	{
@@ -755,8 +522,7 @@ Tree ReadTree( const std::string& text, Strings& errors )
 			tree.statuses.insert( d.name );
 		}
 	}
-	std::vector<std::pair<std::string, int>> lines = source.lines;
-	ApplyLets( lines, source, errors );
+	const std::vector<std::pair<std::string, int>>& lines = source.lines;
 	std::vector<Line> read;
 	for ( auto& [raw, number] : lines )
 	{
@@ -784,7 +550,7 @@ Tree ReadTree( const std::string& text, Strings& errors )
 			header = true;
 			if ( verb != "cbsheet" )
 			{
-				errors.push_back( source.Mistake( head.number, "a sheet's first line says its version: cbsheet 1" ) );
+				errors.push_back( source.Mistake( head.number, "a sheet's first line says its version: cbsheet 2" ) );
 			}
 			i = end;
 			continue;

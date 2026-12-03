@@ -1,4 +1,4 @@
-rule CbFieldBinding line 5 head 0
+rule CbFieldBinding line 8 head 0
   conditions: texts
     - "not combat.dead"
   hides: bool false

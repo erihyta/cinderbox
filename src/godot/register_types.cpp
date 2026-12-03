@@ -28,6 +28,7 @@
 #include <godot_cpp/classes/editor_plugin_registration.hpp>
 #include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -70,8 +71,8 @@ void InitializeCinderbox( ModuleInitializationLevel level )
 		}
 		cb::cue::SetMoveParameterNames( names );
 	}
-	// A sheet's "uses res://..." (M289): an item's cooked sheet (M305: no pack is mounted), else the
-	// project's file.
+	// The file a sheet extends, its mod's common file: an item's cooked sheet (no pack is mounted),
+	// else the project's file.
 	{
 		cb::sheet::SetSheetLoader( []( const std::string& path, std::string& text ) {
 			const godot::String file = godot::String::utf8( path.c_str() );
@@ -91,7 +92,8 @@ void InitializeCinderbox( ModuleInitializationLevel level )
 			return true;
 		} );
 		// Where a version 2 sheet finds what it extends and its mod's common file: the items'
-		// cooked sheets, and in the editor the project's files (looked over at most once a second).
+		// cooked sheets, and in the editor's build (the editor, and its headless bakes, publishing and
+		// checks; not a game) the project's files, looked over at most once a second.
 		cb::sheet::SetSheetLister( []() {
 			cb::sheet::Strings out;
 			const godot::PackedStringArray cooked = cb::gd::cooked_looks::SheetPaths();
@@ -100,7 +102,7 @@ void InitializeCinderbox( ModuleInitializationLevel level )
 				const godot::CharString utf8 = cooked[i].utf8();
 				out.emplace_back( utf8.get_data(), size_t( utf8.length() ) );
 			}
-			if ( godot::Engine::get_singleton()->is_editor_hint() == false )
+			if ( godot::OS::get_singleton()->has_feature( "editor" ) == false )
 			{
 				return out;
 			}
@@ -136,7 +138,7 @@ void InitializeCinderbox( ModuleInitializationLevel level )
 					}
 				}
 			}
-			out.insert( out.end(), files.begin(), files.end() );
+			out.insert( out.begin(), files.begin(), files.end() ); // (the project's own first: a cooked copy may be older)
 			return out;
 		} );
 	}

@@ -1,60 +1,26 @@
-cbsheet 1
+cbsheet 2
+reactions game
 
-# reactions.tscn's reactions, as a rules sheet (CbRules: docs/looks.md, Rules sheets). Plain paths are
-# from the scene's root.
+# How the world sounds and looks to everyone, from the engine's own events (vfx/reactions.tscn reads
+# this sheet). Plain paths are from the scene's root.
 
-# PropSpawn
-react on spawned if actor is prop
-	cooldown 0.05 s
-	as actor
-		at point
-			sound prop_spawn volume -8 jitter 0.15 range 40 m
-			create prop_spawn for 3 s
-
-# PropDestroy
-react on destroying if actor is prop
-	cooldown 0.08 s
-	as actor
-		at point
-			sound prop_destroy volume -12 jitter 0.2 range 35 m
-			create prop_destroy for 3 s
-
-# Jump
-react on jumped if actor is player
-	as actor
-		at point
-			sound jump volume -14 jitter 0.1 range 25 m
-			create jump for 2 s
-
-# Land
-react on landed if actor is player
-	as actor
-		at point
-			sound land volume -10 jitter 0.12 range 30 m
-			create land for 2 s
-
-# BouncyTrail
-react on spawned if actor is bouncy_ball
-	as actor
-		at actor attached
-			create bouncy_trail for 25 s
-
-# Footstep
-react on footstep if actor is player
-	as actor
-		at point
-			sound footstep volume -20 jitter 0.18 range 18 m
-
-# Impact
-react on impact if event.strength >= 2.5
-	cooldown 0.03 s
-	as actor
-		at point
-			sound impact volume -18 jitter 0.25 range 30 m
-
-# HardImpact
-react on impact if event.strength >= 8.0
-	cooldown 0.1 s
-	as actor
-		at point
-			create prop_destroy for 1.5 s
+on spawned if actor is prop, cooldown 0.05 s
+	at point
+		sound prop_spawn -8 dB, jitter 0.15, range 40 m
+		effect prop_spawn for 3 s
+on destroying if actor is prop, cooldown 0.08 s
+	at point
+		sound prop_destroy -12 dB, jitter 0.2, range 35 m
+		effect prop_destroy for 3 s
+on jumped if actor is player
+	at point
+		sound jump -14 dB, jitter 0.1, range 25 m
+		effect jump for 2 s
+on landed if actor is player
+	at point
+		sound land -10 dB, jitter 0.12, range 30 m
+		effect land for 2 s
+on spawned if actor is bouncy_ball                   at actor, attached: effect bouncy_trail for 25 s
+on footstep if actor is player                       at point: sound footstep -20 dB, jitter 0.18, range 18 m
+on impact if strength >= 2.5, cooldown 0.03 s        at point: sound impact -18 dB, jitter 0.25, range 30 m
+on impact if strength >= 8.0, cooldown 0.1 s         at point: effect prop_destroy for 1.5 s

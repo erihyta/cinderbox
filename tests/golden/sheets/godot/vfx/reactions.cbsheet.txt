@@ -1,4 +1,4 @@
-rule CbReaction line 11 head 7
+rule CbReaction line 9 head 7
   when: int 0
   event: text "spawned"
   subject_kind: text "prop"
@@ -9,7 +9,7 @@ rule CbReaction line 11 head 7
   volume_db: float -8
   pitch_jitter: float 0.15
   max_distance: float 40
-rule CbReaction line 12 head 7
+rule CbReaction line 10 head 7
   when: int 0
   event: text "spawned"
   subject_kind: text "prop"
@@ -18,7 +18,7 @@ rule CbReaction line 12 head 7
   place: int 1
   scene: text "res://vfx/prop_spawn.tscn"
   scene_lifetime: float 3
-rule CbReaction line 19 head 15
+rule CbReaction line 13 head 11
   when: int 0
   event: text "destroying"
   subject_kind: text "prop"
@@ -29,7 +29,7 @@ rule CbReaction line 19 head 15
   volume_db: float -12
   pitch_jitter: float 0.2
   max_distance: float 35
-rule CbReaction line 20 head 15
+rule CbReaction line 14 head 11
   when: int 0
   event: text "destroying"
   subject_kind: text "prop"
@@ -38,7 +38,7 @@ rule CbReaction line 20 head 15
   place: int 1
   scene: text "res://vfx/prop_destroy.tscn"
   scene_lifetime: float 3
-rule CbReaction line 26 head 23
+rule CbReaction line 17 head 15
   when: int 0
   event: text "jumped"
   subject_kind: text "player"
@@ -48,7 +48,7 @@ rule CbReaction line 26 head 23
   volume_db: float -14
   pitch_jitter: float 0.1
   max_distance: float 25
-rule CbReaction line 27 head 23
+rule CbReaction line 18 head 15
   when: int 0
   event: text "jumped"
   subject_kind: text "player"
@@ -56,7 +56,7 @@ rule CbReaction line 27 head 23
   place: int 1
   scene: text "res://vfx/jump.tscn"
   scene_lifetime: float 2
-rule CbReaction line 33 head 30
+rule CbReaction line 21 head 19
   when: int 0
   event: text "landed"
   subject_kind: text "player"
@@ -66,7 +66,7 @@ rule CbReaction line 33 head 30
   volume_db: float -10
   pitch_jitter: float 0.12
   max_distance: float 30
-rule CbReaction line 34 head 30
+rule CbReaction line 22 head 19
   when: int 0
   event: text "landed"
   subject_kind: text "player"
@@ -74,7 +74,7 @@ rule CbReaction line 34 head 30
   place: int 1
   scene: text "res://vfx/land.tscn"
   scene_lifetime: float 2
-rule CbReaction line 40 head 37
+rule CbReaction line 23 head 23
   when: int 0
   event: text "spawned"
   subject_template: text "bouncy_ball"
@@ -83,7 +83,7 @@ rule CbReaction line 40 head 37
   scene_parent: text "$at"
   scene: text "res://vfx/bouncy_trail.tscn"
   scene_lifetime: float 25
-rule CbReaction line 46 head 43
+rule CbReaction line 24 head 24
   when: int 0
   event: text "footstep"
   subject_kind: text "player"
@@ -93,7 +93,7 @@ rule CbReaction line 46 head 43
   volume_db: float -20
   pitch_jitter: float 0.18
   max_distance: float 18
-rule CbReaction line 53 head 49
+rule CbReaction line 25 head 25
   when: int 0
   event: text "impact"
   conditions: texts
@@ -105,7 +105,7 @@ rule CbReaction line 53 head 49
   volume_db: float -18
   pitch_jitter: float 0.25
   max_distance: float 30
-rule CbReaction line 60 head 56
+rule CbReaction line 26 head 26
   when: int 0
   event: text "impact"
   conditions: texts

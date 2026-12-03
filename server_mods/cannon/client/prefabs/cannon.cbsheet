@@ -1,10 +1,12 @@
-cbsheet 1
+cbsheet 2
+item cannon.cannon
 
 # The cannon: a ball where the camera looks, 36 m/s and a little lift, from just ahead; 1.2 s apart.
+from cannon: fired
 
-# Its numbers.
-
-use
+ability Use
+	starts when use pressed
 	cooldown 1.2 s
-	emit cannon.fired
-	launch new cannon.ball speed 36 m/s lift 1 m/s ahead 0.9 m seconds 10 s
+	do
+		emit fired
+		launch new ball along aim, speed 36 m/s, lift 1 m/s, ahead 0.9 m, lives 10 s

@@ -11,10 +11,8 @@ item	gun.pistol	hand
 when	event	gun.pistol.used
 if	( item:gun.rounds <= 0 and not item:gun.reloading )
 cooldown	0.2
-change	item:gun.reloading	=	1
-change	item:gun.reload_left	=	1.5
 emit	item.use_failed
-emit	item.reload
+start	Reload
 motion	Reload
 item	gun.pistol	hand
 when	press	reload

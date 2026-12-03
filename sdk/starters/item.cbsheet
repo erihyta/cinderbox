@@ -1,17 +1,16 @@
-cbsheet 1
+cbsheet 2
+item MODNAME.item
 
 # The MODNAME item's reactions and its prediction (prefabs/MODNAME.tscn reads this sheet; the
 # language: docs/sheets.md). Plain paths are from the item's root: Muzzle is its muzzle.
+from MODNAME: used
+from combat: dead
 
-# Used: on "MODNAME.used" of whoever holds it (as holder), at the muzzle. Here a little shake of
-# your own view; give it a sound (assets/sfx/NAME.wav: "sound NAME volume -6 range 40 m") or a
-# scene ("create NAME for 0.3 s", with "at Muzzle attached" to ride along with the item).
-react on MODNAME.used if local
-	as holder
-		at Muzzle
-			shake 0.05 for 0.1 s
-
-# PredictUse: your own press shown at once, the cue the server will answer with. In the item's
-# sheet it speaks for the one in your hand; its condition is the look's copy of the server's rule.
-predict use as MODNAME.used if !combat.dead
-	cooldown 0.2 s
+reactions
+	# Used: on "MODNAME.used" of whoever holds it, at the muzzle. Here a little shake of your own view;
+	# give it a sound (assets/sfx/NAME.wav: "sound NAME -6 dB, range 40 m") or a scene ("effect NAME
+	# for 0.3 s", with "at Muzzle, attached" to ride along with the item).
+	on used, seen by holder only     at Muzzle: shake 0.05 for 0.1 s
+	# Your own press shown at once, the event the server will answer with. In the item's sheet it
+	# speaks for the one in your hand; its condition is the look's copy of the server's rule.
+	predict used when use pressed and not dead, cooldown 0.2 s

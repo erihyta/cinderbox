@@ -4,7 +4,7 @@
 //                               Every expression is compiled, and what it names is checked against
 //                               the project's cinderbox_names.cfg (sheet_names.h) when it has one
 //   cb_sheet fmt [--check] FILE...
-//                               writes each version 1 sheet in the one style (--check: says which
+//                               writes each sheet in the one style (--check: says which
 //                               are not, and changes nothing)
 //   cb_sheet test FILE.cbtest...
 //                               runs each sheet test (M291: sheet_test.h) on the real server,
@@ -160,7 +160,7 @@ int main( int argc, char** argv )
 			++failed;
 			continue;
 		}
-		// "uses res://..." (M289): from the folder above it with a project.godot.
+		// The file it extends, its mod's common file: from the folder above it with a project.godot.
 		namespace fs = std::filesystem;
 		fs::path project = fs::absolute( fs::path( file ) ).parent_path();
 		{
@@ -192,7 +192,7 @@ int main( int argc, char** argv )
 				}
 			}
 			cb::sheet::Strings errors;
-			cb::sheet::SheetMistakes( text, names, errors ); // (a sheet not of version 1 is said at its line 1)
+			cb::sheet::SheetMistakes( text, names, errors ); // (a sheet not of version 2 is said at its line 1)
 			// (M294) Its motions, as the server compiles them: against the parts its owner's bake recorded
 			// (motions/*.cfg naming it), so what only the bake said is said here too.
 			if ( errors.empty() )
@@ -212,7 +212,7 @@ int main( int argc, char** argv )
 		}
 		std::string out;
 		std::string why;
-		const bool ok = cb::sheet::FormatVersion1( text, out, why );
+		const bool ok = cb::sheet::FormatSheet( text, out, why );
 		if ( ok == false )
 		{
 			std::printf( "%s: %s\n", file.c_str(), why.c_str() );

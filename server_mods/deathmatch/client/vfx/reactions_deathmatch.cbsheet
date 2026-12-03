@@ -1,22 +1,10 @@
-cbsheet 1
+cbsheet 2
+reactions deathmatch
 
-# reactions_deathmatch.tscn's reactions, as a rules sheet (CbRules: docs/looks.md, Rules sheets). Plain paths are
-# from the scene's root.
+# How a round ends and starts (vfx/reactions_deathmatch.tscn reads this sheet). Plain paths are from the scene's root.
+from deathmatch: round_end
+from game: round_start
 
-# RoundEnd
-react on deathmatch.round_end
-	as actor
-		at point
-			sound round_end volume -4
-
-# YouWon
-react on deathmatch.round_end if local
-	as actor
-		at point
-			flash rgba(1, 0.85, 0.3, 0.35) for 1 s
-
-# RoundStart
-react on game.round_start
-	as actor
-		at point
-			sound round_start volume -6
+on round_end                        at point: sound round_end -4 dB
+on round_end, seen by actor only    flash rgba(1, 0.85, 0.3, 0.35) for 1 s   # you won
+on round_start                      at point: sound round_start -6 dB

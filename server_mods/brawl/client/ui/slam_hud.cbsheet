@@ -1,9 +1,11 @@
-cbsheet 1
+cbsheet 2
+hud brawl.slam_hud
 
-# The ground slam's line: READY in green, or the seconds its motion's cooldown has left (the local
+# The ground slam's line: READY in green, or the seconds its ability's cooldown has left (the local
 # player's own simulation counts it down).
-hud Line
-	text "[{key:slot4}]  GROUND SLAM  READY" if ready brawl.slam.Slam
-	text "[{key:slot4}]  GROUND SLAM  {cooldown brawl.slam.Slam}s" if not ready brawl.slam.Slam
-	bind modulate:r = 1 - 0.45 * ready brawl.slam.Slam
-	bind modulate:b = 1 - 0.45 * ready brawl.slam.Slam
+
+control Line
+	text "[{key:slot4}]  GROUND SLAM  READY" if brawl.slam.Slam.ready
+		else "[{key:slot4}]  GROUND SLAM  {brawl.slam.Slam.cooldown}s"
+	bind modulate:r to 1 - 0.45 * brawl.slam.Slam.ready
+	bind modulate:b to 1 - 0.45 * brawl.slam.Slam.ready

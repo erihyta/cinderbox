@@ -2447,6 +2447,15 @@ std::map<String, String>& SheetTexts()
 	static std::map<String, String> sheets;
 	return sheets;
 }
+// The same, each by its path and its item's mod ("res://common.cbsheet@brawl"): what a version 2
+// sheet finds what it extends and its mod's common file among. Two mods' files may share a path
+// (every mod's common.cbsheet), one res:// for all items: by path alone the last item's would hide the
+// others'.
+std::map<String, String>& ModSheetTexts()
+{
+	static std::map<String, String> sheets;
+	return sheets;
+}
 } // namespace
 
 void Add( std::shared_ptr<const item::Item> cooked, const PackedStringArray& skip )
@@ -2463,7 +2472,9 @@ void Add( std::shared_ptr<const item::Item> cooked, const PackedStringArray& ski
 		}
 		if ( chunk.kind == item::ChunkKind::Sheet )
 		{
-			SheetTexts()[scene] = String::utf8( reinterpret_cast<const char*>( chunk.bytes.data() ), int64_t( chunk.bytes.size() ) );
+			const String text = String::utf8( reinterpret_cast<const char*>( chunk.bytes.data() ), int64_t( chunk.bytes.size() ) );
+			SheetTexts()[scene] = text;
+			ModSheetTexts()[scene + String( "@" ) + String::utf8( cooked->mod.c_str() )] = text;
 			continue;
 		}
 		if ( chunk.kind == item::ChunkKind::Hud && skip.has( scene ) == false )
@@ -2521,19 +2532,22 @@ Ref<AudioStream> Sound( const String& path )
 
 bool SheetText( const String& path, String& text )
 {
-	auto found = SheetTexts().find( path );
-	if ( found == SheetTexts().end() )
+	for ( const std::map<String, String>* sheets : { &ModSheetTexts(), &SheetTexts() } )
 	{
-		return false;
+		auto found = sheets->find( path );
+		if ( found != sheets->end() )
+		{
+			text = found->second;
+			return true;
+		}
 	}
-	text = found->second;
-	return true;
+	return false;
 }
 
 PackedStringArray SheetPaths()
 {
 	PackedStringArray out;
-	for ( const auto& [path, text] : SheetTexts() )
+	for ( const auto& [path, text] : ModSheetTexts() )
 	{
 		out.push_back( path );
 	}
@@ -2645,6 +2659,7 @@ void Clear()
 	Looks().clear();
 	Sounds().clear();
 	SheetTexts().clear();
+	ModSheetTexts().clear();
 	Huds().clear();
 	Files().clear();
 	ClearHudDefaults();

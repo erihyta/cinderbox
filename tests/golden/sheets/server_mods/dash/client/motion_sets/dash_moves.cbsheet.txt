@@ -1,4 +1,4 @@
-rule motion line 5 head 0
+rule motion line 8 head 0
   name: text "DoubleJump"
   trigger: text "press"
   action: text "jump"
@@ -14,7 +14,7 @@ rule motion line 5 head 0
               kind: text "emit"
               text: text "dash.double_jump"
               guard: text ""
-              line: int 7
+              line: int 11
           - dict
               verb: text "impulse"
               kind: text "part"
@@ -22,7 +22,7 @@ rule motion line 5 head 0
                 class: text "CbImpulse"
                 properties: dict
                   speed: float 6.5
-                  frame: int 3
                   replace: int 1
+                  frame: int 3
               guard: text ""
-              line: int 8
+              line: int 12

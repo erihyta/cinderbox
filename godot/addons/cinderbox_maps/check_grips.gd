@@ -141,7 +141,7 @@ func _initialize() -> void:
 	var numbers := CbRules.new()
 	var numbers_path := "res://addons/cinderbox_maps/check_grips_scratch.cbsheet"
 	var numbers_file := FileAccess.open(numbers_path, FileAccess.WRITE)
-	numbers_file.store_string("cbsheet 1\nparam pickup.hold_seconds 0.5 s\nfield test.rounds int on item = 7\n")
+	numbers_file.store_string("cbsheet 2\nitem test.item\nfrom pickup: hold_seconds\ntuning\n\thold_seconds 0.5 s\nstate\n\trounds int = 7\n")
 	numbers_file.close()
 	numbers.sheet = numbers_path
 	made[0].add_child(numbers)
@@ -168,14 +168,14 @@ func _initialize() -> void:
 	made[0].hud = "ui/test_hud.tscn"
 	_check("a HUD that is not res:// is refused", made[0].bake().text == "" and String(made[0].bake().error).contains("hud"), made[0].bake().error)
 	made[0].hud = ""
-	# What using it does, as a use rule of its sheet (check_rules_use.cbsheet): baked into its motions.
+	# What using it does, as its sheet's ability (check_rules_use.cbsheet): baked into its motions.
 	var sheet := CbRules.new()
 	sheet.sheet = "res://addons/cinderbox_maps/check_rules_use.cbsheet"
 	made[0].add_child(sheet)
 	made[0].kind = "test.item"
 	var motions: Dictionary = made[0].bake_motions()
 	var m: String = motions.text
-	_check("a use rule bakes into its Use motion", m.contains("motion\tUse") and m.contains("test.ready") and m.contains("change\ttest.uses\t+=\t1")
+	_check("its Use ability bakes into its motions", m.contains("motion\tUse") and m.contains("test.ready") and m.contains("change\ttest.uses\t+=\t1")
 		and m.contains("cooldown\t0.5") and m.contains("emit\ttest.used") and m.contains("impulse\tself\t3\tup\tall") and m.contains("friction"), m + String(motions.error))
 	made[0].remove_child(sheet)
 	sheet.free()

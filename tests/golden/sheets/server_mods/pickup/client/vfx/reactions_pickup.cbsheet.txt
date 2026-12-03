@@ -1,4 +1,4 @@
-rule CbReaction line 10 head 7
+rule CbReaction line 7 head 7
   when: int 1
   conditions: texts
     - "pickup.target and pickup.hold == 0"
@@ -6,7 +6,7 @@ rule CbReaction line 10 head 7
   place: int 0
   scene_parent: text "$local@pickup.target"
   scene: text "res://vfx/prompt.tscn"
-rule CbReaction line 16 head 13
+rule CbReaction line 8 head 8
   when: int 1
   conditions: texts
     - "pickup.target and pickup.hold > 0"

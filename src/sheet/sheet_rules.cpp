@@ -6,6 +6,8 @@
 #include "sheet_tree.h"
 
 #include <algorithm>
+#include <map>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -189,8 +191,8 @@ bool ParseAt( const std::vector<Token>& w, size_t i, size_t end, Dict& into, siz
 
 
 // --- Where a line of a motion block may stand -------------------------------------------------------
-// One table: every refusal of a line for where it stands is made from it, and the reference
-// (docs/sheets.md, "Where a line may stand") is the same table.
+// One table: every refusal of a line for where it stands is made from it, said in the sheet's words
+// (SaidAs: a for each, every T, on end, an item's own ability).
 enum Place : uint8_t
 {
 	kInStep = 1,	 // a step's own lines (under an if in it too)
@@ -252,13 +254,24 @@ const LineRule* LineRuleOf( const std::string& verb )
 
 std::string PlaceName( uint8_t place )
 {
-	return place == kInEvery	 ? "after an every"
-		   : place == kInTimeout ? "in a timeout"
-		   : place == kInFind	 ? "in a find"
-		   : place == kInCast	 ? "in a cast"
+	return place == kInEvery	 ? "after every T"
+		   : place == kInTimeout ? "in on end"
+		   : place == kInFind	 ? "in a for each"
+		   : place == kInCast	 ? "under a let's if"
 		   : place == kInGrab	 ? "in a grab"
-		   : place == kInItem	 ? "in an item's motion (it happens in one tick)"
+		   : place == kInItem	 ? "in an item's own ability (as item: it happens in one tick)"
 								 : "in a step";
+}
+
+// A line of the lowering as the sheet says it (sheet_v2.h): what a mistake names.
+const char* SaidAs( const std::string& verb )
+{
+	static const std::map<std::string, const char*> said = {
+		{ "change", "NAME = V" }, { "impulse", "push" },	 { "find", "for each" },	 { "move for", "movement ..., for T" },
+		{ "apply", "give" },	  { "move", "movement" }, { "remove", "remove item" }, { "cast", "let" },
+		{ "every", "every T" },	  { "keep", "SET += X" }, { "drop", "SET -= X" } };
+	auto it = said.find( verb );
+	return it != said.end() ? it->second : nullptr;
 }
 
 // Why `verb` may not stand at `place` (in an item's motion too, with `item`); empty: it may.
@@ -276,9 +289,10 @@ std::string Misplaced( const std::string& verb, uint8_t place, bool item )
 	{
 		return std::string();
 	}
+	const std::string name = SaidAs( verb ) != nullptr ? SaidAs( verb ) : verb;
 	if ( itemOnly == false )
 	{
-		return "\"" + verb + "\" is an item's motion's (on item)";
+		return name + " is an item's own ability's (as item)";
 	}
 	const uint8_t where = here ? uint8_t( kInItem ) : place;
 	std::string list;
@@ -286,16 +300,16 @@ std::string Misplaced( const std::string& verb, uint8_t place, bool item )
 	for ( const LineRule& other : kLineRules )
 	{
 		const bool fits = where == kInItem ? ( other.places & kInItem ) != 0 : ( other.places & where ) != 0 && ( other.places & kItemOnly ) == 0;
-		if ( fits )
+		if ( fits && std::string( other.verb ) != "grab" )
 		{
-			verbs.push_back( other.verb );
+			verbs.push_back( SaidAs( other.verb ) != nullptr ? SaidAs( other.verb ) : other.verb );
 		}
 	}
 	for ( size_t k = 0; k < verbs.size(); ++k )
 	{
 		list += std::string( k == 0 ? "" : k + 1 == verbs.size() ? " or " : ", " ) + verbs[k];
 	}
-	return "\"" + verb + "\" cannot stand " + PlaceName( where ) + ": there a line is " + list;
+	return "\"" + name + "\" cannot stand " + PlaceName( where ) + ": there a line is " + list;
 }
 
 // The movement parameters' names (SetMoveParameterNames): where a move's value ends and the next
@@ -687,7 +701,7 @@ bool ParsePart( const std::vector<Token>& w, Dict& part, std::string& why )
 			// (Its seconds: a time of the motion's, a number.)
 			if ( Number( w[i + 1], value ) == false )
 			{
-				why = "move for S: its seconds are a number";
+				why = "movement ..., for T: its seconds are a number";
 				return false;
 			}
 			props["duration"] = value;
@@ -1147,7 +1161,7 @@ private:
 		{
 			if ( m_steps.size() > 1 || frames.empty() == false || m_cast )
 			{
-				Fail( number, m_cast ? "a motion casts once" : "a cast is thrown when the motion starts: in its first step, not under an if" );
+				Fail( number, m_cast ? "an ability has one let of a line" : "a let's line is thrown when its ability starts: in its first step, not under an if" );
 				return;
 			}
 			if ( Cast( w, number, statement ) )
@@ -1207,7 +1221,7 @@ private:
 		{
 			if ( w.size() != 2 || w[1].text != "self" )
 			{
-				Fail( number, "remove self (an item's motion: the item leaves the world)" );
+				Fail( number, "remove item (an item's own ability: the item leaves the world)" );
 				return;
 			}
 			statement["kind"] = "remove";
@@ -1224,9 +1238,16 @@ private:
 			// (M296) A while motion's += and -= go on every tick, a rate: the line says "per second".
 			// Nothing else does (until M296 a while's += was per second without saying so).
 			std::string text = RestFrom( line, w[1] );
-			// (What a motion does when it ends happens once: no rate.)
+			// (What a motion does when it ends happens once: no rate. After an every S, each time it repeats:
+			// no rate either; after an every tick, every tick.)
+			bool afterEvery = false;
+			for ( size_t k = 0; k < statements.size(); ++k )
+			{
+				const Dict& one = statements[k].AsDict();
+				afterEvery = afterEvery || ( one.Get( "kind", "" ).AsString() == "every" && one.Get( "seconds", 0.0 ).AsFloat() > 0.0 );
+			}
 			const bool whileMotion = ( m_settings.Get( "trigger", "" ).AsString() == "while" || m_settings.Get( "use", "" ).AsString() == "held" ) &&
-									 step.Get( "atend", false ).AsBool() == false;
+									 step.Get( "atend", false ).AsBool() == false && afterEvery == false;
 			const bool rate = w[2].text == "+=" || w[2].text == "-=";
 			const bool says = w.size() >= 6 && w[w.size() - 2].text == "per" && w.back().text == "second";
 			if ( whileMotion && rate && says == false )
@@ -1276,7 +1297,7 @@ private:
 			if ( w.size() < 2 || ( verb == "start" && w.size() != 2 ) || ( w.size() > 2 && ( w[2].text != "until" || w.size() < 4 ) ) ||
 				 m_l.tree.motions.count( w[1].text ) == 0 )
 			{
-				Fail( number, verb == "start" ? "start MOTION: one of this sheet's motions" : "stop MOTION [until EXPRESSION]: one of this sheet's motions" );
+				Fail( number, verb == "start" ? "start ABILITY: one of this file's" : "stop ABILITY [until CONDITION]: one of this file's" );
 				return;
 			}
 			statement["kind"] = verb;
@@ -1335,7 +1356,7 @@ private:
 		double value = 0.0;
 		if ( step.Get( "atend", false ).AsBool() )
 		{
-			Fail( number, "what a motion does when it ends (atend) comes last" );
+			Fail( number, "on end comes last" );
 			return;
 		}
 		if ( w[0].text == "atend" )
@@ -1882,10 +1903,10 @@ private:
 		{
 			// An item's motion (on item) happens in one tick: what it may have is checked as a whole,
 			// since "on item" may come after its first lines.
-			const std::string once = "an item's motion (on item) happens in one tick, on an event said at it: ";
+			const std::string once = "an item's own ability (as item) happens in one tick, on an event said at it: ";
 			if ( m_steps.size() > 1 )
 			{
-				m_l.Fail( int( m_steps[1].AsDict().Get( "line", line ).AsInt() ), once + "no wait or timeout" );
+				m_l.Fail( int( m_steps[1].AsDict().Get( "line", line ).AsInt() ), once + "no wait" );
 				return;
 			}
 			for ( const char* setting : { "cooldown", "uses", "lasts", "until", "conditions" } )
@@ -1954,7 +1975,7 @@ public:
 		Lines( m_block.under, scopes );
 		if ( m_actions == 0 )
 		{
-			m_l.Fail( m_block.line.number, "the reaction does nothing: give it an action (sound, create, play, set, call, shake, flash)" );
+			m_l.Fail( m_block.line.number, "the reaction does nothing: give it a line (an asset, sound, effect, play, set, call, shake, flash)" );
 		}
 	}
 
@@ -2720,6 +2741,22 @@ std::vector<Rule> ParseRules( const std::string& text, Strings& errors )
 			LowerHud( lowering, block );
 		}
 	}
+	// A line the reader found a mistake in is said once, in the sheet's words: what the lowering then
+	// says of what was made of it (in the words of its own lines) is left out.
+	std::set<int> said;
+	for ( size_t k = 0; k < tree.read && k < found.size(); ++k )
+	{
+		said.insert( MistakeLine( found[k] ) );
+	}
+	Strings kept;
+	for ( size_t k = 0; k < found.size(); ++k )
+	{
+		if ( k < tree.read || said.count( MistakeLine( found[k] ) ) == 0 )
+		{
+			kept.push_back( found[k] );
+		}
+	}
+	found = kept;
 	// (In the order of their lines.)
 	std::stable_sort( found.begin(), found.end(), []( const std::string& a, const std::string& b ) { return MistakeLine( a ) < MistakeLine( b ); } );
 	errors.insert( errors.end(), found.begin(), found.end() );

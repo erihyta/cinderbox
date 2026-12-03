@@ -1,27 +1,9 @@
 #pragma once
 
-// The sheet format (docs/sheets.md): version 1, its first line "cbsheet 1". Version 0 (the spelling
-// before M285) is not read since M293 (step 6.5): every sheet was converted in M285, and M292
-// refused it where content comes in.
-//
-//   cbsheet 1
-//
-//   motion Fire on use if gun.rounds > 0 and not gun.reloading
-//       cooldown 0.2 s
-//       change gun.rounds -= 1
-//       emit item.use
-//
-//   react on item.use                       (a reaction: the viewer's)
-//       as holder                           (scopes: the lines under them)
-//           at Muzzle attached
-//               create muzzle_flash for 0.3 s
-//           at Muzzle
-//               sound gunshot volume -5 jitter 0.06 range 70 m
-//
-//   hud Line                                (one control's lines)
-//       text "READY" if ready brawl.dash_strike.Strike
-//
-// The compiler reads a sheet as a tree (sheet_tree.h) and lowers it into rules (sheet_rules.h).
+// What every sheet shares, whatever reads it: its version, its declarations, the files it reads
+// besides itself. A sheet is version 2 (docs/sheets.md, sheet_v2.h), its first line "cbsheet 2";
+// version 1's spelling is no longer a sheet's, only the lines version 2 is read
+// into: the lowering's (sheet_rules.h), each said at the line it came from.
 
 #include "sheet_rules.h"
 
@@ -33,23 +15,25 @@
 namespace cb::sheet
 {
 
-// The version a sheet's first line says ("cbsheet N"): 0 without one, -1 when it names one this
-// compiler does not read. 2: version 2 (docs/sheets2.md, sheet_v2.h), read into the same rules.
+// The version a sheet's first line says ("cbsheet N"): 0 without one, -1 for a word that is no number.
 int SheetVersion( const std::string& text );
 // What is said of a sheet this compiler does not read (the server reading a mod's sheets, publishing,
-// cb_sheet check, the editor); empty for a sheet of version 1 or 2, or one with nothing in it.
+// cb_sheet check, the editor): one of version 1, or of none; empty for a version 2 sheet, or one with
+// nothing in it.
 std::string NotReadable( const std::string& text );
 
-// A version 1 sheet in the one style: indented with tabs (four columns each), no spaces at the ends
-// of lines, at most one blank line in a row, one newline at the end. False, with why, when the
-// result would not parse to what the sheet did.
-bool FormatVersion1( const std::string& text, std::string& formatted, std::string& why );
+// A sheet in the one style: indented with tabs (four columns each), no spaces at the ends of lines,
+// at most one blank line in a row, one newline at the end. False, with why, when the result would
+// not parse to what the sheet did.
+bool FormatSheet( const std::string& text, std::string& formatted, std::string& why );
 
 // What a sheet means, for comparing two spellings of it: its rules and its mistakes as Dump writes
 // them, without line numbers and with every dictionary's keys in order.
 std::string Meaning( const std::string& text );
 
-// --- Declarations (M286): the names a sheet brings, at the start of a line, one each --------------
+// --- Declarations: the names a sheet brings, as its lowering's lines say them, one each ---------
+//
+// (Version 2's sections say them: tuning, state, inputs, events, tags, statuses: sheet_v2.h.)
 //
 //   field gun.ammo int                      a field of the player (the default), sent to its player
 //   field team.id int shared                ... sent to every player
@@ -94,26 +78,18 @@ std::vector<Declaration> ReadDeclarations( const std::string& text, Strings& err
 // The names a sheet declares as its expressions may write them: whole (gun.rounds), and in a
 // version 2 sheet as written too (rounds, tk.reach): what the editor colours as a name.
 std::set<std::string> DeclaredNames( const std::string& text );
+// The words of the language (what starts a line, a section or a block, the small words, the options):
+// what the editor colours and completes as a word.
+const std::set<std::string>& SheetWords();
 
-// --- One sheet for many items (M289) --------------------------------------------------------------
+// --- The files a sheet reads besides itself ------------------------------------------------------
 //
-//   cbsheet 1
-//   uses res://prefabs/gun.cbsheet          its declarations, lets and blocks, as if written here
-//   param gun.reload_seconds 2 s            a declaration of the same name: this sheet's instead
-//   field gun.rounds int on item = 30
-//   replace motion Fire when using.gun.rifle and gun.rounds > 0     a block of the same head: this one
-//       ...
-//
-//   let hitbox = box (0.8, 1.2, 2.6) at (0, 1, 1.4) turned look     a word for some words, wherever
-//   find hitbox max 1                                                it stands (not in quotes); a
-//                                                                    word of the language is no let's name
-//
-// A sheet uses one other at most, which uses none. A block's head is its first line (a motion's:
-// "motion NAME"). A line of the used sheet is said as "in PATH line N" at the uses line, and its
-// rules' lines are kFromUsed + its own.
+// A version 2 sheet reads the file it extends (item gun.pistol extends gun) and its mod's common
+// file (common brawl), each found among the host's sheets by its kind line. Their lines are
+// kFromUsed + N and kFromCommon + N, said at this sheet's kind line.
 
-// How a sheet a "uses" line names is read, by its res:// path: each host's (the editor's files, a
-// workshop item's, the command line's folder). None: "uses" is a mistake.
+// How a sheet reads another, by its res:// path: each host's (the editor's files, a workshop item's,
+// the command line's folder).
 using SheetLoader = std::function<bool( const std::string& path, std::string& text )>;
 void SetSheetLoader( SheetLoader loader );
 const SheetLoader& TheSheetLoader();
@@ -128,7 +104,7 @@ const SheetLister& TheSheetLister();
 // placeholder/ or a folder whose name starts with a dot): cb_sheet's and the tests' lister.
 Strings SheetsInFolder( const std::string& folder );
 
-inline constexpr int kFromUsed = 100000;
+inline constexpr int kFromUsed = 100000; // the lines of the sheet it extends
 inline constexpr int kFromCommon = 200000; // a version 2 sheet's mod's common file's lines
 
 } // namespace cb::sheet

@@ -1,40 +1,62 @@
-cbsheet 1
+cbsheet 2
+player test.moves
 
-# check_motion_blocks.gd's sheet: motion blocks, run by the simulation (docs/sheets.md).
+# check_motion_blocks.gd's sheet: abilities, run by the simulation (docs/sheets.md).
+
+state of owner
+	big    int
+	loud   bool
+	count  int
+	halt   bool
+
+inputs
+	slam = key Q
+	later = key E
+
+events
+	event started
+	event landed
+	event big_landed
+	event small_landed
+	event loud_landed
+	event touched
+	event later_a
+	event later_b
 
 # A dive, then on the ground: what it says depends on a field, decided when the landing starts.
-motion Slam on press slam if not grounded
-	cooldown 2
-	lasts 3
-	emit slam.started
-	impulse 25 along world direction (0, -1, 0) replace vertical
-	move gravity 30
-	wait for grounded within 2
-	emit slam.landed
-	if slam.big > 0
-		emit slam.big_landed
-		move for 0.5 walk_speed 0
-	else
-		emit slam.small_landed
-		if slam.loud
-			emit slam.loud
-	change slam.count += 1
-	timeout
-	emit slam.missed
+ability Slam
+	starts when slam pressed and not grounded
+	cooldown 2 s
+	lasts 3 s
+	do
+		emit started
+		push owner down to 25 m/s, vertical
+		movement gravity 30 m/s²
+		wait until grounded or 2 s
+		emit landed
+		if big > 0
+			emit big_landed
+			movement walk 0 m/s, for 0.5 s
+		else
+			emit small_landed
+			if loud
+				emit loud_landed
+		count += 1
 
 # Once, as it turns true.
-motion Land when grounded if not active Slam
-	emit landed
+ability Land
+	starts when grounded and not Slam.active
+	do
+		emit touched
 
 # By time, and an end.
-motion Later on press later
-	uses 2 refill after 3
-	emit later.a
-	wait 0.5
-	emit later.b
-	if later.stop
-		end
-	move for 1 friction 0
-
-react on slam.landed
-	shake 0.3
+ability Later
+	starts when later pressed
+	charges 2, refill after 3 s
+	do
+		emit later_a
+		wait 0.5 s
+		emit later_b
+		if halt
+			end
+		movement friction 0, for 1 s

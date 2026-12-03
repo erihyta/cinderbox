@@ -1,27 +1,20 @@
-cbsheet 1
+cbsheet 2
+item test.bat
 
-# check_rules.gd's sheet: an item's rules, its plain paths from the item.
-react while melee.hot
-	set Barrel visible false
+# check_rules.gd's item: its reactions and a prediction, its plain paths from the item (its HUD's:
+# check_rules_hud.cbsheet).
+from melee: hot, hit, swing
+from combat: health, dead
+from test: two
 
-react on melee.hit if combat.health of target < 50
-	as holder
+reactions
+	while hot                                   set Barrel:visible to false
+	on hit if target.health < 50
 		call Timer hide
-		shake 0.2 for 0.1
-
-predict use as melee.swing if !combat.dead
-	cooldown 0.5
-	change melee.swings += 1
-	stance melee_swing on full
-
-react on test.two
-	at end
-		call Timer hide
-	at point
-		after 0.5
-			call Barrel hide
-
-hud Panel
-	show if combat.health > 0
-	text "HP {combat.health}" into tooltip_text if combat.health < 50
-	bind modulate:a = combat.health / 100 if known combat.health
+		shake 0.2 for 0.1 s
+	predict swing when use pressed and not dead, cooldown 0.5 s
+	on two
+		at end_point: call Timer hide
+		at point
+			after 0.5 s
+				call Barrel hide

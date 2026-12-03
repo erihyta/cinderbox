@@ -135,7 +135,38 @@ struct Owner
 	std::string set; // its name ("frag.grenade")
 	std::string parts;
 	std::vector<std::pair<std::string, std::string>> sheets; // as its parts name them, and their text
+	std::vector<std::pair<std::string, std::string>> project; // the project's other sheets: what one extends, its mod's common file
 };
+
+// An owner's sheet by its path: its own (as damaged), else its project's.
+bool OwnerSheet( const Owner& owner, const std::string& path, std::string& out )
+{
+	for ( const auto* list : { &owner.sheets, &owner.project } )
+	{
+		for ( const auto& [one, its] : *list )
+		{
+			if ( one == path )
+			{
+				out = its;
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+sheet::Strings OwnerSheets( const Owner& owner )
+{
+	sheet::Strings out;
+	for ( const auto* list : { &owner.sheets, &owner.project } )
+	{
+		for ( const auto& one : *list )
+		{
+			out.push_back( one.first );
+		}
+	}
+	return out;
+}
 
 struct Pack
 {
@@ -170,8 +201,8 @@ const Shipped& TheShipped()
 		s.schema = SchemaOf( names );
 		sheet::ReadNames( names, s.names );
 		s.used = ReadFile( root / "tests/sheets/every_word.cbsheet" );
-		s.base = ReadFile( root / "tests/sheets2/server_mods/gun/client/prefabs/gun.cbsheet" );
-		s.common = ReadFile( root / "tests/sheets2/server_mods/brawl/client/common.cbsheet" );
+		s.base = ReadFile( root / "server_mods/gun/client/prefabs/gun.cbsheet" );
+		s.common = ReadFile( root / "server_mods/brawl/client/common.cbsheet" );
 		s.expressions = { "", "1", "true", "a + b * 2", "(a + b) * 2", "-a", "not a and b or c", "!a == 3", "?combat.health", "combat.health < 50",
 						  "$other:combat.health > 0", "^^:combat.dead", "item:gun.rounds > 0", "held.jump and not grounded",
 						  "motion.dash.moves.Dash", "ready.brawl.fist", "remaining.stunned * 2", "curve(Falloff, distance / 8)",
@@ -199,6 +230,14 @@ const Shipped& TheShipped()
 				for ( const sheet::OwnerParts::Sheet& one : parts.sheets )
 				{
 					owner.sheets.push_back( { one.path, ReadFile( project / one.path ) } );
+				}
+				for ( const std::string& one : sheet::SheetsInFolder( project.string() ) )
+				{
+					const std::string path = one.substr( 6 ); // (res://)
+					if ( std::none_of( owner.sheets.begin(), owner.sheets.end(), [&]( const auto& mine ) { return mine.first == path; } ) )
+					{
+						owner.project.push_back( { path, ReadFile( project / path ) } );
+					}
 				}
 				s.owners.push_back( owner );
 			}
@@ -248,18 +287,9 @@ const Shipped& TheShipped()
 		{
 			sheet::OwnerParts parts;
 			std::string why, text;
-			auto read = [&owner]( const std::string& path, std::string& out ) {
-				for ( const auto& [one, its] : owner.sheets )
-				{
-					if ( one == path )
-					{
-						out = its;
-						return true;
-					}
-				}
-				return false;
-			};
-			if ( sheet::ReadParts( owner.parts, parts, why ) && sheet::MotionsFromParts( parts, read, text, why ) )
+			auto read = [&owner]( const std::string& path, std::string& out ) { return OwnerSheet( owner, path, out ); };
+			auto list = [&owner]() { return OwnerSheets( owner ); };
+			if ( sheet::ReadParts( owner.parts, parts, why ) && sheet::MotionsFromParts( parts, read, text, why, list ) )
 			{
 				s.motions.push_back( text );
 			}
@@ -306,7 +336,7 @@ void Sheet( const std::string& text, const Shipped& s )
 	sheet::Strings errors, mistakes;
 	sheet::SheetMistakes( text, s.names, mistakes );
 	std::string formatted, why;
-	if ( sheet::FormatVersion1( text, formatted, why ) )
+	if ( sheet::FormatSheet( text, formatted, why ) )
 	{
 		sheet::ParseRules( formatted, errors );
 	}
@@ -327,18 +357,9 @@ void MotionSet( const Owner& base, size_t which, const std::string& text, const 
 	}
 	sheet::OwnerParts parts;
 	std::string why, motions;
-	auto read = [&owner]( const std::string& path, std::string& out ) {
-		for ( const auto& [one, its] : owner.sheets )
-		{
-			if ( one == path )
-			{
-				out = its;
-				return true;
-			}
-		}
-		return false;
-	};
-	if ( sheet::ReadParts( owner.parts, parts, why ) && sheet::MotionsFromParts( parts, read, motions, why ) )
+	auto read = [&owner]( const std::string& path, std::string& out ) { return OwnerSheet( owner, path, out ); };
+	auto list = [&owner]() { return OwnerSheets( owner ); };
+	if ( sheet::ReadParts( owner.parts, parts, why ) && sheet::MotionsFromParts( parts, read, motions, why, list ) )
 	{
 		std::vector<Motion> compiled;
 		std::string warnings;

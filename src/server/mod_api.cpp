@@ -49,7 +49,7 @@ void Declarations::BeginMod( const std::string& name )
 
 void Declarations::DeclareSheets( const std::vector<std::pair<std::string, std::string>>& sheets )
 {
-	// ("uses res://prefabs/gun.cbsheet": among them, by its path in the item.)
+	// (The file a sheet extends, its mod's common file: among them, by its path in the item.)
 	sheet::SetSheetLoader( [&sheets]( const std::string& path, std::string& text ) {
 		const std::string relative = path.rfind( "res://", 0 ) == 0 ? path.substr( 6 ) : path;
 		for ( const auto& [one, its] : sheets )

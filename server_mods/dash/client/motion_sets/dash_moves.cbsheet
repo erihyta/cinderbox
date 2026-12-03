@@ -1,8 +1,12 @@
-cbsheet 1
+cbsheet 2
+player dash.moves
 
 # The second jump: in the air, once until the ground (when the server allows it: dash.double_jump_on).
+from dash: double_jump_on, double_jump
 
-motion DoubleJump on press jump if not grounded and dash.double_jump_on
-	uses 1 refill ground
-	emit dash.double_jump
-	impulse 6.5 m/s along up replace vertical
+ability DoubleJump
+	starts when jump pressed and not grounded and double_jump_on
+	charges 1, refill when grounded
+	do
+		emit double_jump
+		push owner up to 6.5 m/s, vertical

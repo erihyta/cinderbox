@@ -1,12 +1,15 @@
-cbsheet 1
+cbsheet 2
+item dash.boots
 
-# What the dash boots do when used: a dash, if a charge is left.
+# What the dash boots do when used: a dash along where you walk, if a charge is left (the dash mod's
+# dash.charges).
+from dash: started
 
-# Its numbers.
-
-use if dash.charges > 0
-	change dash.charges -= 1
+ability Use
+	starts when use pressed and dash.charges > 0
 	cooldown 0.4 s
-	emit dash.started
-	impulse 11 m/s replace horizontal
-	move for 0.18 s friction 0
+	do
+		dash.charges -= 1
+		emit started
+		push owner along move to 11 m/s, horizontal
+		movement friction 0, for 0.18 s

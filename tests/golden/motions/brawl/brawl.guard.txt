@@ -1,5 +1,5 @@
 cinderbox_motions	3
-motion	Use
+motion	Guard
 when	while
 if	( using.brawl.guard )
 tags	guard
