@@ -2173,7 +2173,7 @@ void TestSheetsVersion2()
 	CHECK( says( errorsOf( head + "ability Fire\n\tstarts when use pressed\n\tcooldown 0.4\n" ), "5", "0.4 s" ) );
 	CHECK( says( errorsOf( head + "ability Fire\n\tstarts when use pressed and rounds > 0\n" ), "4", "no such name here" ) );
 	CHECK( says( errorsOf( head + "ability Fire\n\tstarts when use pressed\ntuning\n\tn 1\n" ), "5", "comes before ability" ) );
-	CHECK( says( errorsOf( head + "ability Fire\n\truns while use held\n\ton end\n\t\tforce owner up by 9 m/s\u00b2\n" ), "6", "on end happens once" ) );
+	CHECK( says( errorsOf( head + "ability Fire\n\truns while use held\n\ton end\n\t\tforce owner up by 9 m/s\xC2\xB2\n" ), "6", "on end happens once" ) );
 	CHECK( says( errorsOf( head + "ability Fire\n\tstarts when use pressed\n\tdo\n\t\tlet t = first player along aim, within 9 m\n" ), "6", "under if t" ) );
 	CHECK( says( errorsOf( head + "ability Fire\n\truns while use held\n\ton start\n\t\tlet t = first player along aim, within 9 m\n" ), "6", "not yet" ) );
 	CHECK( says( errorsOf( head + "ability Fire\n\tstarts when use pressed\n\tdo\n\t\tstart Reload\n" ), "6", "one of this file's" ) );
@@ -8191,7 +8191,7 @@ void TestMotionTelekinesis()
 								  "\t\tif target\n"
 								  "\t\t\temit tk.pulled(target)\n"
 								  "\t\t\tgive target status pulled for 0.6 s\n"
-								  "\t\t\tsteer target toward owner, speed 14 m/s, accel 60 m/s\u00b2\n"
+								  "\t\t\tsteer target toward owner, speed 14 m/s, accel 60 m/s\xC2\xB2\n"
 								  "ability Hold\n"
 								  "\truns while hold held\n"
 								  "\tevery tick\n"
