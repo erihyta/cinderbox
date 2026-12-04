@@ -300,18 +300,50 @@ M313.1, the rest is the owner's.
 | `grabbed_one`; `pin = use2` | true | M313.1: `holding`, `grabbed`; `pin = key MouseRight` |
 | `declare.Slots( 9 )` reads as nine slots | it is nine (a count, at least); the slot is the scene's | a comment |
 
-The owner's to decide, with my leaning:
+Decided by the owner (2026-12-04): my leaning on each, but R2. Built in M314 unless said.
 
-| # | Decision | Leaning |
+| # | Decision | Decided |
 |---|---|---|
-| R1 | Abilities end at their player's death (`on end` at once) | yes: engine, every mod's |
-| R2 | One holder per body (the physics gun) | yes: a held body's status, left out of the grab |
-| R3 | `after T` in reactions, or `wait T` as abilities have | `wait`: one word for later |
-| R4 | `seen by holder only` or `if holder is local` | `seen by`: the other a mistake in reactions |
-| R5 | `x if c else y` in every expression, a built-in `clamp` | yes (`max` is taken: a cap) |
-| R6 | Pin everywhere (`Pin`, `pinned`), `freeze` the verb only | no: keep the game's word; the keys `pin`, `unpin` |
-| R7 | Rename `held` (`tk.held` → `tk.kept`, `hold` → `grab`), `sword.blocked` | no: the rule is stated; a rename touches C++ |
-| R8 | `fire_interval`, `reload_time` | yes: sheet names only (the C++ reads neither) |
-| R9 | `release SET` or `SET = none`; `event` inside `events`; `and` in assets; quoted paths | drop `event` inside `events`; keep the rest |
-| R10 | A mod with no C++ (a manifest, or `slot 9` in the sheet) | later, with the workshop |
-| R11 | Garry's Mod's: kept at its grab distance, held by the grip point, a beam, an owner check | the distance first (a pick that keeps how far it found), then the beam (an `emit` naming a field's entity) |
+| R1 | Abilities end at their player's death (`on end` at once) | **yes**: every ability that was on ends on the tick its player dies or goes down. Before, a dead player's abilities stood still and went on at the respawn: a sword swing waiting for its strike landed at the spawn point, and the physics gun let go only then |
+| R2 | One holder per body (the physics gun) | **no**: two holders tug the body between their crosshairs (each pull capped), their turns fight, either one's freeze wins; nothing breaks |
+| R3 | `after T` in reactions, or `wait T` as abilities have | **`wait T`**, on a line of its own: the lines after it happen later (`after` a mistake that says so) |
+| R4 | `seen by holder only` or `if holder is local` | **`seen by`**; `X is local` a mistake |
+| R5 | `x if c else y` in every expression, a built-in `clamp` | **yes**; `clamp` a word (no `min`, `max`: `max` is a cap) |
+| R6 | Pin everywhere (`Pin`, `pinned`), `freeze` the verb only | **no** |
+| R7 | Rename `held` (`tk.held` → `tk.kept`, `hold` → `grab`), `sword.blocked` | **no** |
+| R8 | `fire_interval`, `reload_time` | **yes** |
+| R9 | `release SET` or `SET = none`; `event` inside `events`; `and` in assets; quoted paths | **`event` dropped** inside `events` (a mistake that says so); the rest kept |
+| R10 | A mod with no C++ (a manifest, or `slot 9` in the sheet) | **later**, with the workshop |
+| R11 | Garry's Mod's: kept at its grab distance, held by the grip point, a beam, an owner check | **yes, later**: the distance (a pick that keeps how far it found), then the beam (an `emit` naming a field's entity) |
+
+## 7. A body's authority (proposed 2026-12-04, the owner chooses the spelling)
+
+The owner: the physics gun is an admin tool, and a modder should be able to make a body static or
+dynamic, and move, turn and resize it, fully.
+
+**What is there**: `freeze` makes a body a real Box3D static body (its velocity zeroed, then
+`b3_staticBody`), `unfreeze` dynamic again and awake; any sheet may, on any loose body (not a player,
+not a ragdoll). Nothing moves, turns (but by the mouse) or resizes one.
+
+**Why version 2 has no `set velocity`** (2026-12-02): the chat proposed `add velocity` / `set velocity`;
+`by` adds and `to` sets said the same, shorter (`push p along facing by 4 m/s`, `push owner … to
+18 m/s, horizontal`). And `set` is the reactions' word for the viewer's scene (`set Model/Tip:visible to
+true`): in an ability it would change the simulation, a second meaning. An ability changes its own
+fields with operators and the world with verbs; an expression holds numbers only, so a position or a
+rotation has no value to be.
+
+**Proposed**: a body's numbers and yes-or-no read and written as fields, through the body (as Luau's
+`part.Anchored = true`); where it is and which way it faces with verbs, `to` setting and `by` adding.
+
+| Line | Does |
+|---|---|
+| `b.static = true` / `false` | Box3D static, or dynamic again (today's `freeze b`, `unfreeze b`: they go) |
+| `b.scale = 3 * b.scale` | its size, every shape and its drawing (1: as made); its mass with it |
+| `move b to anchor`, `move b by up 1 m` | put there at once, its speed kept |
+| `turn b to aim`, `turn b by 90° around up` | turned at once (`turn b by mouse` is the same verb) |
+| `push b … by V` / `to V` | its speed, as today |
+
+The other ways: every one a verb (`make b static`, `scale b to 3`: `scale b by 3` would add 3, by
+the rule), or `set` in abilities too (`set b.scale to 3`), which gives `set` two meanings. A mod's
+field (`target.health`) stays its C++'s. What it takes: a body's scale in its state, the wire, the view
+file and its drawing; a move and a turn as physics events, like a freeze.

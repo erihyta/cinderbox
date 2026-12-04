@@ -94,7 +94,7 @@ func _run() -> void:
 	set.queue_free()
 
 	# Under an item: its use, and who may run the others (whoever has it out, or carries it).
-	_scratch("cbsheet 2\nitem test.hammer\ninputs\n\tspin = key G\nevents\n\tevent smash\n\tevent landed\n\tevent fast\n\tevent spun\n" +
+	_scratch("cbsheet 2\nitem test.hammer\ninputs\n\tspin = key G\nevents\n\tsmash\n\tlanded\n\tfast\n\tspun\n" +
 		"ability Smash\n\tstarts when use pressed\n\tdo\n\t\temit smash\n\t\twait until grounded\n\t\temit landed\n" +
 		"ability Glow\n\tstarts when speed > 5\n\tas carrier\n\tdo\n\t\temit fast\n" +
 		"ability Spin\n\tstarts when spin pressed\n\tdo\n\t\temit spun\n")
@@ -114,7 +114,7 @@ func _run() -> void:
 	item.free()
 
 	# Queries: a region drawn in the scene (an Area3D, a box ahead), or one written in the line.
-	_scratch(MOVES + "inputs\n\twave = key Q\n\tpoke = key E\n\tnear = key R\nevents\n\tevent hit(target: entity)\n\tevent poked(target: player)\n\tevent done\n" +
+	_scratch(MOVES + "inputs\n\twave = key Q\n\tpoke = key E\n\tnear = key R\nevents\n\thit(target: entity)\n\tpoked(target: player)\n\tdone\n" +
 		"ability Wave\n\tstarts when wave pressed\n\tdo\n\t\tfor each p in entities in Wave\n\t\t\tpush p away by 9 m/s\n\t\t\tpush p up by 4 m/s\n" +
 		"\t\t\tmovement walk 0 m/s, for 1 s\n\t\t\temit hit(p)\n" +
 		"ability Poke\n\tstarts when poke pressed\n\tdo\n\t\tfor each p in players in Cone, turned to aim, max 1\n\t\t\temit poked(p)\n" +
@@ -166,7 +166,7 @@ func _run() -> void:
 	holder.free()
 
 	# Lines thrown: one at once (the first it meets, or none), one that flies and holds.
-	_scratch(MOVES + "inputs\n\tgrab = key Q\n\tswipe = key E\nevents\n\tevent thrown\n\tevent took\n\tevent swiped(target: entity)\n" +
+	_scratch(MOVES + "inputs\n\tgrab = key Q\n\tswipe = key E\nevents\n\tthrown\n\ttook\n\tswiped(target: entity)\n" +
 		"ability Grab\n\tstarts when grab pressed and not linked\n\tends when grab pressed\n\tdo\n\t\temit thrown\n" +
 		"\t\tlet hook = line along aim within 10 m, speed 30 m/s, holds bodies players\n\t\twhile hook\n\t\t\temit took\n\t\t\tlink with hook, length 2 m\n" +
 		"ability Swipe\n\tstarts when swipe pressed\n\tdo\n\t\tlet target = first entity along aim, sphere 0.5 m, within 3 m\n\t\tif target\n" +
@@ -247,7 +247,7 @@ func _run() -> void:
 		"follow Nope: no Path3D")
 
 	# An item's own ability: on its expiry, where it lies; walls broken, itself removed.
-	_scratch("cbsheet 2\nitem test.bomb\ntuning\n\tradius 3 m\nevents\n\tevent boom\n" +
+	_scratch("cbsheet 2\nitem test.bomb\ntuning\n\tradius 3 m\nevents\n\tboom\n" +
 		"ability Blast\n\tstarts on expired\n\tas item\n\tdo\n\t\temit boom\n\t\tbreak level within radius, speed 12 m/s\n" +
 		"\t\tfor each b in bodies in sphere 4 m\n\t\t\tpush b away by 10 m/s\n\t\tremove item\n")
 	var bomb := CbItem.new()
@@ -266,7 +266,7 @@ func _run() -> void:
 	_refused("as item in a player file", "ability A\n\tstarts on expired\n\tas item\n\tdo\n\t\tend\n", "line 5:")
 
 	# A repeat (every T), and a push of momentum.
-	_scratch(MOVES + "inputs\n\tflame = key Q\nevents\n\tevent lit\nability Flame\n\tstarts when flame pressed\n\tlasts 1 s\n\tdo\n\t\temit lit\n" +
+	_scratch(MOVES + "inputs\n\tflame = key Q\nevents\n\tlit\nability Flame\n\tstarts when flame pressed\n\tlasts 1 s\n\tdo\n\t\temit lit\n" +
 		"\t\tevery 0.1 s\n\t\t\tfor each p in players in sphere 3 m\n\t\t\t\tpush p away by 0.6 m/s\n\t\t\tpush owner up by momentum 400 kg·m/s\n")
 	var flame := _set_with(SCRATCH)
 	var flame_baked: Dictionary = flame.bake()
@@ -286,7 +286,7 @@ func _run() -> void:
 	demo.free()
 
 	# What refuses the bake, with its file and line.
-	_refused("a region that is not there", "inputs\n\ta = key Q\nevents\n\tevent x(target: player)\nability A\n\tstarts when a pressed\n\tdo\n" +
+	_refused("a region that is not there", "inputs\n\ta = key Q\nevents\n\tx(target: player)\nability A\n\tstarts when a pressed\n\tdo\n" +
 		"\t\tfor each p in players in Nope\n\t\t\temit x(p)\n", "line 10: no node Nope")
 	_refused("a force inside a for each", "inputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tdo\n\t\tfor each p in players in sphere 2 m\n" +
 		"\t\t\tforce p up by 3 m/s²\n", "line 9: force lasts: not in a for each")
@@ -336,19 +336,19 @@ func _set_bake(text: String) -> String:
 
 # An item's abilities: its use pressed or held, what may stand where, an item's own.
 func _run_items() -> void:
-	var boots := _item_bake("cbsheet 2\nitem test.boots\nstate of owner\n\tleft int\nevents\n\tevent dashed\n" +
+	var boots := _item_bake("cbsheet 2\nitem test.boots\nstate of owner\n\tleft int\nevents\n\tdashed\n" +
 		"ability Use\n\tstarts when use pressed and left > 0\n\tcooldown 0.4 s\n\tdo\n\t\tleft -= 1\n\t\temit dashed\n" +
 		"\t\tpush owner along move to 11 m/s, horizontal\n\t\tmovement friction 0, for 0.18 s\n", "test.boots")
 	_check("use pressed: on the item's use", boots.contains("motion\tUse\nwhen\tevent\ttest.boots.used\n" +
 		"if\t( test.left > 0 )\ncooldown\t0.4\nchange\ttest.left\t-=\t1\nemit\ttest.dashed\nimpulse\tself\t11\tmove\thorizontal\nparam\tfriction\t0\t0.18\n"), boots)
-	var held := _item_bake("cbsheet 2\nitem test.guard\nevents\n\tevent up\nability Guard\n\truns while use held\n\ton start\n\t\temit up\n" +
+	var held := _item_bake("cbsheet 2\nitem test.guard\nevents\n\tup\nability Guard\n\truns while use held\n\ton start\n\t\temit up\n" +
 		"\tevery tick\n\t\tmovement walk 1.5 m/s\n", "test.guard", 2)
 	_check("use held: on while it is held",
 		held.contains("motion\tGuard\nwhen\twhile\nif\t( using.test.guard )\nemit\ttest.up\nparam\twalk_speed\t1.5\n"), held)
-	var placed := _set_bake("inputs\n\ta = key Q\nevents\n\tevent x(target: entity)\nability A\n\tstarts when a pressed\n\tdo\n" +
+	var placed := _set_bake("inputs\n\ta = key Q\nevents\n\tx(target: entity)\nability A\n\tstarts when a pressed\n\tdo\n" +
 		"\t\tfor each p in entities in sphere 2 m, at up 1 m ahead 3 m\n\t\t\temit x(p)\n")
 	_check("a shape written in the line, moved: a metre up, 3 m ahead (+Z)", placed.contains("shape\t2\t0\t1\t3\n"), placed)
-	var counted := _set_bake("state of owner\n\thits int\ninputs\n\ta = key Q\nevents\n\tevent x(target: player)\nability A\n\tstarts when a pressed\n\tdo\n" +
+	var counted := _set_bake("state of owner\n\thits int\ninputs\n\ta = key Q\nevents\n\tx(target: player)\nability A\n\tstarts when a pressed\n\tdo\n" +
 		"\t\tfor each p in players in sphere 2 m\n\t\t\thits += 1\n\t\t\temit x(p)\n")
 	_check("a field changed in a for each: the owner's, once for each found",
 		counted.contains("find\tplayers\t0\t16\tfacing\nshape\t2\t0\t0\t0\nchange\ttest.hits\t+=\t1\nemit\ttest.x\nendfind\n"), counted)
@@ -357,7 +357,7 @@ func _run_items() -> void:
 	_refused("remove item in a player file", "inputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tdo\n\t\tremove item\n", "line 8:")
 	var lasting := _item_bake("cbsheet 2\nitem test.bomb\nability Boom\n\tstarts on expired\n\tas item\n\tdo\n\t\tforce owner up by 3 m/s²\n", "test.bomb")
 	_check("a force in an item's own ability: it happens in one tick", lasting.begins_with("ERROR") and lasting.contains("line 7:"), lasting)
-	var waits := _item_bake("cbsheet 2\nitem test.bomb\nevents\n\tevent x\nability Boom\n\tstarts on expired\n\tas item\n\tdo\n\t\twait 1 s\n\t\temit x\n",
+	var waits := _item_bake("cbsheet 2\nitem test.bomb\nevents\n\tx\nability Boom\n\tstarts on expired\n\tas item\n\tdo\n\t\twait 1 s\n\t\temit x\n",
 		"test.bomb")
 	_check("a wait in an item's own ability", waits.begins_with("ERROR") and waits.contains("happens in one tick"), waits)
 

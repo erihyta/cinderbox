@@ -26,12 +26,10 @@ inputs
 	rotate = key E
 
 events
-	event grabbed
-	event froze
-	event unfroze
+	grabbed
+	froze
+	unfroze
 
-# (No min or max in an expression yet: v kept between lo and hi.)
-define clamp(v, lo, hi) = v + (lo - v) * (v < lo) + (hi - v) * (v > hi)
 define anchor = point distance along aim, stopped by level
 
 # The left button: its press finds what is under the crosshair, Grab carries it from the next tick

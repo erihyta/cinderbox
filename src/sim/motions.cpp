@@ -2305,6 +2305,13 @@ void RunMotions( const Motions& motions, const MotionInputs& in, MotionState& st
 			}
 		}
 
+		// Its player died (or went down): it ends now, and its end's lines happen (below).
+		if ( on && in.down )
+		{
+			slot.untilTick = in.tick;
+			on = false;
+		}
+
 		if ( m.uses > 0 && slot.used > 0 )
 		{
 			bool byTime = m.refillSeconds > 0.0f && slot.lastTick != 0 && now - slot.lastTick >= Ticks( m.refillSeconds, in.tickRate );
@@ -2366,7 +2373,7 @@ void RunMotions( const Motions& motions, const MotionInputs& in, MotionState& st
 			waits = condition < motions.stops.size() && EvaluateAnimExpr( motions.stops[condition], values, 0.0f ) == 0.0f;
 			slot.stopped = waits ? slot.stopped : uint8_t( 0 );
 		}
-		bool starts = triggered && in.canAct;
+		bool starts = triggered && in.canAct && in.down == false;
 		MotionRefusal::Why why = triggered && in.canAct == false ? MotionRefusal::Why::Frozen : MotionRefusal::Why::None;
 		auto refuse = [&]( MotionRefusal::Why reason ) {
 			starts = false;

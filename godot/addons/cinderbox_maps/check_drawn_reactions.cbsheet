@@ -12,8 +12,8 @@ reactions
 	# Swing: the animation (the flames on, the light up), and the sparks a moment later.
 	on swing
 		play AnimationPlayer slash
-		after 0.1 s
-			call Model/Sparks restart
+		wait 0.1 s
+		call Model/Sparks restart
 	# Hide: the model goes.
 	on hide                       set Model:visible to false
 	# Flash: a scene drawn where the muzzle is, following it, and a sound there.

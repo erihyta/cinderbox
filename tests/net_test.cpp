@@ -4628,7 +4628,7 @@ void TestSheetDeclarations()
 	declare.Field( "test.x", BoardType::Int );
 	declare.DeclareSheet( "prefabs/t.cbsheet", "cbsheet 2\nitem test.thing\n# a sheet\ntuning\n\tdamage 25 hp\nstate\n\trounds int = 3\n"
 											   "state of owner\n\tx float\n\ty bool shared\nstate of world\n\tround int\ninputs\n\tgo = key G\n"
-											   "events\n\tevent e everyone\n" );
+											   "events\n\te everyone\n" );
 	const ModSchema& schema = declare.Schema();
 	const BoardField* y = schema.FindField( "test.y" );
 	const BoardField* round = schema.FindField( "test.round" );

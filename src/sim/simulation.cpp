@@ -2495,26 +2495,38 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 		flecs::entity e = FindEntity( netId );
 		const PlayerInput& in = m_drivers[d].input;
 		Character c = e.get<Character>();
-		if ( c.dead || e.has<Downed>() )
+		const bool down = c.dead || e.has<Downed>();
+		if ( down )
 		{
 			// Held buttons are still tracked, so a jump held through the respawn is not a press.
 			c.prevButtons = in.buttons;
 			e.set<Character>( c );
-			if ( m_motions )
+			// What was on when it went down ends now, once, with its end's lines (a grab let go of: the
+			// motions below, which start nothing); after that, a dead player's motions do not run.
+			thread_local std::vector<uint16_t> wasOn;
+			wasOn.clear();
+			if ( m_motions && m_globals.tick > 0 )
 			{
-				MotionState motion = GetMotionState( e );
-				motion.prevActions = in.actions;
-				SetMotionState( e, motion );
-				if ( const MotionHold* hold = e.try_get<MotionHold>(); hold != nullptr && hold->on != 0 )
-				{
-					MotionHold off = *hold;
-					off.on = 0;
-					e.set<MotionHold>( off );
-				}
+				MotionsOnAt( GetMotionState( e ), m_globals.tick - 1, wasOn );
 			}
-			continue;
+			if ( wasOn.empty() )
+			{
+				if ( m_motions )
+				{
+					MotionState motion = GetMotionState( e );
+					motion.prevActions = in.actions;
+					SetMotionState( e, motion );
+					if ( const MotionHold* hold = e.try_get<MotionHold>(); hold != nullptr && hold->on != 0 )
+					{
+						MotionHold off = *hold;
+						off.on = 0;
+						e.set<MotionHold>( off );
+					}
+				}
+				continue;
+			}
 		}
-		moving[d] = 1;
+		moving[d] = down ? 0 : 1;
 		const Transform t = e.get<Transform>();
 		const uint8_t pressed = uint8_t( in.buttons & ~c.prevButtons );
 		Kinds kinds;
@@ -2655,6 +2667,7 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 				motionIn.input = &in;
 				motionIn.pressedButtons = pressed;
 				motionIn.canAct = c.frozen == 0;
+				motionIn.down = down;
 				motionIn.netId = netId;
 				motionIn.tick = m_globals.tick;
 				motionIn.tickRate = m_config.tickRate;

@@ -28,8 +28,8 @@ field or a set of an item's own `state` (`state of owner` has them); a field fil
 swept as a sphere (`, sphere R`: a line only; a set from `bodies in sphere …` is fine); an `emit` that
 names a field's entity, a point or two numbers (it names what a `for each` or a `let` found, and one number: so
 a sheet's event has no point for a beam; a C++ event's `end_point` is its own); a region drawn in the
-scene as a `let`'s shape (a `for each` takes one: the frag's `Blast`); `min` and `max` in an
-expression (a `define` does it: the physics gun's `clamp`).
+scene as a `let`'s shape (a `for each` takes one: the frag's `Blast`). There is no `min` or `max`
+(`max` is a cap): `clamp(v, lo, hi)` and `x if c else y` do it.
 
 See also: [motions.md](motions.md) (what motions are, what conditions read, the baked file),
 [looks.md](looks.md#rules-sheets) (the editor's side: Godot's script editor).
@@ -67,7 +67,8 @@ reactions                                   # what the viewer sees and hears; ch
 | Numbers | a unit on every quantity: `m`, `m/s`, `m/s²`, `s`, `kg`, `°`, `°/s`, `dB`, `hp`; rates `per second`. Counts, fractions and multipliers have none |
 | Words | one word, one meaning ([below](#words)): `at` is always a place, `by` adds, `to` sets |
 | Names | a dot means "inside", as in Luau: `combat.hurt` (a mod's), `target.health` (an entity's field), `Hold.active` (an ability's), `shot.hit` (an event's). A bare name is this mod's or imported (`from combat: health, dead`) |
-| Events | declared with named fields: `event shot(hit: entity?, hit_point: point)`; a reaction reads `shot.hit`, `if hit is player` |
+| Events | declared with named fields: `shot(hit: entity?, hit_point: point)` under `events`; a reaction reads `shot.hit`, `if hit is player` |
+| Expressions | numbers, names, `+ - * /`, comparisons, `not`, `and`, `or`; `x if c else y`; `clamp(v, lo, hi)` |
 | A variant | `item gun.rifle extends gun`: its `tuning` and `assets` lines replace the base's by name (a number its base lacks is a misspelling: a mistake); `replace ability Fire` replaces one whole |
 
 ## A file
@@ -114,7 +115,7 @@ and `routine`s, abilities, `reactions`. A `reactions` file has its reactions alo
   `combat.health` and `target.health` never need guessing.
 - The engine's own need no import: inputs `use`, `jump`, `sprint`, `crouch`; values `grounded`,
   `speed`, `vertical_speed`, `airborne_time`, `linked`, `link_distance`; the viewer's player `local`
-  (`if holder is local`); events `spawned`,
+  (`local.pickup.target`; whose screen a reaction plays on is its `seen by`); events `spawned`,
   `destroying`, `jumped`, `landed`, `footstep`, `impact`; items' `expired`.
 - An ability is named by its file: `Hold` in its own file; `brawl.uppercut.Rise` elsewhere (a mod, a
   file, an ability). Its state: `Hold.active`, `Rise.ready`, `Rise.cooldown` (seconds left),
@@ -210,15 +211,15 @@ released`. *Version 1: `action`, `pressed.X`, `held.X`, `using.KIND`.*
 
 ### `events`
 
-`event NAME(FIELD: KIND, …)`. An event is said at the one whose ability says it (its owner; for an
+`NAME(FIELD: KIND, …)`, one a line: no section repeats its word. An event is said at the one whose ability says it (its owner; for an
 item lying in the world, the item) and carries at most one more entity, a whole number, a point and an
 end point; its fields name them:
 
 ```
 events
-    event pulled(target: player)                              # who was pulled
-    event struck(target: player)                              # who the thrown body struck
-    event shot(hit: entity?, muzzle: point, hit_point: point) # hit none on a miss
+    pulled(target: player)                              # who was pulled
+    struck(target: player)                              # who the thrown body struck
+    shot(hit: entity?, muzzle: point, hit_point: point) # hit none on a miss
 ```
 
 A field's kind: `player`, `body`, `entity`, `point`, a whole number with its unit (`hp`), and `?`
@@ -238,7 +239,7 @@ An event's field is never named like a word of the language (`end`, `at`, `on`):
 
 ```
 define anchor = point reach along aim, stopped by level         # worked out where it is used
-define clamp(v, lo, hi) = v + (lo - v) * (v < lo) + (hi - v) * (v > hi)   # with its arguments
+define falloff(b) = 1 - b.distance / radius                     # with its arguments
 routine shoot
     rounds -= 1
     emit item.use
@@ -289,7 +290,7 @@ pressed and flight.on` never both start on one press.
 |---|---|
 | `do` | once, when it starts, in steps: each `wait` begins the next step |
 | `every tick` | every tick it runs (a `runs while`'s): its lasting lines act, its other lines happen, each tick; an `if` there is decided when it starts |
-| `on start`, `on end` | once, when it starts (a `runs while`'s; a `do`'s first lines are a `starts`'s); once, when it ends, whatever ended it |
+| `on start`, `on end` | once, when it starts (a `runs while`'s; a `do`'s first lines are a `starts`'s); once, when it ends, whatever ended it: its condition, its item put away or dropped, its player's death (every ability ends on that tick: a swing waiting for its strike never lands) |
 | `every T` | when its step starts, then every T while the step lasts |
 | `while NAME` | while a line that flies holds what it met (`let hook = line …`): its lasting lines act, and the ability waits on it |
 
@@ -407,10 +408,11 @@ reactions
 |---|---|---|
 | `on EVENT [if C]` | an event said at the item's holder (in an item), or anyone (in a `reactions` file) | `react on EVENT if C` |
 | `while C` | while it holds; what it set is put back, what it made taken away, after | `react while C` |
-| `seen by ROLE only` | only on the screen of the event's ROLE (`holder`, `actor`, `target`, a named field) | `if local` (its subject unsaid) |
+| `seen by ROLE only` | only on the screen of the event's ROLE (`holder`, `actor`, `target`, a named field); the one way to say it (`if holder is local` is a mistake) | `if local` (its subject unsaid) |
 | `at PLACE[, attached]` | where: a part of the item's scene (`Muzzle`), a part of a player (`holder/Head`), an event's point (`point`, `end_point`, a named field); `attached`: it rides along; `, up 0.1 m` (`across`, `up`, `ahead`): moved | `at …`, `offset X Y Z` |
 | `beam ASSET between PLACE and PLACE` | stretched from the first to the second | `at beam from …` |
-| `after T`, `chance P`, `cooldown T` | later; only so often | the same |
+| `wait T` | on a line of its own: the lines after it happen T later, as an ability's steps do | `after T`, its lines under it |
+| `chance P`, `cooldown T` | only so often | the same |
 | `server only` | only on the event the server says, not on one predicted | the same |
 | assets by name, or `sound F …`, `effect F for T` | played there | `sound`, `create` |
 | `play PATH ANIMATION [else ANIMATION]` | an `AnimationPlayer` plays it (in a `while`: the other once it stops) | `play PATH ANIMATION off ANIMATION` |
@@ -580,8 +582,8 @@ inputs
     hold = use2
 
 events
-    event tk.pulled(target: player)
-    event tk.struck(target: player)
+    tk.pulled(target: player)
+    tk.struck(target: player)
 
 tags      attack, guard
 statuses  pulled
@@ -632,7 +634,6 @@ state of owner
     distance    float = grab_distance       # how far out
     frozen      bodies, max 16              # what its player froze: kept when the gun is dropped
 
-define clamp(v, lo, hi) = v + (lo - v) * (v < lo) + (hi - v) * (v > hi)
 define anchor = point distance along aim, stopped by level
 
 ability Pick                                # the press finds; Grab carries it from the next tick
@@ -680,10 +681,10 @@ inputs
     punch = use
 
 events
-    event fist.strike
-    event fist.ready
-    event jab.hit(target: player)
-    event finisher.hit(target: player)
+    fist.strike
+    fist.ready
+    jab.hit(target: player)
+    finisher.hit(target: player)
 
 define reach = players in box across 0.8 m up 1.2 m ahead 2.6 m, at up 1 m ahead 1.4 m, turned to aim, max 1
 
@@ -758,9 +759,9 @@ inputs
     fly = key T
 
 events
-    event started
-    event stopped
-    event thrust
+    started
+    stopped
+    thrust
 
 ability FlyOn                                # one press starts one of the two: both read
     starts when fly pressed and not flight.on    # flight.on as the tick found it
@@ -884,7 +885,6 @@ them after M243). What a sheet names stays a node: `CollisionShape3D` and `Area3
 | A `let` in a `runs while`; a field from a query along a sphere | today a field from a line (`holding = first … along aim`) |
 | An `if` that sees what a line of its own step found | today the next tick's conditions (the physics gun's `Pick` and `Grab`) |
 | An `emit` naming a field's entity (the physics gun's sounds at the body, its beam) | today what a `for each` or a `let` found |
-| `min`, `max` in an expression | today a `define` (`clamp`) |
 | `at POINT` for an emit, an effect's place | today a `for each`'s query and a `break` |
 | A `let` in a later step | today a line is thrown when its ability starts |
 | A sheet test that drives the other player, or moves the tester by more than its keys | the other stands; the tester faces ahead |
@@ -999,3 +999,4 @@ Choices made in writing this, any of which can go another way:
 | M312 | every sheet in version 2; version 1 no longer read; this page the language's (version 1's reference is in git history) |
 | M313 | the physics gun: a field from a query, `freeze`, `unfreeze`, `turn … by mouse`, `captures mouse, wheel`, `SET += FIELD` |
 | M313.1 | the second review ([step6c-plan.md](step6c-plan.md#6-the-second-review)): `is full`; a variant's misspelt number, and an `if` reading what its own step changed, are mistakes |
+| M314 | the second review's choices: abilities end at death, `wait` in reactions, `seen by` alone, `x if c else y` and `clamp`, events named alone |

@@ -44,6 +44,6 @@ reactions
 	# animation only switches on does not start again while its last burst is still out).
 	on swing
 		play AnimationPlayer slash
-		after 0.14 s
-			call Model/Sparks restart
+		wait 0.14 s
+		call Model/Sparks restart
 	on hit     call Model/Sparks restart
