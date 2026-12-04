@@ -9,74 +9,136 @@ error "line 20: one entity, or none, is body? (it starts none: nothing can be in
 error "line 21: \"on\" is a word of the language: write it whole (cov.on)"
 error "line 22: NAME players|bodies|entities, max N: a set, at most N (1 to 16; a number, or a tuning name)"
 error "line 23: state: NAME int|float|bool|timer [shared|private] [= VALUE] (a number, true, false, or a tuning name)"
-error "line 26: \"key\" is a word of the language: an input needs a name of its own"
-error "line 28: other = nothing: no such input (use, jump, sprint, crouch, or one with a key)"
-error "line 31: an event's field: NAME: KIND (player, body, entity, point, or a number's unit: hp), ? when it may be none; never a word of the language"
-error "line 37: define NAME = WORDS, or define NAME(A, B) = WORDS"
-error "line 39: an ability's name is one word that starts with a capital (Fire, DoubleJump)"
-error "line 44: there is an ability Twice already (line 42)"
-error "line 47: how does NoStart start? starts on EVENT, starts when CONDITION, or runs while CONDITION"
-error "line 52: an ability starts one way: starts on EVENT, starts when CONDITION, or runs while CONDITION"
-error "line 56: \"0.4 m\" is a distance (m); it wants a time (s)"
-error "line 57: \"3\" wants its unit: 3 s"
-error "line 58: blocked by tag NAME, status NAME, ability NAME (each says which)"
-error "line 59: \"sideways\" is not an ability's line: starts, runs, as, tags, blocked by, cancels, cooldown, charges, lasts, ends when, captures, do, every tick, every T"
-error "line 66: \"nothing\": no such name here (this mod's are declared in its sections, another mod's are named: from MOD: nothing)"
-error "line 67: which way: along aim, along facing, along move, up, down, away, or toward PLACE"
-error "line 68: start ABILITY: one of this file's"
-error "line 69: \"fly\" is not something an ability does: NAME = V, emit, push, force, steer, movement, launch, throw, break, give, remove, follow, wait, if, for each, every, end"
-error "line 70: if CONDITION"
-error "line 72: an else comes right after an if's lines, as far in as the if"
-error "line 74: an else comes right after an if's lines, as far in as the if"
-error "line 76: let t ...: what it does to what its line holds goes under if t, right after it"
-error "line 78: \"count\": no such name here (this mod's are declared in its sections, another mod's are named: from MOD: count)"
-error "line 82: a runs while ability's lines are on start, every tick (or every T) and on end (it has no steps)"
-error "line 87: every tick is a runs while ability's (here a lasting line acts while its step lasts: do)"
-error "line 92: captures mouse, wheel (either, or both)"
-error "line 94: turn WHO by mouse[, max V]"
-error "line 99: \"owner\": freeze acts on a field's body, a set's, or what a for each found"
-error "line 100: count = first ...: count a field that holds one entity (state of owner: count body?)"
-error "line 106: if twice > 1: decided when its step starts, so it reads twice as it was before line 105 changed it (a later step, after a wait, or another ability's condition, reads it changed)"
-error "line 112: on end happens once: no lasting line, wait or let"
-error "line 115: what does it do? its lines under it (or one, after some spaces)"
-error "line 116: \"seen by nobody only\": after a reaction's event and condition: seen by holder|actor|target only, server only, cooldown T"
-error "line 117: \"loud\" is not something sound takes: -5 dB, pitch P, jitter J, range R m, bus BUS"
-error "line 118: a reaction: on EVENT [if CONDITION], or while CONDITION, then its lines (or one line, after some spaces); or predict EVENT when CONDITION"
-error "line 119: \"hit\": no such name here (this mod's are declared in its sections, another mod's are named: from MOD: hit)"
-error "line 120: predict EVENT when INPUT pressed [and CONDITION] [, cooldown T]"
-error "line 122: tuning comes before reactions: a file's sections are in this order: from, tuning, assets, state, inputs, events, tags, statuses, defines and routines, abilities, reactions"
-rule motion line 43 head 0
+error "line 29: \"key\" is a word of the language: an input needs a name of its own"
+error "line 31: other = nothing: no such input (use, jump, sprint, crouch, or one with a key)"
+error "line 34: an event's field: NAME: KIND (player, body, entity, point, or a number's unit: hp), ? when it may be none; never a word of the language"
+error "line 40: define NAME = WORDS, or define NAME(A, B) = WORDS"
+error "line 42: an ability's name is one word that starts with a capital (Fire, DoubleJump)"
+error "line 47: there is an ability Twice already (line 45)"
+error "line 50: how does NoStart start? starts on EVENT, starts when CONDITION, or runs while CONDITION"
+error "line 55: an ability starts one way: starts on EVENT, starts when CONDITION, or runs while CONDITION"
+error "line 59: \"0.4 m\" is a distance (m); it wants a time (s)"
+error "line 60: \"3\" wants its unit: 3 s"
+error "line 61: blocked by tag NAME, status NAME, ability NAME (each says which)"
+error "line 62: \"sideways\" is not an ability's line: starts, runs, as, tags, blocked by, cancels, cooldown, charges, lasts, ends when, captures, do, every tick, every T"
+error "line 69: \"nothing\": no such name here (this mod's are declared in its sections, another mod's are named: from MOD: nothing)"
+error "line 70: which way: along aim, along facing, along move, up, down, away, or toward PLACE"
+error "line 71: start ABILITY: one of this file's"
+error "line 72: \"fly\" is not something an ability does: NAME = V, BODY.static = true, BODY.scale = V, emit, push, force, steer, move, turn, movement, launch, throw, break, give, remove, follow, wait, if, for each, every, end"
+error "line 73: if CONDITION"
+error "line 75: an else comes right after an if's lines, as far in as the if"
+error "line 77: an else comes right after an if's lines, as far in as the if"
+error "line 79: let t ...: what it does to what its line holds goes under if t, right after it"
+error "line 81: \"count\": no such name here (this mod's are declared in its sections, another mod's are named: from MOD: count)"
+error "line 85: a runs while ability's lines are on start, every tick (or every T) and on end (it has no steps)"
+error "line 90: every tick is a runs while ability's (here a lasting line acts while its step lasts: do)"
+error "line 95: captures mouse, wheel (either, or both)"
+error "line 97: turn WHO to aim|facing, turn WHO by A around up|aim|facing|across, or turn WHO by mouse[, max V]"
+error "line 102: freeze owner: owner.static = true (one way to say it)"
+error "line 103: count = first ...: count a field that holds one entity (state of owner: count body?)"
+error "line 106: ok_many.scale: a set holds many (for each b in ok_many: b.scale)"
+error "line 108: ok_one.static = true or false (an if decides which)"
+error "line 109: ok_one.scale += V: ok_one.scale = ok_one.scale + V"
+error "line 110: \"owner\": move acts on a loose body: a field's (state of owner: NAME body?), a set's, or what a for each found"
+error "line 111: which way: along aim, along facing, along move, up, down, away, or toward PLACE"
+error "line 112: move WHO to owner, or to a point along the aim (a define: point D along aim, stopped by level)"
+error "line 113: \"2 s\" is a time (s); it wants a distance (m)"
+error "line 114: turn WHO to aim|facing, turn WHO by A around up|aim|facing|across, or turn WHO by mouse[, max V]"
+error "line 115: turn WHO by A around up, aim, facing or across (the owner's right)"
+error "line 116: turn WHO to aim, or to facing"
+error "line 117: unfreeze ok_one: ok_one.static = false (one way to say it)"
+error "line 123: if twice > 1: decided when its step starts, so it reads twice as it was before line 122 changed it (a later step, after a wait, or another ability's condition, reads it changed)"
+error "line 129: on end happens once: no lasting line, wait or let"
+error "line 132: what does it do? its lines under it (or one, after some spaces)"
+error "line 133: \"seen by nobody only\": after a reaction's event and condition: seen by holder|actor|target only, server only, cooldown T"
+error "line 134: \"loud\" is not something sound takes: -5 dB, pitch P, jitter J, range R m, bus BUS"
+error "line 135: a reaction: on EVENT [if CONDITION], or while CONDITION, then its lines (or one line, after some spaces); or predict EVENT when CONDITION"
+error "line 136: \"hit\": no such name here (this mod's are declared in its sections, another mod's are named: from MOD: hit)"
+error "line 137: predict EVENT when INPUT pressed [and CONDITION] [, cooldown T]"
+error "line 139: tuning comes before reactions: a file's sections are in this order: from, tuning, assets, state, inputs, events, tags, statuses, defines and routines, abilities, reactions"
+rule motion line 46 head 0
   name: text "Twice"
   trigger: text "use"
   use: text "pressed"
+  entities: texts
+    - "cov.ok_one"
+    - "cov.ok_many.1"
+    - "cov.ok_many.2"
+    - "cov.ok_many.3"
+    - "cov.ok_many.4"
   steps: list
     - dict
         statements: list
-rule motion line 51 head 0
+rule motion line 54 head 0
   name: text "TwoStarts"
   trigger: text "use"
   use: text "pressed"
+  entities: texts
+    - "cov.ok_one"
+    - "cov.ok_many.1"
+    - "cov.ok_many.2"
+    - "cov.ok_many.3"
+    - "cov.ok_many.4"
   steps: list
     - dict
         statements: list
-rule motion line 91 head 0
+rule motion line 94 head 0
   name: text "Physics"
   trigger: text "use"
   use: text "held"
+  entities: texts
+    - "cov.ok_one"
+    - "cov.ok_many.1"
+    - "cov.ok_many.2"
+    - "cov.ok_many.3"
+    - "cov.ok_many.4"
   steps: list
     - dict
         statements: list
-rule motion line 97 head 0
+          - dict
+              kind: text "every"
+              verb: text "every"
+              seconds: float 0
+              line: int 96
+              guard: text ""
+rule motion line 100 head 0
   name: text "Picks"
   trigger: text "use"
   use: text "pressed"
+  entities: texts
+    - "cov.ok_one"
+    - "cov.ok_many.1"
+    - "cov.ok_many.2"
+    - "cov.ok_many.3"
+    - "cov.ok_many.4"
   steps: list
     - dict
         statements: list
-rule motion line 103 head 0
+rule motion line 106 head 0
+  name: text "Authority"
+  trigger: text "use"
+  use: text "pressed"
+  conditions: texts
+    - "0 > 1"
+  entities: texts
+    - "cov.ok_one"
+    - "cov.ok_many.1"
+    - "cov.ok_many.2"
+    - "cov.ok_many.3"
+    - "cov.ok_many.4"
+  steps: list
+    - dict
+        statements: list
+rule motion line 120 head 0
   name: text "Stale"
   trigger: text "use"
   use: text "pressed"
+  entities: texts
+    - "cov.ok_one"
+    - "cov.ok_many.1"
+    - "cov.ok_many.2"
+    - "cov.ok_many.3"
+    - "cov.ok_many.4"
   steps: list
     - dict
         statements: list
@@ -85,14 +147,14 @@ rule motion line 103 head 0
               kind: text "change"
               text: text "item:cov.twice = 2"
               guard: text ""
-              line: int 105
+              line: int 122
           - dict
               verb: text "emit"
               kind: text "emit"
               text: text "cov.fine"
               guard: text "( item:cov.twice > 1 )"
-              line: int 107
-rule CbReaction line 119 head 119
+              line: int 124
+rule CbReaction line 136 head 136
   when: int 0
   event: text "cov.hit"
   conditions: texts

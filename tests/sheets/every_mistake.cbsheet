@@ -21,6 +21,9 @@ state
 	on bool
 	many bodies, max 40
 	fine int = nothing
+state of owner
+	ok_one body?
+	ok_many bodies, max 4
 
 inputs
 	key = key R
@@ -98,6 +101,20 @@ ability Picks
 	do
 		freeze owner
 		count = first body along aim, within 3 m
+
+ability Authority
+	starts when use pressed and ok_many.scale > 1
+	do
+		ok_one.static = maybe
+		ok_one.scale += 1
+		move owner up by 1 m
+		move ok_one sideways by 1 m
+		move ok_one to nowhere
+		move ok_one up by 2 s
+		turn ok_one by 45°
+		turn ok_one by 45° around sideways
+		turn ok_one to there
+		unfreeze ok_one
 
 ability Stale
 	starts when use pressed

@@ -47,10 +47,12 @@ motion	Unfreeze
 when	edge	physgun.aimed_at
 if	( physgun.gun )
 entities	physgun.holding	physgun.aimed_at	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
+guard	( static:physgun.aimed_at )
 unfreeze	@physgun.aimed_at
+emit	physgun.unfroze
+guard
 setdrop	physgun.frozen	@physgun.aimed_at
 change	physgun.aimed_at	=	0
-emit	physgun.unfroze
 motion	UnfreezeAll
 when	press	unpin
 if	( physgun.gun ) and ( physgun.last_unpin > 0 )

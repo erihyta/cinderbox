@@ -225,6 +225,8 @@ b3Vec3 MotionDirection( MotionFrame frame, b3Vec3 world, const Character& c, con
 			b3Vec3 up = { world.x, world.y * pitch.cosine + world.z * pitch.sine, -world.y * pitch.sine + world.z * pitch.cosine };
 			return b3RotateVector( detmath::YawRotation( yaw ), up );
 		}
+		case MotionFrame::Across:
+			return detmath::YawRight( yaw );
 		case MotionFrame::To:
 		case MotionFrame::Away:
 		case MotionFrame::Toward:
@@ -593,11 +595,11 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 			continue;
 		}
 		if ( inFind && key != "impulse" && key != "impulse_momentum" && key != "emit" && key != "param" && key != "turn" && key != "change" && key != "apply" &&
-			 key != "only" && key != "point" && key != "toward" && key != "marks" && key != "cap" && key != "keep" && key != "drop" &&
-			 ( key != "force" || step.finds.back().grab == false ) )
+			 key != "only" && key != "point" && key != "toward" && key != "marks" && key != "cap" && key != "keep" && key != "drop" && key != "freeze" &&
+			 key != "unfreeze" && key != "place" && key != "orient" && key != "scale" && ( key != "force" || step.finds.back().grab == false ) )
 		{
-			return fail( "\"" + key + "\" inside a find: what happens to each thing found is an impulse, an emit, a change, a keep, a drop or a param (with its "
-						 "seconds); in a grab a force too" );
+			return fail( "\"" + key + "\" inside a find: what happens to each thing found is an impulse, an emit, a change, a keep, a drop, a param (with its "
+						 "seconds), a freeze, an unfreeze, a place, an orient or a scale; in a grab a force too" );
 		}
 		if ( key == "keep" || key == "drop" )
 		{
@@ -937,6 +939,81 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 			if ( e.target.kind == MotionTarget::Kind::Found )
 			{
 				return fail( "\"found\" is what a find found: inside a find" );
+			}
+			step.effects.push_back( e );
+		}
+		else if ( key == "place" || key == "orient" || key == "scale" )
+		{
+			// place <target> to owner|look D|hit; place <target> by <D> <frame> [x y z] | toward <point>;
+			// orient <target> to look|facing; orient <target> by <degrees> up|look|facing|across;
+			// scale <target> <times as made>: a loose body put, turned or sized, once
+			MotionEffect e;
+			e.kind = key == "place" ? MotionEffect::Kind::Place : key == "orient" ? MotionEffect::Kind::Orient : MotionEffect::Kind::Scale;
+			bool ok = w.size() >= 3 && targetOf( m, w[1], e.target ) && e.target.kind != MotionTarget::Kind::Self;
+			std::string why;
+			if ( ok && key == "scale" )
+			{
+				ok = w.size() == 3 && amount( m, w[2], kMinBodyScale, kMaxBodyScale, e.strength, e.strengthExpr );
+				why = "scale wants a target that is not the player (hit, @field, @*set, found) and how many times as big as made it is (0.1 to 10)";
+			}
+			else if ( ok && key == "orient" && w[2] == "to" )
+			{
+				e.to = true;
+				ok = w.size() == 4 && ( w[3] == "look" || w[3] == "facing" );
+				e.frame = w.size() == 4 && w[3] == "facing" ? MotionFrame::Facing : MotionFrame::Look;
+				why = "orient TARGET to look|facing";
+			}
+			else if ( ok && key == "orient" )
+			{
+				ok = w.size() == 5 && w[2] == "by" && amount( m, w[3], -kMaxMotionTurn, kMaxMotionTurn, e.strength, e.strengthExpr ) &&
+					 ( w[4] == "up" || w[4] == "look" || w[4] == "facing" || w[4] == "across" );
+				e.frame = w.size() < 5			 ? MotionFrame::Up
+						  : w[4] == "look"	 ? MotionFrame::Look
+						  : w[4] == "facing" ? MotionFrame::Facing
+						  : w[4] == "across" ? MotionFrame::Across
+											 : MotionFrame::Up;
+				why = "orient TARGET by DEGREES (to 3600) up|look|facing|across";
+			}
+			else if ( ok && w[2] == "to" )
+			{
+				e.to = true;
+				ok = pointOf( m, w, 3, e.toward ) && w.size() == ( e.toward.kind == MotionPoint::Kind::Look ? 5u : 4u );
+				why = "place TARGET to owner|look D|hit";
+			}
+			else if ( ok )
+			{
+				ok = w.size() >= 5 && w[2] == "by" && amount( m, w[3], -kMaxMotionPlace, kMaxMotionPlace, e.strength, e.strengthExpr );
+				if ( ok && w[4] == "toward" )
+				{
+					ok = pointOf( m, w, 5, e.toward ) && w.size() == ( e.toward.kind == MotionPoint::Kind::Look ? 7u : 6u );
+					e.frame = MotionFrame::Toward;
+				}
+				else if ( ok )
+				{
+					ok = ParseFrame( w[4], e.frame ) && e.frame != MotionFrame::To &&
+						 ( ( e.frame != MotionFrame::World && e.frame != MotionFrame::Marker ) ? w.size() == 5 : ParseWorld( w, 5, e.direction ) );
+				}
+				why = "place TARGET by D (metres, to 1000) look|move|facing|up|away|world X Y Z, or toward owner|look D|hit";
+			}
+			if ( ok == false )
+			{
+				return fail( why.empty() ? key + " wants a target that is not the player (hit, @field, @*set, found)" : why );
+			}
+			e.guard = guard;
+			if ( inFind != ( e.target.kind == MotionTarget::Kind::Found || e.frame == MotionFrame::Away ) && inFind == false )
+			{
+				return fail( "\"found\" and \"away\" are what a find found: inside a find" );
+			}
+			if ( inFind )
+			{
+				if ( e.target.kind != MotionTarget::Kind::Found )
+				{
+					return fail( "in a find, " + key + " acts on what it found" );
+				}
+				e.guard = -1;
+				e.only = findOnly;
+				step.finds.back().effects.push_back( e );
+				continue;
 			}
 			step.effects.push_back( e );
 		}

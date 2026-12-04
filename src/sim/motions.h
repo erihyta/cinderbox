@@ -107,6 +107,7 @@ enum class MotionFrame : uint8_t
 	// (M290) From the target to a point (MotionEffect::toward): the owner (a pull), a point along the
 	// look, where the cast holds.
 	Toward = 8,
+	Across = 9, // the look's right, along the ground (a body turned about it: its far side up)
 };
 
 // A place in the world a line happens at (M290: a sheet's "at POINT", "toward POINT"), worked out
@@ -146,6 +147,14 @@ struct MotionEffect
 		// up, pitch about the look's right), at up to `speed` degrees a second; no mouse: it turns not
 		// at all (it keeps the way it faces).
 		Spin = 10,
+		// (A loose body's authority.) Once, when its step starts, in the order of the lines, on a
+		// loose body (dynamic or frozen; PhysicsEventType's Place, Orient, Scale): put somewhere at once
+		// (`to`: its centre at the point `toward`; else moved `strength` metres along `frame`), turned
+		// at once (`to`: as the player's look or facing is, `frame`; else `strength` degrees about the
+		// axis `frame` is, by the right hand's rule), made `strength` times as big as made.
+		Place = 11,
+		Orient = 12,
+		Scale = 13,
 	};
 	enum class Replace : uint8_t
 	{
@@ -234,6 +243,8 @@ struct MotionEffect
 	// Pick: what it may take (kProbeHolds bits). Keep, Drop: the set (Motion::sets).
 	uint8_t holds = 0;
 	int8_t set = -1;
+	// Place, Orient: to a point, a way to face (else by an amount).
+	bool to = false;
 };
 
 // A direction turned as an effect says (MotionEffect::turned).
@@ -714,6 +725,9 @@ float MotionAmount( const Motion& m, float number, int16_t expr, const AnimGraph
 float MotionStrength( const Motion& m, const MotionEffect& effect, const AnimGraphInputs& values, float limit );
 // Limits of an effect's strength: an impulse's m/s, a force's newtons or m/s^2.
 inline constexpr float kMotionImpulseLimit = 200.0f;
+// A body moved at once at most this far (m), turned at most this much (degrees), by one line.
+inline constexpr float kMaxMotionPlace = 1000.0f;
+inline constexpr float kMaxMotionTurn = 3600.0f;
 float MotionForceLimit( const MotionEffect& effect );
 
 // Decides the player's motions for one tick, before the mover: which start, which go on, which

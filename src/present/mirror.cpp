@@ -145,6 +145,7 @@ flecs::entity Mirror::CreateVisual( const FrameEntity& f, bool withEffect )
 	v.kind = f.kind;
 	v.shape = f.shape;
 	v.halfExtents = f.halfExtents;
+	v.scale = f.scale;
 	v.slot = f.slot;
 	v.templateIndex = f.templateIndex;
 	v.holder = f.holder;
@@ -275,6 +276,7 @@ void Mirror::Sync( const PresentationFrame& frame, float alpha, float frameSecon
 		visual.dead = f.dead;
 		visual.hasBoard = f.hasBoard;
 		visual.board = f.board;
+		visual.scale = f.scale;
 		visual.holder = f.holder;
 		visual.itemKind = f.itemKind;
 		visual.socket = f.socket;

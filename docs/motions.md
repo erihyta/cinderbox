@@ -627,14 +627,19 @@ emit	dash.started
 | `keep`, `drop` | inside a find, a set's name: what it found kept in the set (while it has room; not a body the player threw while its mark lasts), or taken out of it |
 | `takes` | `pointer`, `wheel`: while the motion is on, the player's mouse (wheel) is the motion's, not the camera's: the game sends it in the input (`PlayerInput::pointerX`, `pointerY`, `wheel`), and expressions read `mouse_x`, `mouse_y` (degrees this tick) and `wheel` (notches) |
 | `pick` | a field (`@field`), a range, `look` or `facing`, what it may take (`level`, `bodies`, `players`): what is first along a line from the player, its NetId in the field (0: nothing), when its step starts, before the lines after it read it |
-| `freeze`, `unfreeze` | a target (`@field`, `@*set`, `hit`, or inside a find `found`): a body made still where it is (static: its shapes still a body's, so a line takes it as a body) or let go again, at rest; a physics event (`Freeze`), so every machine does it on the same tick |
+| `freeze`, `unfreeze` | a target (`@field`, `@*set`, `hit`, or inside a find `found`): a body made still where it is (static: its shapes still a body's, so a line and a find take it as a body, one that weighs nothing) or let go again, at rest; a physics event (`Freeze`), so every machine does it on the same tick |
+| `place` | a target (as `freeze`'s), then `to` and a point (`owner`: its chest; `look D`; `hit`): its centre put there; or `by`, metres (a number or an expression) and a frame (`look`, `move`, `facing`, `up`, `away`, `world x y z`, or `toward` and a point): moved that far. At once, its speed kept, when its step starts; a physics event (`Place`) |
+| `orient` | a target, then `to look` or `to facing`: turned as the player looks (heading, pitch) or faces; or `by`, degrees and an axis (`up`, `look`, `facing`, `across`: the look's right, level), by the right hand's rule. At once, about its centre; a physics event (`Orient`) |
+| `scale` | a target and how many times as big as made it is (0.1 to 10, a number or an expression): every shape about its origin, its mass, centre and inertia with them, its `Shape::scale` (what draws it multiplies); a physics event (`Scale`) |
 | `spin` | a target and degrees a second: every tick, the body's turning set to the player's mouse this tick (yaw about up, pitch about the look's right; a physics event, `Spin`), at most that fast; no mouse: no turning |
 | `setkeep`, `setdrop` | a set and a target (`@field`, `hit`): its entity kept in the set (while it has room), or taken out, when its step starts, in the order of its lines |
 
 An impulse's speed, a force's strength and a launch's speed may be an expression instead of a
 number (version 3: no tab, no #). A frame may be `marker` (with x y z, as `world`: a direction drawn
 in the scene, turned as the look is). A target is `self`, `hit`, `@field`, `@*set` (every entity the set holds), or inside a find `found`. Version 3 of the file (a sheet's
-abilities) has the last fourteen; a file without them is written as version 2.
+abilities) has the last seventeen; a file without them is written as version 2. Its expressions read a
+loose body too: `scale:FIELD`, `static:FIELD` (how many times as big as made the body a field of the
+player's names is, whether it is frozen; 0 for none), and inside a find `scale:found`, `static:found`.
 
 | Step | Who |
 |---|---|

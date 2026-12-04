@@ -2642,6 +2642,8 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 				values.builtins[AnimExpr::LinkDistance] =
 					holdAlive && missed == false ? b3Distance( where, ViewPivot( e, t.position ) ) : 0.0f;
 				values.globalBoard = &m_globalBoard;
+				values.body = &Simulation::BodyValue; // (a body's scale and whether it is frozen)
+				values.bodyUser = this;
 				values.events = m_globals.modEvents;
 				values.eventCount = m_globals.modEventCount;
 				values.tick = m_globals.tick;
@@ -5576,6 +5578,123 @@ bool Simulation::FreezableBody( flecs::entity who, b3BodyId& body ) const
 	return b3Body_IsValid( body ) && ( b3Body_GetType( body ) == b3_dynamicBody || IsFrozen( body ) );
 }
 
+void Simulation::ChangeBody( flecs::entity e, const Character& c, const Transform& t, const PlayerInput& in, const Motion& m, const MotionEffect& effect,
+							 const AnimGraphInputs& values, uint32_t id )
+{
+	b3BodyId body;
+	if ( id == 0 || FreezableBody( FindEntity( id ), body ) == false )
+	{
+		return;
+	}
+	PhysicsEvent event;
+	event.netId = id;
+	switch ( effect.kind )
+	{
+		case MotionEffect::Kind::Freeze:
+		case MotionEffect::Kind::Unfreeze:
+			event.type = PhysicsEventType::Freeze;
+			event.mode = effect.kind == MotionEffect::Kind::Freeze ? 1 : 0;
+			break;
+		case MotionEffect::Kind::Scale:
+			event.type = PhysicsEventType::Scale;
+			event.vector.x = MotionAmount( m, effect.strength, effect.strengthExpr, values, kMinBodyScale, kMaxBodyScale );
+			break;
+		case MotionEffect::Kind::Place:
+		{
+			// To a point (owner: its chest, as toward owner is), or so far along a way.
+			event.type = PhysicsEventType::Place;
+			const b3Vec3 centre = b3Body_GetWorldCenter( body );
+			b3Vec3 point = {};
+			const bool atPoint = effect.to || effect.frame == MotionFrame::Toward;
+			if ( atPoint && effect.toward.kind == MotionPoint::Kind::Owner )
+			{
+				point = ViewPivot( e, t.position );
+			}
+			else if ( atPoint && MotionPointAt( e, t, in, m, effect.toward, values, point ) == false )
+			{
+				return;
+			}
+			if ( effect.to )
+			{
+				event.at = { point.x, point.y, point.z };
+				break;
+			}
+			b3Vec3 direction = {};
+			float length = 0.0f;
+			if ( effect.frame == MotionFrame::Toward )
+			{
+				direction = b3GetLengthAndNormalize( &length, b3Sub( point, centre ) );
+				if ( length < 0.001f )
+				{
+					return;
+				}
+			}
+			else if ( effect.frame == MotionFrame::Away )
+			{
+				// Along the ground, from the player out to it (an impulse's away); right on top of it,
+				// where it faces.
+				const b3Vec3 out = b3Sub( centre, t.position );
+				direction = b3GetLengthAndNormalize( &length, b3Vec3{ out.x, 0.0f, out.z } );
+				direction = length < 0.001f ? detmath::YawForward( c.facingYaw ) : direction;
+			}
+			else
+			{
+				direction = MotionTurn( effect, MotionDirection( effect.frame, effect.direction, c, in ) );
+			}
+			const b3Vec3 by = b3MulSV( MotionAmount( m, effect.strength, effect.strengthExpr, values, -kMaxMotionPlace, kMaxMotionPlace ), direction );
+			event.mode = 1;
+			event.vector = { by.x, by.y, by.z };
+			break;
+		}
+		case MotionEffect::Kind::Orient:
+		{
+			// As the player looks (its heading, then its pitch) or faces; or about an axis, by the right
+			// hand's rule (as Godot's rotate: about up, counterclockwise seen from above).
+			event.type = PhysicsEventType::Orient;
+			b3Quat q = b3Quat_identity;
+			if ( effect.to )
+			{
+				const bool facing = effect.frame == MotionFrame::Facing;
+				const float pitch = facing ? 0.0f : float( in.cameraPitch ) * ( detmath::kTwoPi / 65536.0f );
+				q = b3MulQuat( detmath::YawRotation( facing ? c.facingYaw : detmath::YawToRadians( in.cameraYaw ) ),
+							   b3MakeQuatFromAxisAngle( { 1.0f, 0.0f, 0.0f }, -pitch ) );
+			}
+			else
+			{
+				const float degrees = MotionAmount( m, effect.strength, effect.strengthExpr, values, -kMaxMotionTurn, kMaxMotionTurn );
+				q = b3MakeQuatFromAxisAngle( MotionDirection( effect.frame, effect.direction, c, in ), degrees * ( detmath::kTwoPi / 360.0f ) );
+				event.mode = 1;
+			}
+			event.turn[0] = q.v.x;
+			event.turn[1] = q.v.y;
+			event.turn[2] = q.v.z;
+			event.turn[3] = q.s;
+			break;
+		}
+		default:
+			return;
+	}
+	m_physicsQueue.push_back( std::move( event ) );
+}
+
+float Simulation::BodyValue( const void* user, uint8_t kind, uint32_t netId )
+{
+	// Its size (times as made) and whether it is frozen; 0 for no loose body (none, a player).
+	const Simulation& sim = *static_cast<const Simulation*>( user );
+	flecs::entity e = netId != 0 ? sim.FindEntity( netId ) : flecs::entity();
+	b3BodyId body;
+	if ( sim.FreezableBody( e, body ) == false )
+	{
+		return 0.0f;
+	}
+	if ( kind == uint8_t( AnimExpr::VarKind::BodyStatic ) )
+	{
+		return sim.IsFrozen( body ) ? 1.0f : 0.0f;
+	}
+	const Shape* shape = e.try_get<Shape>();
+	return shape != nullptr ? shape->scale : 1.0f;
+}
+
 uint32_t Simulation::PickAlong( flecs::entity e, const Transform& t, const PlayerInput& in, float range, bool facing, uint8_t holds )
 {
 	// As a line a motion throws at once (AttachHold): along the camera's look from where it passes the
@@ -5774,8 +5893,9 @@ Simulation::MotionEnd Simulation::EndOf( flecs::entity self, const Transform& t,
 	else if ( const PhysicsBody* pb = who.try_get<PhysicsBody>(); pb != nullptr && who.has<RagdollBodies>() == false )
 	{
 		b3BodyId body = BodyOf( *pb );
-		if ( b3Body_GetType( body ) == b3_dynamicBody )
+		if ( b3Body_GetType( body ) == b3_dynamicBody || IsFrozen( body ) )
 		{
+			// (A frozen one weighs nothing here: what pushes it moves it not, what it ties to holds.)
 			end.kind = MotionEnd::Kind::Body;
 			end.entity = who;
 			end.body = body;
@@ -5919,6 +6039,8 @@ void Simulation::RunItemMotions( flecs::entity item, int event, bool expiring )
 		values.hearLate = true;
 		values.netId = itemId;
 		values.curves = &m.curves;
+		values.body = &Simulation::BodyValue;
+		values.bodyUser = this;
 		const PhysicsBody* pb = item.try_get<PhysicsBody>();
 		values.builtins[AnimExpr::Speed] = pb != nullptr ? b3Length( b3Body_GetLinearVelocity( BodyOf( *pb ) ) ) : 0.0f;
 		const MotionStep& step = m.steps.front();
@@ -6359,6 +6481,7 @@ uint16_t Simulation::ReadTarget( const Motion& m, const MotionFind& find, const 
 	values.builtins[AnimExpr::Player] = player ? 1.0f : 0.0f;
 	values.targetBoard = nullptr;
 	values.targetStatuses = nullptr;
+	values.targetNetId = target.netId;
 	if ( target.end.entity.is_valid() && HasBoard( target.end.entity ) )
 	{
 		kept.board = GetBoard( target.end.entity );
@@ -6407,17 +6530,13 @@ void Simulation::ActOnFound( flecs::entity e, Character& c, const Transform& t, 
 	const uint16_t bits = ReadTarget( m, find, target, place, values, kept );
 	for ( const MotionEffect& effect : find.effects )
 	{
-		if ( ( effect.kind == MotionEffect::Kind::Freeze || effect.kind == MotionEffect::Kind::Unfreeze ) && OnlyHolds( bits, effect.only ) )
+		if ( effect.kind == MotionEffect::Kind::Freeze || effect.kind == MotionEffect::Kind::Unfreeze || effect.kind == MotionEffect::Kind::Place ||
+			 effect.kind == MotionEffect::Kind::Orient || effect.kind == MotionEffect::Kind::Scale )
 		{
-			// What it found made still, or let go.
-			b3BodyId body;
-			if ( FreezableBody( FindEntity( target.netId ), body ) )
+			// What it found made still or let go, put, turned or sized.
+			if ( OnlyHolds( bits, effect.only ) )
 			{
-				PhysicsEvent freeze;
-				freeze.type = PhysicsEventType::Freeze;
-				freeze.netId = target.netId;
-				freeze.mode = effect.kind == MotionEffect::Kind::Freeze ? 1 : 0;
-				m_physicsQueue.push_back( std::move( freeze ) );
+				ChangeBody( e, c, t, in, m, effect, values, target.netId );
 			}
 			continue;
 		}
@@ -7342,6 +7461,7 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 		{
 			// (M290: "combat.health of target" in its lines.)
 			values.builtins[AnimExpr::Player] = hit.kind == MotionEnd::Kind::Player ? 1.0f : 0.0f;
+			values.targetNetId = hit.entity.get<NetId>().value;
 			if ( HasBoard( hit.entity ) )
 			{
 				hitBoard = GetBoard( hit.entity );
@@ -7371,9 +7491,11 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 			{
 				continue;
 			}
-			// A pick, a freeze, a keep: once, when the step starts, in the order of the lines.
+			// A pick, a freeze, a keep, a body put, turned or sized: once, when the step starts, in the
+			// order of the lines.
 			if ( effect.kind == MotionEffect::Kind::Pick || effect.kind == MotionEffect::Kind::Freeze || effect.kind == MotionEffect::Kind::Unfreeze ||
-				 effect.kind == MotionEffect::Kind::Keep || effect.kind == MotionEffect::Kind::Drop )
+				 effect.kind == MotionEffect::Kind::Keep || effect.kind == MotionEffect::Kind::Drop || effect.kind == MotionEffect::Kind::Place ||
+				 effect.kind == MotionEffect::Kind::Orient || effect.kind == MotionEffect::Kind::Scale )
 			{
 				if ( startsNow == false )
 				{
@@ -7437,15 +7559,7 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 						}
 						continue;
 					}
-					b3BodyId body;
-					if ( FreezableBody( FindEntity( id ), body ) )
-					{
-						PhysicsEvent freeze;
-						freeze.type = PhysicsEventType::Freeze;
-						freeze.netId = id;
-						freeze.mode = effect.kind == MotionEffect::Kind::Freeze ? 1 : 0;
-						m_physicsQueue.push_back( std::move( freeze ) );
-					}
+					ChangeBody( e, c, t, in, m, effect, values, id );
 				}
 				continue;
 			}

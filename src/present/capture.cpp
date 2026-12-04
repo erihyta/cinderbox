@@ -98,6 +98,7 @@ void CaptureFrame( Simulation& sim, PresentationFrame& out )
 		const Shape& shape = e.get<Shape>();
 		f.shape = shape.kind;
 		f.halfExtents = shape.halfExtents;
+		f.scale = shape.scale;
 
 		f.slot = kNoPlayer; // (a prop's is its driver's: a slot only while one drives it)
 		if ( e.has<StaticGeometry>() )

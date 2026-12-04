@@ -45,3 +45,12 @@ test "frozen while the button is still held: the grab ends, and grabs again on t
 	hold use from 2 to 2.5
 	expect event physgun.grabbed at 2
 	expect physgun.frozen.1 == 0 at 2.2
+
+test "R at a loose crate that is not frozen says nothing"
+	mods physgun
+	item physgun.gun in hand
+	crate ahead 3
+	look -30
+	press unpin at 0.5
+	expect no event physgun.unfroze from 0.4 to 1.2
+	expect physgun.aimed_at == 0 at 1

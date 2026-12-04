@@ -44,7 +44,7 @@ ability Grab
 	runs while use held and holding
 	captures wheel
 	on start
-		unfreeze holding
+		holding.static = false
 		frozen -= holding
 		emit grabbed
 	every tick
@@ -73,13 +73,13 @@ ability Rotate
 ability Freeze
 	starts when pin pressed and Grab.active and frozen is not full
 	do
-		freeze holding
+		holding.static = true
 		frozen += holding
 		holding = none
 		emit froze
 
-# R: its press finds what is under the crosshair, and Unfreeze lets it go the tick after, at rest;
-# R twice quickly, every one this player froze.
+# R: its press finds what is under the crosshair, and Unfreeze lets it go the tick after, at rest (one
+# that is not frozen says nothing); R twice quickly, every one this player froze.
 ability Spot
 	starts when unpin pressed and last_unpin <= 0
 	do
@@ -89,17 +89,18 @@ ability Spot
 ability Unfreeze
 	starts when aimed_at
 	do
-		unfreeze aimed_at
+		if aimed_at.static
+			aimed_at.static = false
+			emit unfroze
 		frozen -= aimed_at
 		aimed_at = none
-		emit unfroze
 
 ability UnfreezeAll
 	starts when unpin pressed and last_unpin > 0
 	do
 		last_unpin = 0 s
 		if frozen is not empty
-			unfreeze frozen
+			frozen.static = false
 			release frozen
 			emit unfroze
 

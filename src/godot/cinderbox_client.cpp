@@ -1572,7 +1572,8 @@ void CinderboxClient::UpdateNodes()
 			return;
 		}
 
-		float s = std::max( pose.scale, 0.0001f );
+		// (Its spawn's pop, and a loose body's size: a sheet's b.scale.)
+		float s = std::max( pose.scale * v.scale, 0.0001f );
 		Basis rotation( ToGodot( pose.rotation ) );
 		if ( v.kind == present::VisualKind::Player || v.kind == present::VisualKind::Ragdoll )
 		{
