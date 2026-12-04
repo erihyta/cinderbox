@@ -8874,6 +8874,54 @@ void TestRemoteCues()
 // A shooter's own game shows its own shot at once (the gun's sheet's Fire, which its own simulation
 // runs): item.use at the shooter is in its own frames on the tick of the press, once, and the
 // server's word for it is not shown again; the hit (item.hit) is the server's, heard.
+// The physics gun's Grab captures the wheel and its Rotate the mouse: the player's own game knows
+// while they are on, on the ticks its own character is at (ahead of the physics: the clock read at
+// HybridSession::PredictedTick, as LiveSource does), so it sends them instead of zooming and turning
+// the camera from the press on, and stops when they end.
+void TestPhysgunTakes()
+{
+	Harness h( 48280, {}, {}, { { "test.mods", "physgun" } }, [&]( ServerOptions& o ) {
+		UseHybridModel( o );
+		o.starterPackText = "physgun.gun\n";
+	} );
+	const ActionBits rotate = h.server.Schema().ActionMask( "rotate" );
+	CHECK( rotate != 0 );
+	h.AddBot().script = [=]( uint32_t tick ) {
+		PlayerInput in;
+		in.slotKeys = tick >= 150 && tick < 160 ? uint16_t( 1 << 8 ) : uint16_t( 0 ); // (slot 9, the gun's)
+		in.actions = tick >= 240 && tick < 420 ? kKeyUse : 0;
+		in.actions |= tick >= 330 && tick < 380 ? rotate : 0;
+		return in;
+	};
+	// The predicted ticks the game was told the wheel (the mouse) was taken: the first and the last.
+	uint32_t wheelFrom = 0, wheelTo = 0, mouseFrom = 0, mouseTo = 0;
+	int serverOn = 0;
+	h.RunUntil( 9.0, [&]( double ) {
+		GameClient& w = *h.bots[0].client;
+		Simulation* sim = w.Sim();
+		const HybridSession* hybrid = w.Hybrid();
+		if ( sim == nullptr || hybrid == nullptr )
+		{
+			return;
+		}
+		const uint32_t at = hybrid->PredictedTick();
+		const MotionClock clock = sim->EntityMotionClock( sim->Globals().playerNetIds[w.Slot()], at );
+		wheelFrom = clock.takesWheel && wheelFrom == 0 ? at : wheelFrom;
+		wheelTo = clock.takesWheel ? at : wheelTo;
+		mouseFrom = clock.takesPointer && mouseFrom == 0 ? at : mouseFrom;
+		mouseTo = clock.takesPointer ? at : mouseTo;
+		const MotionClock served = h.server.Sim().EntityMotionClock( h.server.Sim().PlayerNetId( w.Slot() ) );
+		serverOn += served.takesWheel ? 1 : 0;
+	} );
+	std::printf( "    the gun's game: the wheel taken from tick %u to %u (held 240 to 419), the mouse from %u to %u (E 330 to 379); the server's: %d looks\n",
+				 wheelFrom, wheelTo, mouseFrom, mouseTo, serverOn );
+	CHECK( serverOn > 0 );
+	// (The clock reads the tick before the one its character is at: the press's tick is told on the
+	// next, and the last held tick on the one after it.)
+	CHECK( wheelFrom >= 241 && wheelFrom <= 243 && wheelTo >= 419 && wheelTo <= 422 );
+	CHECK( mouseFrom >= 331 && mouseFrom <= 333 && mouseTo >= 379 && mouseTo <= 382 );
+}
+
 void TestOwnShots()
 {
 	Harness h( 48226, {}, {}, {}, UseHybridModel );
@@ -9386,6 +9434,7 @@ int main( int argc, char** argv )
 		{ "seen_back_capped", TestSeenBackCapped },
 		{ "remote_cues", TestRemoteCues },
 		{ "own_shots", TestOwnShots },
+		{ "physgun_takes", TestPhysgunTakes },
 		{ "own_hits", TestOwnHits },
 		{ "starter_gear", TestStarterGear },
 		{ "hybrid_puppets", TestHybridPuppets },

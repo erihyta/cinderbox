@@ -65,7 +65,7 @@ shook against the wall".
 
 ## 2b. The physics gun
 
-`tools\playtest.ps1 -Add physgun` (slot 9)
+`tools\playtest.ps1 -Add physgun` (slot 9 when it is free; the default starter pack fills the hotbar first, so it is in the bag: drag it onto the hotbar in the inventory screen, I)
 
 | # | Do | Expect |
 |---|---|---|

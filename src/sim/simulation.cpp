@@ -7725,16 +7725,17 @@ MotionsOn Simulation::EntityMotionsOn( uint32_t netId ) const
 	return e.is_valid() && m_motions && HasMotionState( e ) && m_globals.tick > 0 ? ShownMotionsOn( GetMotionState( e ), m_globals.tick - 1 ) : MotionsOn{};
 }
 
-MotionClock Simulation::EntityMotionClock( uint32_t netId ) const
+MotionClock Simulation::EntityMotionClock( uint32_t netId, uint32_t tick ) const
 {
 	MotionClock out;
 	flecs::entity e = FindEntity( netId );
-	if ( e.is_valid() && m_motions && HasMotionState( e ) && m_globals.tick > 0 && ( StandsIn( e ) == false || e.has<PuppetState>() == false ) )
+	const uint32_t at = tick != 0 ? tick : m_globals.tick;
+	if ( e.is_valid() && m_motions && HasMotionState( e ) && at > 0 && ( StandsIn( e ) == false || e.has<PuppetState>() == false ) )
 	{
 		const MotionState state = GetMotionState( e );
-		MotionClockAt( *m_motions, state, m_globals.tick - 1, m_config.tickRate, out );
+		MotionClockAt( *m_motions, state, at - 1, m_config.tickRate, out );
 		std::vector<uint16_t> on;
-		MotionsOnAt( state, m_globals.tick - 1, on );
+		MotionsOnAt( state, at - 1, on );
 		for ( uint16_t index : on )
 		{
 			out.takesPointer = out.takesPointer || ( index < m_motions->list.size() && m_motions->list[index].takesPointer );

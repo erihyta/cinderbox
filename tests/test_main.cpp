@@ -16244,6 +16244,17 @@ void TestViewCodec()
 		present::EncodeView( second, &first, 0.0, bytes );
 		present::ViewFrame rested;
 		CHECK( present::DecodeView( bytes.data(), bytes.size(), &got, rested ) && rested.localClock == MotionClock{} );
+		// What a motion that is on takes of the input (a physics gun's wheel and mouse), alone: the game
+		// is handed its frames through this codec, and turns the camera with the mouse unless it hears it.
+		present::ViewFrame taking = second;
+		taking.serial += 1;
+		taking.localClock.takesWheel = true;
+		present::EncodeView( taking, &second, 0.0, bytes );
+		present::ViewFrame took;
+		CHECK( present::DecodeView( bytes.data(), bytes.size(), &rested, took ) && took.localClock.takesWheel && took.localClock.takesPointer == false );
+		taking.localClock.takesPointer = true;
+		present::EncodeView( taking, nullptr, 0.0, bytes );
+		CHECK( present::DecodeView( bytes.data(), bytes.size(), nullptr, took ) && took.localClock == taking.localClock );
 	}
 
 	// Compact packets (what a small view file holds): the sender keeps exact frames, the receiver only

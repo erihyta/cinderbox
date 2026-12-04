@@ -106,7 +106,9 @@ void LiveSource::Fill( GameClient& client, uint64_t fingerprint )
 		}
 		f.frame.resetGeneration = client.ResetGeneration();
 		f.frame.localNetId = sim.Globals().playerNetIds[client.Slot()];
-		f.localClock = sim.EntityMotionClock( f.frame.localNetId ); // (its HUD's: M296)
+		// (Its HUD's, and what it takes of the mouse and the wheel. A hybrid client's own character is
+		// ahead of the physics, and its motions' ticks with it.)
+		f.localClock = sim.EntityMotionClock( f.frame.localNetId, client.Hybrid() != nullptr ? client.Hybrid()->PredictedTick() : 0 );
 		if ( RollbackSession* session = client.Session() )
 		{
 			rollback = session->GetStats();
