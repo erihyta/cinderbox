@@ -78,7 +78,7 @@ const std::set<std::string>& NameWords()
 		// abilities
 		"starts", "runs", "as", "blocked", "cancels", "cooldown", "group", "charges", "refill", "lasts", "ends", "do", "every", "tick", "start", "stop",
 		"end", "wait", "until", "if", "else", "for", "each", "let", "emit", "push", "force", "steer", "movement", "launch", "throw", "break", "link",
-		"give", "status", "remove", "release", "follow", "freeze", "unfreeze", "turn", "captures", "mouse", "wheel",
+		"give", "status", "remove", "release", "follow", "freeze", "unfreeze", "turn", "move", "captures", "mouse", "wheel",
 		// reactions and huds
 		"at", "beam", "after", "chance", "sound", "effect", "play", "set", "call", "shake", "flash", "predict", "seen", "server", "show", "text", "bind",
 		// small words
@@ -107,7 +107,7 @@ const std::set<std::string>& AllWords()
 				"jitter", "range", "bus", "volume", "blend", "momentum", "horizontal", "vertical", "alone", "reel", "length", "marking",
 				"gone", "new", "carried", "empty", "full", "everyone", "shared", "private", "int", "float", "bool", "timer", "active", "ready",
 				"cooldown", "only", "walk", "sprint", "jump", "air", "friction", "gravity", "per", "second", "fall", "rgba", "carrier",
-				"item" } )
+				"item", "around", "static", "scale" } )
 		{
 			out.insert( one );
 		}
@@ -1459,7 +1459,8 @@ int Reader::PartOf( const Node& node ) const
 		}
 		return out;
 	}
-	if ( verb == "steer" || verb == "force" || verb == "movement" || verb == "link" || verb == "turn" || EndsWith( node.line.code, " per second" ) )
+	if ( verb == "steer" || verb == "force" || verb == "movement" || verb == "link" || ( verb == "turn" && Contains( node.line.code, " by mouse" ) ) ||
+		 EndsWith( node.line.code, " per second" ) )
 	{
 		return 1;
 	}
@@ -1946,6 +1947,22 @@ std::string Reader::NameIn( const std::string& id, const Ctx& ctx, int line )
 			Fail( line, first + " is no ability of this file (another's: MOD.ITEM." + first + "." + parts.back() + ")" );
 		}
 		return parts.back() + " " + ability;
+	}
+	if ( ( rest == "scale" || rest == "static" ) && parts.size() == 2 &&
+		 ( ( ctx.in == Ctx::In::Find && first == ctx.loop ) || EntityFieldOf( first ) != nullptr || SetOf( first ) != nullptr ) )
+	{
+		// A loose body's: how many times as big as made it is, whether it is frozen (0: none).
+		if ( SetOf( first ) != nullptr )
+		{
+			Fail( line, id + ": a set holds many (for each b in " + first + ": b." + rest + ")" );
+			return "0";
+		}
+		if ( ctx.in != Ctx::In::Ability && ctx.in != Ctx::In::Find )
+		{
+			Fail( line, id + ": an ability reads a body's " + rest );
+			return "0";
+		}
+		return rest + ":" + ( ctx.in == Ctx::In::Find && first == ctx.loop ? std::string( "found" ) : EntityFieldOf( first )->whole );
 	}
 	if ( ( ctx.in == Ctx::In::Find || ctx.in == Ctx::In::Cast ) && first == ctx.loop )
 	{
@@ -3140,26 +3157,183 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		Fail( at, w[0].text + " = first ...: " + w[0].text + " a field that holds one entity (state of owner: " + w[0].text + " body?)" );
 		return;
 	}
-	if ( verb == "freeze" || verb == "unfreeze" || verb == "turn" )
+	// A loose body's authority: WHO.static = true|false, WHO.scale = V, move WHO ..., turn WHO ...
+	// WHO: a field's body, a set's every one, or what a for each found.
+	auto bodyTarget = [&]( const std::string& who, const std::string& what ) -> std::string {
+		if ( ctx.in == Ctx::In::Find && who == ctx.loop )
+		{
+			return "found";
+		}
+		if ( const FieldDecl* set = SetOf( who ) )
+		{
+			return "@*" + set->whole;
+		}
+		if ( const FieldDecl* field = EntityFieldOf( who ) )
+		{
+			return "@" + field->whole;
+		}
+		Fail( at, "\"" + who + "\": " + what + " acts on a loose body: a field's (state of owner: NAME body?), a set's, or what a for each found" );
+		return std::string();
+	};
+	auto bracketed = []( const std::string& v ) { return Contains( v, " " ) ? "(" + v + ")" : v; };
+	const size_t dot = w.empty() ? std::string::npos : w[0].text.rfind( '.' );
+	const std::string owner = dot != std::string::npos ? w[0].text.substr( 0, dot ) : std::string();
+	const std::string property = dot != std::string::npos ? w[0].text.substr( dot + 1 ) : std::string();
+	if ( w.size() >= 2 && ( property == "static" || property == "scale" ) && ( w[1].text == "=" || w[1].text == "+=" || w[1].text == "-=" ) &&
+		 ( ( ctx.in == Ctx::In::Find && owner == ctx.loop ) || SetOf( owner ) != nullptr || EntityFieldOf( owner ) != nullptr ) )
 	{
-		// freeze WHO, unfreeze WHO: a body still where it is (nothing moves it), or let go; turn WHO by
-		// mouse[, max V]: turned by the player's mouse while an ability captures it (no mouse: it keeps
-		// the way it faces). WHO: a field's body, a set's, or (freeze, unfreeze) what a for each found.
+		// WHO.static = true: Box3D's static where it is (nothing moves it, not even gravity); false:
+		// dynamic again, at rest. WHO.scale = V: V times as big as made (its shapes, its mass, its drawing).
+		const std::string target = bodyTarget( owner, w[0].text );
+		const std::string value = w.size() >= 3 ? From( code, w, 2 ) : std::string();
+		if ( w[1].text != "=" )
+		{
+			Fail( at, w[0].text + " " + w[1].text + " V: " + w[0].text + " = " + w[0].text + ( w[1].text == "+=" ? " + V" : " - V" ) );
+			return;
+		}
+		if ( property == "static" && value != "true" && value != "false" )
+		{
+			Fail( at, w[0].text + " = true or false (an if decides which)" );
+			return;
+		}
+		std::string times;
+		if ( target.empty() || value.empty() || ( property == "scale" && Amount( value, Q::None, ctx, at, times ) == false ) )
+		{
+			if ( value.empty() )
+			{
+				Fail( at, w[0].text + " = " + ( property == "static" ? "true or false" : "V (times as big as made)" ) );
+			}
+			return;
+		}
+		Emit( depth, property == "static" ? ( value == "true" ? "freeze " : "unfreeze " ) + target : "scale " + target + " " + bracketed( times ), at );
+		return;
+	}
+	if ( verb == "freeze" || verb == "unfreeze" )
+	{
+		const std::string who = w.size() == 2 ? w[1].text : std::string( "WHO" );
+		Fail( at, verb + " " + who + ": " + who + ".static = " + ( verb == "freeze" ? "true" : "false" ) + " (one way to say it)" );
+		return;
+	}
+	if ( verb == "move" )
+	{
+		// move WHO to PLACE: its centre put there at once; move WHO DIRECTION by D: moved so far at
+		// once. Its speed kept either way.
+		const char* usage = "move WHO to PLACE (owner, a define's point along the aim), or move WHO DIRECTION by D";
+		if ( CommaParts( code ).size() != 1 || w.size() < 4 )
+		{
+			Fail( at, usage );
+			return;
+		}
+		const std::string target = bodyTarget( w[1].text, "move" );
+		if ( target.empty() )
+		{
+			return;
+		}
+		if ( w[2].text == "to" )
+		{
+			// (Its centre at the owner's chest, or at a point along the aim.)
+			const std::string written = From( code, w, 3 );
+			std::string place = written;
+			if ( written != "owner" && PlaceAt( written, at, place ) == false )
+			{
+				return;
+			}
+			if ( written != "owner" && BeginsWith( place, "look " ) == false )
+			{
+				Fail( at, "move WHO to owner, or to a point along the aim (a define: point D along aim, stopped by level)" );
+				return;
+			}
+			Emit( depth, "place " + target + " to " + place, at );
+			return;
+		}
+		size_t by = 2;
+		while ( by < w.size() && w[by].text != "by" )
+		{
+			++by;
+		}
+		std::string direction, distance;
+		if ( by + 1 >= w.size() )
+		{
+			Fail( at, usage );
+			return;
+		}
+		if ( Direction( w, 2, by, code, ctx, at, direction ) == false || Amount( From( code, w, by + 1 ), Q::Distance, ctx, at, distance ) == false )
+		{
+			return;
+		}
+		std::string frame = direction;
+		if ( BeginsWith( direction, "along " ) )
+		{
+			const std::string d = direction.substr( 6 );
+			if ( d != "look" && d != "facing" && d != "move" && d != "up" && d != "down" && d != "away" )
+			{
+				Fail( at, "move WHO along aim, along facing, along move, up, down, away, or toward PLACE, by D" );
+				return;
+			}
+			frame = d == "down" ? "world 0 -1 0" : d;
+		}
+		Emit( depth, "place " + target + " by " + bracketed( distance ) + " " + frame, at );
+		return;
+	}
+	if ( verb == "turn" && Contains( code, " by mouse" ) == false )
+	{
+		// turn WHO to aim|facing: as the owner looks (its heading and its pitch), or faces; turn WHO by A
+		// around up|aim|facing|across: about the axis (across: the owner's right), by the right hand's
+		// rule (as Godot's rotate). At once, about its centre.
+		const char* usage = "turn WHO to aim|facing, turn WHO by A around up|aim|facing|across, or turn WHO by mouse[, max V]";
+		size_t around = 3;
+		while ( around < w.size() && w[around].text != "around" )
+		{
+			++around;
+		}
+		const bool to = w.size() >= 3 && w[2].text == "to";
+		if ( CommaParts( code ).size() != 1 || w.size() < 4 || ( to == false && ( w[2].text != "by" || around == 3 || around + 2 != w.size() ) ) )
+		{
+			Fail( at, usage );
+			return;
+		}
+		if ( to && ( w.size() != 4 || ( w[3].text != "aim" && w[3].text != "facing" ) ) )
+		{
+			Fail( at, "turn WHO to aim, or to facing" );
+			return;
+		}
+		const std::string axis = to ? std::string() : w[around + 1].text;
+		if ( to == false && axis != "up" && axis != "aim" && axis != "facing" && axis != "across" )
+		{
+			Fail( at, "turn WHO by A around up, aim, facing or across (the owner's right)" );
+			return;
+		}
+		const std::string target = bodyTarget( w[1].text, "turn" );
+		if ( target.empty() )
+		{
+			return;
+		}
+		if ( to )
+		{
+			Emit( depth, "orient " + target + " to " + ( w[3].text == "aim" ? "look" : "facing" ), at );
+			return;
+		}
+		std::string degrees;
+		if ( Amount( code.substr( w[3].start, w[around - 1].end - w[3].start ), Q::Angle, ctx, at, degrees ) )
+		{
+			Emit( depth, "orient " + target + " by " + bracketed( degrees ) + " " + ( axis == "aim" ? "look" : axis ), at );
+		}
+		return;
+	}
+	if ( verb == "turn" )
+	{
+		// turn WHO by mouse[, max V]: turned by the player's mouse while an ability captures it (no mouse:
+		// it keeps the way it faces). WHO: a field's body, a set's.
 		const Strings parts = CommaParts( code );
 		const std::vector<Word> p = WordsOf( parts[0] );
-		const bool turn = verb == "turn";
-		if ( ( turn && ( p.size() != 4 || p[2].text != "by" || p[3].text != "mouse" ) ) || ( turn == false && ( p.size() != 2 || parts.size() != 1 ) ) )
+		if ( p.size() != 4 || p[2].text != "by" || p[3].text != "mouse" )
 		{
-			Fail( at, turn ? "turn WHO by mouse[, max V]" : verb + " WHO" );
+			Fail( at, "turn WHO by mouse[, max V]" );
 			return;
 		}
 		std::string target;
 		const std::string& who = p[1].text;
-		if ( ctx.in == Ctx::In::Find && who == ctx.loop && turn == false )
-		{
-			target = "found";
-		}
-		else if ( const FieldDecl* set = SetOf( who ) )
+		if ( const FieldDecl* set = SetOf( who ) )
 		{
 			target = "@*" + set->whole;
 		}
@@ -3169,12 +3343,7 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		}
 		else
 		{
-			Fail( at, "\"" + who + "\": " + verb + " acts on a field's body, a set's" + ( turn ? std::string() : ", or what a for each found" ) );
-			return;
-		}
-		if ( turn == false )
-		{
-			Emit( depth, verb + " " + target, at );
+			Fail( at, "\"" + who + "\": turn by mouse acts on a field's body, a set's" );
 			return;
 		}
 		std::string most = "720";
@@ -3728,8 +3897,8 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		Emit( depth, line, at );
 		return;
 	}
-	Fail( at, "\"" + verb + "\" is not something an ability does: NAME = V, emit, push, force, steer, movement, launch, throw, break, give, remove, follow, "
-						 "wait, if, for each, every, end" );
+	Fail( at, "\"" + verb + "\" is not something an ability does: NAME = V, BODY.static = true, BODY.scale = V, emit, push, force, steer, move, turn, "
+						 "movement, launch, throw, break, give, remove, follow, wait, if, for each, every, end" );
 }
 
 // --- Reactions ------------------------------------------------------------------------------------

@@ -316,7 +316,7 @@ Decided by the owner (2026-12-04): my leaning on each, but R2. Built in M314 unl
 | R10 | A mod with no C++ (a manifest, or `slot 9` in the sheet) | **later**, with the workshop |
 | R11 | Garry's Mod's: kept at its grab distance, held by the grip point, a beam, an owner check | **yes, later**: the distance (a pick that keeps how far it found), then the beam (an `emit` naming a field's entity) |
 
-## 7. A body's authority (proposed 2026-12-04, the owner chooses the spelling)
+## 7. A body's authority (proposed and decided 2026-12-04, built in M315)
 
 The owner: the physics gun is an admin tool, and a modder should be able to make a body static or
 dynamic, and move, turn and resize it, fully.
@@ -347,3 +347,15 @@ The other ways: every one a verb (`make b static`, `scale b to 3`: `scale b by 3
 the rule), or `set` in abilities too (`set b.scale to 3`), which gives `set` two meanings. A mod's
 field (`target.health`) stays its C++'s. What it takes: a body's scale in its state, the wire, the view
 file and its drawing; a move and a turn as physics events, like a freeze.
+
+**Decided** (the owner, 2026-12-04): the proposed lines. Built in M315, with what building showed:
+
+- `move b up by 1 m`, not `move b by up 1 m`: push's order (`push b up by 4 m/s`), so the directions
+  are push's (`along aim`, `up`, `down`, `away`, `toward PLACE`).
+- `b.static` and `b.scale` read back in an ability (`if aimed_at.static`), as the tick found them; a set's
+  are not read (`for each b in frozen: b.scale`). Written with `=` only (`b.scale += 1` says how).
+- Scale 0.1 to 10 times as made, about the body's origin. An item picked up and dropped is as made again.
+- A turn by an angle is by the right hand's rule (Godot's `rotate`); `around across` is the owner's
+  right, the one word version 2 had for it (`at ... across C`).
+- A frozen body is a body to a `for each` now (before, one was never found, and `unfreeze` in a
+  `for each` was refused by the motions compiler: nothing had used it).

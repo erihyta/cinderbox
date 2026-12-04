@@ -112,7 +112,14 @@ struct AnimExpr
 		// status). Only a motion reads them (0 elsewhere, or when it has none).
 		TargetField,
 		TargetStatus,
+		// "scale:physgun.holding", "static:physgun.holding" (a sheet's holding.scale): how many
+		// times as big as made the loose body a field of the player's names is, whether it is frozen
+		// (index: board slot; kTargetBody, "scale:found": what a find found). 0 for none, or not a
+		// loose body. Only a motion reads them (AnimGraphInputs::body).
+		BodyScale,
+		BodyStatic,
 	};
+	static constexpr uint16_t kTargetBody = 0xFFFF;
 	enum Builtin : uint8_t
 	{
 		Speed,
@@ -378,6 +385,11 @@ struct AnimGraphInputs
 	// its board and its statuses (null: 0).
 	const BoardValues* targetBoard = nullptr;
 	const MotionStatus* targetStatuses = nullptr;
+	// What a body is (VarKind::BodyScale, BodyStatic): read through the simulation (`kind` the VarKind);
+	// null: 0. And the NetId of what a find found, or a cast holds (0: none).
+	float ( *body )( const void* user, uint8_t kind, uint32_t netId ) = nullptr;
+	const void* bodyUser = nullptr;
+	uint32_t targetNetId = 0;
 };
 
 float EvaluateAnimExpr( const AnimExpr& expr, const AnimGraphInputs& inputs, float stateTime );

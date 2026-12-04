@@ -12,6 +12,7 @@ Earlier versions were not written down: the protocol's 1 to 3, the replay's 1, t
 
 | Version | What changed |
 |---|---|
+| 104 | A loose body's scale in its `Shape` (the snapshot's: 20 bytes); in a motion set: `place`, `orient`, `scale`, and in a find `freeze`, `unfreeze`; expressions read `scale:FIELD`, `static:FIELD`; the physics events `Place`, `Orient`, `Scale`; a frozen body is a body to a find (M315) |
 | 103 | A player's input carries the mouse wheel's notches and the mouse's movement (each tick, while a motion takes them; the input 32 bytes); in a motion set: `takes`, `pick`, `freeze`, `unfreeze`, `spin`, `setkeep`, `setdrop`; the physics events `Freeze` and `Spin` |
 | 102 | In a motion set: `probe_optional`, `entities`, `every tick`, a force's `for`, `atend`, `start` and `stop`, `findset`, `keep` and `drop`, the target `@*set`; a motion's guard reads `holding`; a motion slot's spare bytes are its flags and the stop it waits for (M311) |
 | 101 | A puppet's motions that are on: how many, then each one's index (up to 16 at once), not a mask of the server's first 64 (M295) |

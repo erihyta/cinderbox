@@ -53,11 +53,14 @@ enum class ShapeKind : uint8_t
 // Collision and presentation geometry.
 // Box: halfExtents. Sphere: x = radius. Capsule: x = radius, y = half distance between centers (along Y).
 // Hull: halfExtents its bounds (the points are elsewhere).
+// scale: how many times as big as made a loose body is now (a sheet's b.scale): its shapes are, about
+// its origin; halfExtents stay as made, and what draws it multiplies.
 struct Shape
 {
 	ShapeKind kind = ShapeKind::Box;
 	uint8_t reserved[3] = {};
 	b3Vec3 halfExtents = { 0.5f, 0.5f, 0.5f };
+	float scale = 1.0f;
 };
 
 struct PhysicsBody
@@ -584,7 +587,7 @@ struct TemplateRef
 CB_CHECK_COMPONENT( NetId, 4 );
 CB_CHECK_COMPONENT( Transform, 28 );
 CB_CHECK_COMPONENT( Velocity, 24 );
-CB_CHECK_COMPONENT( Shape, 16 );
+CB_CHECK_COMPONENT( Shape, 20 );
 CB_CHECK_COMPONENT( PhysicsBody, 16 );
 CB_CHECK_COMPONENT( Character, 52 );
 CB_CHECK_COMPONENT( Prop, 12 );

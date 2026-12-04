@@ -245,6 +245,10 @@ const LineRule kLineRules[] = {
 	{ "setkeep", kInStep | kInEvery | kInTimeout },
 	{ "setdrop", kInStep | kInEvery | kInTimeout },
 	{ "spin", kInStep },
+	// (Version 2's: a loose body put, turned, sized.)
+	{ "place", kInStep | kInEvery | kInTimeout | kInFind },
+	{ "orient", kInStep | kInEvery | kInTimeout | kInFind },
+	{ "scale", kInStep | kInEvery | kInTimeout | kInFind },
 };
 
 const LineRule* LineRuleOf( const std::string& verb )
@@ -277,7 +281,8 @@ const char* SaidAs( const std::string& verb )
 		{ "change", "NAME = V" }, { "impulse", "push" },	 { "find", "for each" },	 { "move for", "movement ..., for T" },
 		{ "apply", "give" },	  { "move", "movement" }, { "remove", "remove item" }, { "cast", "let" },
 		{ "every", "every T" },	  { "keep", "SET += X" }, { "drop", "SET -= X" }, { "pick", "FIELD = first ..." },
-		{ "setkeep", "SET += FIELD" }, { "setdrop", "SET -= FIELD" }, { "spin", "turn ... by mouse" } };
+		{ "setkeep", "SET += FIELD" }, { "setdrop", "SET -= FIELD" }, { "spin", "turn ... by mouse" }, { "freeze", "X.static = true" },
+		{ "unfreeze", "X.static = false" }, { "place", "move" }, { "orient", "turn" }, { "scale", "X.scale = V" } };
 	auto it = said.find( verb );
 	return it != said.end() ? it->second : nullptr;
 }
@@ -1317,10 +1322,12 @@ private:
 				statement["value"] = RestFrom( line, w[3] );
 			}
 		}
-		else if ( verb == "pick" || verb == "freeze" || verb == "unfreeze" || verb == "setkeep" || verb == "setdrop" || verb == "spin" )
+		else if ( verb == "pick" || verb == "freeze" || verb == "unfreeze" || verb == "setkeep" || verb == "setdrop" || verb == "spin" || verb == "place" ||
+				  verb == "orient" || verb == "scale" )
 		{
 			// Version 2's, in the motions file's own words: pick @FIELD D look|facing HOLDS, freeze
-			// TARGET, unfreeze TARGET, setkeep SET TARGET, setdrop SET TARGET, spin TARGET DEGREES
+			// TARGET, unfreeze TARGET, setkeep SET TARGET, setdrop SET TARGET, spin TARGET DEGREES,
+			// place TARGET ..., orient TARGET ..., scale TARGET V (an expression in brackets)
 			statement["kind"] = verb;
 			statement["text"] = RestFrom( line, w[1] );
 		}
@@ -1877,6 +1884,12 @@ private:
 			{
 				// What it found made still, or let go.
 				statement["kind"] = verb;
+			}
+			else if ( ( verb == "place" || verb == "orient" || verb == "scale" ) && w.size() >= 3 && w[1].text == "found" )
+			{
+				// What it found put, turned or sized (version 2's, in the motions file's own words).
+				statement["kind"] = verb;
+				statement["text"] = RestFrom( line, w[1] );
 			}
 			else if ( ( verb == "keep" || verb == "drop" ) && w.size() == 2 )
 			{

@@ -71,6 +71,19 @@ bool Plain( const std::string& text )
 	return MotionTextPlain( text );
 }
 
+// A line's words in the motions file's: a tab between each, an expression in brackets one word.
+std::string WordsAsTabs( const std::string& text )
+{
+	std::string out;
+	int depth = 0;
+	for ( char c : text )
+	{
+		depth += c == '(' ? 1 : c == ')' ? -1 : 0;
+		out += c == ' ' && depth == 0 ? '\t' : c;
+	}
+	return out;
+}
+
 // "param" lines of a parameters dictionary, in the simulation's order; "" with `error` for a name
 // that is not a movement parameter.
 std::string ParamLines( const Dict& parameters, std::string& error )
@@ -843,14 +856,15 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 			{
 				text += "end\n";
 			}
-			else if ( what == "pick" || what == "freeze" || what == "unfreeze" || what == "setkeep" || what == "setdrop" || what == "spin" )
+			else if ( what == "pick" || what == "freeze" || what == "unfreeze" || what == "setkeep" || what == "setdrop" || what == "spin" || what == "place" ||
+					  what == "orient" || what == "scale" )
 			{
 				const std::string rest = Strip( statement.Get( "text", "" ).AsString() );
 				if ( Plain( rest ) == false || rest.empty() )
 				{
 					return fail( line + what + ": no tab or # in it" );
 				}
-				text += what + "\t" + Replace( rest, " ", "\t" ) + "\n";
+				text += what + "\t" + WordsAsTabs( rest ) + "\n";
 			}
 			else if ( what == "start" || what == "stop" )
 			{
@@ -1053,6 +1067,17 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 					if ( each.Get( "kind", "" ).AsString() == "freeze" || each.Get( "kind", "" ).AsString() == "unfreeze" )
 					{
 						text += each.Get( "kind", "" ).AsString() + "\tfound\n";
+						continue;
+					}
+					if ( each.Get( "kind", "" ).AsString() == "place" || each.Get( "kind", "" ).AsString() == "orient" || each.Get( "kind", "" ).AsString() == "scale" )
+					{
+						// (Version 2's: what it found put, turned or sized, in the motions file's words.)
+						const std::string rest = Strip( each.Get( "text", "" ).AsString() );
+						if ( Plain( rest ) == false || rest.empty() )
+						{
+							return fail( at + each.Get( "kind", "" ).AsString() + ": no tab or # in it" );
+						}
+						text += each.Get( "kind", "" ).AsString() + "\t" + WordsAsTabs( rest ) + "\n";
 						continue;
 					}
 					if ( each.Get( "kind", "" ).AsString() == "keep" || each.Get( "kind", "" ).AsString() == "drop" )

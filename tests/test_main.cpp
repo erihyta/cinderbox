@@ -8501,7 +8501,7 @@ void TestPhysicsGun()
 								  "\tcaptures wheel\n"
 								  "\ton start\n"
 								  "\t\tgrabbed = first body along aim, within reach\n"
-								  "\t\tunfreeze grabbed\n"
+								  "\t\tgrabbed.static = false\n"
 								  "\t\tfrozen -= grabbed\n"
 								  "\tevery tick\n"
 								  "\t\tdistance = clamp(held_at + wheel * notch, near, far)\n"
@@ -8516,7 +8516,7 @@ void TestPhysicsGun()
 								  "ability Freeze\n"
 								  "\tstarts when pin pressed and Grab.active\n"
 								  "\tdo\n"
-								  "\t\tfreeze grabbed\n"
+								  "\t\tgrabbed.static = true\n"
 								  "\t\tfrozen += grabbed\n"
 								  "\t\tgrabbed = none\n"
 								  "ability Unfreeze\n"
@@ -8524,14 +8524,14 @@ void TestPhysicsGun()
 								  "\tdo\n"
 								  "\t\tlast_unpin = double_tap\n"
 								  "\t\tlooked = first body along aim, within reach\n"
-								  "\t\tunfreeze looked\n"
+								  "\t\tlooked.static = false\n"
 								  "\t\tfrozen -= looked\n"
 								  "\t\tlooked = none\n"
 								  "ability UnfreezeAll\n"
 								  "\tstarts when unpin pressed and last_unpin > 0\n"
 								  "\tdo\n"
 								  "\t\tlast_unpin = 0 s\n"
-								  "\t\tunfreeze frozen\n"
+								  "\t\tfrozen.static = false\n"
 								  "\t\trelease frozen\n";
 	std::string errors;
 	const std::string text = SheetMotionsText( sheetText, errors );
@@ -8680,6 +8680,229 @@ void TestPhysicsGun()
 				 uint32_t( sim.BoardValue( p0, 4 ) ), int( followed ) );
 	CHECK( frozen( sim ) == false && sim.BoardValue( p0, 4 ) == 0 );
 	CHECK( followed && frozen( follower ) == false );
+}
+
+// A loose body's authority, every line a sheet has for it, on a crate a key each: static or
+// dynamic (X.static = true|false, read back), moved (move X up by D, move X to a point), turned (turn X
+// by A around up, turn X to facing), sized (X.scale = 2 * X.scale: its shapes, its mass, read back),
+// and what a for each found, a frozen one too. A simulation that follows its physics does the same.
+void TestBodyAuthority()
+{
+	ModSchema schema;
+	const char* const keys[] = { "choose", "raise", "put", "twist", "face", "grow", "pin", "shrink" };
+	for ( int k = 0; k < 8; ++k )
+	{
+		schema.actions.push_back( { keys[k], uint8_t( k ), std::string( 1, char( 'A' + k ) ) } );
+	}
+	schema.fields.push_back( { "t.b", BoardType::Int, BoardScope::Entity, 0 } );
+	schema.fields.push_back( { "t.size", BoardType::Float, BoardScope::Entity, 1 } );
+	schema.fields.push_back( { "t.still", BoardType::Int, BoardScope::Entity, 2 } );
+	schema.fields.push_back( { "t.found", BoardType::Int, BoardScope::Entity, 3 } );
+	const std::string sheetText = "cbsheet 2\n"
+								  "player t.moves\n"
+								  "state of owner\n"
+								  "\tb body?\n"
+								  "\tsize float\n"
+								  "\tstill int\n"
+								  "\tfound int\n"
+								  "inputs\n"
+								  "\tchoose = key A\n"
+								  "\traise = key B\n"
+								  "\tput = key C\n"
+								  "\ttwist = key D\n"
+								  "\tface = key E\n"
+								  "\tgrow = key F\n"
+								  "\tpin = key G\n"
+								  "\tshrink = key H\n"
+								  "define anchor = point 4 m along aim, stopped by level\n"
+								  "ability Choose\n"
+								  "\tstarts when choose pressed\n"
+								  "\tdo\n"
+								  "\t\tb = first body along aim, within 30 m\n"
+								  "ability Raise\n"
+								  "\tstarts when raise pressed\n"
+								  "\tdo\n"
+								  "\t\tmove b up by 1 m\n"
+								  "ability Put\n"
+								  "\tstarts when put pressed\n"
+								  "\tdo\n"
+								  "\t\tmove b to anchor\n"
+								  "ability Twist\n"
+								  "\tstarts when twist pressed\n"
+								  "\tdo\n"
+								  "\t\tturn b by 90\xC2\xB0 around up\n"
+								  "ability Face\n"
+								  "\tstarts when face pressed\n"
+								  "\tdo\n"
+								  "\t\tturn b to facing\n"
+								  "ability Grow\n"
+								  "\tstarts when grow pressed\n"
+								  "\tdo\n"
+								  "\t\tb.scale = 2 * b.scale\n"
+								  "ability Pin\n"
+								  "\tstarts when pin pressed\n"
+								  "\tdo\n"
+								  "\t\tif b.static\n"
+								  "\t\t\tb.static = false\n"
+								  "\t\telse\n"
+								  "\t\t\tb.static = true\n"
+								  "ability Shrink\n"
+								  "\tstarts when shrink pressed\n"
+								  "\tdo\n"
+								  "\t\tfor each c in bodies in sphere 20 m\n"
+								  "\t\t\tc.scale = c.scale / 2\n"
+								  "\t\t\tfound += 1\n"
+								  "ability Watch\n"
+								  "\truns while b\n"
+								  "\tevery tick\n"
+								  "\t\tsize = b.scale\n"
+								  "\t\tstill = b.static\n";
+	std::string errors;
+	const std::string text = SheetMotionsText( sheetText, errors );
+	if ( errors.empty() == false )
+	{
+		std::printf( "    %s\n%s\n", errors.c_str(), text.c_str() );
+	}
+	CHECK( errors.empty() );
+	auto has = [&]( const char* line ) { return text.find( line ) != std::string::npos; };
+	CHECK( has( "place\t@t.b\tby\t1\tup" ) && has( "place\t@t.b\tto\tlook\t4" ) && has( "orient\t@t.b\tby\t90\tup" ) && has( "orient\t@t.b\tto\tfacing" ) &&
+		   has( "scale\t@t.b\t(2 * scale:t.b)" ) && has( "scale\tfound\t(scale:found / 2)" ) );
+	schema.motionSets.push_back( { "t", "t.moves", text } );
+	std::string warnings;
+	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
+	if ( motions == nullptr || warnings.empty() == false )
+	{
+		std::printf( "    %s\n%s\n", warnings.c_str(), text.c_str() );
+	}
+	CHECK( motions != nullptr && warnings.empty() );
+	if ( motions == nullptr )
+	{
+		return;
+	}
+
+	Simulation sim( TestConfig(), FlatMap() );
+	Simulation follower( TestConfig(), FlatMap() );
+	sim.SetMotions( motions );
+	follower.SetFollowsPhysics( true );
+	InputFrame f;
+	bool followed = true;
+	auto step = [&]( int n ) {
+		for ( int i = 0; i < n; ++i )
+		{
+			f.tick = sim.Tick();
+			sim.Step( f );
+			InputFrame given = f;
+			given.events.clear();
+			given.inputs = {};
+			given.pushers = sim.PhysicsMade().pushers;
+			given.physics = sim.PhysicsMade().physics;
+			follower.Step( given );
+			followed = followed && follower.PhysicsHash() == sim.PhysicsHash();
+			f.events.clear();
+			f.commands.clear();
+		}
+	};
+	// A key down for two ticks, then up for two.
+	auto press = [&]( int key ) {
+		f.inputs[0].actions = uint16_t( 1u << key );
+		step( 2 );
+		f.inputs[0].actions = 0;
+		step( 2 );
+	};
+	f.events.push_back( { PlayerEventType::Join, 0 } );
+	step( 2 );
+	const uint32_t p0 = sim.PlayerNetId( 0 );
+	SimCommand place;
+	place.type = CommandType::Respawn;
+	place.target = p0;
+	place.mode = 1;
+	place.a = { 0.0f, 1.0f, 0.0f };
+	f.commands.push_back( place );
+	SimCommand crate;
+	crate.type = CommandType::SpawnProp;
+	crate.mode = uint8_t( ShapeKind::Box );
+	crate.value = -1;
+	crate.a = { 0.0f, 0.3f, 3.0f };
+	crate.c = { 0.3f, 0.3f, 0.3f };
+	f.commands.push_back( crate );
+	step( 60 );
+	uint32_t box = 0;
+	for ( const auto& r : sim.Entities() )
+	{
+		box = flecs::entity( sim.World(), r.entity ).has<Prop>() ? r.netId : box;
+	}
+	CHECK( box != 0 );
+	if ( box == 0 )
+	{
+		return;
+	}
+	auto body = [&]( Simulation& s ) { return s.BodyOf( s.FindEntity( box ).get<PhysicsBody>() ); };
+	auto centre = [&]( Simulation& s ) { return b3Body_GetWorldCenter( body( s ) ); };
+	auto frozen = [&]( Simulation& s ) { return b3Body_GetType( body( s ) ) == b3_staticBody; };
+	auto scale = [&]( Simulation& s ) { return s.FindEntity( box ).get<Shape>().scale; };
+	auto height = [&]( Simulation& s ) {
+		// (Its hull's own points: how high it is, upright.)
+		const b3HullData* hull = b3Shape_GetHull( s.FindEntity( box ).get<PhysicsBody>().shape );
+		float low = 1e9f, high = -1e9f;
+		for ( int i = 0; hull != nullptr && i < hull->vertexCount; ++i )
+		{
+			low = std::min( low, b3GetHullPoints( hull )[i].y );
+			high = std::max( high, b3GetHullPoints( hull )[i].y );
+		}
+		return high - low;
+	};
+	const float mass = b3Body_GetMass( body( sim ) );
+	// Chosen (looking down at it), and frozen: the read says so.
+	f.inputs[0].cameraPitch = -6000;
+	press( 0 );
+	f.inputs[0].cameraPitch = 0;
+	CHECK( uint32_t( sim.BoardValue( p0, 0 ) ) == box );
+	press( 6 );
+	std::printf( "    static: %d, read back %d\n", int( frozen( sim ) ), sim.BoardValue( p0, 2 ) );
+	CHECK( frozen( sim ) && sim.BoardValue( p0, 2 ) == 1 );
+	// Moved up a metre, at once, and still there (static).
+	const b3Vec3 before = centre( sim );
+	press( 1 );
+	const b3Vec3 raised = centre( sim );
+	std::printf( "    move up by 1 m: from %.3f to %.3f\n", double( before.y ), double( raised.y ) );
+	CHECK( std::fabs( raised.y - before.y - 1.0f ) < 0.001f && std::fabs( raised.z - before.z ) < 0.001f );
+	// Put 4 m along the look from the chest.
+	const b3Vec3 chest = sim.ViewPivot( sim.FindEntity( p0 ), sim.EntityTransform( p0 )->position );
+	press( 2 );
+	const b3Vec3 put = centre( sim );
+	std::printf( "    move to anchor: at %.2f %.2f %.2f (the chest at %.2f %.2f %.2f)\n", double( put.x ), double( put.y ), double( put.z ), double( chest.x ),
+				 double( chest.y ), double( chest.z ) );
+	CHECK( std::fabs( put.x - chest.x ) < 0.01f && std::fabs( put.y - chest.y ) < 0.01f && std::fabs( put.z - ( chest.z + 4.0f ) ) < 0.01f );
+	// A quarter turn about up (counterclockwise from above: its forward to +x), then as the owner faces.
+	press( 3 );
+	const b3Vec3 turned = b3RotateVector( b3Body_GetRotation( body( sim ) ), { 0.0f, 0.0f, 1.0f } );
+	press( 4 );
+	const b3Vec3 faced = b3RotateVector( b3Body_GetRotation( body( sim ) ), { 0.0f, 0.0f, 1.0f } );
+	std::printf( "    turned: forward %.2f %.2f %.2f; to facing: %.2f %.2f %.2f; still where it was %d\n", double( turned.x ), double( turned.y ),
+				 double( turned.z ), double( faced.x ), double( faced.y ), double( faced.z ), int( b3Distance( centre( sim ), put ) < 0.001f ) );
+	CHECK( turned.x > 0.99f && faced.z > 0.99f && b3Distance( centre( sim ), put ) < 0.001f );
+	// Twice as big (while static): its shape, and the read.
+	press( 5 );
+	std::printf( "    scale 2: %.2f, its box %.2f m high, read back %.2f\n", double( scale( sim ) ), double( height( sim ) ),
+				 double( BoardToFloat( sim.BoardValue( p0, 1 ) ) ) );
+	CHECK( scale( sim ) == 2.0f && std::fabs( height( sim ) - 1.2f ) < 0.02f && BoardToFloat( sim.BoardValue( p0, 1 ) ) == 2.0f );
+	// Let go: it falls, eight times as heavy; twice as big again while dynamic, eight times again.
+	press( 6 );
+	const float big = b3Body_GetMass( body( sim ) );
+	press( 5 );
+	const float bigger = b3Body_GetMass( body( sim ) );
+	step( 60 );
+	std::printf( "    let go: static %d, read back %d; mass x%.2f, then x%.2f; on the ground at %.2f m\n", int( frozen( sim ) ), sim.BoardValue( p0, 2 ),
+				 double( big / mass ), double( bigger / mass ), double( centre( sim ).y ) );
+	CHECK( frozen( sim ) == false && sim.BoardValue( p0, 2 ) == 0 );
+	CHECK( std::fabs( big / mass - 8.0f ) < 0.05f && std::fabs( bigger / mass - 64.0f ) < 0.5f && std::fabs( centre( sim ).y - 1.2f ) < 0.05f );
+	// Frozen again, then halved by a for each: a frozen body is found too.
+	press( 6 );
+	press( 7 );
+	std::printf( "    a for each: found %d, scale %.2f, static %d\n", sim.BoardValue( p0, 3 ), double( scale( sim ) ), int( frozen( sim ) ) );
+	CHECK( sim.BoardValue( p0, 3 ) == 1 && scale( sim ) == 2.0f && frozen( sim ) );
+	std::printf( "    the follower's physics the same throughout %d, its scale %.2f\n", int( followed ), double( scale( follower ) ) );
+	CHECK( followed && scale( follower ) == 2.0f && frozen( follower ) );
 }
 
 // What version 2 asks of the simulation (sheet_v2.h, docs/sheets.md), on the telekinesis as the spec
@@ -16285,6 +16508,22 @@ void TestViewCodec()
 		deltaMax = whole ? deltaMax : std::max( deltaMax, packet.size() );
 	}
 	CHECK( allDecoded );
+	// A body a sheet scaled is drawn as big: its scale survives the trip, whole and as a delta.
+	{
+		present::ViewFrame scaled = frames.back();
+		CHECK( scaled.frame.entities.size() >= 2 );
+		scaled.frame.entities[0].scale = 2.5f;
+		scaled.serial += 1;
+		std::vector<uint8_t> bytes;
+		present::ViewFrame back, delta;
+		present::EncodeView( scaled, nullptr, 0.0, bytes );
+		const bool whole = present::DecodeView( bytes.data(), bytes.size(), nullptr, back );
+		present::EncodeView( scaled, &frames.back(), 0.0, bytes );
+		const bool changed = present::DecodeView( bytes.data(), bytes.size(), &frames.back(), delta );
+		std::printf( "    a scaled body: %.3f whole, %.3f as a delta; another %.3f\n", double( back.frame.entities[0].scale ),
+					 double( delta.frame.entities[0].scale ), double( back.frame.entities[1].scale ) );
+		CHECK( whole && changed && back.frame.entities[0].scale == 2.5f && delta.frame.entities[0].scale == 2.5f && back.frame.entities[1].scale == 1.0f );
+	}
 	CHECK( allEqual );
 	std::printf( "    up to %zu entities: a whole frame is %zu bytes, a delta %zu on average (%zu at most)\n", most,
 				 wholeBytes / wholeCount, deltaBytes / deltaCount, deltaMax );
@@ -16801,6 +17040,7 @@ int main( int argc, char** argv )
 		{ "motion_version2", TestMotionVersion2 },
 		{ "motion_death", TestMotionDeath },
 		{ "physics_gun", TestPhysicsGun },
+		{ "body_authority", TestBodyAuthority },
 		{ "motions_golden", TestMotionsGolden },
 		{ "rollback_reset", TestRollbackReset },
 		{ "gameplay_sanity", TestGameplaySanity },

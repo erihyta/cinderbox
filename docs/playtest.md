@@ -78,6 +78,7 @@ shook against the wall".
 | 2b.7 | A, holding: flick the mouse and let go | the crate flies on with its speed |
 | 2b.8 | A: hold the left button at B, at the floor | nothing is grabbed (players and the level cannot be) |
 | 2b.9 | A: the left button, the right button, R and R twice, each at the sky | no sound; holding the left button, the wheel still zooms |
+| 2b.10 | A: R at a crate that is not frozen | nothing happens, no sound |
 
 ## 3. Another character
 

@@ -22,8 +22,8 @@ a server mod (C++) ──> damage, score, rounds, shops, who wins: the server's 
 **Built**: every sheet is version 2 (`cbsheet 2`), read wherever a sheet is (the server, the game,
 the editor, the cook, `cb_sheet`) into the rules the simulation and the game run
 (`src/sheet/sheet_v2.cpp`); a sheet of version 1 (the spelling before step 6c) or of none is not read,
-and says so. **Not yet** (a mistake that says so): a `let` in a `runs while` ability; `freeze`,
-`unfreeze` and `SET -= X` on what a `let` found (a field's, a set's or a `for each`'s only); an entity
+and says so. **Not yet** (a mistake that says so): a `let` in a `runs while` ability; `X.static`,
+`X.scale`, `move`, `turn` and `SET -= X` on what a `let` found (a field's, a set's or a `for each`'s only); an entity
 field or a set of an item's own `state` (`state of owner` has them); a field filled by a `first …`
 swept as a sphere (`, sphere R`: a line only; a set from `bodies in sphere …` is fine); an `emit` that
 names a field's entity, a point or two numbers (it names what a `for each` or a `let` found, and one number: so
@@ -381,9 +381,17 @@ Every line says whom it acts on.
 | `release SET`, `X = none`, `remove item` | a set emptied; one made none; the item takes itself away | `remove self` |
 | `X = first WHAT along aim\|facing, within D` | what is first along a line from the player (`player`, `body`, `entity`), kept in the field `X` (`body?`); none when nothing is. At once, in the order of its lines: the lines after it act on it, the next tick's conditions read it | none |
 | `SET += X`, `SET -= X` | the field `X`'s entity kept in the set (while it has room), or taken out (`X` what a for each found: as before) | none |
-| `freeze WHO`, `unfreeze WHO` | a body made still where it is (static: nothing moves it, not even gravity), on every machine on the same tick; or let go again, at rest. WHO: a field's body, a set's, or what a for each found (not a player, not a ragdoll) | none |
-| `turn WHO by mouse[, max V]` | the body's turning brought to the player's mouse while an ability `captures mouse` (yaw about up, pitch about the look's right), at up to V (`°/s`, 720 unless said); no mouse: no turning at all, so it keeps the way it faces | none |
+| `BODY.static = true\|false` | Box3D's static where it is (nothing moves it, not even gravity), or dynamic again, at rest | none |
+| `BODY.scale = V` | V times as big as it was made (0.1 to 10): its shapes about its origin, its mass, its drawing (`b.scale = 2 * b.scale`) | none |
+| `move BODY to PLACE`, `move BODY DIR by D` | its centre put at the owner's chest or a point along the aim, or moved D along a direction; at once, its speed kept | none |
+| `turn BODY to aim\|facing`, `turn BODY by A around up\|aim\|facing\|across` | turned about its centre at once: as the owner looks (heading and pitch) or faces; or by A about the axis (`across`: the owner's right), by the right hand's rule, as Godot's `rotate` (about up: counterclockwise seen from above) | none |
+| `turn BODY by mouse[, max V]` | the body's turning brought to the player's mouse while an ability `captures mouse` (yaw about up, pitch about the look's right), at up to V (`°/s`, 720 unless said); no mouse: no turning at all, so it keeps the way it faces | none |
 | `follow PATH over T` | carried along a `Path3D` of the scene | the same |
+
+A BODY is a loose body (a prop, an item lying about; not a player, not a ragdoll): a field's, a set's
+(each), or what a `for each` found (a frozen one too). Every machine changes it on the same tick (a
+physics event). `BODY.static` and `BODY.scale` read back in an ability (`if aimed_at.static`; 0 for
+none), as the tick found them: a line that changes one is read changed the next tick.
 
 ## `reactions`
 
@@ -645,7 +653,7 @@ ability Grab
     runs while use held and holding         # a miss: never on (no sound, the wheel still zooms)
     captures wheel
     on start
-        unfreeze holding
+        holding.static = false
         frozen -= holding
         emit grabbed
     every tick
@@ -663,7 +671,7 @@ ability Rotate                              # E: the mouse turns what is held, t
 ability Freeze
     starts when pin pressed and Grab.active and frozen is not full
     do
-        freeze holding
+        holding.static = true
         frozen += holding
         holding = none                      # so Grab ends, until the button is pressed again
         emit froze
@@ -1000,3 +1008,4 @@ Choices made in writing this, any of which can go another way:
 | M313 | the physics gun: a field from a query, `freeze`, `unfreeze`, `turn … by mouse`, `captures mouse, wheel`, `SET += FIELD` |
 | M313.1 | the second review ([step6c-plan.md](step6c-plan.md#6-the-second-review)): `is full`; a variant's misspelt number, and an `if` reading what its own step changed, are mistakes |
 | M314 | the second review's choices: abilities end at death, `wait` in reactions, `seen by` alone, `x if c else y` and `clamp`, events named alone |
+| M315 | a loose body's authority: `BODY.static` (for `freeze`, `unfreeze`), `BODY.scale`, `move`, `turn … to`, `turn … around` |

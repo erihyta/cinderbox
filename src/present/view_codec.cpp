@@ -81,7 +81,8 @@ struct EntityFixed
 	uint8_t shape;
 	uint16_t slot; // (two bytes since M252)
 	uint8_t flags; // 1 hasAnim, 2 dead, 4 hasBoard, 8 stowed, 16 linked, 32 the link holds, 64 it missed, 128 an item in use
-	uint8_t reserved[3];
+	uint8_t reserved;
+	uint16_t scale; // a loose body's size in 4096ths of as made; 0: as made (and in files from before it)
 	uint32_t templateIndex;
 	uint32_t stepCount;
 	b3Vec3 halfExtents;
@@ -141,6 +142,15 @@ static_assert( sizeof( RagdollRecord ) % 4 == 0 );
 static_assert( sizeof( ImpactRecord ) % 4 == 0 && sizeof( ModEventRecord ) % 4 == 0 );
 static_assert( ( sizeof( PlayerInput ) * kMaxPlayers ) % 4 == 0 );
 
+// A body's scale as its record has it: 4096ths, as made 0.
+constexpr float kScaleWord = 4096.0f;
+
+uint16_t ScaleWord( float scale )
+{
+	const long word = std::lround( std::clamp( scale, 1.0f / kScaleWord, 65535.0f / kScaleWord ) * kScaleWord );
+	return word == long( kScaleWord ) ? uint16_t( 0 ) : uint16_t( word );
+}
+
 EntityRecord ToRecord( const FrameEntity& f )
 {
 	EntityRecord r;
@@ -154,6 +164,7 @@ EntityRecord ToRecord( const FrameEntity& f )
 	r.templateIndex = f.templateIndex;
 	r.stepCount = f.stepCount;
 	r.halfExtents = f.halfExtents;
+	r.scale = ScaleWord( f.scale );
 	r.transform = f.transform;
 	r.velocity = f.velocity;
 	r.anim = f.anim;
@@ -194,6 +205,7 @@ FrameEntity FromRecord( const EntityRecord& r )
 	f.templateIndex = r.templateIndex;
 	f.stepCount = r.stepCount;
 	f.halfExtents = r.halfExtents;
+	f.scale = r.scale == 0 ? 1.0f : float( r.scale ) / kScaleWord;
 	f.transform = r.transform;
 	f.velocity = r.velocity;
 	f.anim = r.anim;
@@ -649,7 +661,8 @@ struct RestRecord
 	uint8_t shape;
 	uint16_t slot; // (two bytes since M252)
 	uint8_t flags;
-	uint8_t reserved[3];
+	uint8_t reserved;
+	uint16_t scale;
 	uint32_t templateIndex;
 	uint32_t stepCount;
 	b3Vec3 halfExtents;
@@ -674,6 +687,7 @@ RestRecord Rest( const EntityRecord& record )
 	rest.shape = record.shape;
 	rest.slot = record.slot;
 	rest.flags = record.flags;
+	rest.scale = record.scale;
 	rest.templateIndex = record.templateIndex;
 	rest.stepCount = record.stepCount;
 	rest.halfExtents = record.halfExtents;
@@ -696,6 +710,7 @@ void SetRest( EntityRecord& record, const RestRecord& rest )
 	record.shape = rest.shape;
 	record.slot = rest.slot;
 	record.flags = rest.flags;
+	record.scale = rest.scale;
 	record.templateIndex = rest.templateIndex;
 	record.stepCount = rest.stepCount;
 	record.halfExtents = rest.halfExtents;

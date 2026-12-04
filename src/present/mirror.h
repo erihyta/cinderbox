@@ -44,6 +44,7 @@ struct Visual
 	// Last step count seen for this character, to notice new ones.
 	uint32_t stepCount = 0;
 	b3Vec3 halfExtents = { 0.5f, 0.5f, 0.5f };
+	float scale = 1.0f; // a loose body's size, times as made (FrameEntity's), as of the newest frame
 	// A dead player is not drawn; its ragdoll is.
 	bool dead = false;
 	// What the server's mods published about this entity, as of the newest frame.

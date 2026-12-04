@@ -35,6 +35,7 @@ struct FrameEntity
 	// Steps this character has taken; presentation plays one whenever it changes.
 	uint32_t stepCount = 0;
 	b3Vec3 halfExtents = {};
+	float scale = 1.0f; // a loose body's size, times as made (Shape::scale): what draws it multiplies
 	Transform transform; // a ragdoll's is its pose frame (see RagdollFrame)
 	b3Vec3 velocity = {};
 	AnimState anim;

@@ -183,6 +183,22 @@ private:
 			}
 			return;
 		}
+		if ( name.rfind( "scale:", 0 ) == 0 || name.rfind( "static:", 0 ) == 0 )
+		{
+			// A body's: the one a field of the player's names, or what a find found (found).
+			const bool scale = name[1] == 'c';
+			const std::string whose = name.substr( scale ? 6 : 7 );
+			const BoardField* field = whose == "found" ? nullptr : m_schema.FindField( whose );
+			step.kind = whose == "found" || ( field != nullptr && field->scope == BoardScope::Entity && field->type == BoardType::Int )
+							? ( scale ? AnimExpr::VarKind::BodyScale : AnimExpr::VarKind::BodyStatic )
+							: AnimExpr::VarKind::Zero;
+			step.index = whose == "found" ? AnimExpr::kTargetBody : field != nullptr ? field->slot : 0;
+			if ( step.kind == AnimExpr::VarKind::Zero && m_warnings.find( "'" + name + "'" ) == std::string::npos )
+			{
+				m_warnings += "'" + name + "': no mod declares the field, a whole number of the player's (it reads as 0); ";
+			}
+			return;
+		}
 		if ( name.rfind( "remaining.", 0 ) == 0 )
 		{
 			const int status = m_schema.FindStatus( name.substr( 10 ) );
@@ -461,6 +477,14 @@ float ReadVar( const AnimExpr::Step& step, const AnimGraphInputs& in, float stat
 				}
 			}
 			return 0.0f;
+		case AnimExpr::VarKind::BodyScale:
+		case AnimExpr::VarKind::BodyStatic:
+		{
+			const uint32_t netId = step.index == AnimExpr::kTargetBody ? in.targetNetId
+								   : in.board != nullptr && size_t( step.index ) < in.board->size() ? uint32_t( ( *in.board )[size_t( step.index )] )
+																									: 0u;
+			return in.body != nullptr && netId != 0 ? in.body( in.bodyUser, uint8_t( step.kind ), netId ) : 0.0f;
+		}
 		case AnimExpr::VarKind::MotionReady:
 		case AnimExpr::VarKind::MotionCooldown:
 		case AnimExpr::VarKind::MotionUses:

@@ -207,10 +207,28 @@ ability Physics
 		speed = clamp(speed + wheel * 0.5 + mouse.x * 0.01 + mouse.y * 0.01, 0, 9 if linked else 4)
 		turn grabbed by mouse, max 360 °/s
 	on end
-		freeze grabbed
+		grabbed.static = true
 		held_ones -= grabbed
-		unfreeze held_ones
+		held_ones.static = false
 		grabbed = none
+
+# A loose body's authority: put, turned, sized, static or not, read back; and each a for each finds.
+ability Authority
+	starts when alt pressed and grabbed.static
+	do
+		move grabbed up by 1 m
+		move grabbed along aim by reach
+		move grabbed to anchor
+		turn grabbed by 45° around across
+		turn grabbed to aim
+		grabbed.scale = grabbed.scale * 1.5 if grabbed.scale < 4 else 1
+		held_ones.scale = 2
+		for each b in bodies in sphere 3 m
+			if b.static
+				b.static = false
+			move b toward owner by 0.5 m
+			turn b by 90° around up
+			b.scale = b.scale / 2
 
 ability Item
 	starts on expired

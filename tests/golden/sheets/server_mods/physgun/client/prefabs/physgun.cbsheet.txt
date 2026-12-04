@@ -308,27 +308,27 @@ rule motion line 90 head 0
               verb: text "unfreeze"
               kind: text "unfreeze"
               text: text "@physgun.aimed_at"
-              guard: text ""
-              line: int 92
+              guard: text "( static:physgun.aimed_at )"
+              line: int 93
+          - dict
+              verb: text "emit"
+              kind: text "emit"
+              text: text "physgun.unfroze"
+              guard: text "( static:physgun.aimed_at )"
+              line: int 94
           - dict
               verb: text "setdrop"
               kind: text "setdrop"
               text: text "physgun.frozen @physgun.aimed_at"
               guard: text ""
-              line: int 93
+              line: int 95
           - dict
               verb: text "change"
               kind: text "change"
               text: text "physgun.aimed_at = 0"
               guard: text ""
-              line: int 94
-          - dict
-              verb: text "emit"
-              kind: text "emit"
-              text: text "physgun.unfroze"
-              guard: text ""
-              line: int 95
-rule motion line 98 head 0
+              line: int 96
+rule motion line 99 head 0
   name: text "UnfreezeAll"
   trigger: text "press"
   action: text "unpin"
@@ -361,116 +361,116 @@ rule motion line 98 head 0
               kind: text "change"
               text: text "physgun.last_unpin = 0"
               guard: text ""
-              line: int 100
+              line: int 101
           - dict
               verb: text "unfreeze"
               kind: text "unfreeze"
               text: text "@*physgun.frozen"
               guard: text "( (physgun.frozen.1 != 0 or physgun.frozen.2 != 0 or physgun.frozen.3 != 0 or physgun.frozen.4 != 0 or physgun.frozen.5 != 0 or physgun.frozen.6 != 0 or physgun.frozen.7 != 0 or physgun.frozen.8 != 0 or physgun.frozen.9 != 0 or physgun.frozen.10 != 0 or physgun.frozen.11 != 0 or physgun.frozen.12 != 0 or physgun.frozen.13 != 0 or physgun.frozen.14 != 0 or physgun.frozen.15 != 0 or physgun.frozen.16 != 0) )"
-              line: int 102
+              line: int 103
           - dict
               verb: text "change"
               kind: text "change"
               text: text "physgun.frozen.1 = 0"
               guard: text "( (physgun.frozen.1 != 0 or physgun.frozen.2 != 0 or physgun.frozen.3 != 0 or physgun.frozen.4 != 0 or physgun.frozen.5 != 0 or physgun.frozen.6 != 0 or physgun.frozen.7 != 0 or physgun.frozen.8 != 0 or physgun.frozen.9 != 0 or physgun.frozen.10 != 0 or physgun.frozen.11 != 0 or physgun.frozen.12 != 0 or physgun.frozen.13 != 0 or physgun.frozen.14 != 0 or physgun.frozen.15 != 0 or physgun.frozen.16 != 0) )"
-              line: int 103
+              line: int 104
           - dict
               verb: text "change"
               kind: text "change"
               text: text "physgun.frozen.2 = 0"
               guard: text "( (physgun.frozen.1 != 0 or physgun.frozen.2 != 0 or physgun.frozen.3 != 0 or physgun.frozen.4 != 0 or physgun.frozen.5 != 0 or physgun.frozen.6 != 0 or physgun.frozen.7 != 0 or physgun.frozen.8 != 0 or physgun.frozen.9 != 0 or physgun.frozen.10 != 0 or physgun.frozen.11 != 0 or physgun.frozen.12 != 0 or physgun.frozen.13 != 0 or physgun.frozen.14 != 0 or physgun.frozen.15 != 0 or physgun.frozen.16 != 0) )"
-              line: int 103
+              line: int 104
           - dict
               verb: text "change"
               kind: text "change"
               text: text "physgun.frozen.3 = 0"
               guard: text "( (physgun.frozen.1 != 0 or physgun.frozen.2 != 0 or physgun.frozen.3 != 0 or physgun.frozen.4 != 0 or physgun.frozen.5 != 0 or physgun.frozen.6 != 0 or physgun.frozen.7 != 0 or physgun.frozen.8 != 0 or physgun.frozen.9 != 0 or physgun.frozen.10 != 0 or physgun.frozen.11 != 0 or physgun.frozen.12 != 0 or physgun.frozen.13 != 0 or physgun.frozen.14 != 0 or physgun.frozen.15 != 0 or physgun.frozen.16 != 0) )"
-              line: int 103
+              line: int 104
           - dict
               verb: text "change"
               kind: text "change"
               text: text "physgun.frozen.4 = 0"
               guard: text "( (physgun.frozen.1 != 0 or physgun.frozen.2 != 0 or physgun.frozen.3 != 0 or physgun.frozen.4 != 0 or physgun.frozen.5 != 0 or physgun.frozen.6 != 0 or physgun.frozen.7 != 0 or physgun.frozen.8 != 0 or physgun.frozen.9 != 0 or physgun.frozen.10 != 0 or physgun.frozen.11 != 0 or physgun.frozen.12 != 0 or physgun.frozen.13 != 0 or physgun.frozen.14 != 0 or physgun.frozen.15 != 0 or physgun.frozen.16 != 0) )"
-              line: int 103
+              line: int 104
           - dict
               verb: text "change"
               kind: text "change"
               text: text "physgun.frozen.5 = 0"
               guard: text "( (physgun.frozen.1 != 0 or physgun.frozen.2 != 0 or physgun.frozen.3 != 0 or physgun.frozen.4 != 0 or physgun.frozen.5 != 0 or physgun.frozen.6 != 0 or physgun.frozen.7 != 0 or physgun.frozen.8 != 0 or physgun.frozen.9 != 0 or physgun.frozen.10 != 0 or physgun.frozen.11 != 0 or physgun.frozen.12 != 0 or physgun.frozen.13 != 0 or physgun.frozen.14 != 0 or physgun.frozen.15 != 0 or physgun.frozen.16 != 0) )"
-              line: int 103
+              line: int 104
           - dict
               verb: text "change"
               kind: text "change"
               text: text "physgun.frozen.6 = 0"
               guard: text "( (physgun.frozen.1 != 0 or physgun.frozen.2 != 0 or physgun.frozen.3 != 0 or physgun.frozen.4 != 0 or physgun.frozen.5 != 0 or physgun.frozen.6 != 0 or physgun.frozen.7 != 0 or physgun.frozen.8 != 0 or physgun.frozen.9 != 0 or physgun.frozen.10 != 0 or physgun.frozen.11 != 0 or physgun.frozen.12 != 0 or physgun.frozen.13 != 0 or physgun.frozen.14 != 0 or physgun.frozen.15 != 0 or physgun.frozen.16 != 0) )"
-              line: int 103
+              line: int 104
           - dict
               verb: text "change"
               kind: text "change"
               text: text "physgun.frozen.7 = 0"
               guard: text "( (physgun.frozen.1 != 0 or physgun.frozen.2 != 0 or physgun.frozen.3 != 0 or physgun.frozen.4 != 0 or physgun.frozen.5 != 0 or physgun.frozen.6 != 0 or physgun.frozen.7 != 0 or physgun.frozen.8 != 0 or physgun.frozen.9 != 0 or physgun.frozen.10 != 0 or physgun.frozen.11 != 0 or physgun.frozen.12 != 0 or physgun.frozen.13 != 0 or physgun.frozen.14 != 0 or physgun.frozen.15 != 0 or physgun.frozen.16 != 0) )"
-              line: int 103
+              line: int 104
           - dict
               verb: text "change"
               kind: text "change"
               text: text "physgun.frozen.8 = 0"
               guard: text "( (physgun.frozen.1 != 0 or physgun.frozen.2 != 0 or physgun.frozen.3 != 0 or physgun.frozen.4 != 0 or physgun.frozen.5 != 0 or physgun.frozen.6 != 0 or physgun.frozen.7 != 0 or physgun.frozen.8 != 0 or physgun.frozen.9 != 0 or physgun.frozen.10 != 0 or physgun.frozen.11 != 0 or physgun.frozen.12 != 0 or physgun.frozen.13 != 0 or physgun.frozen.14 != 0 or physgun.frozen.15 != 0 or physgun.frozen.16 != 0) )"
-              line: int 103
+              line: int 104
           - dict
               verb: text "change"
               kind: text "change"
               text: text "physgun.frozen.9 = 0"
               guard: text "( (physgun.frozen.1 != 0 or physgun.frozen.2 != 0 or physgun.frozen.3 != 0 or physgun.frozen.4 != 0 or physgun.frozen.5 != 0 or physgun.frozen.6 != 0 or physgun.frozen.7 != 0 or physgun.frozen.8 != 0 or physgun.frozen.9 != 0 or physgun.frozen.10 != 0 or physgun.frozen.11 != 0 or physgun.frozen.12 != 0 or physgun.frozen.13 != 0 or physgun.frozen.14 != 0 or physgun.frozen.15 != 0 or physgun.frozen.16 != 0) )"
-              line: int 103
+              line: int 104
           - dict
               verb: text "change"
               kind: text "change"
               text: text "physgun.frozen.10 = 0"
               guard: text "( (physgun.frozen.1 != 0 or physgun.frozen.2 != 0 or physgun.frozen.3 != 0 or physgun.frozen.4 != 0 or physgun.frozen.5 != 0 or physgun.frozen.6 != 0 or physgun.frozen.7 != 0 or physgun.frozen.8 != 0 or physgun.frozen.9 != 0 or physgun.frozen.10 != 0 or physgun.frozen.11 != 0 or physgun.frozen.12 != 0 or physgun.frozen.13 != 0 or physgun.frozen.14 != 0 or physgun.frozen.15 != 0 or physgun.frozen.16 != 0) )"
-              line: int 103
+              line: int 104
           - dict
               verb: text "change"
               kind: text "change"
               text: text "physgun.frozen.11 = 0"
               guard: text "( (physgun.frozen.1 != 0 or physgun.frozen.2 != 0 or physgun.frozen.3 != 0 or physgun.frozen.4 != 0 or physgun.frozen.5 != 0 or physgun.frozen.6 != 0 or physgun.frozen.7 != 0 or physgun.frozen.8 != 0 or physgun.frozen.9 != 0 or physgun.frozen.10 != 0 or physgun.frozen.11 != 0 or physgun.frozen.12 != 0 or physgun.frozen.13 != 0 or physgun.frozen.14 != 0 or physgun.frozen.15 != 0 or physgun.frozen.16 != 0) )"
-              line: int 103
+              line: int 104
           - dict
               verb: text "change"
               kind: text "change"
               text: text "physgun.frozen.12 = 0"
               guard: text "( (physgun.frozen.1 != 0 or physgun.frozen.2 != 0 or physgun.frozen.3 != 0 or physgun.frozen.4 != 0 or physgun.frozen.5 != 0 or physgun.frozen.6 != 0 or physgun.frozen.7 != 0 or physgun.frozen.8 != 0 or physgun.frozen.9 != 0 or physgun.frozen.10 != 0 or physgun.frozen.11 != 0 or physgun.frozen.12 != 0 or physgun.frozen.13 != 0 or physgun.frozen.14 != 0 or physgun.frozen.15 != 0 or physgun.frozen.16 != 0) )"
-              line: int 103
+              line: int 104
           - dict
               verb: text "change"
               kind: text "change"
               text: text "physgun.frozen.13 = 0"
               guard: text "( (physgun.frozen.1 != 0 or physgun.frozen.2 != 0 or physgun.frozen.3 != 0 or physgun.frozen.4 != 0 or physgun.frozen.5 != 0 or physgun.frozen.6 != 0 or physgun.frozen.7 != 0 or physgun.frozen.8 != 0 or physgun.frozen.9 != 0 or physgun.frozen.10 != 0 or physgun.frozen.11 != 0 or physgun.frozen.12 != 0 or physgun.frozen.13 != 0 or physgun.frozen.14 != 0 or physgun.frozen.15 != 0 or physgun.frozen.16 != 0) )"
-              line: int 103
+              line: int 104
           - dict
               verb: text "change"
               kind: text "change"
               text: text "physgun.frozen.14 = 0"
               guard: text "( (physgun.frozen.1 != 0 or physgun.frozen.2 != 0 or physgun.frozen.3 != 0 or physgun.frozen.4 != 0 or physgun.frozen.5 != 0 or physgun.frozen.6 != 0 or physgun.frozen.7 != 0 or physgun.frozen.8 != 0 or physgun.frozen.9 != 0 or physgun.frozen.10 != 0 or physgun.frozen.11 != 0 or physgun.frozen.12 != 0 or physgun.frozen.13 != 0 or physgun.frozen.14 != 0 or physgun.frozen.15 != 0 or physgun.frozen.16 != 0) )"
-              line: int 103
+              line: int 104
           - dict
               verb: text "change"
               kind: text "change"
               text: text "physgun.frozen.15 = 0"
               guard: text "( (physgun.frozen.1 != 0 or physgun.frozen.2 != 0 or physgun.frozen.3 != 0 or physgun.frozen.4 != 0 or physgun.frozen.5 != 0 or physgun.frozen.6 != 0 or physgun.frozen.7 != 0 or physgun.frozen.8 != 0 or physgun.frozen.9 != 0 or physgun.frozen.10 != 0 or physgun.frozen.11 != 0 or physgun.frozen.12 != 0 or physgun.frozen.13 != 0 or physgun.frozen.14 != 0 or physgun.frozen.15 != 0 or physgun.frozen.16 != 0) )"
-              line: int 103
+              line: int 104
           - dict
               verb: text "change"
               kind: text "change"
               text: text "physgun.frozen.16 = 0"
               guard: text "( (physgun.frozen.1 != 0 or physgun.frozen.2 != 0 or physgun.frozen.3 != 0 or physgun.frozen.4 != 0 or physgun.frozen.5 != 0 or physgun.frozen.6 != 0 or physgun.frozen.7 != 0 or physgun.frozen.8 != 0 or physgun.frozen.9 != 0 or physgun.frozen.10 != 0 or physgun.frozen.11 != 0 or physgun.frozen.12 != 0 or physgun.frozen.13 != 0 or physgun.frozen.14 != 0 or physgun.frozen.15 != 0 or physgun.frozen.16 != 0) )"
-              line: int 103
+              line: int 104
           - dict
               verb: text "emit"
               kind: text "emit"
               text: text "physgun.unfroze"
               guard: text "( (physgun.frozen.1 != 0 or physgun.frozen.2 != 0 or physgun.frozen.3 != 0 or physgun.frozen.4 != 0 or physgun.frozen.5 != 0 or physgun.frozen.6 != 0 or physgun.frozen.7 != 0 or physgun.frozen.8 != 0 or physgun.frozen.9 != 0 or physgun.frozen.10 != 0 or physgun.frozen.11 != 0 or physgun.frozen.12 != 0 or physgun.frozen.13 != 0 or physgun.frozen.14 != 0 or physgun.frozen.15 != 0 or physgun.frozen.16 != 0) )"
-              line: int 104
-rule CbReaction line 107 head 107
+              line: int 105
+rule CbReaction line 108 head 108
   when: int 0
   event: text "physgun.grabbed"
   subject: text "^^"
@@ -480,7 +480,7 @@ rule CbReaction line 107 head 107
   volume_db: float -12
   pitch_scale: float 1.8
   max_distance: float 25
-rule CbReaction line 108 head 108
+rule CbReaction line 109 head 109
   when: int 0
   event: text "physgun.froze"
   subject: text "^^"
@@ -490,7 +490,7 @@ rule CbReaction line 108 head 108
   volume_db: float -8
   pitch_scale: float 2
   max_distance: float 30
-rule CbReaction line 109 head 109
+rule CbReaction line 110 head 110
   when: int 0
   event: text "physgun.unfroze"
   subject: text "^^"
@@ -500,7 +500,7 @@ rule CbReaction line 109 head 109
   volume_db: float -10
   pitch_scale: float 1.5
   max_distance: float 30
-rule CbReaction line 111 head 110
+rule CbReaction line 112 head 111
   when: int 1
   conditions: texts
     - "motion.Grab"

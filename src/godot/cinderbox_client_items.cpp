@@ -563,7 +563,10 @@ void CinderboxClient::UpdateItem( uint64_t visual, const present::Visual& v, con
 			drawnWith = 0;
 		}
 		node->set_visible( true );
-		node->set_transform( Transform3D( Basis( ToGodot( pose.rotation ) ), ToGodot( pose.position ) ) * SceneInCarriedFrame( node ) );
+		// (As big as a sheet made it: its body is, about its origin.)
+		const float s = std::max( v.scale, 0.0001f );
+		node->set_transform( Transform3D( Basis( ToGodot( pose.rotation ) ) * Basis::from_scale( Vector3( s, s, s ) ), ToGodot( pose.position ) ) *
+							 SceneInCarriedFrame( node ) );
 		return;
 	}
 	drawnWith = v.holder;

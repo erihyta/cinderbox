@@ -566,7 +566,16 @@ enum class PhysicsEventType : uint8_t
 	Freeze = 9, // the body of `netId` made still where it is (`mode` 1: static, nothing moves it) or let go
 				// again (`mode` 0: dynamic, at rest)
 	Spin = 10,	// the body of `netId` turning at `vector` (radians a second, about the world's axes)
+	// (A sheet's: a loose body's authority.) Its speed kept, it is
+	Place = 11,	 // put where `mode` 0: its centre at `at`; 1: moved by `vector`
+	Orient = 12, // turned (about its centre) `mode` 0: to `turn`; 1: by `turn` (about the world's axes)
+	Scale = 13,	 // made `vector.x` times as big as it was made (its shapes about its origin; its mass with them)
 };
+
+// What a body may be scaled to (Shape::scale), times as made: smaller is lost in the physics'
+// margins, bigger outgrows the level.
+inline constexpr float kMinBodyScale = 0.1f;
+inline constexpr float kMaxBodyScale = 10.0f;
 
 struct PhysicsEvent
 {

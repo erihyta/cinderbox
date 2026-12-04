@@ -17,6 +17,7 @@
 #include "util.h"
 
 #include "box3d/box3d.h"
+#include "box3d/collision.h"
 
 #include <algorithm>
 #include <cmath>
@@ -307,6 +308,45 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 			}
 			break;
 		}
+		case PhysicsEventType::Place:
+		case PhysicsEventType::Orient:
+		{
+			// Put elsewhere, or turned about its centre, at once: its speed kept (a static one has none).
+			b3BodyId body;
+			if ( FreezableBody( FindEntity( event.netId ), body ) == false )
+			{
+				break;
+			}
+			const b3WorldTransform xf = b3Body_GetTransform( body );
+			const b3Vec3 local = b3Body_GetLocalCenter( body ); // (a static one's: its origin)
+			b3Vec3 centre = b3Add( xf.p, b3RotateVector( xf.q, local ) );
+			b3Quat q = xf.q;
+			if ( event.type == PhysicsEventType::Place )
+			{
+				centre = event.mode == 0 ? at : b3Add( centre, vector );
+			}
+			else
+			{
+				const b3Quat turn = { { event.turn[0], event.turn[1], event.turn[2] }, event.turn[3] };
+				q = b3NormalizeQuat( event.mode == 0 ? turn : b3MulQuat( turn, xf.q ) );
+			}
+			b3Body_SetTransform( body, b3Sub( centre, b3RotateVector( q, local ) ), q );
+			if ( b3Body_GetType( body ) == b3_dynamicBody )
+			{
+				b3Body_SetAwake( body, true );
+			}
+			break;
+		}
+		case PhysicsEventType::Scale:
+		{
+			flecs::entity e = FindEntity( event.netId );
+			b3BodyId body;
+			if ( FreezableBody( e, body ) && e.has<Shape>() && e.has<IdleBody>() == false )
+			{
+				ScaleBody( e, body, event.vector.x );
+			}
+			break;
+		}
 		case PhysicsEventType::Break:
 		{
 			if ( flecs::entity wall = FindEntity( event.netId ); wall.is_valid() )
@@ -503,6 +543,74 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 			break;
 		}
 	}
+}
+
+void Simulation::ScaleBody( flecs::entity e, b3BodyId body, float scale )
+{
+	// Every shape about the body's origin, by what takes it from its size now to the one asked; its
+	// mass, centre and inertia with them (a static one's are its shapes' when it is let go).
+	Shape shape = e.get<Shape>();
+	if ( std::isnan( scale ) )
+	{
+		return;
+	}
+	const float to = std::clamp( scale, kMinBodyScale, kMaxBodyScale );
+	const float f = to / shape.scale;
+	if ( f == 1.0f )
+	{
+		return;
+	}
+	b3ShapeId shapes[64];
+	const int count = b3Body_GetShapes( body, shapes, 64 );
+	for ( int i = 0; i < count; ++i )
+	{
+		switch ( b3Shape_GetType( shapes[i] ) )
+		{
+			case b3_sphereShape:
+			{
+				b3Sphere sphere = b3Shape_GetSphere( shapes[i] );
+				sphere.center = b3MulSV( f, sphere.center );
+				sphere.radius *= f;
+				b3Shape_SetSphere( shapes[i], &sphere );
+				break;
+			}
+			case b3_capsuleShape:
+			{
+				b3Capsule capsule = b3Shape_GetCapsule( shapes[i] );
+				capsule.center1 = b3MulSV( f, capsule.center1 );
+				capsule.center2 = b3MulSV( f, capsule.center2 );
+				capsule.radius *= f;
+				b3Shape_SetCapsule( shapes[i], &capsule );
+				break;
+			}
+			case b3_hullShape:
+			{
+				if ( b3HullData* hull = b3CloneAndTransformHull( b3Shape_GetHull( shapes[i] ), b3Transform_identity, { f, f, f } ) )
+				{
+					b3Shape_SetHull( shapes[i], hull ); // (the world keeps a copy)
+					b3DestroyHull( hull );
+				}
+				break;
+			}
+			default:
+				break; // (a mesh, a height field: the level's)
+		}
+	}
+	if ( b3Body_GetType( body ) == b3_dynamicBody )
+	{
+		const float f2 = f * f;
+		const float f3 = f2 * f;
+		b3MassData mass = b3Body_GetMassData( body );
+		mass.mass *= f3;
+		mass.center = b3MulSV( f, mass.center );
+		mass.inertia.cx = b3MulSV( f3 * f2, mass.inertia.cx );
+		mass.inertia.cy = b3MulSV( f3 * f2, mass.inertia.cy );
+		mass.inertia.cz = b3MulSV( f3 * f2, mass.inertia.cz );
+		b3Body_SetMassData( body, mass );
+		b3Body_SetAwake( body, true );
+	}
+	shape.scale = to;
+	e.set<Shape>( shape );
 }
 
 void Simulation::ApplyPhysicsEvents( const InputFrame& frame, uint8_t phase, uint16_t after )

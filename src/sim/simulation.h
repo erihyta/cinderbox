@@ -911,6 +911,14 @@ private:
 	// The body a freeze acts on: a prop's or an item's lying about (not a player's, a ragdoll's,
 	// the level's); false when `who` is none. A frozen one is static, its shapes still a body's.
 	bool FreezableBody( flecs::entity who, b3BodyId& body ) const;
+	// A loose body made `scale` times as big as it was made (PhysicsEventType::Scale; Shape::scale).
+	void ScaleBody( flecs::entity e, b3BodyId body, float scale );
+	// A line's change to the loose body `id` (a freeze, an unfreeze, a place, an orient, a scale): a
+	// physics event, so every machine makes it on the same tick.
+	void ChangeBody( flecs::entity e, const Character& c, const Transform& t, const PlayerInput& in, const Motion& m, const MotionEffect& effect,
+					 const AnimGraphInputs& values, uint32_t id );
+	// What an expression reads of a body (AnimExpr::VarKind::BodyScale, BodyStatic): `user` the simulation.
+	static float BodyValue( const void* user, uint8_t kind, uint32_t netId );
 	bool IsFrozen( b3BodyId body ) const;
 	// What is first along a line from the player (its look, or level along its facing), out to
 	// `range`, if it is of the kinds `holds` names (kProbeHolds bits): its NetId, or 0.
