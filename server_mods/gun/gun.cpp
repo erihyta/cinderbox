@@ -5,7 +5,7 @@
 //
 //   gun.damage           what a hit does (the head doubles it: --mod-option gun.zone.<zone>=<x>)
 //   gun.capacity         rounds (its sheet's param: the fields gun.rounds and gun.magazine start at it)
-//   gun.reload_seconds   how long a reload takes
+//   gun.reload_time      how long a reload takes
 //   gun.range            metres
 //   gun.kill_push, gun.prop_push   how hard a hit shoves the body it kills, and what is loose
 //

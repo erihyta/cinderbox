@@ -84,7 +84,9 @@ const std::set<std::string>& NameWords()
 		// small words
 		"on", "when", "while", "and", "or", "not", "is", "of", "to", "by", "in", "with", "none", "true", "false", "pressed", "held", "released", "key",
 		// who
-		"owner", "holder", "actor", "target", "local", "world" };
+		"owner", "holder", "actor", "target", "local", "world",
+		// built in: clamp(v, lo, hi)
+		"clamp" };
 	return words;
 }
 
@@ -550,6 +552,7 @@ struct Ctx
 	std::string subject;	// in a reaction: whom it is about (holder, actor, target, local, me)
 	bool onEvent = false;	// a reaction on an event: its places are read by name
 	bool whileAbility = false;
+	bool onStart = false; // a runs while ability's on start: its lines happen once
 };
 
 class Reader
@@ -637,6 +640,7 @@ private:
 
 	// Expressions, amounts and places.
 	std::string Defines( const std::string& text, int line, int depth = 0 );
+	std::string Conditionals( const std::string& text, int line, int depth = 0 );
 	std::string Expr( const std::string& text, const Ctx& ctx, int line );
 	std::string NameIn( const std::string& id, const Ctx& ctx, int line );
 	bool Amount( const std::string& text, Q want, const Ctx& ctx, int line, std::string& out );
@@ -1175,14 +1179,19 @@ void Reader::Section( const File& file, const Node& node )
 			const std::vector<Word> e = WordsOf( line.line.code );
 			EventDecl one;
 			one.line = line.line.number;
-			const bool everyone = e.size() == 3 && e[2].text == "everyone";
-			if ( e.size() < 2 || e[0].text != "event" || ( e.size() != 2 && everyone == false ) )
+			if ( e.size() >= 2 && e[0].text == "event" )
 			{
-				Fail( one.line, "events: event NAME, or event NAME(FIELD: KIND, ...), then everyone if every player hears it" );
+				Fail( one.line, "events: " + e[1].text + ", without event (no section repeats its word)" );
+				continue;
+			}
+			const bool everyone = e.size() == 2 && e[1].text == "everyone";
+			if ( e.empty() || ( e.size() != 1 && everyone == false ) )
+			{
+				Fail( one.line, "events: NAME, or NAME(FIELD: KIND, ...), then everyone if every player hears it" );
 				continue;
 			}
 			one.everyone = everyone;
-			std::string name = e[1].text;
+			std::string name = e[0].text;
 			const size_t open = name.find( '(' );
 			bool ok = true;
 			if ( open != std::string::npos )
@@ -1212,7 +1221,7 @@ void Reader::Section( const File& file, const Node& node )
 			{
 				if ( ok )
 				{
-					Fail( one.line, "event NAME: a name (jab.hit)" );
+					Fail( one.line, "an event: a name (jab.hit)" );
 				}
 				continue;
 			}
@@ -1647,9 +1656,89 @@ std::string Reader::Defines( const std::string& text, int line, int depth )
 	return changed ? Defines( out, line, depth + 1 ) : out;
 }
 
+// x if c else y, in any expression: as numbers, c's truth picks x, else y (Python's order: the else's
+// side may hold another). Inside brackets too.
+std::string Reader::Conditionals( const std::string& text, int line, int depth )
+{
+	const std::vector<Tok> t = Tokens( text );
+	// (None at all, or deeper than an expression may be: as it is, the expression's compiler says so.)
+	if ( depth > 64 || std::none_of( t.begin(), t.end(), []( const Tok& one ) { return one.kind == 'n' && one.text == "if"; } ) )
+	{
+		return text;
+	}
+	const size_t none = std::string::npos;
+	size_t ifAt = none, elseAt = none;
+	int level = 0, waiting = 0;
+	for ( size_t i = 0; i < t.size() && elseAt == none; ++i )
+	{
+		level += t[i].text == "(" ? 1 : t[i].text == ")" ? -1 : 0;
+		if ( level != 0 || t[i].kind != 'n' )
+		{
+			continue;
+		}
+		if ( t[i].text == "if" )
+		{
+			waiting += ifAt == none ? 0 : 1;
+			ifAt = ifAt == none ? i : ifAt;
+		}
+		else if ( t[i].text == "else" && ifAt != none )
+		{
+			elseAt = waiting == 0 ? i : none;
+			waiting -= waiting > 0 ? 1 : 0;
+		}
+	}
+	auto join = [&]( size_t from, size_t to ) {
+		std::string out;
+		for ( size_t k = from; k < to && k < t.size(); ++k )
+		{
+			out += t[k].text;
+		}
+		return Strip( out );
+	};
+	if ( ifAt == none )
+	{
+		// None at this level: perhaps inside its brackets.
+		std::string out;
+		for ( size_t i = 0; i < t.size(); ++i )
+		{
+			if ( t[i].text != "(" )
+			{
+				out += t[i].text;
+				continue;
+			}
+			int inside = 0;
+			size_t k = i;
+			for ( ; k < t.size(); ++k )
+			{
+				inside += t[k].text == "(" ? 1 : t[k].text == ")" ? -1 : 0;
+				if ( inside == 0 )
+				{
+					break;
+				}
+			}
+			out += "(" + Conditionals( join( i + 1, k ), line, depth + 1 ) + ( k < t.size() ? ")" : "" );
+			i = k;
+		}
+		return out;
+	}
+	if ( elseAt == none )
+	{
+		Fail( line, "x if c else y: its else" );
+		return text;
+	}
+	const std::string x = Conditionals( join( 0, ifAt ), line, depth + 1 ), c = Conditionals( join( ifAt + 1, elseAt ), line, depth + 1 ),
+					  y = Conditionals( join( elseAt + 1, t.size() ), line, depth + 1 );
+	if ( x.empty() || c.empty() || y.empty() )
+	{
+		Fail( line, "x if c else y: a value, a condition and a value" );
+		return text;
+	}
+	return "((1 - (not (" + c + "))) * (" + x + ") + (not (" + c + ")) * (" + y + "))";
+}
+
 std::string Reader::Expr( const std::string& text, const Ctx& ctx, int line )
 {
-	const std::vector<Tok> t = Tokens( DropUnits( Defines( text, line ) ) );
+	const std::vector<Tok> t = Tokens( DropUnits( Conditionals( Defines( text, line ), line ) ) );
 	auto next = [&]( size_t k ) {
 		k += 1;
 		while ( k < t.size() && t[k].kind == ' ' )
@@ -1719,6 +1808,14 @@ std::string Reader::Expr( const std::string& text, const Ctx& ctx, int line )
 				k = next( k );
 			}
 			const std::string what = k < t.size() && t[k].kind == 'n' ? t[k].text : std::string();
+			if ( what == "local" )
+			{
+				// (One way to say whose screen: the reaction's.)
+				Fail( line, id + " is local: a reaction says it after its event, seen by " + id + " only" );
+				out += "0";
+				i = k;
+				continue;
+			}
 			if ( what.empty() )
 			{
 				Fail( line, id + " is KIND: player, prop, a template's name" );
@@ -2258,7 +2355,9 @@ void Reader::Ability( const AbilityRef& a )
 			}
 			m_part = 2;
 			m_changed.clear();
-			Steps( onStart->under, 1, ctx );
+			Ctx once = ctx;
+			once.onStart = true;
+			Steps( onStart->under, 1, once );
 		}
 		if ( steps != nullptr )
 		{
@@ -3112,6 +3211,13 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		// (What the mouse or the wheel did this tick is a count, not a rate: wheel notches, degrees.)
 		const std::vector<Word> v = WordsOf( value );
 		const bool input = std::any_of( v.begin(), v.end(), []( const Word& one ) { return one.text == "wheel" || BeginsWith( one.text, "mouse." ); } );
+		if ( ctx.onStart && rate && perSecond == false )
+		{
+			// (Once, when it starts: a value set, its field read as the tick found it.)
+			const std::string whole = FieldWhole( target, at );
+			Emit( depth, "change " + whole + " = " + Expr( target + ( w[1].text == "+=" ? " + (" : " - (" ) + value + ")", ctx, at ), at );
+			return;
+		}
 		if ( ctx.whileAbility && rate && perSecond == false && input == false )
 		{
 			Fail( at, "a runs while ability's += and -= go on every tick: say how much a second (" + code + " per second)" );
@@ -3846,9 +3952,37 @@ void Reader::Reaction( const Node& node )
 
 void Reader::Body( const std::vector<Node>& nodes, int depth, const std::string& subject )
 {
-	for ( const Node& node : nodes )
+	for ( size_t k = 0; k < nodes.size(); ++k )
 	{
-		BodyLine( node.line.code, node.line.number, node.under, depth, subject );
+		const Node& node = nodes[k];
+		const std::vector<Word> w = WordsOf( node.line.code );
+		if ( First( w ) != "wait" )
+		{
+			BodyLine( node.line.code, node.line.number, node.under, depth, subject );
+			continue;
+		}
+		// wait T: the lines after it happen T later, as an ability's steps do.
+		std::string seconds;
+		if ( w.size() < 2 || Seconds( From( node.line.code, w, 1 ), node.line.number, seconds ) == false )
+		{
+			if ( w.size() < 2 )
+			{
+				Fail( node.line.number, "wait T: the lines after it happen T later" );
+			}
+			return;
+		}
+		if ( node.under.empty() == false )
+		{
+			Fail( node.under[0].line.number, "nothing goes under wait: the lines after it happen later" );
+		}
+		if ( k + 1 == nodes.size() )
+		{
+			Fail( node.line.number, "wait T: the lines after it happen T later, and there are none" );
+			return;
+		}
+		Emit( depth, "after " + seconds, node.line.number );
+		Body( std::vector<Node>( nodes.begin() + std::ptrdiff_t( k + 1 ), nodes.end() ), depth + 1, subject );
+		return;
 	}
 }
 
@@ -3859,7 +3993,7 @@ void Reader::BodyLine( const std::string& code, int line, const std::vector<Node
 	auto nothingUnder = [&]() {
 		if ( under.empty() == false )
 		{
-			Fail( under[0].line.number, "nothing goes under \"" + verb + "\": only at, after and chance have lines under them" );
+			Fail( under[0].line.number, "nothing goes under \"" + verb + "\": only at and chance have lines under them" );
 		}
 	};
 	if ( verb == "at" )
@@ -3961,14 +4095,20 @@ void Reader::BodyLine( const std::string& code, int line, const std::vector<Node
 		}
 		return;
 	}
-	if ( verb == "after" || verb == "chance" )
+	if ( verb == "after" || verb == "wait" )
+	{
+		Fail( line, verb == "after" ? std::string( "after T: wait T, then the lines that happen later (as an ability's steps)" )
+									: std::string( "wait T: on a line of its own, the lines after it happening T later" ) );
+		return;
+	}
+	if ( verb == "chance" )
 	{
 		std::string v;
-		if ( w.size() < 2 || ( verb == "after" ? Seconds( From( code, w, 1 ), line, v ) : Amount( From( code, w, 1 ), Q::None, Ctx(), line, v ) ) == false )
+		if ( w.size() < 2 || Amount( From( code, w, 1 ), Q::None, Ctx(), line, v ) == false )
 		{
 			if ( w.size() < 2 )
 			{
-				Fail( line, verb + " " + ( verb == "after" ? "T" : "P" ) + ", its lines under it" );
+				Fail( line, "chance P, its lines under it" );
 			}
 			return;
 		}
@@ -4322,6 +4462,8 @@ Source Reader::Read( const std::string& text )
 	m_kindLine = own.kindLine;
 	m_mod = Split( own.name, "." )[0];
 	m_mods.insert( m_mod );
+	// Built in: v kept between lo and hi (max is a cap, so there is no min or max).
+	m_defines["clamp"] = Define{ "clamp", { "v", "lo", "hi" }, "v + (lo - v) * (v < lo) + (hi - v) * (v > hi)", 0 };
 	// What it is composed of: its mod's common file, what it extends, itself.
 	std::vector<const File*> order;
 	if ( own.kind != "common" )

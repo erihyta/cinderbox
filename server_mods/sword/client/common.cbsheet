@@ -4,12 +4,12 @@ common sword
 # The sword mod's names (its C++ finds them): the sword's and its reactions'.
 
 events
-	event swing
-	event strike                               # the swing clip's markers: where it hits,
-	event done                                 # and its follow-through's end
-	event hit(target: entity)
-	event sword.blocked                        # (written whole: blocked is a word)
-	event parried
+	swing
+	strike                               # the swing clip's markers: where it hits,
+	done                                 # and its follow-through's end
+	hit(target: entity)
+	sword.blocked                        # (written whole: blocked is a word)
+	parried
 
 # A swing and a block wait each other out; parried, a swinger reels (stunned: a status the sword mod
 # applies, its slow the sword's).

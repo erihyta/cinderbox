@@ -39,9 +39,9 @@ inputs
 	alt = use2
 
 events
-	event hit_one(target: player)
-	event said everyone
-	event struck(target: entity, value: hp)
+	hit_one(target: player)
+	said everyone
+	struck(target: entity, value: hp)
 
 tags      attack, punch, guard
 statuses  stunned
@@ -204,7 +204,7 @@ ability Physics
 		if held_ones is not full
 			held_ones += grabbed
 	every tick
-		speed = speed + wheel * 0.5 + mouse.x * 0.01 + mouse.y * 0.01
+		speed = clamp(speed + wheel * 0.5 + mouse.x * 0.01 + mouse.y * 0.01, 0, 9 if linked else 4)
 		turn grabbed by mouse, max 360 °/s
 	on end
 		freeze grabbed
@@ -231,8 +231,8 @@ reactions
 		at end_point: effect spark for 1 s
 		beam tracer between Muzzle and end_point
 		at holder/Head, up 0.2 m
-			after 0.1 s
-				sound hit_marker -6 dB
+			wait 0.1 s
+			sound hit_marker -6 dB
 		at holder, attached
 			chance 0.5
 				shake 0.3 for 0.2 s

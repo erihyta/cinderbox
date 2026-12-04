@@ -4,7 +4,7 @@ common melee
 # The melee mod's names (its C++ finds them): the bat's and its reactions'.
 
 events
-	event swing
-	event strike                               # the swing clip's markers: where it hits,
-	event done                                 # and its follow-through's end
-	event hit(target: entity)
+	swing
+	strike                               # the swing clip's markers: where it hits,
+	done                                 # and its follow-through's end
+	hit(target: entity)

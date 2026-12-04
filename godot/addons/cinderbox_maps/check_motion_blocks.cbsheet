@@ -14,14 +14,14 @@ inputs
 	later = key E
 
 events
-	event started
-	event landed
-	event big_landed
-	event small_landed
-	event loud_landed
-	event touched
-	event later_a
-	event later_b
+	started
+	landed
+	big_landed
+	small_landed
+	loud_landed
+	touched
+	later_a
+	later_b
 
 # A dive, then on the ground: what it says depends on a field, decided when the landing starts.
 ability Slam

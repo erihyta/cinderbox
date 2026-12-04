@@ -16,5 +16,5 @@ reactions
 	on two
 		at end_point: call Timer hide
 		at point
-			after 0.5 s
-				call Barrel hide
+			wait 0.5 s
+			call Barrel hide

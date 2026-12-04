@@ -10,20 +10,20 @@ state of owner
 	combo_left  timer                          # the combo's window: it counts down by itself
 
 events
-	event fist.strike                          # the punch clip's markers: where the fist lands,
-	event fist.ready                           # and when the next punch may start
-	event jab.hit(target: player)
-	event finisher.hit(target: player)
-	event guard.up
-	event slam.started
-	event slam.landed
-	event slam.hit(target: player)
-	event dash_strike.started
-	event dash_strike.hit(target: entity)
-	event uppercut.started
-	event uppercut.hit(target: entity)
-	event tk.pulled(target: player)
-	event tk.struck(target: player)
+	fist.strike                          # the punch clip's markers: where the fist lands,
+	fist.ready                           # and when the next punch may start
+	jab.hit(target: player)
+	finisher.hit(target: player)
+	guard.up
+	slam.started
+	slam.landed
+	slam.hit(target: player)
+	dash_strike.started
+	dash_strike.hit(target: entity)
+	uppercut.started
+	uppercut.hit(target: entity)
+	tk.pulled(target: player)
+	tk.struck(target: player)
 
 tags      attack, punch, guard
 statuses  pulled

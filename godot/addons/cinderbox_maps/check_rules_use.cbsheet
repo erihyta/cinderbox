@@ -7,7 +7,7 @@ state of owner
 	uses   int
 
 events
-	event used
+	used
 
 ability Use
 	starts when use pressed and ready

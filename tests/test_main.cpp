@@ -2118,7 +2118,7 @@ void TestSheetsVersion2()
 																			  "inputs\n"			   // 11
 																			  "\tgo = key G\n"		   // 12
 																			  "events\n"			   // 13
-																			  "\tevent e everyone\n",  // 14
+																			  "\te everyone\n",  // 14
 																			  declErrors );
 	auto declaration = [&]( const std::string& name ) {
 		for ( const sheet::Declaration& d : declared )
@@ -2177,6 +2177,37 @@ void TestSheetsVersion2()
 	CHECK( says( errorsOf( head + "ability Fire\n\tstarts when use pressed\n\tdo\n\t\tlet t = first player along aim, within 9 m\n" ), "6", "under if t" ) );
 	CHECK( says( errorsOf( head + "ability Fire\n\truns while use held\n\ton start\n\t\tlet t = first player along aim, within 9 m\n" ), "6", "not yet" ) );
 	CHECK( says( errorsOf( head + "ability Fire\n\tstarts when use pressed\n\tdo\n\t\tstart Reload\n" ), "6", "one of this file's" ) );
+	// An event is named alone in its section; later, in a reaction, is a wait; whose screen, seen by.
+	CHECK( says( errorsOf( head + "events\n\tevent shot\n" ), "4", "shot, without event" ) );
+	CHECK( errorsOf( head + "events\n\tshot\n\thit(target: player) everyone\n" ).empty() );
+	CHECK( says( errorsOf( head + "events\n\tshot\nreactions\n\ton shot\n\t\tafter 1 s\n\t\t\tsound a\n" ), "7", "wait T, then" ) );
+	CHECK( errorsOf( head + "events\n\tshot\nreactions\n\ton shot\n\t\tsound a\n\t\twait 1 s\n\t\tsound b\n" ).empty() );
+	CHECK( says( errorsOf( head + "events\n\tshot\nreactions\n\ton shot\n\t\tsound a\n\t\twait 1 s\n" ), "8", "there are none" ) );
+	CHECK( says( errorsOf( head + "events\n\tshot\nreactions\n\ton shot if holder is local     sound a\n" ), "6", "seen by holder only" ) );
+	// x if c else y in any expression, and clamp: as numbers (the expression language has neither).
+	{
+		sheet::Strings exprErrors;
+		const std::vector<sheet::Rule> picked = sheet::ParseRules( head + "state of owner\n\tn int\nability Fire\n\tstarts when use pressed and (1 if n > 2 else 0) > 0\n"
+																		  "\tdo\n\t\tn = clamp(n + 1, 0, 3)\n",
+																   exprErrors );
+		const std::string condition = picked.size() == 1 ? picked[0].properties.Get( "conditions", sheet::Strings() ).AsStrings().back() : std::string();
+		std::printf( "    x if c else y: %s\n", condition.c_str() );
+		CHECK( exprErrors.empty() && condition == "(((1 - (not (a.n > 2))) * (1) + (not (a.n > 2)) * (0))) > 0" );
+		// (What the expression language makes of it: the picked side, each way.)
+		expr::Program program;
+		std::string compileError;
+		CHECK( expr::Compile( condition, program, compileError ) );
+		for ( const float n : { 3.0f, 1.0f } )
+		{
+			const float value = expr::Evaluate( program, [&]( const std::string&, float& v ) {
+				v = n;
+				return true;
+			} );
+			CHECK( value == ( n > 2.0f ? 1.0f : 0.0f ) );
+		}
+		CHECK( says( errorsOf( head + "state of owner\n\tn int\nability Fire\n\tstarts when use pressed and (1 if n > 2) > 0\n" ), "6", "its else" ) );
+		CHECK( says( errorsOf( head + "define clamp(a, b, c) = a\n" ), "3", "word of the language" ) );
+	}
 	CHECK( says( errorsOf( head + "state of owner\n\theld bodies, max 20\n" ), "4", "1 to 16" ) );
 	CHECK( says( errorsOf( head + "state\n\tgrabbed body?\n" ), "4", "its owner's for now" ) );
 	CHECK( says( errorsOf( head + "state\n\tn int\nability Fire\n\tstarts when use pressed and !n\n" ), "6", "write not" ) );
@@ -5848,8 +5879,8 @@ void TestSheetNames()
 			return "cbsheet 2\n"								   // 1
 				   "item x.thing\n"								   // 2
 				   "events\n"									   // 3
-				   "\tevent a\n"								   // 4
-				   "\tevent b\n"								   // 5
+				   "\ta\n"								   // 4
+				   "\tb\n"								   // 5
 				   "ability Go\n"								   // 6
 				   "\tstarts when use pressed and " + d + "\n"	   // 7
 				   "\tdo\n"										   // 8
@@ -5885,7 +5916,7 @@ void TestSheetNames()
 		// (The ability is left out at its first mistake's if: what is under that if is not read further.)
 		CHECK( deepAt( 9 ) && deepAt( 15 ) && deepAt( 18 ) );
 		CHECK( hud65.size() == 1 && hud65[0].first == 4 && hud65[0].second.find( "more than 64" ) != std::string::npos );
-		const auto head = sheet::SheetProblems( "cbsheet 2\nitem x.thing\nevents\n\tevent a\nability Go\n\tstarts when use pressed and " +
+		const auto head = sheet::SheetProblems( "cbsheet 2\nitem x.thing\nevents\n\ta\nability Go\n\tstarts when use pressed and " +
 													deep( expr::kMaxNesting + 1 ) + "\n\tdo\n\t\temit a\n",
 												none );
 		CHECK( head.size() == 1 && head[0].first == 6 && head[0].second.find( "more than 64" ) != std::string::npos );
@@ -8182,9 +8213,9 @@ void TestMotionTelekinesis()
 								  "\ttoss = key R\n"
 								  "\tbat = key F\n"
 								  "events\n"
-								  "\tevent tk.pulled(target: player)\n"
-								  "\tevent tk.struck(target: player)\n"
-								  "\tevent bat.hit(target: entity)\n"
+								  "\ttk.pulled(target: player)\n"
+								  "\ttk.struck(target: player)\n"
+								  "\tbat.hit(target: entity)\n"
 								  "statuses  pulled\n"
 								  "define anchor = point 6 m along aim, stopped by level\n"
 								  "ability Pull\n"
@@ -8463,7 +8494,6 @@ void TestPhysicsGun()
 								  "\trotate = key E\n"
 								  "\tpin = key F\n"
 								  "\tunpin = key R\n"
-								  "define clamp(v, lo, hi) = v + (lo - v) * (v < lo) + (hi - v) * (v > hi)\n"
 								  "define held_at = (distance > 0) * distance + (distance <= 0) * grab_distance\n"
 								  "define anchor = point held_at along aim, stopped by level\n"
 								  "ability Grab\n"
@@ -8657,6 +8687,102 @@ void TestPhysicsGun()
 // each b in held, release held, held is empty), a let's line that holds or misses (if target, else), what
 // an ability does when it ends (on end), one stopping another until a press (stop ... until), one
 // starting another (start), every tick, a force for some seconds, and a set's entity emptied when it goes.
+// A player's abilities end when it dies: what was on ends on that tick, with its end's lines, and an
+// ability waiting for its next step never takes it (a swing started just before death no longer lands
+// after the respawn). Nothing starts while dead; after the respawn, a press starts it again.
+void TestMotionDeath()
+{
+	ModSchema schema;
+	schema.actions.push_back( { "hold", 0, "E" } );
+	schema.actions.push_back( { "swing", 1, "Q" } );
+	schema.fields.push_back( { "t.started", BoardType::Int, BoardScope::Entity, 0 } );
+	schema.fields.push_back( { "t.ended", BoardType::Int, BoardScope::Entity, 1 } );
+	schema.fields.push_back( { "t.swung", BoardType::Int, BoardScope::Entity, 2 } );
+	const std::string sheetText = "cbsheet 2\n"
+								  "player t.moves\n"
+								  "state of owner\n"
+								  "\tstarted int\n"
+								  "\tended int\n"
+								  "\tswung int\n"
+								  "inputs\n"
+								  "\thold = key E\n"
+								  "\tswing = key Q\n"
+								  "ability Hold\n"
+								  "\truns while hold held\n"
+								  "\ton start\n"
+								  "\t\tstarted += 1\n"
+								  "\ton end\n"
+								  "\t\tended += 1\n"
+								  "ability Swing\n"
+								  "\tstarts when swing pressed\n"
+								  "\tdo\n"
+								  "\t\twait 1 s\n"
+								  "\t\tswung += 1\n";
+	std::string errors;
+	const std::string text = SheetMotionsText( sheetText, errors );
+	if ( errors.empty() == false )
+	{
+		std::printf( "    %s\n", errors.c_str() );
+	}
+	CHECK( errors.empty() );
+	schema.motionSets.push_back( { "t", "t.moves", text } );
+	std::string warnings;
+	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
+	CHECK( motions != nullptr && warnings.empty() );
+	if ( motions == nullptr )
+	{
+		std::printf( "    %s %s\n", errors.c_str(), warnings.c_str() );
+		return;
+	}
+	Simulation sim( TestConfig(), FlatMap() );
+	sim.SetMotions( motions );
+	InputFrame f;
+	auto step = [&]( int n ) {
+		for ( int i = 0; i < n; ++i )
+		{
+			f.tick = sim.Tick();
+			sim.Step( f );
+			f.events.clear();
+			f.commands.clear();
+		}
+	};
+	f.events.push_back( { PlayerEventType::Join, 0 } );
+	step( 2 );
+	const uint32_t p0 = sim.PlayerNetId( 0 );
+	auto field = [&]( int k ) { return sim.BoardValue( p0, k ); };
+	const ActionBits hold = ActionBits( 1 ) << 0, swing = ActionBits( 1 ) << 1;
+	f.inputs[0].actions = hold | swing;
+	step( 10 );
+	CHECK( field( 0 ) == 1 && field( 1 ) == 0 && field( 2 ) == 0 );
+	SimCommand kill;
+	kill.type = CommandType::Kill;
+	kill.target = SlotTarget( 0 );
+	f.commands.push_back( kill );
+	step( 1 );
+	CHECK( sim.PlayerCharacter( 0 )->dead == 1 );
+	step( 1 );
+	const int32_t endedAtDeath = field( 1 );
+	step( 120 ); // (past the swing's second, dead, the keys still held)
+	const int32_t deadStarted = field( 0 ), deadEnded = field( 1 ), deadSwung = field( 2 );
+	f.inputs[0].actions = 0;
+	SimCommand respawn;
+	respawn.type = CommandType::Respawn;
+	respawn.target = SlotTarget( 0 );
+	f.commands.push_back( respawn );
+	step( 120 );
+	CHECK( sim.PlayerCharacter( 0 )->dead == 0 );
+	const int32_t backStarted = field( 0 ), backEnded = field( 1 ), backSwung = field( 2 );
+	f.inputs[0].actions = hold;
+	step( 5 );
+	std::printf( "    ended at death: %d; while dead (started, ended, swung): %d %d %d; after the respawn: %d %d %d; held again: started %d\n",
+				 int( endedAtDeath ), int( deadStarted ), int( deadEnded ), int( deadSwung ), int( backStarted ), int( backEnded ),
+				 int( backSwung ), int( field( 0 ) ) );
+	CHECK( endedAtDeath == 1 );
+	CHECK( deadStarted == 1 && deadEnded == 1 && deadSwung == 0 );
+	CHECK( backStarted == 1 && backEnded == 1 && backSwung == 0 );
+	CHECK( field( 0 ) == 2 );
+}
+
 void TestMotionVersion2()
 {
 	ModSchema schema;
@@ -8688,8 +8814,8 @@ void TestMotionVersion2()
 								  "\ttoss = key R\n"
 								  "\tkick = key F\n"
 								  "events\n"
-								  "\tevent tk.pulled(target: player)\n"
-								  "\tevent tk.struck(target: player)\n"
+								  "\ttk.pulled(target: player)\n"
+								  "\ttk.struck(target: player)\n"
 								  "statuses pulled\n"
 								  "define anchor = point reach along aim, stopped by level\n"
 								  "ability Pull\n"
@@ -16673,6 +16799,7 @@ int main( int argc, char** argv )
 		{ "sheets_shipped", TestSheetsShipped },
 		{ "sheets_version2", TestSheetsVersion2 },
 		{ "motion_version2", TestMotionVersion2 },
+		{ "motion_death", TestMotionDeath },
 		{ "physics_gun", TestPhysicsGun },
 		{ "motions_golden", TestMotionsGolden },
 		{ "rollback_reset", TestRollbackReset },

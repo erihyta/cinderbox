@@ -28,8 +28,8 @@ inputs
 	other = nothing
 
 events
-	event hit(target: thing)
-	event fine
+	hit(target: thing)
+	fine
 
 tags      attack
 statuses  stunned

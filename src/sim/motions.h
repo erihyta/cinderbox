@@ -652,6 +652,7 @@ struct MotionInputs
 	const PlayerInput* input = nullptr;
 	uint8_t pressedButtons = 0; // engine buttons that went down this tick
 	bool canAct = true;			// false: frozen. Nothing starts, but held keys are remembered
+	bool down = false;			// its player died (or went down): every motion ends now, none starts
 	uint32_t netId = 0;			// the player's: whose events a When::Event motion answers
 	uint32_t tick = 0;
 	uint32_t tickRate = 60;

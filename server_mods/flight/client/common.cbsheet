@@ -14,6 +14,6 @@ inputs
 	fly = key T
 
 events
-	event started
-	event stopped
-	event thrust
+	started
+	stopped
+	thrust
