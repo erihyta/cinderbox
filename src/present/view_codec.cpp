@@ -1484,6 +1484,8 @@ void EncodeView( const ViewFrame& frame, const ViewFrame* base, double ageSecond
 				w.Write( c.statuses[i].status );
 				w.Write( c.statuses[i].remaining );
 			}
+			// What a motion that is on takes of the input: the mouse (1), the wheel (2).
+			w.Write( uint8_t( ( c.takesPointer ? 1 : 0 ) | ( c.takesWheel ? 2 : 0 ) ) );
 		}
 	}
 	section( &ViewCost::session );
@@ -1805,6 +1807,9 @@ bool DecodeView( const uint8_t* data, size_t size, const ViewFrame* base, ViewFr
 			e.remaining = r.Read<float>();
 			out.localClock.statuses.push_back( e );
 		}
+		const uint8_t takes = r.Read<uint8_t>();
+		out.localClock.takesPointer = ( takes & 1 ) != 0;
+		out.localClock.takesWheel = ( takes & 2 ) != 0;
 	}
 	else
 	{
