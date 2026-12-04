@@ -770,6 +770,7 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by its test**: a `+=` in a `runs while` ability's `on start` was asked for a rate, and with one would have gone on every tick; it happens once now (a value set).
 - **Converted**: the brawl, flight, melee and sword common files, the bat, the physics gun, the guns (the rifle's local sheet too), the Godot checks' sheets, the tests' sheets; the spec's examples.
 - **Tests**: `motion_death` (new: a hold ends at the death, a swing's later step never comes, a press after the respawn starts again; without the change: ended only at the respawn, and the swing landed); `sheets_version2` (each new mistake; `x if c else y` compiled and evaluated both ways); `every_word` (`clamp`, `x if c else y`, `wait`).
+- **Reference hashes**: the motions scenario's from tick 1241 (a player dies with a motion on: it ends then); Clang, GCC and MSVC agree (found by CI: the reference was not compared before the push).
 - **Republished**: brawl, flight, melee, sword, physgun, gun (local).
 - **Checked**: 123 tests and 86 net tests (`own_shots` failed once in the full run and passed three times alone, as before); the Godot checks (89; the gun's bake check differs from the last commit until this one: its renamed numbers); GCC with no new warning; an unattended playtest with the physics gun and flight (0 desyncs, no errors).
 
