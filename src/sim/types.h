@@ -505,7 +505,7 @@ inline PlayerInput UnpackInput( const SimCommand& c )
 		bytes[3 * i + 2] = uint8_t( v >> 16 );
 	}
 	PlayerInput out;
-	std::memcpy( &out, bytes, kPackedInputBytes );
+	std::memcpy( static_cast<void*>( &out ), bytes, kPackedInputBytes ); // (its first bytes: the rest stay 0)
 	return out;
 }
 
