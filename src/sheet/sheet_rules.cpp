@@ -238,6 +238,13 @@ const LineRule kLineRules[] = {
 	{ "stop", kInStep | kInEvery | kInTimeout },
 	{ "keep", kInFind },
 	{ "drop", kInFind },
+	// (The physics gun's.)
+	{ "pick", kInStep | kInEvery | kInTimeout },
+	{ "freeze", kInStep | kInEvery | kInTimeout | kInFind },
+	{ "unfreeze", kInStep | kInEvery | kInTimeout | kInFind },
+	{ "setkeep", kInStep | kInEvery | kInTimeout },
+	{ "setdrop", kInStep | kInEvery | kInTimeout },
+	{ "spin", kInStep },
 };
 
 const LineRule* LineRuleOf( const std::string& verb )
@@ -269,7 +276,8 @@ const char* SaidAs( const std::string& verb )
 	static const std::map<std::string, const char*> said = {
 		{ "change", "NAME = V" }, { "impulse", "push" },	 { "find", "for each" },	 { "move for", "movement ..., for T" },
 		{ "apply", "give" },	  { "move", "movement" }, { "remove", "remove item" }, { "cast", "let" },
-		{ "every", "every T" },	  { "keep", "SET += X" }, { "drop", "SET -= X" } };
+		{ "every", "every T" },	  { "keep", "SET += X" }, { "drop", "SET -= X" }, { "pick", "FIELD = first ..." },
+		{ "setkeep", "SET += FIELD" }, { "setdrop", "SET -= FIELD" }, { "spin", "turn ... by mouse" } };
 	auto it = said.find( verb );
 	return it != said.end() ? it->second : nullptr;
 }
@@ -1072,7 +1080,7 @@ private:
 		List statements = step["statements"].AsList();
 		const bool stepLine = verb == "wait" || verb == "timeout" || verb == "atend";
 		const bool setting = verb == "cooldown" || verb == "uses" || verb == "lasts" || verb == "until" || verb == "for" || ( verb == "on" && words.size() == 2 ) ||
-							 verb == "entities" ||
+							 verb == "entities" || verb == "takes" ||
 							 verb == "tags" || verb == "blocked" || verb == "cancels";
 		if ( ( stepLine || setting || verb == "every" ) && top == false )
 		{
@@ -1250,7 +1258,9 @@ private:
 									 step.Get( "atend", false ).AsBool() == false && afterEvery == false;
 			const bool rate = w[2].text == "+=" || w[2].text == "-=";
 			const bool says = w.size() >= 6 && w[w.size() - 2].text == "per" && w.back().text == "second";
-			if ( whileMotion && rate && says == false )
+			// (What the mouse or the wheel did this tick is a count, not a rate.)
+			const bool input = Contains( text, "wheel" ) || Contains( text, "mouse_x" ) || Contains( text, "mouse_y" );
+			if ( whileMotion && rate && says == false && input == false )
 			{
 				Fail( number, "a while motion's += and -= are per second: say so (change " + w[1].text + " " + w[2].text + " " + RestFrom( line, w[3] ) + " per second)" );
 				return;
@@ -1306,6 +1316,13 @@ private:
 			{
 				statement["value"] = RestFrom( line, w[3] );
 			}
+		}
+		else if ( verb == "pick" || verb == "freeze" || verb == "unfreeze" || verb == "setkeep" || verb == "setdrop" || verb == "spin" )
+		{
+			// Version 2's, in the motions file's own words: pick @FIELD D look|facing HOLDS, freeze
+			// TARGET, unfreeze TARGET, setkeep SET TARGET, setdrop SET TARGET, spin TARGET DEGREES
+			statement["kind"] = verb;
+			statement["text"] = RestFrom( line, w[1] );
 		}
 		else if ( verb == "apply" )
 		{
@@ -1452,7 +1469,17 @@ private:
 		const std::string line = Resolved( m_l.tree, node.line.code, true );
 		const std::vector<Token> w = SplitLine( line );
 		double value = 0.0;
-		if ( verb == "entities" && w.size() >= 2 )
+		if ( verb == "takes" && w.size() >= 2 )
+		{
+			// takes pointer|wheel (version 2's captures mouse, wheel)
+			Strings takes = m_settings.Get( "takes", Strings() ).AsStrings();
+			for ( size_t k = 1; k < w.size(); ++k )
+			{
+				takes.push_back( w[k].text );
+			}
+			m_settings["takes"] = takes;
+		}
+		else if ( verb == "entities" && w.size() >= 2 )
 		{
 			// entities FIELD, FIELD (version 2's): fields that keep entities, emptied when theirs is gone
 			Strings names = m_settings.Get( "entities", Strings() ).AsStrings();
@@ -1845,6 +1872,11 @@ private:
 					seconds = Strip( seconds.substr( 0, seconds.rfind( " on " ) ) );
 				}
 				statement["value"] = seconds;
+			}
+			else if ( ( verb == "freeze" || verb == "unfreeze" ) && w.size() == 2 && w[1].text == "found" )
+			{
+				// What it found made still, or let go.
+				statement["kind"] = verb;
 			}
 			else if ( ( verb == "keep" || verb == "drop" ) && w.size() == 2 )
 			{

@@ -20,7 +20,7 @@ error "line 52: an ability starts one way: starts on EVENT, starts when CONDITIO
 error "line 56: \"0.4 m\" is a distance (m); it wants a time (s)"
 error "line 57: \"3\" wants its unit: 3 s"
 error "line 58: blocked by tag NAME, status NAME, ability NAME (each says which)"
-error "line 59: \"sideways\" is not an ability's line: starts, runs, as, tags, blocked by, cancels, cooldown, charges, lasts, ends when, do, every tick, every T"
+error "line 59: \"sideways\" is not an ability's line: starts, runs, as, tags, blocked by, cancels, cooldown, charges, lasts, ends when, captures, do, every tick, every T"
 error "line 66: \"nothing\": no such name here (this mod's are declared in its sections, another mod's are named: from MOD: nothing)"
 error "line 67: which way: along aim, along facing, along move, up, down, away, or toward PLACE"
 error "line 68: start ABILITY: one of this file's"
@@ -32,14 +32,18 @@ error "line 76: let t ...: what it does to what its line holds goes under if t, 
 error "line 78: \"count\": no such name here (this mod's are declared in its sections, another mod's are named: from MOD: count)"
 error "line 82: a runs while ability's lines are on start, every tick (or every T) and on end (it has no steps)"
 error "line 87: every tick is a runs while ability's (here a lasting line acts while its step lasts: do)"
-error "line 93: on end happens once: no lasting line, wait or let"
-error "line 96: what does it do? its lines under it (or one, after some spaces)"
-error "line 97: \"seen by nobody only\": after a reaction's event and condition: seen by holder|actor|target only, server only, cooldown T"
-error "line 98: \"loud\" is not something sound takes: -5 dB, pitch P, jitter J, range R m, bus BUS"
-error "line 99: a reaction: on EVENT [if CONDITION], or while CONDITION, then its lines (or one line, after some spaces); or predict EVENT when CONDITION"
-error "line 100: \"hit\": no such name here (this mod's are declared in its sections, another mod's are named: from MOD: hit)"
-error "line 101: predict EVENT when INPUT pressed [and CONDITION] [, cooldown T]"
-error "line 103: tuning comes before reactions: a file's sections are in this order: from, tuning, assets, state, inputs, events, tags, statuses, defines and routines, abilities, reactions"
+error "line 92: captures mouse, wheel (either, or both)"
+error "line 94: turn WHO by mouse[, max V]"
+error "line 99: \"owner\": freeze acts on a field's body, a set's, or what a for each found"
+error "line 100: count = first ...: count a field that holds one entity (state of owner: count body?)"
+error "line 105: on end happens once: no lasting line, wait or let"
+error "line 108: what does it do? its lines under it (or one, after some spaces)"
+error "line 109: \"seen by nobody only\": after a reaction's event and condition: seen by holder|actor|target only, server only, cooldown T"
+error "line 110: \"loud\" is not something sound takes: -5 dB, pitch P, jitter J, range R m, bus BUS"
+error "line 111: a reaction: on EVENT [if CONDITION], or while CONDITION, then its lines (or one line, after some spaces); or predict EVENT when CONDITION"
+error "line 112: \"hit\": no such name here (this mod's are declared in its sections, another mod's are named: from MOD: hit)"
+error "line 113: predict EVENT when INPUT pressed [and CONDITION] [, cooldown T]"
+error "line 115: tuning comes before reactions: a file's sections are in this order: from, tuning, assets, state, inputs, events, tags, statuses, defines and routines, abilities, reactions"
 rule motion line 43 head 0
   name: text "Twice"
   trigger: text "use"
@@ -54,7 +58,21 @@ rule motion line 51 head 0
   steps: list
     - dict
         statements: list
-rule CbReaction line 100 head 100
+rule motion line 91 head 0
+  name: text "Physics"
+  trigger: text "use"
+  use: text "held"
+  steps: list
+    - dict
+        statements: list
+rule motion line 97 head 0
+  name: text "Picks"
+  trigger: text "use"
+  use: text "pressed"
+  steps: list
+    - dict
+        statements: list
+rule CbReaction line 112 head 112
   when: int 0
   event: text "cov.hit"
   conditions: texts

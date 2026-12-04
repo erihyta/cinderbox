@@ -133,6 +133,19 @@ struct MotionEffect
 		Link = 2,	 // every tick it is on
 		Launch = 3,	 // once, when the motion starts: an item of a kind is thrown into the world
 		Follow = 4,	 // every tick it is on: the player is carried along a path (Motion::paths)
+		// (The physics gun's.) Once, when its step starts, in the order of the lines: what is
+		// first along a line from the player put in a field (`target`: the field; `speed`: how far;
+		// `holds`, `frame`); a body made still where it is (static: nothing moves it) or let go again;
+		// the target's NetId kept in a set of the player's (`set`), or taken out.
+		Pick = 5,
+		Freeze = 6,
+		Unfreeze = 7,
+		Keep = 8,
+		Drop = 9,
+		// Every tick it is on: a body's turning, by the player's mouse while a motion takes it (yaw about
+		// up, pitch about the look's right), at up to `speed` degrees a second; no mouse: it turns not
+		// at all (it keeps the way it faces).
+		Spin = 10,
 	};
 	enum class Replace : uint8_t
 	{
@@ -218,6 +231,9 @@ struct MotionEffect
 	// In a find's or a grab's lines: its condition (MotionFind::onlys), decided for each thing found;
 	// -1: none (M290: an if under a find).
 	int8_t only = -1;
+	// Pick: what it may take (kProbeHolds bits). Keep, Drop: the set (Motion::sets).
+	uint8_t holds = 0;
+	int8_t set = -1;
 };
 
 // A direction turned as an effect says (MotionEffect::turned).
@@ -537,6 +553,10 @@ struct Motion
 	MotionStep onEnd;
 	// Its stops' conditions (MotionStep::Order), before CompileMotions numbers them among the server's.
 	std::vector<AnimExpr> stopConditions;
+	// While it is on, the player's mouse turns no camera and the wheel zooms nothing: their
+	// movement goes in its input (PlayerInput::pointerX, wheel) for motions to read.
+	bool takesPointer = false;
+	bool takesWheel = false;
 
 	// How skills meet (M288). As written, resolved for every motion of a server (CompileMotions):
 	// what it is (tags), what keeps it from starting while it is on (a tag of a motion that is on, a

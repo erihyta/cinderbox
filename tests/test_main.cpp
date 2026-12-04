@@ -8422,6 +8422,232 @@ void TestMotionTelekinesis()
 	CHECK( HasMotionStatus( sim.GetMotionState( sim.FindEntity( p1 ) ), 0, sim.Tick() ) == false );
 }
 
+// The physics gun (docs/sheets.md), as a sheet of a player's (the mod's is an item's: the same
+// lines): held on a crate, it grabs it and brings it to a point along the look; the wheel moves that
+// point (its notches are the input's while the ability captures the wheel); the mouse turns it while
+// another key is held, and nothing turns it otherwise; a press freezes it where it is (static: it
+// stays in the air) and lets go; another unfreezes the one looked at; two quick ones, every one
+// frozen. A simulation that follows the first one's physics (the hybrid's client) agrees.
+void TestPhysicsGun()
+{
+	ModSchema schema;
+	schema.actions.push_back( { "grab", 0, "Q" } );
+	schema.actions.push_back( { "rotate", 1, "E" } );
+	schema.actions.push_back( { "pin", 2, "F" } );
+	schema.actions.push_back( { "unpin", 3, "R" } );
+	schema.fields.push_back( { "t.grabbed", BoardType::Int, BoardScope::Entity, 0 } );
+	schema.fields.push_back( { "t.looked", BoardType::Int, BoardScope::Entity, 1 } );
+	schema.fields.push_back( { "t.distance", BoardType::Float, BoardScope::Entity, 2 } );
+	schema.fields.push_back( { "t.last_unpin", BoardType::Float, BoardScope::Entity, 3, false, true } );
+	for ( int k = 1; k <= 4; ++k )
+	{
+		schema.fields.push_back( { "t.frozen." + std::to_string( k ), BoardType::Int, BoardScope::Entity, uint16_t( 3 + k ) } );
+	}
+	const std::string sheetText = "cbsheet 2\n"
+								  "player t.moves\n"
+								  "tuning\n"
+								  "\treach 30 m   near 1.5 m   far 30 m   grab_distance 5 m   notch 0.5 m\n"
+								  "\tfollow_speed 25 m/s   follow_accel 120 m/s\xC2\xB2   turn_speed 360 \xC2\xB0/s   double_tap 0.3 s\n"
+								  "state of owner\n"
+								  "\tgrabbed body?\n"
+								  "\tlooked body?\n"
+								  "\tdistance float\n"
+								  "\tlast_unpin timer\n"
+								  "\tfrozen bodies, max 4\n"
+								  "inputs\n"
+								  "\tgrab = key Q\n"
+								  "\trotate = key E\n"
+								  "\tpin = key F\n"
+								  "\tunpin = key R\n"
+								  "define clamp(v, lo, hi) = v + (lo - v) * (v < lo) + (hi - v) * (v > hi)\n"
+								  "define held_at = (distance > 0) * distance + (distance <= 0) * grab_distance\n"
+								  "define anchor = point held_at along aim, stopped by level\n"
+								  "ability Grab\n"
+								  "\truns while grab held\n"
+								  "\tcaptures wheel\n"
+								  "\ton start\n"
+								  "\t\tgrabbed = first body along aim, within reach\n"
+								  "\t\tunfreeze grabbed\n"
+								  "\t\tfrozen -= grabbed\n"
+								  "\tevery tick\n"
+								  "\t\tdistance = clamp(held_at + wheel * notch, near, far)\n"
+								  "\t\tsteer grabbed toward anchor, speed follow_speed, accel follow_accel\n"
+								  "\t\tturn grabbed by mouse, max turn_speed\n"
+								  "\ton end\n"
+								  "\t\tgrabbed = none\n"
+								  "\t\tdistance = 0 m\n"
+								  "ability Rotate\n"
+								  "\truns while rotate held and Grab.active\n"
+								  "\tcaptures mouse\n"
+								  "ability Freeze\n"
+								  "\tstarts when pin pressed and Grab.active\n"
+								  "\tdo\n"
+								  "\t\tfreeze grabbed\n"
+								  "\t\tfrozen += grabbed\n"
+								  "\t\tgrabbed = none\n"
+								  "ability Unfreeze\n"
+								  "\tstarts when unpin pressed and last_unpin <= 0\n"
+								  "\tdo\n"
+								  "\t\tlast_unpin = double_tap\n"
+								  "\t\tlooked = first body along aim, within reach\n"
+								  "\t\tunfreeze looked\n"
+								  "\t\tfrozen -= looked\n"
+								  "\t\tlooked = none\n"
+								  "ability UnfreezeAll\n"
+								  "\tstarts when unpin pressed and last_unpin > 0\n"
+								  "\tdo\n"
+								  "\t\tlast_unpin = 0 s\n"
+								  "\t\tunfreeze frozen\n"
+								  "\t\trelease frozen\n";
+	std::string errors;
+	const std::string text = SheetMotionsText( sheetText, errors );
+	if ( errors.empty() == false )
+	{
+		std::printf( "    %s\n%s\n", errors.c_str(), text.c_str() );
+	}
+	CHECK( errors.empty() );
+	schema.motionSets.push_back( { "t", "t.moves", text } );
+	std::string warnings;
+	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
+	if ( motions == nullptr || warnings.empty() == false || motions->list.size() != 5 )
+	{
+		std::printf( "    %s\n%s\n", warnings.c_str(), text.c_str() );
+	}
+	CHECK( motions != nullptr && warnings.empty() && motions->list.size() == 5 );
+	CHECK( motions->list[0].takesWheel && motions->list[0].takesPointer == false && motions->list[1].takesPointer );
+
+	Simulation sim( TestConfig(), FlatMap() );
+	Simulation follower( TestConfig(), FlatMap() );
+	sim.SetMotions( motions );
+	follower.SetFollowsPhysics( true );
+	InputFrame f;
+	bool followed = true;
+	auto step = [&]( int n ) {
+		for ( int i = 0; i < n; ++i )
+		{
+			f.tick = sim.Tick();
+			sim.Step( f );
+			InputFrame given = f;
+			given.events.clear();
+			given.inputs = {};
+			given.pushers = sim.PhysicsMade().pushers;
+			given.physics = sim.PhysicsMade().physics;
+			follower.Step( given );
+			followed = followed && follower.PhysicsHash() == sim.PhysicsHash();
+			f.events.clear();
+			f.commands.clear();
+			f.inputs[0].wheel = 0;
+			f.inputs[0].pointerX = 0;
+			f.inputs[0].pointerY = 0;
+		}
+	};
+	f.events.push_back( { PlayerEventType::Join, 0 } );
+	step( 2 );
+	const uint32_t p0 = sim.PlayerNetId( 0 );
+	SimCommand place;
+	place.type = CommandType::Respawn;
+	place.target = p0;
+	place.mode = 1;
+	place.a = { 0.0f, 1.0f, 0.0f };
+	f.commands.push_back( place );
+	SimCommand crate;
+	crate.type = CommandType::SpawnProp;
+	crate.mode = uint8_t( ShapeKind::Box );
+	crate.value = -1;
+	crate.a = { 0.0f, 0.3f, 3.0f };
+	crate.c = { 0.3f, 0.3f, 0.3f };
+	f.commands.push_back( crate );
+	step( 60 );
+	uint32_t box = 0;
+	for ( const auto& r : sim.Entities() )
+	{
+		box = flecs::entity( sim.World(), r.entity ).has<Prop>() ? r.netId : box;
+	}
+	CHECK( box != 0 );
+	if ( box == 0 )
+	{
+		return;
+	}
+	auto position = [&]( uint32_t netId ) { return sim.EntityTransform( netId )->position; };
+	auto body = [&]( Simulation& s ) { return s.BodyOf( s.FindEntity( box ).get<PhysicsBody>() ); };
+	auto frozen = [&]( Simulation& s ) { return b3Body_GetType( body( s ) ) == b3_staticBody; };
+	const b3Vec3 chest = sim.ViewPivot( sim.FindEntity( p0 ), position( p0 ) );
+	// Looking down at it: grabbed, and brought to 5 m along the look, the look then level.
+	f.inputs[0].cameraPitch = -6000;
+	f.inputs[0].actions = 1;
+	step( 2 );
+	CHECK( uint32_t( sim.BoardValue( p0, 0 ) ) == box );
+	f.inputs[0].cameraPitch = 0;
+	step( 90 );
+	const b3Vec3 held = position( box );
+	std::printf( "    grabbed: at %.2f %.2f %.2f (5 m ahead of the chest at %.2f)\n", double( held.x ), double( held.y ), double( held.z ), double( chest.y ) );
+	CHECK( std::fabs( held.z - ( chest.z + 5.0f ) ) < 0.3f && std::fabs( held.y - chest.y ) < 0.3f && std::fabs( held.x ) < 0.3f );
+	// The wheel, four notches out: 2 m further.
+	f.inputs[0].wheel = 4;
+	step( 90 );
+	std::printf( "    the wheel, 4 notches: %.2f m away (distance %.2f)\n", double( position( box ).z - chest.z ), double( BoardToFloat( sim.BoardValue( p0, 2 ) ) ) );
+	CHECK( std::fabs( position( box ).z - ( chest.z + 7.0f ) ) < 0.3f );
+	// Turned by the mouse while rotate is held (a quarter turn right over 16 ticks), then held still.
+	const b3Quat before = b3Body_GetRotation( body( sim ) );
+	f.inputs[0].actions = 1 | 2;
+	for ( int i = 0; i < 16; ++i )
+	{
+		f.inputs[0].pointerX = 1024;
+		step( 1 );
+	}
+	f.inputs[0].actions = 1;
+	step( 30 );
+	const b3Quat after = b3Body_GetRotation( body( sim ) );
+	const float turned = 2.0f * std::acos( std::min( 1.0f, std::fabs( b3Dot( b3Vec3{ before.v.x, before.v.y, before.v.z }, b3Vec3{ after.v.x, after.v.y, after.v.z } ) +
+																	   before.s * after.s ) ) ) *
+						 ( 180.0f / 3.14159265f );
+	const float spinning = b3Length( b3Body_GetAngularVelocity( body( sim ) ) );
+	std::printf( "    the mouse: turned %.1f degrees, now turning at %.3f rad/s\n", double( turned ), double( spinning ) );
+	CHECK( turned > 60.0f && turned < 110.0f && spinning < 0.05f );
+	// Frozen where it is: static, still in the air after the grab lets go; in the set.
+	f.inputs[0].actions = 1 | 4;
+	step( 2 );
+	f.inputs[0].actions = 0;
+	step( 60 );
+	const float air = position( box ).y;
+	std::printf( "    frozen: static %d, at %.2f m up a second later, in the set %d\n", int( frozen( sim ) ), double( air ),
+				 int( uint32_t( sim.BoardValue( p0, 4 ) ) == box ) );
+	CHECK( frozen( sim ) && air > 1.0f && uint32_t( sim.BoardValue( p0, 4 ) ) == box && sim.BoardValue( p0, 0 ) == 0 );
+	// Unfrozen when looked at and R is pressed: it falls; out of the set.
+	f.inputs[0].actions = 8;
+	step( 2 );
+	f.inputs[0].actions = 0;
+	step( 60 );
+	std::printf( "    unfrozen: static %d, at %.2f m up a second later, in the set %d\n", int( frozen( sim ) ), double( position( box ).y ),
+				 int( sim.BoardValue( p0, 4 ) != 0 ) );
+	CHECK( frozen( sim ) == false && position( box ).y < 0.5f && sim.BoardValue( p0, 4 ) == 0 );
+	// Grabbed and frozen again; then two quick presses of R, looking away: every one frozen let go.
+	f.inputs[0].cameraPitch = -2200; // (down at it, 7 m off on the ground)
+	f.inputs[0].actions = 1;
+	step( 2 );
+	f.inputs[0].cameraPitch = 0;
+	step( 60 );
+	f.inputs[0].actions = 1 | 4;
+	step( 2 );
+	f.inputs[0].actions = 0;
+	f.inputs[0].cameraYaw = 32768; // (looking behind: the first press finds nothing)
+	step( 30 );
+	CHECK( frozen( sim ) && uint32_t( sim.BoardValue( p0, 4 ) ) == box );
+	f.inputs[0].actions = 8;
+	step( 2 );
+	f.inputs[0].actions = 0;
+	step( 4 );
+	CHECK( frozen( sim ) );
+	f.inputs[0].actions = 8;
+	step( 2 );
+	f.inputs[0].actions = 0;
+	step( 60 );
+	std::printf( "    two quick presses: static %d, the set's first %u; the follower's physics the same throughout %d\n", int( frozen( sim ) ),
+				 uint32_t( sim.BoardValue( p0, 4 ) ), int( followed ) );
+	CHECK( frozen( sim ) == false && sim.BoardValue( p0, 4 ) == 0 );
+	CHECK( followed && frozen( follower ) == false );
+}
+
 // What version 2 asks of the simulation (sheet_v2.h, docs/sheets.md), on the telekinesis as the spec
 // writes it: a set of the player's kept across abilities (held += what is in a sphere, steer held, for
 // each b in held, release held, held is empty), a let's line that holds or misses (if target, else), what
@@ -16432,6 +16658,7 @@ int main( int argc, char** argv )
 		{ "sheets_shipped", TestSheetsShipped },
 		{ "sheets_version2", TestSheetsVersion2 },
 		{ "motion_version2", TestMotionVersion2 },
+		{ "physics_gun", TestPhysicsGun },
 		{ "motions_golden", TestMotionsGolden },
 		{ "rollback_reset", TestRollbackReset },
 		{ "gameplay_sanity", TestGameplaySanity },

@@ -3102,6 +3102,10 @@ void TestProtocol()
 			in.intent = uint8_t( i % 3 );
 			in.intentSeq = uint8_t( i );
 			in.actions = i == 0 ? 0 : i == 1 ? 1 : i == 2 ? ActionBits( 1 ) << 9 : i == 3 ? ActionBits( 1 ) << 40 : i == 4 ? ~ActionBits( 0 ) : 3;
+			// The wheel and the mouse, while an ability takes them: in the fourth only.
+			in.wheel = i == 3 ? int8_t( -2 ) : int8_t( 0 );
+			in.pointerX = i == 3 ? int16_t( 1200 ) : int16_t( 0 );
+			in.pointerY = i == 3 ? int16_t( -40 ) : int16_t( 0 );
 			sent.inputs.push_back( in );
 		}
 		std::vector<uint8_t> bytes;
@@ -3114,8 +3118,9 @@ void TestProtocol()
 		std::printf( "    six inputs, their actions from none to all 64: %zu bytes\n", bytes.size() );
 		// 8 of header (the newest tick, the sequence, the acknowledgements a byte each behind it, the
 		// count), 13 an input, and 0 + 1 + 2 + 6 + 8 + 1 bytes of actions; 2 of slot keys and 1 of how
-		// far back the player saw in the first (the later ones say only what changed).
-		CHECK( bytes.size() == 1 + 8 + 6 * 13 + 18 + 2 + 1 );
+		// far back the player saw in the first (the later ones say only what changed); the wheel and the
+		// mouse, 5 bytes, in the first (all of it is written) and where they change (the fourth, the fifth).
+		CHECK( bytes.size() == 1 + 8 + 6 * 13 + 18 + 2 + 1 + 3 * 5 );
 		// No state yet, and an acknowledgement past the newest input (a client just welcomed).
 		MsgInput none;
 		none.newestTick = 5;

@@ -906,6 +906,13 @@ private:
 	void PushEnd( const MotionEnd& end, Character& c, b3Vec3 change );
 	// The end an entity is (a live player, a dynamic body that is not a ragdoll); None otherwise.
 	MotionEnd EndOf( flecs::entity self, const Transform& t, flecs::entity who ) const;
+	// The body a freeze acts on: a prop's or an item's lying about (not a player's, a ragdoll's,
+	// the level's); false when `who` is none. A frozen one is static, its shapes still a body's.
+	bool FreezableBody( flecs::entity who, b3BodyId& body ) const;
+	bool IsFrozen( b3BodyId body ) const;
+	// What is first along a line from the player (its look, or level along its facing), out to
+	// `range`, if it is of the kinds `holds` names (kProbeHolds bits): its NetId, or 0.
+	uint32_t PickAlong( flecs::entity e, const Transform& t, const PlayerInput& in, float range, bool facing, uint8_t holds );
 	// An impulse on `target` along `direction`, after taking away what it replaces.
 	void ImpulseEnd( const MotionEffect& effect, float strength, const MotionEnd& target, Character& c, b3Vec3 direction );
 	// A find of a motion step that starts now: what its shape overlaps, and what happens to each.

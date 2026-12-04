@@ -1,0 +1,423 @@
+rule motion line 41 head 0
+  name: text "Grab"
+  trigger: text "use"
+  use: text "held"
+  takes: texts
+    - "wheel"
+  entities: texts
+    - "physgun.grabbed"
+    - "physgun.looked"
+    - "physgun.frozen.1"
+    - "physgun.frozen.2"
+    - "physgun.frozen.3"
+    - "physgun.frozen.4"
+    - "physgun.frozen.5"
+    - "physgun.frozen.6"
+    - "physgun.frozen.7"
+    - "physgun.frozen.8"
+    - "physgun.frozen.9"
+    - "physgun.frozen.10"
+    - "physgun.frozen.11"
+    - "physgun.frozen.12"
+    - "physgun.frozen.13"
+    - "physgun.frozen.14"
+    - "physgun.frozen.15"
+    - "physgun.frozen.16"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "pick"
+              kind: text "pick"
+              text: text "@physgun.grabbed 40 look bodies"
+              guard: text ""
+              line: int 44
+          - dict
+              verb: text "unfreeze"
+              kind: text "unfreeze"
+              text: text "@physgun.grabbed"
+              guard: text ""
+              line: int 45
+          - dict
+              verb: text "setdrop"
+              kind: text "setdrop"
+              text: text "physgun.frozen @physgun.grabbed"
+              guard: text ""
+              line: int 46
+          - dict
+              verb: text "emit"
+              kind: text "emit"
+              text: text "physgun.grabbed_one"
+              guard: text ""
+              line: int 47
+          - dict
+              verb: text "steer"
+              kind: text "part"
+              part: dict
+                class: text "CbForce"
+                properties: dict
+                  kind: int 2
+                  target: int 2
+                  target_field: text "physgun.grabbed"
+                  toward: text "look (((physgun.distance > 0) * physgun.distance + (physgun.distance <= 0) * 5))"
+                  speed: float 30
+                  strength: float 150
+              guard: text ""
+              line: int 50
+          - dict
+              verb: text "spin"
+              kind: text "spin"
+              text: text "@physgun.grabbed 360"
+              guard: text ""
+              line: int 51
+          - dict
+              kind: text "every"
+              verb: text "every"
+              seconds: float 0
+              line: int 48
+              guard: text ""
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.distance = ((((physgun.distance > 0) * physgun.distance + (physgun.distance <= 0) * 5) + wheel * 0.5) + (1.5 - (((physgun.distance > 0) * physgun.distance + (physgun.distance <= 0) * 5) + wheel * 0.5)) * ((((physgun.distance > 0) * physgun.distance + (physgun.distance <= 0) * 5) + wheel * 0.5) < 1.5) + (40 - (((physgun.distance > 0) * physgun.distance + (physgun.distance <= 0) * 5) + wheel * 0.5)) * ((((physgun.distance > 0) * physgun.distance + (physgun.distance <= 0) * 5) + wheel * 0.5) > 40))"
+              guard: text ""
+              line: int 49
+    - dict
+        statements: list
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.grabbed = 0"
+              guard: text ""
+              line: int 53
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.distance = 0"
+              guard: text ""
+              line: int 54
+        line: int 52
+        atend: bool true
+rule motion line 58 head 0
+  name: text "Rotate"
+  trigger: text "while"
+  expression: text "held.rotate and motion.Grab"
+  takes: texts
+    - "pointer"
+  entities: texts
+    - "physgun.grabbed"
+    - "physgun.looked"
+    - "physgun.frozen.1"
+    - "physgun.frozen.2"
+    - "physgun.frozen.3"
+    - "physgun.frozen.4"
+    - "physgun.frozen.5"
+    - "physgun.frozen.6"
+    - "physgun.frozen.7"
+    - "physgun.frozen.8"
+    - "physgun.frozen.9"
+    - "physgun.frozen.10"
+    - "physgun.frozen.11"
+    - "physgun.frozen.12"
+    - "physgun.frozen.13"
+    - "physgun.frozen.14"
+    - "physgun.frozen.15"
+    - "physgun.frozen.16"
+  steps: list
+    - dict
+        statements: list
+rule motion line 62 head 0
+  name: text "Freeze"
+  trigger: text "press"
+  action: text "use2"
+  conditions: texts
+    - "motion.Grab"
+  entities: texts
+    - "physgun.grabbed"
+    - "physgun.looked"
+    - "physgun.frozen.1"
+    - "physgun.frozen.2"
+    - "physgun.frozen.3"
+    - "physgun.frozen.4"
+    - "physgun.frozen.5"
+    - "physgun.frozen.6"
+    - "physgun.frozen.7"
+    - "physgun.frozen.8"
+    - "physgun.frozen.9"
+    - "physgun.frozen.10"
+    - "physgun.frozen.11"
+    - "physgun.frozen.12"
+    - "physgun.frozen.13"
+    - "physgun.frozen.14"
+    - "physgun.frozen.15"
+    - "physgun.frozen.16"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "freeze"
+              kind: text "freeze"
+              text: text "@physgun.grabbed"
+              guard: text ""
+              line: int 64
+          - dict
+              verb: text "setkeep"
+              kind: text "setkeep"
+              text: text "physgun.frozen @physgun.grabbed"
+              guard: text ""
+              line: int 65
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.grabbed = 0"
+              guard: text ""
+              line: int 66
+          - dict
+              verb: text "emit"
+              kind: text "emit"
+              text: text "physgun.froze"
+              guard: text ""
+              line: int 67
+rule motion line 70 head 0
+  name: text "Unfreeze"
+  trigger: text "press"
+  action: text "unpin"
+  conditions: texts
+    - "physgun.last_unpin <= 0"
+  entities: texts
+    - "physgun.grabbed"
+    - "physgun.looked"
+    - "physgun.frozen.1"
+    - "physgun.frozen.2"
+    - "physgun.frozen.3"
+    - "physgun.frozen.4"
+    - "physgun.frozen.5"
+    - "physgun.frozen.6"
+    - "physgun.frozen.7"
+    - "physgun.frozen.8"
+    - "physgun.frozen.9"
+    - "physgun.frozen.10"
+    - "physgun.frozen.11"
+    - "physgun.frozen.12"
+    - "physgun.frozen.13"
+    - "physgun.frozen.14"
+    - "physgun.frozen.15"
+    - "physgun.frozen.16"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.last_unpin = 0.3"
+              guard: text ""
+              line: int 72
+          - dict
+              verb: text "pick"
+              kind: text "pick"
+              text: text "@physgun.looked 40 look bodies"
+              guard: text ""
+              line: int 73
+          - dict
+              verb: text "unfreeze"
+              kind: text "unfreeze"
+              text: text "@physgun.looked"
+              guard: text ""
+              line: int 74
+          - dict
+              verb: text "setdrop"
+              kind: text "setdrop"
+              text: text "physgun.frozen @physgun.looked"
+              guard: text ""
+              line: int 75
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.looked = 0"
+              guard: text ""
+              line: int 76
+          - dict
+              verb: text "emit"
+              kind: text "emit"
+              text: text "physgun.unfroze"
+              guard: text ""
+              line: int 77
+rule motion line 80 head 0
+  name: text "UnfreezeAll"
+  trigger: text "press"
+  action: text "unpin"
+  conditions: texts
+    - "physgun.last_unpin > 0"
+  entities: texts
+    - "physgun.grabbed"
+    - "physgun.looked"
+    - "physgun.frozen.1"
+    - "physgun.frozen.2"
+    - "physgun.frozen.3"
+    - "physgun.frozen.4"
+    - "physgun.frozen.5"
+    - "physgun.frozen.6"
+    - "physgun.frozen.7"
+    - "physgun.frozen.8"
+    - "physgun.frozen.9"
+    - "physgun.frozen.10"
+    - "physgun.frozen.11"
+    - "physgun.frozen.12"
+    - "physgun.frozen.13"
+    - "physgun.frozen.14"
+    - "physgun.frozen.15"
+    - "physgun.frozen.16"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.last_unpin = 0"
+              guard: text ""
+              line: int 82
+          - dict
+              verb: text "unfreeze"
+              kind: text "unfreeze"
+              text: text "@*physgun.frozen"
+              guard: text ""
+              line: int 83
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.frozen.1 = 0"
+              guard: text ""
+              line: int 84
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.frozen.2 = 0"
+              guard: text ""
+              line: int 84
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.frozen.3 = 0"
+              guard: text ""
+              line: int 84
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.frozen.4 = 0"
+              guard: text ""
+              line: int 84
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.frozen.5 = 0"
+              guard: text ""
+              line: int 84
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.frozen.6 = 0"
+              guard: text ""
+              line: int 84
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.frozen.7 = 0"
+              guard: text ""
+              line: int 84
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.frozen.8 = 0"
+              guard: text ""
+              line: int 84
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.frozen.9 = 0"
+              guard: text ""
+              line: int 84
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.frozen.10 = 0"
+              guard: text ""
+              line: int 84
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.frozen.11 = 0"
+              guard: text ""
+              line: int 84
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.frozen.12 = 0"
+              guard: text ""
+              line: int 84
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.frozen.13 = 0"
+              guard: text ""
+              line: int 84
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.frozen.14 = 0"
+              guard: text ""
+              line: int 84
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.frozen.15 = 0"
+              guard: text ""
+              line: int 84
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "physgun.frozen.16 = 0"
+              guard: text ""
+              line: int 84
+          - dict
+              verb: text "emit"
+              kind: text "emit"
+              text: text "physgun.unfroze"
+              guard: text ""
+              line: int 85
+rule CbReaction line 88 head 88
+  when: int 0
+  event: text "physgun.grabbed_one"
+  subject: text "^^"
+  place: int 4
+  place_node: text "Muzzle"
+  sound: text "res://assets/sfx/prop_spawn.wav"
+  volume_db: float -12
+  pitch_scale: float 1.8
+  max_distance: float 25
+rule CbReaction line 89 head 89
+  when: int 0
+  event: text "physgun.froze"
+  subject: text "^^"
+  place: int 4
+  place_node: text "Muzzle"
+  sound: text "res://assets/sfx/land.wav"
+  volume_db: float -8
+  pitch_scale: float 2
+  max_distance: float 30
+rule CbReaction line 90 head 90
+  when: int 0
+  event: text "physgun.unfroze"
+  subject: text "^^"
+  place: int 4
+  place_node: text "Muzzle"
+  sound: text "res://assets/sfx/jump.wav"
+  volume_db: float -10
+  pitch_scale: float 1.5
+  max_distance: float 30
+rule CbReaction line 92 head 91
+  when: int 1
+  conditions: texts
+    - "motion.Grab"
+  target: text "Model/Tip"
+  property: text "visible"
+  value: bool true

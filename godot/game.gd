@@ -208,14 +208,25 @@ func _parse_args() -> Dictionary:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		yaw -= event.relative.x * MOUSE_SENSITIVITY * menu.sensitivity
-		pitch = clamp(pitch - event.relative.y * MOUSE_SENSITIVITY * menu.sensitivity, -MAX_PITCH, MAX_PITCH)
+		var turn: Vector2 = event.relative * MOUSE_SENSITIVITY * menu.sensitivity
+		if client.takes_pointer():
+			# An ability of yours captures the mouse (a physics gun's turn): the camera holds still.
+			client.add_pointer(Vector2(turn.x, -turn.y))
+		else:
+			yaw -= turn.x
+			pitch = clamp(pitch - turn.y, -MAX_PITCH, MAX_PITCH)
 	elif event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_WHEEL_UP:
-				distance = max(distance - 0.5, 2.0)
+				if client.takes_wheel():
+					client.add_wheel(1) # (an ability of yours captures the wheel: a physics gun's reach)
+				else:
+					distance = max(distance - 0.5, 2.0)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				distance = min(distance + 0.5, 20.0)
+				if client.takes_wheel():
+					client.add_wheel(-1)
+				else:
+					distance = min(distance + 0.5, 20.0)
 			MOUSE_BUTTON_LEFT:
 				if _joined and not menu.is_open() and not client.wants_cursor():
 					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

@@ -2603,6 +2603,9 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 				values.builtins[AnimExpr::Backward] = before.legsBackward != 0 ? 1.0f : 0.0f;
 				values.builtins[AnimExpr::MoveForward] = before.moveForward;
 				values.builtins[AnimExpr::MoveRight] = before.moveRight;
+				values.builtins[AnimExpr::MouseX] = float( in.pointerX ) * ( 360.0f / 65536.0f );
+				values.builtins[AnimExpr::MouseY] = float( in.pointerY ) * ( 360.0f / 65536.0f );
+				values.builtins[AnimExpr::Wheel] = float( in.wheel );
 				values.state = &before;
 				values.board = &boardBefore.values;
 				values.input = &in;
@@ -5529,11 +5532,65 @@ uint8_t Simulation::HoldKind( const RayHit& hit ) const
 		return kProbeHoldsBodies;
 	}
 	if ( a.is_valid() && a.has<PhysicsBody>() && a.has<StaticGeometry>() == false &&
-		 b3Body_GetType( BodyOf( a.get<PhysicsBody>() ) ) == b3_dynamicBody )
+		 ( b3Body_GetType( BodyOf( a.get<PhysicsBody>() ) ) == b3_dynamicBody || IsFrozen( BodyOf( a.get<PhysicsBody>() ) ) ) )
 	{
 		return kProbeHoldsBodies;
 	}
 	return kProbeHoldsLevel;
+}
+
+bool Simulation::IsFrozen( b3BodyId body ) const
+{
+	// (Made static by a freeze: its shapes are still a body's, not the level's.)
+	if ( b3Body_IsValid( body ) == false || b3Body_GetType( body ) != b3_staticBody )
+	{
+		return false;
+	}
+	b3ShapeId shapes[1];
+	return b3Body_GetShapes( body, shapes, 1 ) == 1 && ( b3Shape_GetFilter( shapes[0] ).categoryBits & CatStatic ) == 0;
+}
+
+bool Simulation::FreezableBody( flecs::entity who, b3BodyId& body ) const
+{
+	const PhysicsBody* pb = who.is_valid() && who.has<Character>() == false && who.has<RagdollBodies>() == false && who.has<StaticGeometry>() == false
+								? who.try_get<PhysicsBody>()
+								: nullptr;
+	if ( pb == nullptr )
+	{
+		return false;
+	}
+	body = BodyOf( *pb );
+	return b3Body_IsValid( body ) && ( b3Body_GetType( body ) == b3_dynamicBody || IsFrozen( body ) );
+}
+
+uint32_t Simulation::PickAlong( flecs::entity e, const Transform& t, const PlayerInput& in, float range, bool facing, uint8_t holds )
+{
+	// As a line a motion throws at once (AttachHold): along the camera's look from where it passes the
+	// player, then from the player to what that met, so something in between is first.
+	const uint32_t self = e.get<NetId>().value;
+	const Character* body = facing ? e.try_get<Character>() : nullptr;
+	const float yaw = body != nullptr ? body->facingYaw : detmath::YawToRadians( in.cameraYaw );
+	const b3CosSin pitch = body != nullptr ? detmath::CosSin( 0.0f ) : detmath::CosSin( float( in.cameraPitch ) * ( detmath::kTwoPi / 65536.0f ) );
+	const b3Vec3 forward = detmath::YawForward( yaw );
+	const b3Vec3 look = { forward.x * pitch.cosine, pitch.sine, forward.z * pitch.cosine };
+	const b3Vec3 from = ViewPivot( e, t.position );
+	b3Vec3 view = from;
+	if ( ViewMode( in.view ) == ViewMode::ShoulderRight || ViewMode( in.view ) == ViewMode::ShoulderLeft )
+	{
+		view = b3MulAdd( view, ViewMode( in.view ) == ViewMode::ShoulderRight ? kShoulderOffset : -kShoulderOffset, detmath::YawRight( yaw ) );
+	}
+	RayHit seen;
+	if ( CastRay( view, b3MulSV( range, look ), self, seen ) == false )
+	{
+		return 0;
+	}
+	RayHit hit = seen;
+	RayHit nearer;
+	if ( CastRay( from, b3MulSV( 1.02f, b3Sub( seen.point, from ) ), self, nearer ) )
+	{
+		hit = nearer;
+	}
+	return ( HoldKind( hit ) & holds ) != 0 ? hit.netId : 0u;
 }
 
 void Simulation::HoldOn( MotionHold& hold, const RayHit& hit ) const
@@ -6337,6 +6394,20 @@ void Simulation::ActOnFound( flecs::entity e, Character& c, const Transform& t, 
 	const uint16_t bits = ReadTarget( m, find, target, place, values, kept );
 	for ( const MotionEffect& effect : find.effects )
 	{
+		if ( ( effect.kind == MotionEffect::Kind::Freeze || effect.kind == MotionEffect::Kind::Unfreeze ) && OnlyHolds( bits, effect.only ) )
+		{
+			// What it found made still, or let go.
+			b3BodyId body;
+			if ( FreezableBody( FindEntity( target.netId ), body ) )
+			{
+				PhysicsEvent freeze;
+				freeze.type = PhysicsEventType::Freeze;
+				freeze.netId = target.netId;
+				freeze.mode = effect.kind == MotionEffect::Kind::Freeze ? 1 : 0;
+				m_physicsQueue.push_back( std::move( freeze ) );
+			}
+			continue;
+		}
 		if ( effect.kind != MotionEffect::Kind::Impulse || OnlyHolds( bits, effect.only ) == false )
 		{
 			continue; // (a grab's forces: every tick, RunGrab)
@@ -7195,9 +7266,23 @@ void Simulation::ApplyPlayerPushes()
 }
 
 void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transform& t, const PlayerInput& in, const MotionState& state,
-									 const Blackboard& board, const std::vector<MotionActive>& active, const AnimGraphInputs& playerValues )
+									 const Blackboard& boardIn, const std::vector<MotionActive>& active, const AnimGraphInputs& playerValues )
 {
 	const float dt = m_config.TimeStep();
+	// (What a pick or a keep changes, the lines after it read.)
+	Blackboard board = boardIn;
+	board.values.resize( m_config.fields );
+	auto setField = [&]( uint16_t slot, uint32_t value ) {
+		if ( slot >= board.values.size() )
+		{
+			return;
+		}
+		board.values[slot] = int32_t( value );
+		Blackboard now = GetBoard( e );
+		now.values.resize( m_config.fields );
+		now.values[slot] = int32_t( value );
+		SetBoard( e, now );
+	};
 	if ( const MotionGrab* grab = e.try_get<MotionGrab>(); grab != nullptr && grab->count != 0 )
 	{
 		bool still = false;
@@ -7273,6 +7358,84 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 			{
 				continue;
 			}
+			// A pick, a freeze, a keep: once, when the step starts, in the order of the lines.
+			if ( effect.kind == MotionEffect::Kind::Pick || effect.kind == MotionEffect::Kind::Freeze || effect.kind == MotionEffect::Kind::Unfreeze ||
+				 effect.kind == MotionEffect::Kind::Keep || effect.kind == MotionEffect::Kind::Drop )
+			{
+				if ( startsNow == false )
+				{
+					continue;
+				}
+				if ( effect.kind == MotionEffect::Kind::Pick )
+				{
+					if ( effect.target.known )
+					{
+						setField( effect.target.slot, PickAlong( e, t, in, effect.speed, effect.frame == MotionFrame::Facing, effect.holds ) );
+					}
+					continue;
+				}
+				// The entities it is about: a field's, what the line holds, a set's.
+				std::vector<uint32_t> ids;
+				if ( effect.target.kind == MotionTarget::Kind::Field && effect.target.known && effect.target.slot < board.values.size() )
+				{
+					ids.push_back( uint32_t( board.values[effect.target.slot] ) );
+				}
+				else if ( effect.target.kind == MotionTarget::Kind::Hit && holds )
+				{
+					ids.push_back( hold.anchor );
+				}
+				else if ( effect.target.kind == MotionTarget::Kind::Set && effect.target.known && effect.target.slot < m.sets.size() )
+				{
+					for ( uint16_t field : m.sets[effect.target.slot] )
+					{
+						ids.push_back( field < board.values.size() ? uint32_t( board.values[field] ) : 0u );
+					}
+				}
+				for ( uint32_t id : ids )
+				{
+					if ( id == 0 )
+					{
+						continue;
+					}
+					if ( effect.kind == MotionEffect::Kind::Keep || effect.kind == MotionEffect::Kind::Drop )
+					{
+						if ( effect.set < 0 || size_t( effect.set ) >= m.sets.size() )
+						{
+							continue;
+						}
+						const std::vector<uint16_t>& fields = m.sets[size_t( effect.set )];
+						bool has = false;
+						for ( uint16_t field : fields )
+						{
+							const bool it = field < board.values.size() && uint32_t( board.values[field] ) == id;
+							has = has || it;
+							if ( it && effect.kind == MotionEffect::Kind::Drop )
+							{
+								setField( field, 0 );
+							}
+						}
+						for ( uint16_t field : fields )
+						{
+							if ( effect.kind == MotionEffect::Kind::Keep && has == false && field < board.values.size() && board.values[field] == 0 )
+							{
+								setField( field, id );
+								has = true;
+							}
+						}
+						continue;
+					}
+					b3BodyId body;
+					if ( FreezableBody( FindEntity( id ), body ) )
+					{
+						PhysicsEvent freeze;
+						freeze.type = PhysicsEventType::Freeze;
+						freeze.netId = id;
+						freeze.mode = effect.kind == MotionEffect::Kind::Freeze ? 1 : 0;
+						m_physicsQueue.push_back( std::move( freeze ) );
+					}
+				}
+				continue;
+			}
 			// A force that lasts some seconds from when its step starts: then no more.
 			if ( effect.kind == MotionEffect::Kind::Force && effect.seconds > 0.0f &&
 				 m_globals.tick - std::min( m_globals.tick, MotionStepStart( slot ) ) >= uint32_t( effect.seconds * float( m_config.tickRate ) + 0.5f ) )
@@ -7330,6 +7493,27 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 			}
 			direction = MotionTurn( effect, direction );
 
+			if ( effect.kind == MotionEffect::Kind::Spin )
+			{
+				// Turned by the player's mouse this tick (while a motion takes it), at up to its speed;
+				// no mouse: not at all.
+				if ( target.kind != MotionEnd::Kind::Body )
+				{
+					continue;
+				}
+				const float tau = detmath::kTwoPi / 65536.0f;
+				const b3Vec3 right = detmath::YawRight( detmath::YawToRadians( in.cameraYaw ) );
+				b3Vec3 spin = b3Add( b3Vec3{ 0.0f, float( in.pointerX ) * tau / dt, 0.0f }, b3MulSV( -float( in.pointerY ) * tau / dt, right ) );
+				const float most = effect.speed * ( detmath::kTwoPi / 360.0f );
+				const float fast = b3Length( spin );
+				spin = fast > most && fast > 0.0f ? b3MulSV( most / fast, spin ) : spin;
+				PhysicsEvent turn;
+				turn.type = PhysicsEventType::Spin;
+				turn.netId = target.entity.get<NetId>().value;
+				turn.vector = { spin.x, spin.y, spin.z };
+				m_physicsQueue.push_back( std::move( turn ) );
+				continue;
+			}
 			if ( effect.kind == MotionEffect::Kind::Follow )
 			{
 				// Carried along its path: this tick's stretch of it, turned as the player faces, as
@@ -7547,7 +7731,15 @@ MotionClock Simulation::EntityMotionClock( uint32_t netId ) const
 	flecs::entity e = FindEntity( netId );
 	if ( e.is_valid() && m_motions && HasMotionState( e ) && m_globals.tick > 0 && ( StandsIn( e ) == false || e.has<PuppetState>() == false ) )
 	{
-		MotionClockAt( *m_motions, GetMotionState( e ), m_globals.tick - 1, m_config.tickRate, out );
+		const MotionState state = GetMotionState( e );
+		MotionClockAt( *m_motions, state, m_globals.tick - 1, m_config.tickRate, out );
+		std::vector<uint16_t> on;
+		MotionsOnAt( state, m_globals.tick - 1, on );
+		for ( uint16_t index : on )
+		{
+			out.takesPointer = out.takesPointer || ( index < m_motions->list.size() && m_motions->list[index].takesPointer );
+			out.takesWheel = out.takesWheel || ( index < m_motions->list.size() && m_motions->list[index].takesWheel );
+		}
 	}
 	return out;
 }

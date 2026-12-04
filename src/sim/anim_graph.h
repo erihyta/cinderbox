@@ -143,6 +143,11 @@ struct AnimExpr
 		// A motion's: its line holds something (a sheet's "if target" after "let target = first ...": its
 		// else is "not holding"). Elsewhere 0.
 		Holding,
+		// A motion's: the player's mouse this tick, in degrees (right, up), and the wheel's notches,
+		// while one of its motions takes them (PlayerInput::pointerX, wheel). Elsewhere 0.
+		MouseX,
+		MouseY,
+		Wheel,
 		BuiltinCount,
 	};
 	struct Step

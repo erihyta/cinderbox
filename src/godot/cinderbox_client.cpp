@@ -39,6 +39,10 @@ void CinderboxClient::_bind_methods()
 	ClassDB::bind_method( D_METHOD( "want_typing", "who", "typing" ), &CinderboxClient::want_typing );
 	ClassDB::bind_method( D_METHOD( "is_typing" ), &CinderboxClient::is_typing );
 	ClassDB::bind_method( D_METHOD( "wants_cursor" ), &CinderboxClient::wants_cursor );
+	ClassDB::bind_method( D_METHOD( "takes_pointer" ), &CinderboxClient::takes_pointer );
+	ClassDB::bind_method( D_METHOD( "takes_wheel" ), &CinderboxClient::takes_wheel );
+	ClassDB::bind_method( D_METHOD( "add_pointer", "radians" ), &CinderboxClient::add_pointer );
+	ClassDB::bind_method( D_METHOD( "add_wheel", "notches" ), &CinderboxClient::add_wheel );
 	ClassDB::bind_method( D_METHOD( "get_slot_count", "player" ), &CinderboxClient::get_slot_count );
 	ClassDB::bind_method( D_METHOD( "get_rows", "list" ), &CinderboxClient::get_rows );
 	ClassDB::bind_method( D_METHOD( "get_selected_slot", "player" ), &CinderboxClient::get_selected_slot );
@@ -367,6 +371,28 @@ void CinderboxClient::TakeTexts()
 	}
 }
 
+bool CinderboxClient::takes_pointer() const
+{
+	return m_frame.localClock.takesPointer;
+}
+
+bool CinderboxClient::takes_wheel() const
+{
+	return m_frame.localClock.takesWheel;
+}
+
+void CinderboxClient::add_pointer( const Vector2& radians )
+{
+	const double units = 65536.0 / ( 2.0 * detmath::kPi );
+	m_pointerX = std::clamp( m_pointerX + double( radians.x ) * units, -32767.0, 32767.0 );
+	m_pointerY = std::clamp( m_pointerY + double( radians.y ) * units, -32767.0, 32767.0 );
+}
+
+void CinderboxClient::add_wheel( int64_t notches )
+{
+	m_wheel = int( std::clamp<int64_t>( m_wheel + notches, -127, 127 ) );
+}
+
 bool CinderboxClient::wants_cursor() const
 {
 	// (A screen that was freed without saying so no longer asks.)
@@ -556,6 +582,13 @@ void CinderboxClient::set_input( const Vector2& move, double camera_yaw, double 
 	in.intentA = m_intent[1];
 	in.intentB = m_intent[2];
 	in.intentSeq = m_intentSeq;
+	// What the mouse and the wheel did since the last input, while an ability takes them.
+	in.pointerX = int16_t( std::lround( m_pointerX ) );
+	in.pointerY = int16_t( std::lround( m_pointerY ) );
+	in.wheel = int8_t( m_wheel );
+	m_pointerX -= double( in.pointerX );
+	m_pointerY -= double( in.pointerY );
+	m_wheel = 0;
 	m_source->SetInput( in );
 
 	// Presses are announced here, before the server has seen them, so feedback does not wait.

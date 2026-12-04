@@ -342,7 +342,9 @@ std::string BakeSheetPart( const Dict& part, const std::string& kind, const Scen
 			why = "toward owner, hit or look D";
 			return std::string();
 		}
-		lines += "toward\t" + Replace( toward, " ", "\t" ) + "\n";
+		// (look D: D a number, or an expression of several words kept one word.)
+		const size_t space = toward.find( ' ' );
+		lines += "toward\t" + ( space == std::string::npos ? toward : toward.substr( 0, space ) + "\t" + Strip( toward.substr( space + 1 ) ) ) + "\n";
 	}
 	const std::string marks = Strip( props.Get( "marks", "" ).AsString() );
 	if ( marks.empty() == false )
@@ -736,6 +738,21 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 		}
 		text += "\n";
 	}
+	if ( p.Has( "takes" ) )
+	{
+		// What it takes of the player's input while it is on: the mouse, the wheel.
+		text += "takes";
+		const Strings takes = p.Get( "takes", Strings() ).AsStrings(); // (a copy: the value is a temporary)
+		for ( const std::string& one : takes )
+		{
+			if ( one != "pointer" && one != "wheel" )
+			{
+				return fail( "takes pointer|wheel" );
+			}
+			text += "\t" + one;
+		}
+		text += "\n";
+	}
 
 	const List steps = p.Get( "steps", List() ).AsList();
 	// With a cast, what the first step does to bodies waits for it to take hold: so it goes under it.
@@ -825,6 +842,15 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 			else if ( what == "end" )
 			{
 				text += "end\n";
+			}
+			else if ( what == "pick" || what == "freeze" || what == "unfreeze" || what == "setkeep" || what == "setdrop" || what == "spin" )
+			{
+				const std::string rest = Strip( statement.Get( "text", "" ).AsString() );
+				if ( Plain( rest ) == false || rest.empty() )
+				{
+					return fail( line + what + ": no tab or # in it" );
+				}
+				text += what + "\t" + Replace( rest, " ", "\t" ) + "\n";
 			}
 			else if ( what == "start" || what == "stop" )
 			{
@@ -1022,6 +1048,11 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 							return fail( at + "emit names one event" );
 						}
 						text += "emit\t" + event + "\n";
+						continue;
+					}
+					if ( each.Get( "kind", "" ).AsString() == "freeze" || each.Get( "kind", "" ).AsString() == "unfreeze" )
+					{
+						text += each.Get( "kind", "" ).AsString() + "\tfound\n";
 						continue;
 					}
 					if ( each.Get( "kind", "" ).AsString() == "keep" || each.Get( "kind", "" ).AsString() == "drop" )

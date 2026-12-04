@@ -20,10 +20,11 @@ a server mod (C++) ──> damage, score, rounds, shops, who wins: the server's 
 **Built**: every sheet is version 2 (`cbsheet 2`), read wherever a sheet is (the server, the game,
 the editor, the cook, `cb_sheet`) into the rules the simulation and the game run
 (`src/sheet/sheet_v2.cpp`); a sheet of version 1 (the spelling before step 6c) or of none is not read,
-and says so. **Not yet** (a mistake that says so): an entity field filled by a query (`grabbed = first
-…`, the physics gun's, M313), a `let` in a `runs while` ability, an entity field or a set of an item's
-own `state`, a beam to an event's named point, an event's fields beyond its places, a region drawn in
-the scene as a `let`'s shape.
+and says so. **Not yet** (a mistake that says so): a `let` in a `runs while` ability, an entity field
+or a set of an item's own `state`, a field from a query along a sphere (`grabbed = first …` takes a
+line), a beam to an event's named point, an event's fields beyond its places, a region drawn in the
+scene as a `let`'s shape, `min` and `max` in an expression (a `define` does it: the physics gun's
+`clamp`).
 
 See also: [motions.md](motions.md) (what motions are, what conditions read, the baked file),
 [looks.md](looks.md#rules-sheets) (the editor's side: Godot's script editor).
@@ -255,6 +256,7 @@ ability NAME
     charges N [, refill when grounded | refill after T]
     lasts T
     ends when C
+    captures mouse, wheel                         # while it is on (the physics gun's)
     do | every tick | on start | on end | every T  # its lines
 ```
 
@@ -269,6 +271,7 @@ ability NAME
 | `charges N, refill when grounded` | uses | `uses N refill ground` |
 | `lasts T` | it ends T after it starts | the same |
 | `ends when C` | it ends the tick C holds | `until C` |
+| `captures mouse`, `captures wheel` | while it is on, the player's mouse turns no camera (the wheel zooms nothing): what they do goes in the input, read as `mouse.x`, `mouse.y` (degrees this tick, right and up) and `wheel` (notches this tick, up positive); 0 otherwise | none |
 
 Conditions read the world **as the tick found it**: fields, abilities, positions, before anyone's
 abilities this tick change them. So `starts when fly pressed and not flight.on` and `starts when fly
@@ -364,6 +367,10 @@ Every line says whom it acts on.
 | `link with hook, reel V [, alone]` | a rope to what the line holds | `link reel V alone` |
 | `give WHO status S for T` | a timed status | `apply S for T on WHO` |
 | `release SET`, `X = none`, `remove item` | a set emptied; one made none; the item takes itself away | `remove self` |
+| `X = first WHAT along aim\|facing, within D` | what is first along a line from the player (`player`, `body`, `entity`), kept in the field `X` (`body?`); none when nothing is. At once, in the order of its lines: the lines after it read it | none |
+| `SET += X`, `SET -= X` | the field `X`'s entity kept in the set (while it has room), or taken out (`X` what a for each found: as before) | none |
+| `freeze WHO`, `unfreeze WHO` | a body made still where it is (static: nothing moves it, not even gravity), on every machine on the same tick; or let go again, at rest. WHO: a field's body, a set's, or what a for each found (not a player, not a ragdoll) | none |
+| `turn WHO by mouse[, max V]` | the body's turning brought to the player's mouse while an ability `captures mouse` (yaw about up, pitch about the look's right), at up to V (`°/s`, 720 unless said); no mouse: no turning at all, so it keeps the way it faces | none |
 | `follow PATH over T` | carried along a `Path3D` of the scene | the same |
 
 ## `reactions`
@@ -606,23 +613,48 @@ ability Throw
 Throw takes what Hold holds, and Hold does not take it back (the review's bug); the brawl mod's C++
 hears `tk.struck` and hurts, as today.
 
-One and a set side by side, as the physics gun (M313) will keep them:
+One and a set side by side, as the physics gun keeps them (`server_mods/physgun/client/prefabs/physgun.cbsheet`, abridged):
 
 ```
-state
-    grabbed  body?                          # what it holds: one, or none
 state of owner
-    frozen   bodies, max 16                 # what its player froze: kept when the gun is dropped
+    grabbed     body?                       # what it holds: one, or none
+    distance    float                       # how far out (0: not holding)
+    frozen      bodies, max 16              # what its player froze: kept when the gun is dropped
+
+define clamp(v, lo, hi) = v + (lo - v) * (v < lo) + (hi - v) * (v > hi)
+define held_at = (distance > 0) * distance + (distance <= 0) * grab_distance
+define anchor = point held_at along aim, stopped by level
 
 ability Grab
     runs while use held
+    captures wheel
     on start
         grabbed = first body along aim, within reach
+        unfreeze grabbed
+        frozen -= grabbed
     every tick
-        steer grabbed toward goal, speed follow_speed, accel follow_accel   # nothing when none
+        distance = clamp(held_at + wheel * notch, near, far)                # notches: no rate
+        steer grabbed toward anchor, speed follow_speed, accel follow_accel   # nothing when none
+        turn grabbed by mouse, max turn_speed
     on end
         grabbed = none
+        distance = 0 m
+
+ability Rotate                              # E: the mouse turns what is held, the view holds still
+    runs while rotate held and Grab.active
+    captures mouse
+
+ability Freeze
+    starts when pin pressed and Grab.active
+    do
+        freeze grabbed
+        frozen += grabbed
+        grabbed = none
 ```
+
+A `+=` in `every tick` says its rate (`per second`), but one that reads this tick's `wheel` or `mouse`
+is a count of notches or degrees, not a rate. The game sends the mouse and the wheel only while an
+ability of the player's captures them, and then turns no camera with them.
 
 ```
 cbsheet 2
@@ -833,7 +865,8 @@ them after M243). What a sheet names stays a node: `CollisionShape3D` and `Area3
 
 | What | |
 |---|---|
-| An entity field from a query, a `let` in a `runs while` | the physics gun (M313) |
+| A `let` in a `runs while`; a field from a query along a sphere | today a field from a line (`grabbed = first … along aim`) |
+| `min`, `max` in an expression | today a `define` (`clamp`) |
 | `at POINT` for an emit, an effect's place | today a `for each`'s query and a `break` |
 | A `let` in a later step | today a line is thrown when its ability starts |
 | A sheet test that drives the other player, or moves the tester by more than its keys | the other stands; the tester faces ahead |
@@ -946,3 +979,4 @@ Choices made in writing this, any of which can go another way:
 | M286 | declarations in the sheet (`field`, `event`, `action`, `param`), read by the server from the mod's item; an item's numbers and own fields its sheet's (the `CbItem`'s `properties` and `fields` went); units |
 | M309 to M311 | version 2: the spec ([step6c-plan.md](step6c-plan.md)), its reader into the same rules, what it asks of the simulation (a line that holds or misses, sets, `on end`, `start`, `stop … until`) |
 | M312 | every sheet in version 2; version 1 no longer read; this page the language's (version 1's reference is in git history) |
+| M313 | the physics gun: a field from a query, `freeze`, `unfreeze`, `turn … by mouse`, `captures mouse, wheel`, `SET += FIELD` |

@@ -77,7 +77,7 @@ const std::set<std::string>& NameWords()
 		// abilities
 		"starts", "runs", "as", "blocked", "cancels", "cooldown", "group", "charges", "refill", "lasts", "ends", "do", "every", "tick", "start", "stop",
 		"end", "wait", "until", "if", "else", "for", "each", "let", "emit", "push", "force", "steer", "movement", "launch", "throw", "break", "link",
-		"give", "status", "remove", "release", "follow",
+		"give", "status", "remove", "release", "follow", "freeze", "unfreeze", "turn", "captures", "mouse", "wheel",
 		// reactions and huds
 		"at", "beam", "after", "chance", "sound", "effect", "play", "set", "call", "shake", "flash", "predict", "seen", "server", "show", "text", "bind",
 		// small words
@@ -1434,7 +1434,7 @@ int Reader::PartOf( const Node& node ) const
 		}
 		return out;
 	}
-	if ( verb == "steer" || verb == "force" || verb == "movement" || verb == "link" || EndsWith( node.line.code, " per second" ) )
+	if ( verb == "steer" || verb == "force" || verb == "movement" || verb == "link" || verb == "turn" || EndsWith( node.line.code, " per second" ) )
 	{
 		return 1;
 	}
@@ -1553,6 +1553,16 @@ std::string Reader::Defines( const std::string& text, int line, int depth )
 	{
 		return text;
 	}
+	// (An expression of several words put in place keeps its own order: in brackets. "2 * held_at"
+	// with held_at "a + b" is 2 * (a + b), not 2 * a + b.)
+	auto bracketed = []( const std::string& e ) {
+		int words = 0;
+		for ( const Tok& w : Tokens( e ) )
+		{
+			words += w.kind == ' ' ? 0 : 1;
+		}
+		return words > 1 ? "(" + e + ")" : e;
+	};
 	const std::vector<Tok> t = Tokens( text );
 	std::string out;
 	bool changed = false;
@@ -1567,7 +1577,7 @@ std::string Reader::Defines( const std::string& text, int line, int depth )
 		changed = true;
 		if ( d->params.empty() )
 		{
-			out += d->body;
+			out += bracketed( d->body );
 			continue;
 		}
 		// NAME(ARGUMENTS): the arguments up to its closing bracket.
@@ -1608,13 +1618,14 @@ std::string Reader::Defines( const std::string& text, int line, int depth )
 				{
 					if ( parts[0] == d->params[p] )
 					{
-						piece = args[p] + b.text.substr( parts[0].size() );
+						// (An argument read through, b.distance, is a name; one used as a value keeps its order.)
+						piece = parts.size() > 1 ? args[p] + b.text.substr( parts[0].size() ) : bracketed( args[p] );
 					}
 				}
 			}
 			body += piece;
 		}
-		out += body;
+		out += bracketed( body );
 		i = k;
 	}
 	return changed ? Defines( out, line, depth + 1 ) : out;
@@ -1756,6 +1767,17 @@ std::string Reader::NameIn( const std::string& id, const Ctx& ctx, int line )
 	if ( id == "none" )
 	{
 		return "0"; // (a field that holds an entity: none)
+	}
+	if ( id == "mouse.x" || id == "mouse.y" || id == "wheel" )
+	{
+		// The player's mouse this tick (degrees, right and up) and the wheel's notches, while an
+		// ability of its captures them (0 otherwise).
+		return id == "wheel" ? id : id == "mouse.x" ? std::string( "mouse_x" ) : std::string( "mouse_y" );
+	}
+	if ( id == "mouse" )
+	{
+		Fail( line, "mouse alone is no value: mouse.x, mouse.y" );
+		return "0";
 	}
 	if ( SetOf( id ) != nullptr )
 	{
@@ -2104,6 +2126,28 @@ void Reader::Ability( const AbilityRef& a )
 			}
 			continue;
 		}
+		if ( verb == "captures" )
+		{
+			// captures mouse, wheel: while it is on, the mouse turns no camera (the wheel zooms nothing):
+			// mouse.x, mouse.y and wheel read them
+			oneLine();
+			std::string takes;
+			for ( const std::string& one : CommaParts( From( code, w, 1 ) ) )
+			{
+				if ( one != "mouse" && one != "wheel" )
+				{
+					Fail( at, "captures mouse, wheel (either, or both)" );
+					takes.clear();
+					break;
+				}
+				takes += one == "mouse" ? " pointer" : " wheel";
+			}
+			if ( takes.empty() == false )
+			{
+				settings.push_back( "takes" + takes + "\x1f" + Number( at ) );
+			}
+			continue;
+		}
 		if ( verb == "ends" )
 		{
 			oneLine();
@@ -2153,7 +2197,8 @@ void Reader::Ability( const AbilityRef& a )
 			into = &line;
 			continue;
 		}
-		Fail( at, "\"" + verb + "\" is not an ability's line: starts, runs, as, tags, blocked by, cancels, cooldown, charges, lasts, ends when, do, every tick, every T" );
+		Fail( at, "\"" + verb + "\" is not an ability's line: starts, runs, as, tags, blocked by, cancels, cooldown, charges, lasts, ends when, captures, do, every tick, "
+				  "every T" );
 	}
 	if ( trigger.empty() )
 	{
@@ -2873,6 +2918,12 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 	{
 		// SET += QUERY: what it finds kept in the set; SET -= X: what a for each found taken out.
 		const FieldDecl* set = SetOf( w[0].text );
+		if ( w.size() == 3 && EntityFieldOf( w[2].text ) != nullptr )
+		{
+			// SET += FIELD, SET -= FIELD: the field's entity kept in the set (while it has room), or taken out
+			Emit( depth, std::string( w[1].text == "+=" ? "setkeep " : "setdrop " ) + set->whole + " @" + EntityFieldOf( w[2].text )->whole, at );
+			return;
+		}
 		if ( w[1].text == "-=" )
 		{
 			if ( ctx.in != Ctx::In::Find || w.size() != 3 || w[2].text != ctx.loop )
@@ -2913,7 +2964,95 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 	}
 	if ( w.size() >= 3 && w[1].text == "=" && EntityFieldOf( w[0].text ) != nullptr && w[2].text == "first" )
 	{
-		Fail( at, w[0].text + " = first ...: not yet (a let and its if: let X = first ...)" );
+		// FIELD = first WHAT along aim|facing, within D: what is first along the line, kept in the field
+		// (none when nothing is)
+		const FieldDecl* field = EntityFieldOf( w[0].text );
+		const Strings parts = CommaParts( From( code, w, 2 ) );
+		const std::vector<Word> q = WordsOf( parts[0] );
+		const char* usage = "FIELD = first player|body|entity along aim|facing, within D";
+		const std::string what = q.size() == 4 ? q[1].text : std::string();
+		const std::string holds = what == "player" ? "players" : what == "body" ? "bodies" : what == "entity" ? "bodies players" : "";
+		if ( q.size() != 4 || holds.empty() || q[2].text != "along" || ( q[3].text != "aim" && q[3].text != "facing" ) || ctx.in == Ctx::In::Find ||
+			 ctx.in == Ctx::In::Cast )
+		{
+			Fail( at, ctx.in == Ctx::In::Find || ctx.in == Ctx::In::Cast ? std::string( "a field from a query: at an ability's level" ) : std::string( usage ) );
+			return;
+		}
+		std::string range;
+		for ( size_t p = 1; p < parts.size(); ++p )
+		{
+			const std::vector<Word> o = WordsOf( parts[p] );
+			if ( o.size() >= 2 && o[0].text == "within" && Amount( From( parts[p], o, 1 ), Q::Distance, ctx, at, range ) )
+			{
+				continue;
+			}
+			Fail( at, o.size() >= 1 && o[0].text == "sphere" ? std::string( "a field from a query along a sphere: not yet (a line)" ) : "\"" + parts[p] + "\": " + usage );
+			return;
+		}
+		if ( range.empty() )
+		{
+			Fail( at, std::string( usage ) + ": within D, how far its line reaches" );
+			return;
+		}
+		Emit( depth, "pick @" + field->whole + " " + range + " " + ( q[3].text == "aim" ? "look" : "facing" ) + " " + holds, at );
+		return;
+	}
+	if ( w.size() >= 3 && w[1].text == "=" && w[2].text == "first" )
+	{
+		Fail( at, w[0].text + " = first ...: " + w[0].text + " a field that holds one entity (state of owner: " + w[0].text + " body?)" );
+		return;
+	}
+	if ( verb == "freeze" || verb == "unfreeze" || verb == "turn" )
+	{
+		// freeze WHO, unfreeze WHO: a body still where it is (nothing moves it), or let go; turn WHO by
+		// mouse[, max V]: turned by the player's mouse while an ability captures it (no mouse: it keeps
+		// the way it faces). WHO: a field's body, a set's, or (freeze, unfreeze) what a for each found.
+		const Strings parts = CommaParts( code );
+		const std::vector<Word> p = WordsOf( parts[0] );
+		const bool turn = verb == "turn";
+		if ( ( turn && ( p.size() != 4 || p[2].text != "by" || p[3].text != "mouse" ) ) || ( turn == false && ( p.size() != 2 || parts.size() != 1 ) ) )
+		{
+			Fail( at, turn ? "turn WHO by mouse[, max V]" : verb + " WHO" );
+			return;
+		}
+		std::string target;
+		const std::string& who = p[1].text;
+		if ( ctx.in == Ctx::In::Find && who == ctx.loop && turn == false )
+		{
+			target = "found";
+		}
+		else if ( const FieldDecl* set = SetOf( who ) )
+		{
+			target = "@*" + set->whole;
+		}
+		else if ( const FieldDecl* field = EntityFieldOf( who ) )
+		{
+			target = "@" + field->whole;
+		}
+		else
+		{
+			Fail( at, "\"" + who + "\": " + verb + " acts on a field's body, a set's" + ( turn ? std::string() : ", or what a for each found" ) );
+			return;
+		}
+		if ( turn == false )
+		{
+			Emit( depth, verb + " " + target, at );
+			return;
+		}
+		std::string most = "720";
+		for ( size_t k = 1; k < parts.size(); ++k )
+		{
+			const std::vector<Word> o = WordsOf( parts[k] );
+			if ( o.size() < 2 || o[0].text != "max" || Amount( From( parts[k], o, 1 ), Q::Turn, ctx, at, most ) == false )
+			{
+				if ( o.size() < 2 || o[0].text != "max" )
+				{
+					Fail( at, "\"" + parts[k] + "\": turn WHO by mouse, max V (degrees a second)" );
+				}
+				return;
+			}
+		}
+		Emit( depth, "spin " + target + " " + most, at );
 		return;
 	}
 	if ( w.size() >= 3 && ( w[1].text == "=" || w[1].text == "+=" || w[1].text == "-=" ) )
@@ -2931,7 +3070,10 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		{
 			value = Strip( value.substr( 0, value.size() - 11 ) );
 		}
-		if ( ctx.whileAbility && rate && perSecond == false )
+		// (What the mouse or the wheel did this tick is a count, not a rate: wheel notches, degrees.)
+		const std::vector<Word> v = WordsOf( value );
+		const bool input = std::any_of( v.begin(), v.end(), []( const Word& one ) { return one.text == "wheel" || BeginsWith( one.text, "mouse." ); } );
+		if ( ctx.whileAbility && rate && perSecond == false && input == false )
 		{
 			Fail( at, "a runs while ability's += and -= go on every tick: say how much a second (" + code + " per second)" );
 			return;

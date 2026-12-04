@@ -596,7 +596,7 @@ CB_CHECK_COMPONENT( MoveEffects, 16 * kMoveEffects );
 CB_CHECK_COMPONENT( CharacterKind, 4 );
 CB_CHECK_COMPONENT( IdleBody, 4 );
 CB_CHECK_COMPONENT( DrivenProp, 40 );
-CB_CHECK_COMPONENT( ModDriven, 24 );
+CB_CHECK_COMPONENT( ModDriven, 32 );
 CB_CHECK_COMPONENT( MoveValue, 8 );
 CB_CHECK_COMPONENT( MoveValues, 8 * kMoveValues );
 CB_CHECK_COMPONENT( HeldItem, 12 );

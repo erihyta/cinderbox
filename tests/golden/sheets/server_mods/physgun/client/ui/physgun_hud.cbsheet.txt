@@ -1,0 +1,12 @@
+rule CbFieldBinding line 8 head 0
+  conditions: texts
+    - "physgun.grabbed"
+  hides: bool false
+  text_format: text "HOLDING  ·  [WHEEL] nearer, further  [E] turn  [RMB] freeze"
+  target: text "Help"
+rule CbFieldBinding line 8 head 0
+  conditions: texts
+    - "not physgun.grabbed"
+  hides: bool false
+  text_format: text "[LMB] grab  ·  [R] unfreeze  (twice: all)"
+  target: text "Help"

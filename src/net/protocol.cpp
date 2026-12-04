@@ -27,7 +27,9 @@ enum InputField : uint16_t
 	FieldPitchDelta = 1 << 9, // relative, i8 (a mouse moves both angles a little every tick)
 	FieldSlotKeys = 1 << 10,  // u16
 	FieldSeenBack = 1 << 11,  // u8
-	FieldAll = 0xFFF,
+	FieldWheel = 1 << 12,	  // i8
+	FieldPointer = 1 << 13,	  // i16, i16 (its own each tick: no delta)
+	FieldAll = 0x3FFF,
 };
 
 // Which members of a command follow its type byte. Anything left out is zero, so most commands
@@ -686,6 +688,8 @@ void WriteInputDelta( ByteWriter& w, const PlayerInput& now, const PlayerInput& 
 	fields |= now.actions != before.actions ? FieldActions : 0;
 	fields |= now.slotKeys != before.slotKeys ? FieldSlotKeys : 0;
 	fields |= now.seenBack != before.seenBack ? FieldSeenBack : 0;
+	fields |= now.wheel != before.wheel ? FieldWheel : 0;
+	fields |= now.pointerX != before.pointerX || now.pointerY != before.pointerY ? FieldPointer : 0;
 	fields |= now.intent != before.intent || now.intentA != before.intentA || now.intentB != before.intentB || now.intentSeq != before.intentSeq
 				  ? FieldIntent
 				  : 0;
@@ -725,6 +729,13 @@ void WriteInputDelta( ByteWriter& w, const PlayerInput& now, const PlayerInput& 
 		w.Write( now.slotKeys );
 	if ( fields & FieldSeenBack )
 		w.Write( now.seenBack );
+	if ( fields & FieldWheel )
+		w.Write( now.wheel );
+	if ( fields & FieldPointer )
+	{
+		w.Write( now.pointerX );
+		w.Write( now.pointerY );
+	}
 }
 
 // `in` holds the input before, and becomes the one read. `some`: an empty mask is not allowed (a
@@ -779,6 +790,13 @@ bool ReadInputDelta( ByteReader& r, PlayerInput& in, bool some )
 		in.slotKeys = r.Read<uint16_t>();
 	if ( fields & FieldSeenBack )
 		in.seenBack = r.Read<uint8_t>();
+	if ( fields & FieldWheel )
+		in.wheel = r.Read<int8_t>();
+	if ( fields & FieldPointer )
+	{
+		in.pointerX = r.Read<int16_t>();
+		in.pointerY = r.Read<int16_t>();
+	}
 	return r.Ok();
 }
 
@@ -796,6 +814,9 @@ void WriteInput( ByteWriter& w, const PlayerInput& in )
 	w.Write( in.intentSeq );
 	w.Write( in.slotKeys );
 	w.Write( in.seenBack ); // (M261: a packet's first input went without it, and read 0)
+	w.Write( in.wheel );
+	w.Write( in.pointerX );
+	w.Write( in.pointerY );
 	int bytes = ActionByteCount( in.actions );
 	w.Write( uint8_t( bytes ) );
 	w.WriteBytes( reinterpret_cast<const uint8_t*>( &in.actions ), size_t( bytes ) );
@@ -816,6 +837,9 @@ bool ReadInput( ByteReader& r, PlayerInput& in )
 	in.intentSeq = r.Read<uint8_t>();
 	in.slotKeys = r.Read<uint16_t>();
 	in.seenBack = r.Read<uint8_t>();
+	in.wheel = r.Read<int8_t>();
+	in.pointerX = r.Read<int16_t>();
+	in.pointerY = r.Read<int16_t>();
 	uint8_t bytes = r.Read<uint8_t>();
 	const uint8_t* taken = r.Ok() && bytes <= sizeof( ActionBits ) ? r.Take( bytes ) : nullptr;
 	if ( taken == nullptr )
@@ -1045,7 +1069,7 @@ bool ReadPhysicsEvent( ByteReader& r, PhysicsEvent& e )
 	e.phase = r.Read<uint8_t>();
 	e.after = r.Read<uint16_t>();
 	const uint32_t fields = r.Read<uint32_t>();
-	if ( r.Ok() == false || type > uint8_t( PhysicsEventType::Spawn ) || e.phase > 2 || fields >= ( PeLast << 1 ) )
+	if ( r.Ok() == false || type > uint8_t( PhysicsEventType::Spin ) || e.phase > 2 || fields >= ( PeLast << 1 ) )
 	{
 		return false;
 	}
