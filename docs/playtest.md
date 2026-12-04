@@ -63,6 +63,21 @@ shook against the wall".
 | 2.8 | A: P away from the crate | it is a loose crate again, falls, solid (a skill moves it, walking does not) |
 | 2.9 | A: die while driving the crate | the crate is a loose crate again; A comes back as itself |
 
+## 2b. The physics gun
+
+`tools\playtest.ps1 -Add physgun` (slot 9)
+
+| # | Do | Expect |
+|---|---|---|
+| 2b.1 | A: the gun out, hold the left button at a crate | it comes to 5 m in front of A and follows the crosshair, smoothly, on both screens (a little behind it: bodies move by the server's events), never jumping |
+| 2b.2 | A, holding: the wheel up and down | it goes further and comes nearer (1.5 m to 40 m); the camera does not zoom meanwhile |
+| 2b.3 | A, holding: hold E and move the mouse | the crate turns with the mouse (left, right, up, down) and the view holds still; let go of E: the view turns again, the crate keeps the way it faces |
+| 2b.4 | A, holding: the right button | the crate stays where it is, in the air, on both screens; A holds nothing; walking into it, a blast, a bat: it does not move |
+| 2b.5 | A: R at the frozen crate | it falls |
+| 2b.6 | A: freeze two crates, then R twice quickly, looking away | both fall |
+| 2b.7 | A, holding: flick the mouse and let go | the crate flies on with its speed |
+| 2b.8 | A: hold the left button at B, at the floor | nothing is grabbed (players and the level cannot be) |
+
 ## 3. Another character
 
 `tools\playtest.ps1 -Character critter`

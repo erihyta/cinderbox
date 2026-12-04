@@ -1,0 +1,24 @@
+[gd_scene format=3 uid="uid://c4p3hysgunhud"]
+
+[sub_resource type="LabelSettings" id="Small"]
+font_size = 18
+outline_size = 4
+outline_color = Color(0, 0, 0, 0.75)
+
+[node name="PhysgunHud" type="CanvasLayer" unique_id=1717113101]
+
+[node name="Help" type="Label" parent="." unique_id=1717113102]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -524.0
+offset_top = -148.0
+offset_right = -24.0
+offset_bottom = -124.0
+label_settings = SubResource("Small")
+horizontal_alignment = 2
+
+[node name="Rules" type="CbRules" parent="." unique_id=1717113103]
+sheet = "res://ui/physgun_hud.cbsheet"

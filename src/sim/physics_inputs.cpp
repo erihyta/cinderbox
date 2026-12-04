@@ -276,6 +276,37 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 			}
 			break;
 		}
+		case PhysicsEventType::Freeze:
+		{
+			// Still where it is, or let go again (at rest: it falls if nothing holds it up).
+			b3BodyId body;
+			if ( FreezableBody( FindEntity( event.netId ), body ) == false )
+			{
+				break;
+			}
+			if ( event.mode == 1 && b3Body_GetType( body ) == b3_dynamicBody )
+			{
+				b3Body_SetLinearVelocity( body, { 0.0f, 0.0f, 0.0f } );
+				b3Body_SetAngularVelocity( body, { 0.0f, 0.0f, 0.0f } );
+				b3Body_SetType( body, b3_staticBody );
+			}
+			else if ( event.mode == 0 && IsFrozen( body ) )
+			{
+				b3Body_SetType( body, b3_dynamicBody );
+				b3Body_SetAwake( body, true );
+			}
+			break;
+		}
+		case PhysicsEventType::Spin:
+		{
+			b3BodyId body;
+			if ( FreezableBody( FindEntity( event.netId ), body ) && b3Body_GetType( body ) == b3_dynamicBody )
+			{
+				b3Body_SetAngularVelocity( body, vector );
+				b3Body_SetAwake( body, true );
+			}
+			break;
+		}
 		case PhysicsEventType::Break:
 		{
 			if ( flecs::entity wall = FindEntity( event.netId ); wall.is_valid() )

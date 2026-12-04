@@ -625,11 +625,16 @@ emit	dash.started
 | `start`, `stop` | a motion of the set by its name: started now (as if it were asked: its cooldown and what blocks it still hold), or stopped now; a stop's condition after it: it does not start again until that holds |
 | `findset` | a set's name (its fields NAME.1, NAME.2, ...): what follows happens to each entity the set holds, as the tick found it, in the order of its fields; then `endfind` |
 | `keep`, `drop` | inside a find, a set's name: what it found kept in the set (while it has room; not a body the player threw while its mark lasts), or taken out of it |
+| `takes` | `pointer`, `wheel`: while the motion is on, the player's mouse (wheel) is the motion's, not the camera's: the game sends it in the input (`PlayerInput::pointerX`, `pointerY`, `wheel`), and expressions read `mouse_x`, `mouse_y` (degrees this tick) and `wheel` (notches) |
+| `pick` | a field (`@field`), a range, `look` or `facing`, what it may take (`level`, `bodies`, `players`): what is first along a line from the player, its NetId in the field (0: nothing), when its step starts, before the lines after it read it |
+| `freeze`, `unfreeze` | a target (`@field`, `@*set`, `hit`, or inside a find `found`): a body made still where it is (static: its shapes still a body's, so a line takes it as a body) or let go again, at rest; a physics event (`Freeze`), so every machine does it on the same tick |
+| `spin` | a target and degrees a second: every tick, the body's turning set to the player's mouse this tick (yaw about up, pitch about the look's right; a physics event, `Spin`), at most that fast; no mouse: no turning |
+| `setkeep`, `setdrop` | a set and a target (`@field`, `hit`): its entity kept in the set (while it has room), or taken out, when its step starts, in the order of its lines |
 
 An impulse's speed, a force's strength and a launch's speed may be an expression instead of a
 number (version 3: no tab, no #). A frame may be `marker` (with x y z, as `world`: a direction drawn
 in the scene, turned as the look is). A target is `self`, `hit`, `@field`, `@*set` (every entity the set holds), or inside a find `found`. Version 3 of the file (a sheet's
-abilities) has the last eight; a file without them is written as version 2.
+abilities) has the last fourteen; a file without them is written as version 2.
 
 | Step | Who |
 |---|---|

@@ -47,6 +47,8 @@ private:
 	PlayerInput m_input{};
 	uint8_t m_latchedButtons = 0; // presses shorter than a tick still reach the simulation
 	ActionBits m_latchedActions = 0;
+	// The mouse and the wheel since the last tick took them: each input given adds its own.
+	int32_t m_pointerX = 0, m_pointerY = 0, m_wheel = 0;
 	std::vector<std::pair<std::string, std::string>> m_toSend; // typed text, for the thread to send
 	LevelQuery m_level;
 	std::vector<HybridSession::DrawnLaunch> m_launches; // (scratch: Fill)

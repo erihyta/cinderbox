@@ -194,6 +194,23 @@ ability Line
 			force owner toward hook by 160 m/s², max 15 m/s, ramp 0.1 s
 			movement air control 0.6, gravity 0 m/s², airborne
 
+# A physics gun's: a field from a query, the mouse and the wheel captured, a body turned, frozen,
+# let go.
+ability Physics
+	runs while fire held
+	captures mouse, wheel
+	on start
+		grabbed = first body along aim, within reach
+		held_ones += grabbed
+	every tick
+		speed = speed + wheel * 0.5 + mouse.x * 0.01 + mouse.y * 0.01
+		turn grabbed by mouse, max 360 °/s
+	on end
+		freeze grabbed
+		held_ones -= grabbed
+		unfreeze held_ones
+		grabbed = none
+
 ability Item
 	starts on expired
 	as item

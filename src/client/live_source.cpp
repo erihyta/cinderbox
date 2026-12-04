@@ -1,5 +1,7 @@
 #include "live_source.h"
 
+#include <algorithm>
+
 #include "capture.h"
 #include "fingerprint.h"
 #include "simulation.h"
@@ -26,6 +28,9 @@ void LiveSource::SetInput( const PlayerInput& input )
 	m_input = input;
 	m_latchedButtons |= uint8_t( input.buttons & BtnJump );
 	m_latchedActions |= input.actions;
+	m_pointerX += input.pointerX;
+	m_pointerY += input.pointerY;
+	m_wheel += input.wheel;
 }
 
 void LiveSource::SendText( const std::string& channel, const std::string& text )
@@ -220,6 +225,10 @@ void LiveSource::Run()
 			in.actions |= m_latchedActions;
 			m_latchedButtons = 0;
 			m_latchedActions = 0;
+			in.pointerX = int16_t( std::clamp( m_pointerX, -32767, 32767 ) );
+			in.pointerY = int16_t( std::clamp( m_pointerY, -32767, 32767 ) );
+			in.wheel = int8_t( std::clamp( m_wheel, -127, 127 ) );
+			m_pointerX = m_pointerY = m_wheel = 0;
 			return in;
 		} );
 

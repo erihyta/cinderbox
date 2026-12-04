@@ -1,0 +1,15 @@
+# The physics gun (physgun.cbsheet; its mod is switched off: the test runs it). Run with cb_sheet test,
+# and in CI (net_sheet_tests).
+
+test "held at a crate, it grabs it; the right button freezes it; R lets it go"
+	mods physgun
+	item physgun.gun in hand
+	crate ahead 3
+	look -30
+	hold use from 0 to 1
+	expect physgun.grabbed != 0 at 0.3
+	press use2 at 0.6
+	expect physgun.frozen.1 != 0 at 0.8
+	expect physgun.grabbed == 0 at 0.8
+	press unpin at 1.5
+	expect physgun.frozen.1 == 0 at 1.7

@@ -198,7 +198,7 @@ inline constexpr float kEyeUp = 0.09f;
 // The point a third-person camera orbits, above the character's centre (metres).
 inline constexpr float kViewPivotHeight = 0.4f;
 
-// One player's input for one tick. 10 bytes, no padding.
+// One player's input for one tick. No padding.
 struct PlayerInput
 {
 	int8_t moveRight = 0;	 // [-127, 127]
@@ -218,11 +218,21 @@ struct PlayerInput
 	// they were then (lag compensation): its mods' casts, and its motions' finds and probes in a
 	// simulation whose config compensates (SimConfig::compensation). 0: as they are.
 	uint8_t seenBack = 0;
-	uint8_t reserved = 0;
+	// The mouse wheel's notches this tick (up is positive), and the mouse's own movement this tick in
+	// the camera's units (a full turn 65536; right and up positive): sent only while a motion of the
+	// player's takes them (Motion::takesWheel, takesPointer: a physics gun's distance and turn), when
+	// the camera neither turns nor zooms with them; 0 otherwise. Motions read them (wheel, mouse_x,
+	// mouse_y; a sheet's wheel, mouse.x, mouse.y).
+	int8_t wheel = 0;
+	int16_t pointerX = 0;
+	int16_t pointerY = 0;
+	uint32_t spare = 0;
 
 	bool operator==( const PlayerInput& ) const = default;
 };
-static_assert( sizeof( PlayerInput ) == 24, "PlayerInput has padding" );
+static_assert( sizeof( PlayerInput ) == 32, "PlayerInput has padding" );
+// The bytes of it a command carries (PackInput): all but the mouse's (a mod's driven body has none).
+inline constexpr size_t kPackedInputBytes = 24;
 
 enum class PlayerEventType : uint8_t
 {
@@ -304,6 +314,10 @@ struct MotionClock
 {
 	std::vector<MotionClockEntry> motions;
 	std::vector<StatusClockEntry> statuses;
+	// A motion that is on takes the mouse, the wheel (Motion::takesPointer, takesWheel): the
+	// game sends them in the input instead of turning the camera with them.
+	bool takesPointer = false;
+	bool takesWheel = false;
 	bool operator==( const MotionClock& ) const = default;
 };
 
@@ -467,11 +481,12 @@ struct SimCommand
 static_assert( sizeof( SimCommand ) == 52, "SimCommand has padding" );
 
 // A PlayerInput in a command's a, b, c: three of its bytes to each float, as a whole number below
-// 2^24, which a float holds exactly (and is always finite, so the command can be sent).
+// 2^24, which a float holds exactly (and is always finite, so the command can be sent). Its first
+// kPackedInputBytes: the mouse is not a driven body's.
 inline void PackInput( const PlayerInput& in, SimCommand& c )
 {
 	uint8_t bytes[27] = {};
-	std::memcpy( bytes, &in, sizeof( PlayerInput ) );
+	std::memcpy( bytes, &in, kPackedInputBytes );
 	float* out[9] = { &c.a.x, &c.a.y, &c.a.z, &c.b.x, &c.b.y, &c.b.z, &c.c.x, &c.c.y, &c.c.z };
 	for ( int i = 0; i < 9; ++i )
 	{
@@ -490,7 +505,7 @@ inline PlayerInput UnpackInput( const SimCommand& c )
 		bytes[3 * i + 2] = uint8_t( v >> 16 );
 	}
 	PlayerInput out;
-	std::memcpy( &out, bytes, sizeof( PlayerInput ) );
+	std::memcpy( &out, bytes, kPackedInputBytes );
 	return out;
 }
 
@@ -547,6 +562,10 @@ enum class PhysicsEventType : uint8_t
 	Spawn = 8,	  // a mod's SpawnProp as `command` says, its owner (`command.target`) the NetId it named: what
 				  // a player spawned is the player's (its caps), which a simulation without the characters
 				  // could not tell
+	// (The physics gun's.)
+	Freeze = 9, // the body of `netId` made still where it is (`mode` 1: static, nothing moves it) or let go
+				// again (`mode` 0: dynamic, at rest)
+	Spin = 10,	// the body of `netId` turning at `vector` (radians a second, about the world's axes)
 };
 
 struct PhysicsEvent

@@ -87,6 +87,18 @@ ability TickInDo
 	every tick
 		emit fine
 
+ability Physics
+	runs while use held
+	captures keyboard
+	every tick
+		turn owner by keys
+
+ability Picks
+	starts when use pressed
+	do
+		freeze owner
+		count = first body along aim, within 3 m
+
 ability EndOnce
 	runs while use held
 	on end

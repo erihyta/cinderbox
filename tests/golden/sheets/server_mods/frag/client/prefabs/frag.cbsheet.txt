@@ -78,7 +78,7 @@ rule motion line 35 head 0
                         cap: float 30
                         frame: int 6
                         amounts: dict
-                          2: text "6 * frag.push * (distance < frag.radius) * (1 - distance / frag.radius)"
+                          2: text "6 * frag.push * ((distance < frag.radius) * (1 - distance / frag.radius))"
                         target: int 3
                 - dict
                     line: int 42
@@ -93,7 +93,7 @@ rule motion line 35 head 0
                         cap: float 12
                         frame: int 3
                         amounts: dict
-                          2: text "6 * 0.35 * frag.push * (distance < frag.radius) * (1 - distance / frag.radius)"
+                          2: text "6 * 0.35 * frag.push * ((distance < frag.radius) * (1 - distance / frag.radius))"
                         target: int 3
               guard: text ""
               line: int 40

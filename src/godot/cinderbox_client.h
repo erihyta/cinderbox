@@ -158,6 +158,14 @@ public:
 	// game frees the cursor and keeps the mouse from the camera and the use button.
 	void want_cursor( int64_t who, bool wanted );
 	bool wants_cursor() const;
+	// While an ability of the local player's captures the mouse (the wheel), takes_pointer
+	// (takes_wheel) is true: the game gives it the mouse's movement in radians (right, up) and the
+	// wheel's notches (up positive), and turns no camera, zooms nothing, with them. They go out with the
+	// next input.
+	bool takes_pointer() const;
+	bool takes_wheel() const;
+	void add_pointer( const godot::Vector2& radians );
+	void add_wheel( int64_t notches );
 	// Typed text (a mod's channels: "chat"). send_text: words the viewer typed, to the server,
 	// which hands them to its mods. A box being typed into says so (want_typing): meanwhile the
 	// game keeps the keys from the player. Lines the mods said arrive as text_received( channel,
@@ -616,6 +624,8 @@ private:
 	std::vector<std::array<uint8_t, 3>> m_intents;
 	uint8_t m_intent[3] = {};
 	uint8_t m_intentSeq = 0;
+	double m_pointerX = 0.0, m_pointerY = 0.0; // (camera units, not yet sent)
+	int m_wheel = 0;
 	bool m_intentSeqSet = false;
 	double m_intentAt = 0.0;
 	uint64_t m_schemaGeneration = 0;

@@ -866,6 +866,95 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 			}
 			m.probe = true;
 		}
+		else if ( key == "takes" )
+		{
+			// takes pointer|wheel ...: while it is on, the mouse (the wheel) is the motion's, not the
+			// camera's (the slots')
+			if ( whole() == false )
+			{
+				return false;
+			}
+			for ( size_t k = 1; k < w.size(); ++k )
+			{
+				if ( w[k] != "pointer" && w[k] != "wheel" )
+				{
+					return fail( "takes wants pointer or wheel" );
+				}
+				( w[k] == "pointer" ? m.takesPointer : m.takesWheel ) = true;
+			}
+			if ( w.size() < 2 )
+			{
+				return fail( "takes wants pointer or wheel" );
+			}
+		}
+		else if ( key == "pick" )
+		{
+			// pick <@field> <range> <look|facing> <level|bodies|players...>: what is first along a line from
+			// the player, in the field (0: nothing), once when its step starts
+			MotionEffect e;
+			e.kind = MotionEffect::Kind::Pick;
+			bool ok = w.size() >= 5 && ParseTarget( w[1], schema, m.name, e.target, warnings ) && e.target.kind == MotionTarget::Kind::Field &&
+					  Number( w[2], 0.5f, 500.0f, e.speed ) && ( w[3] == "look" || w[3] == "facing" );
+			for ( size_t k = 4; ok && k < w.size(); ++k )
+			{
+				const uint8_t bit = w[k] == "level" ? kProbeHoldsLevel : w[k] == "bodies" ? kProbeHoldsBodies : w[k] == "players" ? kProbeHoldsPlayers : 0;
+				ok = bit != 0;
+				e.holds |= bit;
+			}
+			if ( ok == false || inFind )
+			{
+				return fail( inFind ? "pick is not a find's" : "pick wants a field (@field), a range (0.5 to 500 m), look or facing, and what it may take (level, bodies, players)" );
+			}
+			e.frame = w[3] == "facing" ? MotionFrame::Facing : MotionFrame::Look;
+			e.guard = guard;
+			step.effects.push_back( e );
+		}
+		else if ( key == "freeze" || key == "unfreeze" || key == "spin" )
+		{
+			// freeze <target>, unfreeze <target>: a body made still where it is, or let go; spin <target>
+			// <degrees a second>: turned by the player's mouse
+			MotionEffect e;
+			e.kind = key == "freeze" ? MotionEffect::Kind::Freeze : key == "unfreeze" ? MotionEffect::Kind::Unfreeze : MotionEffect::Kind::Spin;
+			const bool spin = key == "spin";
+			if ( w.size() != ( spin ? 3u : 2u ) || targetOf( m, w[1], e.target ) == false || e.target.kind == MotionTarget::Kind::Self ||
+				 ( spin && Number( w[2], 1.0f, 7200.0f, e.speed ) == false ) )
+			{
+				return fail( spin ? "spin wants a target that is not the player (hit, @field, @*set) and its speed (degrees a second, to 7200)"
+								  : key + " wants a target that is not the player (hit, @field, @*set, found)" );
+			}
+			e.guard = guard;
+			if ( inFind )
+			{
+				if ( spin || e.target.kind != MotionTarget::Kind::Found )
+				{
+					return fail( spin ? "spin is not a find's (it lasts)" : "in a find, " + key + " acts on what it found" );
+				}
+				e.guard = -1;
+				e.only = findOnly;
+				step.finds.back().effects.push_back( e );
+				continue;
+			}
+			if ( e.target.kind == MotionTarget::Kind::Found )
+			{
+				return fail( "\"found\" is what a find found: inside a find" );
+			}
+			step.effects.push_back( e );
+		}
+		else if ( key == "setkeep" || key == "setdrop" )
+		{
+			// setkeep <set> <target>, setdrop <set> <target>: the target's entity kept in the player's set
+			// (while it has room), or taken out
+			MotionEffect e;
+			e.kind = key == "setkeep" ? MotionEffect::Kind::Keep : MotionEffect::Kind::Drop;
+			if ( w.size() != 3 || inFind || targetOf( m, w[2], e.target ) == false ||
+				 ( e.target.kind != MotionTarget::Kind::Field && e.target.kind != MotionTarget::Kind::Hit ) )
+			{
+				return fail( inFind ? key + " is not a find's (there: keep, drop)" : key + " wants a set and an entity: hit or @field" );
+			}
+			e.set = setOf( m, w[1] ); // (-1: no mod declares it, said: it does nothing)
+			e.guard = guard;
+			step.effects.push_back( e );
+		}
 		else if ( key == "probe_optional" )
 		{
 			// probe_optional: the motion happens whether its line holds something or not

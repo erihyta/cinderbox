@@ -1,0 +1,92 @@
+cbsheet 2
+item physgun.gun
+
+# The physics gun. Hold the left button at a loose body to grab it: it comes to a point
+# along your look (5 m out at first) and follows it; the wheel brings it nearer or pushes it away; hold
+# E and move the mouse to turn it (your view holds still meanwhile); nothing else turns it while held.
+# The right button freezes it where it is: nothing moves it, not even gravity, until it is unfrozen.
+# R unfreezes the one under the crosshair; R twice quickly, every one you froze. Let go, it keeps its
+# speed: a flick throws it. Players cannot be grabbed. Every simulation runs it (nothing of it is the
+# server's alone); a freeze reaches every machine on the same tick.
+
+tuning
+	reach 40 m   near 1.5 m   far 40 m   grab_distance 5 m   notch 0.5 m
+	follow_speed 30 m/s   follow_accel 150 m/s²   turn_speed 360 °/s   double_tap 0.3 s
+
+state of owner
+	grabbed     body?                        # what it holds
+	looked      body?                        # (what an unfreeze looks at)
+	distance    float                        # how far out it holds it (0: not holding)
+	frozen      bodies, max 16               # what this player froze: R twice lets them all go
+	last_unpin  timer                        # (R's double press)
+
+inputs
+	use2 = key MouseRight
+	pin = use2
+	unpin = key R
+	rotate = key E
+
+events
+	event grabbed_one
+	event froze
+	event unfroze
+
+# (No min or max in an expression yet: v kept between lo and hi.)
+define clamp(v, lo, hi) = v + (lo - v) * (v < lo) + (hi - v) * (v > hi)
+# How far out it holds: as far as the wheel moved it, the grab's distance until then.
+define held_at = (distance > 0) * distance + (distance <= 0) * grab_distance
+define anchor = point held_at along aim, stopped by level
+
+ability Grab
+	runs while use held
+	captures wheel
+	on start
+		grabbed = first body along aim, within reach
+		unfreeze grabbed
+		frozen -= grabbed
+		emit grabbed_one
+	every tick
+		distance = clamp(held_at + wheel * notch, near, far)
+		steer grabbed toward anchor, speed follow_speed, accel follow_accel
+		turn grabbed by mouse, max turn_speed
+	on end
+		grabbed = none
+		distance = 0 m
+
+# E: the mouse turns what is held, and your view holds still.
+ability Rotate
+	runs while rotate held and Grab.active
+	captures mouse
+
+ability Freeze
+	starts when pin pressed and Grab.active
+	do
+		freeze grabbed
+		frozen += grabbed
+		grabbed = none
+		emit froze
+
+ability Unfreeze
+	starts when unpin pressed and last_unpin <= 0
+	do
+		last_unpin = double_tap
+		looked = first body along aim, within reach
+		unfreeze looked
+		frozen -= looked
+		looked = none
+		emit unfroze
+
+ability UnfreezeAll
+	starts when unpin pressed and last_unpin > 0
+	do
+		last_unpin = 0 s
+		unfreeze frozen
+		release frozen
+		emit unfroze
+
+reactions
+	on grabbed_one        at Muzzle: sound prop_spawn -12 dB, pitch 1.8, range 25 m
+	on froze              at Muzzle: sound land -8 dB, pitch 2, range 30 m
+	on unfroze            at Muzzle: sound jump -10 dB, pitch 1.5, range 30 m
+	while Grab.active
+		set Model/Tip:visible to true
