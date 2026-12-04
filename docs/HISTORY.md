@@ -769,6 +769,7 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **The spec**: its opening says what the hybrid model predicts (a player's own abilities; what they do to bodies comes back with the server's events). Its "not yet" list says each limit exactly: the review read three of them as conflicts with the sheets. A `define` example that could not be built is replaced.
 - **Tests**: `physgun.cbtest` (a miss and R at nothing say nothing; a freeze while held ends the grab, and the next press grabs again); `physgun_takes` grabs a crate a test mod puts down (a miss takes nothing now); `sheets_version2` (a variant's misspelt number); `every_word` (`is full`); `every_mistake` (a stale `if`).
 - **Republished**: physgun.
+- **Checked**: 122 tests and 86 net tests; the sheet tests (17 files, 27 tests); the Godot checks (89); GCC with no new warning; an unattended playtest with the gun (0 desyncs, no errors).
 
 **M313** (done; played by hand is the owner's, `docs/playtest.md` 2b): **the physics gun**.
 - **The mod** `physgun` (off by default, slot 9, in the default starter pack): hold the use button at a loose body to grab it, it follows the crosshair at its distance; the wheel moves it nearer or further (1.5 m to 40 m); E and the mouse turn it; the right button freezes it; R unfreezes the one looked at, R twice every one the player froze. All of it is its sheet (`physgun.cbsheet`, version 2); its C++ declares the item and the slot. Its HUD says the keys.
