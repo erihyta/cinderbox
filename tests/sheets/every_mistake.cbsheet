@@ -99,6 +99,13 @@ ability Picks
 		freeze owner
 		count = first body along aim, within 3 m
 
+ability Stale
+	starts when use pressed
+	do
+		twice = 2
+		if twice > 1
+			emit fine
+
 ability EndOnce
 	runs while use held
 	on end

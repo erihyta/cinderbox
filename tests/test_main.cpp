@@ -2207,6 +2207,10 @@ void TestSheetsVersion2()
 	sheet::Strings unreplaced;
 	sheet::ParseRules( "cbsheet 2\nitem a.rifle extends gun\nability Fire\n\tstarts when use pressed\n", unreplaced );
 	CHECK( says( unreplaced, "3", "replace ability Fire" ) );
+	// A variant's number replaces its base's: one its base lacks is a misspelling, said with the closest.
+	sheet::Strings misspelt;
+	sheet::ParseRules( "cbsheet 2\nitem a.rifle extends gun\ntuning\n\tnn 3\n", misspelt );
+	CHECK( says( misspelt, "4", "has no nn to tune (did you mean n?)" ) );
 	sheet::SetSheetLoader( nullptr );
 	sheet::SetSheetLister( nullptr );
 }

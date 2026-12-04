@@ -38,6 +38,10 @@ bool ReadNames( const std::string& text, Names& out );
 // The names with what a sheet declares itself (field, event, action, status, tag).
 Names WithSheet( const Names& names, const std::string& text );
 
+// " (did you mean NAME?)" for the closest of `among`, when one is close enough to be what was meant;
+// empty otherwise.
+std::string DidYouMean( const std::string& name, const std::set<std::string>& among );
+
 // What a property of a node (or of a rule a sheet becomes) holds.
 enum class Holds
 {

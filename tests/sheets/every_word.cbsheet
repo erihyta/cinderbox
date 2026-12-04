@@ -201,7 +201,8 @@ ability Physics
 	captures mouse, wheel
 	on start
 		grabbed = first body along aim, within reach
-		held_ones += grabbed
+		if held_ones is not full
+			held_ones += grabbed
 	every tick
 		speed = speed + wheel * 0.5 + mouse.x * 0.01 + mouse.y * 0.01
 		turn grabbed by mouse, max 360 °/s
