@@ -14,78 +14,99 @@ tuning
 	follow_speed 30 m/s   follow_accel 150 m/s²   turn_speed 360 °/s   double_tap 0.3 s
 
 state of owner
-	grabbed     body?                        # what it holds
-	looked      body?                        # (what an unfreeze looks at)
-	distance    float                        # how far out it holds it (0: not holding)
+	holding     body?                        # what it holds
+	aimed_at    body?                        # what R found under the crosshair
+	distance    float = grab_distance        # how far out it holds it
 	frozen      bodies, max 16               # what this player froze: R twice lets them all go
 	last_unpin  timer                        # (R's double press)
 
 inputs
-	use2 = key MouseRight
-	pin = use2
+	pin = key MouseRight
 	unpin = key R
 	rotate = key E
 
 events
-	event grabbed_one
+	event grabbed
 	event froze
 	event unfroze
 
 # (No min or max in an expression yet: v kept between lo and hi.)
 define clamp(v, lo, hi) = v + (lo - v) * (v < lo) + (hi - v) * (v > hi)
-# How far out it holds: as far as the wheel moved it, the grab's distance until then.
-define held_at = (distance > 0) * distance + (distance <= 0) * grab_distance
-define anchor = point held_at along aim, stopped by level
+define anchor = point distance along aim, stopped by level
+
+# The left button: its press finds what is under the crosshair, Grab carries it from the next tick
+# while the button stays down, and the release lets it go. A miss carries nothing (the wheel still
+# zooms). What a line finds, the next tick's conditions read.
+ability Pick
+	starts when use pressed
+	do
+		holding = first body along aim, within reach
 
 ability Grab
-	runs while use held
+	runs while use held and holding
 	captures wheel
 	on start
-		grabbed = first body along aim, within reach
-		unfreeze grabbed
-		frozen -= grabbed
-		emit grabbed_one
+		unfreeze holding
+		frozen -= holding
+		emit grabbed
 	every tick
-		distance = clamp(held_at + wheel * notch, near, far)
-		steer grabbed toward anchor, speed follow_speed, accel follow_accel
-		turn grabbed by mouse, max turn_speed
+		distance = clamp(distance + wheel * notch, near, far)
+		steer holding toward anchor, speed follow_speed, accel follow_accel
+		# As far as the mouse would have turned your view, while Rotate captures it; else not at all,
+		# so it keeps the way it faces.
+		turn holding by mouse, max turn_speed
 	on end
-		grabbed = none
-		distance = 0 m
+		holding = none
+		distance = grab_distance
+
+# (A click too short for Grab to start lets go too.)
+ability Release
+	starts when use released
+	do
+		holding = none
 
 # E: the mouse turns what is held, and your view holds still.
 ability Rotate
 	runs while rotate held and Grab.active
 	captures mouse
 
+# Frozen and kept in the list (a full one freezes no more); it is let go of, so the grab ends until
+# the button is pressed again.
 ability Freeze
-	starts when pin pressed and Grab.active
+	starts when pin pressed and Grab.active and frozen is not full
 	do
-		freeze grabbed
-		frozen += grabbed
-		grabbed = none
+		freeze holding
+		frozen += holding
+		holding = none
 		emit froze
 
-ability Unfreeze
+# R: its press finds what is under the crosshair, and Unfreeze lets it go the tick after, at rest;
+# R twice quickly, every one this player froze.
+ability Spot
 	starts when unpin pressed and last_unpin <= 0
 	do
 		last_unpin = double_tap
-		looked = first body along aim, within reach
-		unfreeze looked
-		frozen -= looked
-		looked = none
+		aimed_at = first body along aim, within reach
+
+ability Unfreeze
+	starts when aimed_at
+	do
+		unfreeze aimed_at
+		frozen -= aimed_at
+		aimed_at = none
 		emit unfroze
 
 ability UnfreezeAll
 	starts when unpin pressed and last_unpin > 0
 	do
 		last_unpin = 0 s
-		unfreeze frozen
-		release frozen
-		emit unfroze
+		if frozen is not empty
+			unfreeze frozen
+			release frozen
+			emit unfroze
 
 reactions
-	on grabbed_one        at Muzzle: sound prop_spawn -12 dB, pitch 1.8, range 25 m
+	on grabbed            at Muzzle: sound prop_spawn -12 dB, pitch 1.8, range 25 m
 	on froze              at Muzzle: sound land -8 dB, pitch 2, range 30 m
 	on unfroze            at Muzzle: sound jump -10 dB, pitch 1.5, range 30 m
 	while Grab.active

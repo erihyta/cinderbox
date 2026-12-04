@@ -36,14 +36,15 @@ error "line 92: captures mouse, wheel (either, or both)"
 error "line 94: turn WHO by mouse[, max V]"
 error "line 99: \"owner\": freeze acts on a field's body, a set's, or what a for each found"
 error "line 100: count = first ...: count a field that holds one entity (state of owner: count body?)"
-error "line 105: on end happens once: no lasting line, wait or let"
-error "line 108: what does it do? its lines under it (or one, after some spaces)"
-error "line 109: \"seen by nobody only\": after a reaction's event and condition: seen by holder|actor|target only, server only, cooldown T"
-error "line 110: \"loud\" is not something sound takes: -5 dB, pitch P, jitter J, range R m, bus BUS"
-error "line 111: a reaction: on EVENT [if CONDITION], or while CONDITION, then its lines (or one line, after some spaces); or predict EVENT when CONDITION"
-error "line 112: \"hit\": no such name here (this mod's are declared in its sections, another mod's are named: from MOD: hit)"
-error "line 113: predict EVENT when INPUT pressed [and CONDITION] [, cooldown T]"
-error "line 115: tuning comes before reactions: a file's sections are in this order: from, tuning, assets, state, inputs, events, tags, statuses, defines and routines, abilities, reactions"
+error "line 106: if twice > 1: decided when its step starts, so it reads twice as it was before line 105 changed it (a later step, after a wait, or another ability's condition, reads it changed)"
+error "line 112: on end happens once: no lasting line, wait or let"
+error "line 115: what does it do? its lines under it (or one, after some spaces)"
+error "line 116: \"seen by nobody only\": after a reaction's event and condition: seen by holder|actor|target only, server only, cooldown T"
+error "line 117: \"loud\" is not something sound takes: -5 dB, pitch P, jitter J, range R m, bus BUS"
+error "line 118: a reaction: on EVENT [if CONDITION], or while CONDITION, then its lines (or one line, after some spaces); or predict EVENT when CONDITION"
+error "line 119: \"hit\": no such name here (this mod's are declared in its sections, another mod's are named: from MOD: hit)"
+error "line 120: predict EVENT when INPUT pressed [and CONDITION] [, cooldown T]"
+error "line 122: tuning comes before reactions: a file's sections are in this order: from, tuning, assets, state, inputs, events, tags, statuses, defines and routines, abilities, reactions"
 rule motion line 43 head 0
   name: text "Twice"
   trigger: text "use"
@@ -72,7 +73,26 @@ rule motion line 97 head 0
   steps: list
     - dict
         statements: list
-rule CbReaction line 112 head 112
+rule motion line 103 head 0
+  name: text "Stale"
+  trigger: text "use"
+  use: text "pressed"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "item:cov.twice = 2"
+              guard: text ""
+              line: int 105
+          - dict
+              verb: text "emit"
+              kind: text "emit"
+              text: text "cov.fine"
+              guard: text "( item:cov.twice > 1 )"
+              line: int 107
+rule CbReaction line 119 head 119
   when: int 0
   event: text "cov.hit"
   conditions: texts

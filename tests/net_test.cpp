@@ -8877,17 +8877,57 @@ void TestRemoteCues()
 // The physics gun's Grab captures the wheel and its Rotate the mouse: the player's own game knows
 // while they are on, on the ticks its own character is at (ahead of the physics: the clock read at
 // HybridSession::PredictedTick, as LiveSource does), so it sends them instead of zooming and turning
-// the camera from the press on, and stops when they end.
+// the camera from the grab on, and stops when they end. A test mod puts a crate 3 m in front of the
+// bot, who looks down at it (a miss grabs nothing, and takes nothing).
+class CrateAheadMod final : public mods::ServerMod
+{
+public:
+	const char* Name() const override
+	{
+		return "test_crate_ahead";
+	}
+	void Declare( mods::Declarations& ) override
+	{
+	}
+	void Tick( mods::Context& ctx ) override
+	{
+		const PlayerSlot slot = 0;
+		if ( m_done || ctx.Tick() < 120 || ctx.InWorld( slot ) == false )
+		{
+			return;
+		}
+		const Transform* me = ctx.EntityTransform( ctx.PlayerNetId( slot ) );
+		const b3Vec3 aim = ctx.AimDirection( slot );
+		const float level = b3Length( b3Vec3{ aim.x, 0.0f, aim.z } );
+		if ( me != nullptr && level > 0.5f )
+		{
+			const float half = 0.25f;
+			const b3Vec3 at = { me->position.x + 3.0f * aim.x / level, me->position.y + half - 0.9f, me->position.z + 3.0f * aim.z / level };
+			ctx.SpawnProp( ShapeKind::Box, { half, half, half }, at, 0.0f, {}, 0, 0 );
+			m_done = true;
+		}
+	}
+
+private:
+	bool m_done = false;
+};
+
 void TestPhysgunTakes()
 {
-	Harness h( 48280, {}, {}, { { "test.mods", "physgun" } }, [&]( ServerOptions& o ) {
-		UseHybridModel( o );
-		o.starterPackText = "physgun.gun\n";
-	} );
+	std::vector<std::unique_ptr<mods::ServerMod>> crate;
+	crate.push_back( std::make_unique<CrateAheadMod>() );
+	Harness h(
+		48280, {}, {}, { { "test.mods", "physgun" } },
+		[&]( ServerOptions& o ) {
+			UseHybridModel( o );
+			o.starterPackText = "physgun.gun\n";
+		},
+		std::move( crate ) );
 	const ActionBits rotate = h.server.Schema().ActionMask( "rotate" );
 	CHECK( rotate != 0 );
 	h.AddBot().script = [=]( uint32_t tick ) {
 		PlayerInput in;
+		in.cameraPitch = int16_t( -30 * 65536 / 360 ); // (down at the crate)
 		in.slotKeys = tick >= 150 && tick < 160 ? uint16_t( 1 << 8 ) : uint16_t( 0 ); // (slot 9, the gun's)
 		in.actions = tick >= 240 && tick < 420 ? kKeyUse : 0;
 		in.actions |= tick >= 330 && tick < 380 ? rotate : 0;
@@ -8916,9 +8956,10 @@ void TestPhysgunTakes()
 	std::printf( "    the gun's game: the wheel taken from tick %u to %u (held 240 to 419), the mouse from %u to %u (E 330 to 379); the server's: %d looks\n",
 				 wheelFrom, wheelTo, mouseFrom, mouseTo, serverOn );
 	CHECK( serverOn > 0 );
-	// (The clock reads the tick before the one its character is at: the press's tick is told on the
-	// next, and the last held tick on the one after it.)
-	CHECK( wheelFrom >= 241 && wheelFrom <= 243 && wheelTo >= 419 && wheelTo <= 422 );
+	// (The press finds the crate, and Grab carries it from the next tick. The clock reads the tick
+	// before the one its character is at: a start is told on the tick after it, and the last held tick
+	// on the one after that.)
+	CHECK( wheelFrom >= 242 && wheelFrom <= 244 && wheelTo >= 419 && wheelTo <= 422 );
 	CHECK( mouseFrom >= 331 && mouseFrom <= 333 && mouseTo >= 379 && mouseTo <= 382 );
 }
 

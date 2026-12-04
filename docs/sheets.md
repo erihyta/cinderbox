@@ -2,8 +2,10 @@
 
 A **sheet** (a `.cbsheet` file, plain text, named by a `CbRules` node) is an item's, a player's, a
 mod's world reactions' or a HUD's logic as lines of text. Its **abilities** are what the simulation
-runs: every machine (the server, every client) runs the same lines on the same input, so what a
-player does to bodies is predicted on their own screen and rolled back like movement. Its
+runs: every machine (the server, every client) runs the same lines on the same input, so a player's
+own abilities (their cooldowns, fields and movement) are predicted on their own screen and corrected
+like movement; what they do to bodies and to other players comes back with the server's events, a
+round trip later (the hybrid model). Its
 **reactions, predictions and HUD lines** are the viewer's: sounds, effects, a guess of what the
 server will say, a label. A mod's C++ keeps only what the server alone should decide (damage,
 score, rounds); nothing here moves that line.
@@ -20,11 +22,14 @@ a server mod (C++) ──> damage, score, rounds, shops, who wins: the server's 
 **Built**: every sheet is version 2 (`cbsheet 2`), read wherever a sheet is (the server, the game,
 the editor, the cook, `cb_sheet`) into the rules the simulation and the game run
 (`src/sheet/sheet_v2.cpp`); a sheet of version 1 (the spelling before step 6c) or of none is not read,
-and says so. **Not yet** (a mistake that says so): a `let` in a `runs while` ability, an entity field
-or a set of an item's own `state`, a field from a query along a sphere (`grabbed = first …` takes a
-line), a beam to an event's named point, an event's fields beyond its places, a region drawn in the
-scene as a `let`'s shape, `min` and `max` in an expression (a `define` does it: the physics gun's
-`clamp`).
+and says so. **Not yet** (a mistake that says so): a `let` in a `runs while` ability; `freeze`,
+`unfreeze` and `SET -= X` on what a `let` found (a field's, a set's or a `for each`'s only); an entity
+field or a set of an item's own `state` (`state of owner` has them); a field filled by a `first …`
+swept as a sphere (`, sphere R`: a line only; a set from `bodies in sphere …` is fine); an `emit` that
+names a field's entity, a point or two numbers (it names what a `for each` or a `let` found, and one number: so
+a sheet's event has no point for a beam; a C++ event's `end_point` is its own); a region drawn in the
+scene as a `let`'s shape (a `for each` takes one: the frag's `Blast`); `min` and `max` in an
+expression (a `define` does it: the physics gun's `clamp`).
 
 See also: [motions.md](motions.md) (what motions are, what conditions read, the baked file),
 [looks.md](looks.md#rules-sheets) (the editor's side: Godot's script editor).
@@ -63,7 +68,7 @@ reactions                                   # what the viewer sees and hears; ch
 | Words | one word, one meaning ([below](#words)): `at` is always a place, `by` adds, `to` sets |
 | Names | a dot means "inside", as in Luau: `combat.hurt` (a mod's), `target.health` (an entity's field), `Hold.active` (an ability's), `shot.hit` (an event's). A bare name is this mod's or imported (`from combat: health, dead`) |
 | Events | declared with named fields: `event shot(hit: entity?, hit_point: point)`; a reaction reads `shot.hit`, `if hit is player` |
-| A variant | `item gun.rifle extends gun`: its `tuning` and `assets` lines replace the base's by name; `replace ability Fire` replaces one whole |
+| A variant | `item gun.rifle extends gun`: its `tuning` and `assets` lines replace the base's by name (a number its base lacks is a misspelling: a mistake); `replace ability Fire` replaces one whole |
 
 ## A file
 
@@ -141,7 +146,7 @@ searched for it (version 1's `on`, `for`, `replace` and `uses` each had two). Th
 | `of` | whose, or measured from what: `state of owner`, `within 2 m of anchor` | a field (`target.health`) |
 | `if`, `when`, `while`, `until` | only if C; the tick C turns true; as long as C; up to the tick C holds | |
 | `from` | another mod's names: `from combat: hurt` | a place (`between A and B`) |
-| `?`, `none` | may hold nothing (`body?`); the nothing it holds (`grabbed = none`) | an empty set (`tk.held is empty`) |
+| `?`, `none` | may hold nothing (`body?`); the nothing it holds (`holding = none`) | an empty set (`tk.held is empty`) |
 
 **A physical line says whether it adds or sets.** `by` adds to what the body had; `to` sets it.
 `launch` and `throw` set the speed it leaves with; `force` adds an acceleration every tick; `steer`
@@ -154,7 +159,8 @@ brings its velocity toward a speed, at most `accel` a second.
 The numbers a variant or a mod changes, each with its unit: `capacity 10`, `fire_interval 0.2 s`,
 `damage 10 hp`, `kill_push 6 m/s`. Several on a line are fine (`capacity 30   fire_interval 0.1 s`).
 A mod's C++ reads them as the item's properties (`gun.capacity`). Another mod's property the item
-sets is written whole: `pickup.hold_seconds 0.5 s`. *Version 1: `param`.*
+sets is written whole: `pickup.hold_seconds 0.5 s`. In a variant (`extends`), a number of its own mod
+that its base does not tune is a mistake (`capacty 30`: did you mean capacity?). *Version 1: `param`.*
 
 ### `assets`
 
@@ -232,7 +238,7 @@ An event's field is never named like a word of the language (`end`, `at`, `on`):
 
 ```
 define anchor = point reach along aim, stopped by level         # worked out where it is used
-define can_grab(b) = b is prop and b lacks status held
+define clamp(v, lo, hi) = v + (lo - v) * (v < lo) + (hi - v) * (v > hi)   # with its arguments
 routine shoot
     rounds -= 1
     emit item.use
@@ -292,7 +298,7 @@ pressed and flight.on` never both start on one press.
 | `wait T` | the next step starts T later | `wait S` |
 | `wait until C or T` | the next step starts when C holds, or after T without it; it goes on either way | `wait for C or S`; `wait for C within S` + `timeout` (whose strike blocks written twice go) |
 | `wait until C` | until C holds | `wait for C` |
-| `if C` … `else` | decided when its step starts | the same |
+| `if C` … `else` | decided when its step starts: a field a line above it in the step changed is read as it was (a mistake) | the same |
 | `for each X in SET` | its lines for each | a find's lines |
 | `start ABILITY`, `stop ABILITY [until C]`, `end` | another ability started now (its cooldown and `blocked by` still hold; its own start is not asked), or stopped (and not started again until C); this one ended | `end` |
 
@@ -325,14 +331,19 @@ is the `else` of `if target`. Its cooldown is spent either way. A `let`'s lines 
 `while`) right after it, in its ability's first step.
 
 **One, or none.** A query's `first` gives a `player?` (or `body?`, `entity?`), like a field of that
-type: `grabbed = first body along aim, within reach` keeps it. Both are tested the same way:
-`if grabbed`, `if not grabbed`; `grabbed = none` empties it. A line acting on none does nothing, and a
+type: `holding = first body along aim, within reach` keeps it. Both are tested the same way:
+`if holding`, `if not holding`; `holding = none` empties it. A line acting on none does nothing, and a
 field read through none is that field's start value: the simulation never stops on it.
+
+**What a line finds, the next tick's conditions read.** The lines after it act on it, but an `if` of
+the same step was decided when the step started (a mistake that says so). So the physics gun's press
+finds (`ability Pick`, `starts when use pressed`), and its `Grab` `runs while use held and holding`:
+a miss grabs nothing and says nothing.
 
 A set kept across abilities (a field of a plural type: `tk.held bodies, max 8` in `state of owner`;
 `held` alone is a word) takes what is added until it is full, and nothing its player threw while its
 mark lasts; `tk.held -= b` takes one out; `release tk.held` empties it (what it held keeps the speed it
-has); `tk.held is empty`. `for each b in tk.held` goes through it as the tick found it, and `steer
+has); `tk.held is empty`, `is full` (or `is not`). `for each b in tk.held` goes through it as the tick found it, and `steer
 tk.held …` acts on each. An entity or a set member that goes (broken, gone) is let go of.
 
 ### Places and directions
@@ -367,7 +378,7 @@ Every line says whom it acts on.
 | `link with hook, reel V [, alone]` | a rope to what the line holds | `link reel V alone` |
 | `give WHO status S for T` | a timed status | `apply S for T on WHO` |
 | `release SET`, `X = none`, `remove item` | a set emptied; one made none; the item takes itself away | `remove self` |
-| `X = first WHAT along aim\|facing, within D` | what is first along a line from the player (`player`, `body`, `entity`), kept in the field `X` (`body?`); none when nothing is. At once, in the order of its lines: the lines after it read it | none |
+| `X = first WHAT along aim\|facing, within D` | what is first along a line from the player (`player`, `body`, `entity`), kept in the field `X` (`body?`); none when nothing is. At once, in the order of its lines: the lines after it act on it, the next tick's conditions read it | none |
 | `SET += X`, `SET -= X` | the field `X`'s entity kept in the set (while it has room), or taken out (`X` what a for each found: as before) | none |
 | `freeze WHO`, `unfreeze WHO` | a body made still where it is (static: nothing moves it, not even gravity), on every machine on the same tick; or let go again, at rest. WHO: a field's body, a set's, or what a for each found (not a player, not a ragdoll) | none |
 | `turn WHO by mouse[, max V]` | the body's turning brought to the player's mouse while an ability `captures mouse` (yaw about up, pitch about the look's right), at up to V (`°/s`, 720 unless said); no mouse: no turning at all, so it keeps the way it faces | none |
@@ -617,39 +628,44 @@ One and a set side by side, as the physics gun keeps them (`server_mods/physgun/
 
 ```
 state of owner
-    grabbed     body?                       # what it holds: one, or none
-    distance    float                       # how far out (0: not holding)
+    holding     body?                       # what it holds: one, or none
+    distance    float = grab_distance       # how far out
     frozen      bodies, max 16              # what its player froze: kept when the gun is dropped
 
 define clamp(v, lo, hi) = v + (lo - v) * (v < lo) + (hi - v) * (v > hi)
-define held_at = (distance > 0) * distance + (distance <= 0) * grab_distance
-define anchor = point held_at along aim, stopped by level
+define anchor = point distance along aim, stopped by level
+
+ability Pick                                # the press finds; Grab carries it from the next tick
+    starts when use pressed
+    do
+        holding = first body along aim, within reach
 
 ability Grab
-    runs while use held
+    runs while use held and holding         # a miss: never on (no sound, the wheel still zooms)
     captures wheel
     on start
-        grabbed = first body along aim, within reach
-        unfreeze grabbed
-        frozen -= grabbed
+        unfreeze holding
+        frozen -= holding
+        emit grabbed
     every tick
-        distance = clamp(held_at + wheel * notch, near, far)                # notches: no rate
-        steer grabbed toward anchor, speed follow_speed, accel follow_accel   # nothing when none
-        turn grabbed by mouse, max turn_speed
+        distance = clamp(distance + wheel * notch, near, far)              # notches: no rate
+        steer holding toward anchor, speed follow_speed, accel follow_accel
+        turn holding by mouse, max turn_speed       # no mouse: no turning, it keeps the way it faces
     on end
-        grabbed = none
-        distance = 0 m
+        holding = none
+        distance = grab_distance
 
 ability Rotate                              # E: the mouse turns what is held, the view holds still
     runs while rotate held and Grab.active
     captures mouse
 
 ability Freeze
-    starts when pin pressed and Grab.active
+    starts when pin pressed and Grab.active and frozen is not full
     do
-        freeze grabbed
-        frozen += grabbed
-        grabbed = none
+        freeze holding
+        frozen += holding
+        holding = none                      # so Grab ends, until the button is pressed again
+        emit froze
 ```
 
 A `+=` in `every tick` says its rate (`per second`), but one that reads this tick's `wheel` or `mouse`
@@ -865,7 +881,9 @@ them after M243). What a sheet names stays a node: `CollisionShape3D` and `Area3
 
 | What | |
 |---|---|
-| A `let` in a `runs while`; a field from a query along a sphere | today a field from a line (`grabbed = first … along aim`) |
+| A `let` in a `runs while`; a field from a query along a sphere | today a field from a line (`holding = first … along aim`) |
+| An `if` that sees what a line of its own step found | today the next tick's conditions (the physics gun's `Pick` and `Grab`) |
+| An `emit` naming a field's entity (the physics gun's sounds at the body, its beam) | today what a `for each` or a `let` found |
 | `min`, `max` in an expression | today a `define` (`clamp`) |
 | `at POINT` for an emit, an effect's place | today a `for each`'s query and a `break` |
 | A `let` in a later step | today a line is thrown when its ability starts |
@@ -980,3 +998,4 @@ Choices made in writing this, any of which can go another way:
 | M309 to M311 | version 2: the spec ([step6c-plan.md](step6c-plan.md)), its reader into the same rules, what it asks of the simulation (a line that holds or misses, sets, `on end`, `start`, `stop … until`) |
 | M312 | every sheet in version 2; version 1 no longer read; this page the language's (version 1's reference is in git history) |
 | M313 | the physics gun: a field from a query, `freeze`, `unfreeze`, `turn … by mouse`, `captures mouse, wheel`, `SET += FIELD` |
+| M313.1 | the second review ([step6c-plan.md](step6c-plan.md#6-the-second-review)): `is full`; a variant's misspelt number, and an `if` reading what its own step changed, are mistakes |

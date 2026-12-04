@@ -364,6 +364,11 @@ void Motion( const Names& names, const Rule& rule, const Found& found )
 
 } // namespace
 
+std::string DidYouMean( const std::string& name, const std::set<std::string>& among )
+{
+	return Meant( name, among );
+}
+
 bool Names::Has( const char* kind, const std::string& name ) const
 {
 	auto it = byKind.find( kind );

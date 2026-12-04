@@ -30,7 +30,7 @@ public:
 
 	void Declare( Declarations& declare ) override
 	{
-		declare.Slots( 9 );
+		declare.Slots( 9 ); // (how many a player has, at least: its scene puts the gun in the ninth)
 		// The gun, its abilities and its look: all of it is its scene's.
 		declare.ItemsOfLook();
 	}

@@ -2,8 +2,8 @@ cbsheet 2
 hud physgun.physgun_hud
 
 # The physics gun's keys, and what it holds now.
-from physgun: grabbed
+from physgun: holding
 
 control Help
-	text "HOLDING  ·  [WHEEL] nearer, further  [E] turn  [RMB] freeze" if grabbed
+	text "HOLDING  ·  [WHEEL] nearer, further  [E] turn  [RMB] freeze" if holding
 		else "[LMB] grab  ·  [R] unfreeze  (twice: all)"

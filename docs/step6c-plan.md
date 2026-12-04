@@ -272,3 +272,46 @@ words (completions, colours, the VS Code grammar) with it.
 
 **Done when** no version 1 sheet ships, the one-page spec answers the review's questions, and the
 physics gun is a mod.
+
+## 6. The second review
+
+The owner's second review ([Rules sheet language v2 review](https://claude.ai/artifact/D7ssFuXTtuxzYmiiuGEpZX),
+2026-12-04) read the sword, the telekinesis, the bat, the rifle and the physics gun, without the
+mods' `common` files. Checked against the code the same day; what is true and cheap is fixed in
+M313.1, the rest is the owner's.
+
+| The review says | What holds | Done |
+|---|---|---|
+| A miss still grabs: its sound plays; R at nothing plays the unfreeze sound | **true**; and the `if grabbed` it proposed would not work: an `if` is decided when its step starts, before the line above finds | M313.1: the press finds (`Pick`), `Grab` runs while the button is held and something is; R finds (`Spot`), `Unfreeze` starts when it found one; R twice with nothing frozen says nothing; an `if` reading what its own step changed is a mistake |
+| The tip stays visible | no: a reaction's `while` puts back what it set | |
+| `on end` when put away, dropped, dead | put away, dropped: at once (an item's abilities need it in the hand); dead: at the first tick alive (a dead player's abilities do not run; what it held falls) | the owner's: end them at death |
+| The 17th freeze is lost from the list | **true** | M313.1: `is full`; a full list freezes no more |
+| Two players can grab one body | **true** | the owner's: one holder per body |
+| A freeze while held relies on `steer none` | stated (a line on none does nothing) | M313.1: the freeze lets go, so `Grab` ends |
+| Events, tags, statuses undeclared; a typo makes a new event | no: they are in the mod's `common` file; `emit swnig` is refused ("did you mean sword.swing?") | |
+| Bare and whole names mixed (`hit`, `sword.blocked`, `tk.`) | the spec's rule: whole when the bare name is a word (`blocked`, `held`); `tk.` is the telekinesis's part of the brawl mod's names (`tk.reach`, as `jab.hit`) | the owner's: rename `blocked`, `held` |
+| Whose events an item hears; `react while` undoing a `set`; `marking` | in the spec (`reactions`, the line table) | |
+| A variant's misspelt number (`capacty 30`) passes | **true** | M313.1: a mistake, with the closest name |
+| `turn grabbed by mouse` belongs in Rotate; a degrees-per-pixel number is missing | no: with no mouse it holds the turning at 0 (in Rotate, a held body would tumble without E), and the mouse comes in degrees, as the view would have turned (the player's own sensitivity) | the sheet's comment says so |
+| The limits conflict with the sheets (a sphere query, a beam to `end_point`, `emit hit(p)`, frag and slam) | no: the limit is a field filled by `first …, sphere R`, a sheet event's point, a field's entity in an `emit`, a `let` shaped by a region; the telekinesis's set, a C++ event's `end_point`, a `for each`'s `p` and a `for each … in Blast` are fine | the spec's "Not yet" said exactly |
+| `looked` can be a `let` now | no: `unfreeze` and `SET -= X` take a field's, a set's or a `for each`'s, not a `let`'s | |
+| `distance` clashes with a word | no: no word in version 2 (a query's is `b.distance`) | |
+| `distance = 0` means not holding; `held_at` | **true** | M313.1: it starts at `grab_distance` and goes back to it |
+| `grabbed_one`; `pin = use2` | true | M313.1: `holding`, `grabbed`; `pin = key MouseRight` |
+| `declare.Slots( 9 )` reads as nine slots | it is nine (a count, at least); the slot is the scene's | a comment |
+
+The owner's to decide, with my leaning:
+
+| # | Decision | Leaning |
+|---|---|---|
+| R1 | Abilities end at their player's death (`on end` at once) | yes: engine, every mod's |
+| R2 | One holder per body (the physics gun) | yes: a held body's status, left out of the grab |
+| R3 | `after T` in reactions, or `wait T` as abilities have | `wait`: one word for later |
+| R4 | `seen by holder only` or `if holder is local` | `seen by`: the other a mistake in reactions |
+| R5 | `x if c else y` in every expression, a built-in `clamp` | yes (`max` is taken: a cap) |
+| R6 | Pin everywhere (`Pin`, `pinned`), `freeze` the verb only | no: keep the game's word; the keys `pin`, `unpin` |
+| R7 | Rename `held` (`tk.held` → `tk.kept`, `hold` → `grab`), `sword.blocked` | no: the rule is stated; a rename touches C++ |
+| R8 | `fire_interval`, `reload_time` | yes: sheet names only (the C++ reads neither) |
+| R9 | `release SET` or `SET = none`; `event` inside `events`; `and` in assets; quoted paths | drop `event` inside `events`; keep the rest |
+| R10 | A mod with no C++ (a manifest, or `slot 9` in the sheet) | later, with the workshop |
+| R11 | Garry's Mod's: kept at its grab distance, held by the grip point, a beam, an owner check | the distance first (a pick that keeps how far it found), then the beam (an `emit` naming a field's entity) |

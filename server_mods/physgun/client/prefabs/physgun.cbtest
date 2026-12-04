@@ -7,9 +7,41 @@ test "held at a crate, it grabs it; the right button freezes it; R lets it go"
 	crate ahead 3
 	look -30
 	hold use from 0 to 1
-	expect physgun.grabbed != 0 at 0.3
-	press use2 at 0.6
+	expect event physgun.grabbed at 0
+	expect physgun.holding != 0 at 0.3
+	press pin at 0.6
+	expect event physgun.froze at 0.6
 	expect physgun.frozen.1 != 0 at 0.8
-	expect physgun.grabbed == 0 at 0.8
+	expect physgun.holding == 0 at 0.8
 	press unpin at 1.5
+	expect event physgun.unfroze at 1.5
 	expect physgun.frozen.1 == 0 at 1.7
+
+test "a miss holds nothing and says nothing; R at nothing says nothing"
+	mods physgun
+	item physgun.gun in hand
+	look 20
+	hold use from 0 to 1
+	expect no event physgun.grabbed from 0 to 1.2
+	expect physgun.holding == 0 at 0.3
+	press pin at 0.6
+	expect no event physgun.froze from 0.5 to 1.2
+	press unpin at 1.5
+	expect no event physgun.unfroze from 1.4 to 2
+	press unpin at 2.5
+	press unpin at 2.6
+	expect no event physgun.unfroze from 2.4 to 3
+
+test "frozen while the button is still held: the grab ends, and grabs again on the next press"
+	mods physgun
+	item physgun.gun in hand
+	crate ahead 3
+	look -30
+	hold use from 0 to 1.5
+	press pin at 0.5
+	expect physgun.holding == 0 at 0.7
+	expect physgun.frozen.1 != 0 at 0.7
+	expect no event physgun.grabbed from 0.6 to 1.5
+	hold use from 2 to 2.5
+	expect event physgun.grabbed at 2
+	expect physgun.frozen.1 == 0 at 2.2

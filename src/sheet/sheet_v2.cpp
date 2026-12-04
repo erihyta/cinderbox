@@ -1,5 +1,6 @@
 #include "sheet_v2.h"
 
+#include "sheet_names.h"
 #include "sheet_text.h"
 #include "sheet_v1.h"
 
@@ -102,7 +103,7 @@ const std::set<std::string>& AllWords()
 				"accel", "ramp", "lift", "lives", "sphere", "box", "capsule", "within", "first", "line", "holds", "level", "bodies",
 				"body", "players", "player", "entities", "entity", "max", "turned", "sight", "attached", "end_point", "point", "pitch",
 				"jitter", "range", "bus", "volume", "blend", "momentum", "horizontal", "vertical", "alone", "reel", "length", "marking",
-				"gone", "new", "carried", "empty", "everyone", "shared", "private", "int", "float", "bool", "timer", "active", "ready",
+				"gone", "new", "carried", "empty", "full", "everyone", "shared", "private", "int", "float", "bool", "timer", "active", "ready",
 				"cooldown", "only", "walk", "sprint", "jump", "air", "friction", "gravity", "per", "second", "fall", "rgba", "carrier",
 				"item" } )
 		{
@@ -569,6 +570,7 @@ private:
 	// The sheet, merged from its mod's common file, what it extends and itself.
 	std::string m_kind, m_name, m_mod;
 	int m_kindLine = 0;
+	bool m_extends = false;		  // it extends a file (read): its tuning replaces that file's
 	std::set<std::string> m_mods; // its own mod's, and those a from line names
 	std::map<std::string, std::string> m_imports;
 	std::vector<Tuned> m_tuning;
@@ -607,6 +609,9 @@ private:
 	std::string EntitiesLine() const;
 	int PartOf( const Node& node ) const;
 	int m_part = 0; // in a runs while ability's every tick: 1 its lasting lines, 2 its once lines; 0 all
+	// The fields a line of this step has changed so far (their lines): an if decided when the step
+	// starts does not see it.
+	std::map<std::string, int> m_changed;
 	void Act( const Node& node, int depth, const Ctx& ctx );
 	void Reaction( const Node& node );
 	void Predict( const Node& node, const std::string& head, const Strings& parts );
@@ -949,6 +954,17 @@ void Reader::Section( const File& file, const Node& node )
 				else if ( it != m_tuning.end() )
 				{
 					*it = one;
+				}
+				else if ( m_extends && one.line < kFromUsed && BeginsWith( one.whole, m_mod + "." ) )
+				{
+					// A variant's number replaces its base's: one its base lacks is a misspelling (capacty 30
+					// would tune nothing). Another mod's (pickup.hold_seconds, imported) is that mod's.
+					std::set<std::string> base;
+					for ( const Tuned& t : m_tuning )
+					{
+						base.insert( t.name );
+					}
+					Fail( one.line, one.name + ": what this file extends has no " + one.name + " to tune" + DidYouMean( one.name, base ) );
 				}
 				else
 				{
@@ -1709,14 +1725,15 @@ std::string Reader::Expr( const std::string& text, const Ctx& ctx, int line )
 				out += id;
 				continue;
 			}
-			if ( what == "empty" && SetOf( id ) != nullptr )
+			if ( ( what == "empty" || what == "full" ) && SetOf( id ) != nullptr )
 			{
-				// Every field of the set 0 (or one not 0).
+				// Empty: every field of the set 0 (not: one not 0). Full: every field not 0 (not: one 0).
 				const FieldDecl* set = SetOf( id );
+				const bool zero = ( what == "empty" ) != negated;
 				std::string all;
 				for ( int f = 1; f <= set->count; ++f )
 				{
-					all += ( f > 1 ? ( negated ? " or " : " and " ) : "" ) + set->whole + "." + std::to_string( f ) + ( negated ? " != 0" : " == 0" );
+					all += ( f > 1 ? ( negated ? " or " : " and " ) : "" ) + set->whole + "." + std::to_string( f ) + ( zero ? " == 0" : " != 0" );
 				}
 				out += "(" + all + ")";
 				i = k;
@@ -1781,7 +1798,7 @@ std::string Reader::NameIn( const std::string& id, const Ctx& ctx, int line )
 	}
 	if ( SetOf( id ) != nullptr )
 	{
-		Fail( line, id + " is a set: read as " + id + " is empty (or is not empty), gone through with for each" );
+		Fail( line, id + " is a set: read as " + id + " is empty, is full (or is not), gone through with for each" );
 		return "0";
 	}
 	const Strings parts = Split( id, "." );
@@ -2240,11 +2257,13 @@ void Reader::Ability( const AbilityRef& a )
 				}
 			}
 			m_part = 2;
+			m_changed.clear();
 			Steps( onStart->under, 1, ctx );
 		}
 		if ( steps != nullptr )
 		{
 			m_part = 1;
+			m_changed.clear();
 			Steps( steps->under, 1, ctx );
 			bool once = false;
 			for ( const Node& one : steps->under )
@@ -2268,6 +2287,7 @@ void Reader::Ability( const AbilityRef& a )
 				// (Every T: its lines happen each time it comes round, a change too: no rate.)
 				Ctx repeated = ctx;
 				repeated.whileAbility = stepsKind != "every";
+				m_changed.clear();
 				Steps( steps->under, 1, repeated );
 			}
 		}
@@ -2284,6 +2304,7 @@ void Reader::Ability( const AbilityRef& a )
 				Emit( 1, "every " + seconds, steps->line.number );
 			}
 		}
+		m_changed.clear();
 		Steps( steps->under, 1, ctx );
 	}
 	if ( onEnd != nullptr )
@@ -2299,6 +2320,7 @@ void Reader::Ability( const AbilityRef& a )
 		Emit( 1, "atend", onEnd->line.number );
 		Ctx end = ctx;
 		end.whileAbility = false;
+		m_changed.clear();
 		Steps( onEnd->under, 1, end );
 	}
 }
@@ -2453,6 +2475,7 @@ void Reader::Steps( const std::vector<Node>& nodes, int depth, const Ctx& ctx )
 				Fail( at, "a wait is the ability's: not in a for each" );
 				continue;
 			}
+			m_changed.clear(); // (the next step's ifs see what this one changed)
 			if ( w.size() >= 3 && w[1].text == "until" )
 			{
 				// wait until C [or T]
@@ -2490,6 +2513,18 @@ void Reader::Steps( const std::vector<Node>& nodes, int depth, const Ctx& ctx )
 			{
 				Fail( at, "if CONDITION" );
 				continue;
+			}
+			// (Decided when its step starts: a field a line above it in the step fills or changes is read
+			// as it was. The physics gun's Pick finds, and its Grab starts when it holds one.)
+			for ( const Word& one : WordsOf( From( code, w, 1 ) ) )
+			{
+				auto changed = m_changed.find( one.text );
+				if ( changed != m_changed.end() && ctx.in != Ctx::In::Find )
+				{
+					Fail( at, "if " + From( code, w, 1 ) + ": decided when its step starts, so it reads " + one.text + " as it was before line " +
+								  Number( changed->second % kFromUsed ) + " changed it (a later step, after a wait, or another ability's condition, reads it changed)" );
+					break;
+				}
 			}
 			Emit( depth, "if " + Expr( From( code, w, 1 ), ctx, at ), at );
 			Steps( node.under, depth + 1, ctx );
@@ -2553,6 +2588,10 @@ void Reader::Steps( const std::vector<Node>& nodes, int depth, const Ctx& ctx )
 			continue;
 		}
 		Act( node, depth, ctx );
+		if ( w.size() >= 3 && ( w[1].text == "=" || w[1].text == "+=" || w[1].text == "-=" ) && m_changed.count( w[0].text ) == 0 )
+		{
+			m_changed[w[0].text] = at;
+		}
 	}
 }
 
@@ -4331,6 +4370,7 @@ Source Reader::Read( const std::string& text )
 				else
 				{
 					order.push_back( &base );
+					m_extends = true;
 				}
 			}
 		}

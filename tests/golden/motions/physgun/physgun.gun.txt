@@ -1,49 +1,62 @@
 cinderbox_motions	3
+motion	Pick
+when	event	physgun.gun.used
+entities	physgun.holding	physgun.aimed_at	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
+pick	@physgun.holding	40	look	bodies
 motion	Grab
 when	while
-if	( using.physgun.gun )
-entities	physgun.grabbed	physgun.looked	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
+if	( using.physgun.gun ) and ( physgun.holding )
+entities	physgun.holding	physgun.aimed_at	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
 takes	wheel
-pick	@physgun.grabbed	40	look	bodies
-unfreeze	@physgun.grabbed
-setdrop	physgun.frozen	@physgun.grabbed
-emit	physgun.grabbed_one
-force	@physgun.grabbed	move	velocity	150	30	0	0
-toward	look	(((physgun.distance > 0) * physgun.distance + (physgun.distance <= 0) * 5))
-spin	@physgun.grabbed	360
+unfreeze	@physgun.holding
+setdrop	physgun.frozen	@physgun.holding
+emit	physgun.grabbed
+force	@physgun.holding	move	velocity	150	30	0	0
+toward	look	physgun.distance
+spin	@physgun.holding	360
 every	tick
-change	physgun.distance	=	((((physgun.distance > 0) * physgun.distance + (physgun.distance <= 0) * 5) + wheel * 0.5) + (1.5 - (((physgun.distance > 0) * physgun.distance + (physgun.distance <= 0) * 5) + wheel * 0.5)) * ((((physgun.distance > 0) * physgun.distance + (physgun.distance <= 0) * 5) + wheel * 0.5) < 1.5) + (40 - (((physgun.distance > 0) * physgun.distance + (physgun.distance <= 0) * 5) + wheel * 0.5)) * ((((physgun.distance > 0) * physgun.distance + (physgun.distance <= 0) * 5) + wheel * 0.5) > 40))
+change	physgun.distance	=	((physgun.distance + wheel * 0.5) + (1.5 - (physgun.distance + wheel * 0.5)) * ((physgun.distance + wheel * 0.5) < 1.5) + (40 - (physgun.distance + wheel * 0.5)) * ((physgun.distance + wheel * 0.5) > 40))
 atend
-change	physgun.grabbed	=	0
-change	physgun.distance	=	0
+change	physgun.holding	=	0
+change	physgun.distance	=	5
+motion	Release
+when	release	use
+if	( physgun.gun )
+entities	physgun.holding	physgun.aimed_at	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
+change	physgun.holding	=	0
 motion	Rotate
 when	while
 if	( held.rotate and motion.Grab ) and ( physgun.gun )
-entities	physgun.grabbed	physgun.looked	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
+entities	physgun.holding	physgun.aimed_at	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
 takes	pointer
 motion	Freeze
-when	press	use2
-if	( physgun.gun ) and ( motion.Grab )
-entities	physgun.grabbed	physgun.looked	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
-freeze	@physgun.grabbed
-setkeep	physgun.frozen	@physgun.grabbed
-change	physgun.grabbed	=	0
+when	press	pin
+if	( physgun.gun ) and ( motion.Grab and (physgun.frozen.1 == 0 or physgun.frozen.2 == 0 or physgun.frozen.3 == 0 or physgun.frozen.4 == 0 or physgun.frozen.5 == 0 or physgun.frozen.6 == 0 or physgun.frozen.7 == 0 or physgun.frozen.8 == 0 or physgun.frozen.9 == 0 or physgun.frozen.10 == 0 or physgun.frozen.11 == 0 or physgun.frozen.12 == 0 or physgun.frozen.13 == 0 or physgun.frozen.14 == 0 or physgun.frozen.15 == 0 or physgun.frozen.16 == 0) )
+entities	physgun.holding	physgun.aimed_at	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
+freeze	@physgun.holding
+setkeep	physgun.frozen	@physgun.holding
+change	physgun.holding	=	0
 emit	physgun.froze
-motion	Unfreeze
+motion	Spot
 when	press	unpin
 if	( physgun.gun ) and ( physgun.last_unpin <= 0 )
-entities	physgun.grabbed	physgun.looked	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
+entities	physgun.holding	physgun.aimed_at	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
 change	physgun.last_unpin	=	0.3
-pick	@physgun.looked	40	look	bodies
-unfreeze	@physgun.looked
-setdrop	physgun.frozen	@physgun.looked
-change	physgun.looked	=	0
+pick	@physgun.aimed_at	40	look	bodies
+motion	Unfreeze
+when	edge	physgun.aimed_at
+if	( physgun.gun )
+entities	physgun.holding	physgun.aimed_at	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
+unfreeze	@physgun.aimed_at
+setdrop	physgun.frozen	@physgun.aimed_at
+change	physgun.aimed_at	=	0
 emit	physgun.unfroze
 motion	UnfreezeAll
 when	press	unpin
 if	( physgun.gun ) and ( physgun.last_unpin > 0 )
-entities	physgun.grabbed	physgun.looked	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
+entities	physgun.holding	physgun.aimed_at	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
 change	physgun.last_unpin	=	0
+guard	( (physgun.frozen.1 != 0 or physgun.frozen.2 != 0 or physgun.frozen.3 != 0 or physgun.frozen.4 != 0 or physgun.frozen.5 != 0 or physgun.frozen.6 != 0 or physgun.frozen.7 != 0 or physgun.frozen.8 != 0 or physgun.frozen.9 != 0 or physgun.frozen.10 != 0 or physgun.frozen.11 != 0 or physgun.frozen.12 != 0 or physgun.frozen.13 != 0 or physgun.frozen.14 != 0 or physgun.frozen.15 != 0 or physgun.frozen.16 != 0) )
 unfreeze	@*physgun.frozen
 change	physgun.frozen.1	=	0
 change	physgun.frozen.2	=	0
