@@ -16,6 +16,7 @@ item toolgun.gun
 #   5 ball socket   the first turns every way on the second
 #   6 no-collide    they pass through each other
 #   7 inflator      a quarter bigger; [RMB] smaller
+#   8 remover       gone, on every machine (its joints with it)
 #
 # Not yet: what a sandbox's tool gun has that the sheets cannot say yet (docs/step6c-plan.md).
 #   Behaviour on a body in the world (it acts after the click, when its owner is away, until it goes):
@@ -31,14 +32,16 @@ item toolgun.gun
 #     emitter       an effect that rides on the body, again and again
 #     keep upright  turned back upright, every tick
 #   And:
-#     remover       remove BODY (the owner's to decide: a sheet's line)
 #     colour        BODY.colour = ... (planned: drawn on every screen)
 #     material      BODY.material = ... (planned)
 #     physical properties  BODY.mass, BODY.gravity, BODY.friction
-#     duplicator, stacker  a copy of a body, of what is joined to it (spawning: the owner's to decide)
+#     duplicator, stacker  a copy of a body, of what is joined to it (spawn: proposed, the owner's to
+#                   decide: docs/step6c-plan.md)
+#     whose         a remover that takes only what its player spawned (prop protection: a server's
+#                   rule, its C++; a sheet reading b.owner would let a tool keep to its own)
 
 tuning
-	reach 60 m   elastic 3   grow 1.25   shrink 0.8   tools 7
+	reach 60 m   elastic 3   grow 1.25   shrink 0.8   tools 8
 
 state of owner
 	mode     int = 1     # the tool
@@ -46,6 +49,7 @@ state of owner
 	sized    body?       # what the inflator found
 	factor   float       # how much bigger it makes it
 	loose    body?       # what R found
+	marked   body?       # what the remover found
 
 inputs
 	next_tool = key E
@@ -118,6 +122,19 @@ ability Inflate
 	do
 		sized.scale = sized.scale * factor
 		sized = none
+		emit used
+
+# The remover: a click finds, the next tick takes it away.
+ability Mark
+	starts when use pressed and mode == 8
+	do
+		marked = first body along aim, within reach
+
+ability Remove
+	starts when marked
+	do
+		despawn marked
+		marked = none
 		emit used
 
 # R: every joint of what is under the crosshair let go.

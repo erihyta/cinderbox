@@ -5745,6 +5745,9 @@ void Simulation::ChangeBody( flecs::entity e, const Character& c, const Transfor
 		case MotionEffect::Kind::Unjoin:
 			event.type = PhysicsEventType::Unjoin;
 			break;
+		case MotionEffect::Kind::Despawn:
+			event.type = PhysicsEventType::Remove; // (its joints go with its body; a field naming it is emptied)
+			break;
 		default:
 			return;
 	}
@@ -6621,9 +6624,9 @@ void Simulation::ActOnFound( flecs::entity e, Character& c, const Transform& t, 
 	{
 		if ( effect.kind == MotionEffect::Kind::Freeze || effect.kind == MotionEffect::Kind::Unfreeze || effect.kind == MotionEffect::Kind::Place ||
 			 effect.kind == MotionEffect::Kind::Orient || effect.kind == MotionEffect::Kind::Scale || effect.kind == MotionEffect::Kind::Join ||
-			 effect.kind == MotionEffect::Kind::Unjoin )
+			 effect.kind == MotionEffect::Kind::Unjoin || effect.kind == MotionEffect::Kind::Despawn )
 		{
-			// What it found made still or let go, put, turned, sized, joined or let go of its joints.
+			// What it found made still or let go, put, turned, sized, joined, let go of its joints or gone.
 			if ( OnlyHolds( bits, effect.only ) )
 			{
 				const Blackboard board = HasBoard( e ) ? GetBoard( e ) : Blackboard{};
@@ -7587,7 +7590,7 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 			if ( effect.kind == MotionEffect::Kind::Pick || effect.kind == MotionEffect::Kind::Freeze || effect.kind == MotionEffect::Kind::Unfreeze ||
 				 effect.kind == MotionEffect::Kind::Keep || effect.kind == MotionEffect::Kind::Drop || effect.kind == MotionEffect::Kind::Place ||
 				 effect.kind == MotionEffect::Kind::Orient || effect.kind == MotionEffect::Kind::Scale || effect.kind == MotionEffect::Kind::Join ||
-				 effect.kind == MotionEffect::Kind::Unjoin )
+				 effect.kind == MotionEffect::Kind::Unjoin || effect.kind == MotionEffect::Kind::Despawn )
 			{
 				if ( startsNow == false )
 				{

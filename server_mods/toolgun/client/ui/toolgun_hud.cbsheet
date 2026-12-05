@@ -12,7 +12,9 @@ control Tool
 	text "TOOL  BALL SOCKET" if mode == 5
 	text "TOOL  NO-COLLIDE" if mode == 6
 	text "TOOL  INFLATOR" if mode == 7
+	text "TOOL  REMOVER" if mode == 8
 control Help
 	text "[LMB] the second, or the level  ·  [RMB] forget the first" if first
 	text "[LMB] bigger  ·  [RMB] smaller  ·  [E] next tool  ·  [R] let go of its joints" if mode == 7
+	text "[LMB] remove it  ·  [E] next tool" if mode == 8
 	text "[LMB] the first  ·  [E] next tool  ·  [R] let go of its joints" if mode < 7 and not first

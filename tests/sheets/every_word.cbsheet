@@ -244,6 +244,15 @@ ability Joints
 			weld b to grabbed
 		unjoin held_ones
 
+# Despawn: a loose body gone, on every machine on the same tick.
+ability Gone
+	starts when alt pressed and grabbed.scale > 5
+	do
+		despawn grabbed
+		despawn held_ones
+		for each b in bodies in sphere 2 m
+			despawn b
+
 ability Item
 	starts on expired
 	as item
@@ -252,7 +261,7 @@ ability Item
 		break level within 2 m, speed 4 m/s, gone after 3 s
 		for each b in bodies in sphere 4 m
 			push b away by 9 m/s
-		remove item
+		despawn item
 
 # --- Reactions
 reactions

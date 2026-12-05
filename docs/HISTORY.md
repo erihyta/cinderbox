@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M318: despawn (a loose body gone; `despawn item` for `remove item`); the tool gun's remover; spawn proposed | done |
 | M317: the tool gun: weld, rope, elastic, axis, ball socket, no-collide, inflator; what a sandbox's tool gun has that a sheet cannot say yet, in its sheet's comments | done |
 | M316.1: a field's start value set (the physics gun's first grab held at 1.5 m); where a line met a body in the simulation (it was declared private) | done |
 | M316: joints: weld, rope, spring, hinge, pivot, nocollide, unjoin; a body to another or to what the aim meets (the level too), each held where a line met it | done |
@@ -768,6 +769,14 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M318** (done): **despawn**, and the tool gun's remover (the owner: "spawn and despawn", wanted).
+- **The language**: `despawn BODY`: a loose body (a prop, an item lying about; a field's, a set's each, what a `for each` found) gone on every machine on the same tick (the physics event `Remove`), its joints with it, a field naming it emptied. `despawn item` is an item's own ability's (`remove item` before: one word for both now; `remove` is a mistake that says so). Players and the level are never despawned; whose body a player may remove is a server's rule (its C++).
+- **The tool gun**: the remover, its eighth tool.
+- **Spawn**: proposed, the owner's to decide ([step6c-plan.md §9](step6c-plan.md#9-spawn-proposed-2026-12-05-the-owner-decides)): a copy of a body first, a thing of a kind once props have a home; the engine's caps and lifetimes; `launch` as one of its forms.
+- **Tests**: `joints` (a welded crate despawned: gone on both machines, its weld with it, its field emptied); `toolgun.cbtest` (the remover at a crate: the next click finds nothing); `every_word`, `every_mistake`; the Godot check `motion_blocks` (`despawn item`).
+- **Published**: toolgun.
+- **Checked**: 127 tests; 86 net tests and the sheet tests (18 files, 33 tests); the Godot checks (92; the tool gun's bake differs from the last commit until this one: its eighth tool); GCC with no new warning; the reference hashes unchanged.
 
 **M317** (done; played by hand is the owner's, `docs/playtest.md` 2c): **the tool gun**.
 - **The mod** `toolgun` (off by default, slot 8, in the default starter pack): [E] the next tool; [LMB] uses it on what is under the crosshair; weld, rope, elastic, axis (the first turns on the second about the line you look along: a wheel on a car), ball socket and no-collide take two clicks, the first thing, then the second or the level (a rope from a ceiling), each held where the crosshair met it; the inflator makes it a quarter bigger ([RMB] smaller); [RMB] forgets a first click; [R] lets go of every joint of what is under the crosshair. Its HUD names the tool and what a click does now. All of it is its sheet; its C++ declares the item and the slot.
