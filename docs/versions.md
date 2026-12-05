@@ -12,6 +12,7 @@ Earlier versions were not written down: the protocol's 1 to 3, the replay's 1, t
 
 | Version | What changed |
 |---|---|
+| 106 | A field's start value in the schema (its scope byte's bit 0x20, then four bytes): a player's set when it joins, the world's when the game starts (M316.1) |
 | 105 | In a motion set: `join`, `unjoin`, a `pick` writing where its line met (a field's `.at.x`, `.y`, `.z`); the physics events `Join`, `Unjoin` (M316) |
 | 104 | A loose body's scale in its `Shape` (the snapshot's: 20 bytes); in a motion set: `place`, `orient`, `scale`, and in a find `freeze`, `unfreeze`; expressions read `scale:FIELD`, `static:FIELD`; the physics events `Place`, `Orient`, `Scale`; a frozen body is a body to a find (M315) |
 | 103 | A player's input carries the mouse wheel's notches and the mouse's movement (each tick, while a motion takes them; the input 32 bytes); in a motion set: `takes`, `pick`, `freeze`, `unfreeze`, `spin`, `setkeep`, `setdrop`; the physics events `Freeze` and `Spin` |

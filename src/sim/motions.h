@@ -616,6 +616,10 @@ struct Motions
 	// player's (on its board) and the game's (on the global board).
 	std::vector<uint16_t> entityTimers;
 	std::vector<uint16_t> globalTimers;
+	// The fields that start at a value (BoardField::start): a player's, set when it joins, and the
+	// game's, set when it starts. Board slot, then the value as the board holds it.
+	std::vector<std::pair<uint16_t, int32_t>> entityStarts;
+	std::vector<std::pair<uint16_t, int32_t>> globalStarts;
 	std::vector<Motion> list;
 	// The board slots that hold entities (Motion::entitySlots): one naming an entity that is gone is
 	// emptied before the motions run.

@@ -51,6 +51,9 @@ struct BoardField
 	// A float that counts down to 0 by itself, a second a second (M287: a sheet's "field NAME timer"):
 	// a player's own (its board's) and the game's (the global board's). The simulation does it.
 	bool timer = false;
+	// What it holds when a player joins (a player's), or the game starts (the world's): a sheet's
+	// "= VALUE", as the board holds it (a float's bits).
+	int32_t start = 0;
 
 	bool operator==( const BoardField& ) const = default;
 };

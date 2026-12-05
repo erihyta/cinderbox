@@ -4834,10 +4834,11 @@ Source Reader::Read( const std::string& text )
 		m_out.lines.push_back( { line, f.line } );
 		if ( f.holds == "body" || f.holds == "entity" )
 		{
-			// Where a line met what it holds, in its own frame: where a joint holds it.
+			// Where a line met what it holds, in its own frame: where a joint holds it. (The player's own:
+			// not shared; a private field is not in the simulation at all.)
 			for ( const char* axis : { "x", "y", "z" } )
 			{
-				m_out.lines.push_back( { "field " + f.whole + ".at." + axis + " float on " + f.where + " private", f.line } );
+				m_out.lines.push_back( { "field " + f.whole + ".at." + axis + " float on " + f.where, f.line } );
 			}
 		}
 	}
