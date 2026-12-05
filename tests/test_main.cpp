@@ -9054,6 +9054,46 @@ void TestGluedFreeze()
 	CHECK( frozen && b3Body_GetType( body ) == b3_dynamicBody && followed );
 }
 
+// A field's start value (a sheet's "= VALUE"): the schema carries it, a player has it when it joins,
+// the game when it starts. (Declared and never set before: the physics gun's first grab held its body
+// at 1.5 m, not 5.)
+void TestFieldStarts()
+{
+	ModSchema schema;
+	schema.actions.push_back( { "nothing", 0, "Q" } );
+	schema.fields.push_back( { "t.mode", BoardType::Int, BoardScope::Entity, 0 } );
+	schema.fields.push_back( { "t.distance", BoardType::Float, BoardScope::Entity, 1 } );
+	schema.fields.push_back( { "t.plain", BoardType::Int, BoardScope::Entity, 2 } );
+	schema.fields.push_back( { "t.round", BoardType::Int, BoardScope::Global, 0 } );
+	schema.fields[0].start = 1;
+	schema.fields[1].start = BoardFromFloat( 5.0f );
+	schema.fields[3].start = 3;
+	schema.motionSets.push_back( { "t", "t.moves", "cinderbox_motions\t3\nmotion\tIdle\nwhen\tpress\tnothing\n" } );
+	std::vector<uint8_t> bytes;
+	EncodeSchema( schema, bytes );
+	ModSchema back;
+	CHECK( DecodeSchema( bytes.data(), bytes.size(), back ) && back == schema );
+	std::string warnings;
+	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
+	CHECK( motions != nullptr );
+	if ( motions == nullptr )
+	{
+		return;
+	}
+	SimConfig config = TestConfig();
+	config.globalFields = 1;
+	Simulation sim( config, FlatMap() );
+	sim.SetMotions( motions );
+	InputFrame f;
+	f.events.push_back( { PlayerEventType::Join, 0 } );
+	f.tick = sim.Tick();
+	sim.Step( f );
+	const uint32_t p0 = sim.PlayerNetId( 0 );
+	std::printf( "    a player's: %d, %.1f, %d; the game's: %d\n", sim.BoardValue( p0, 0 ), double( BoardToFloat( sim.BoardValue( p0, 1 ) ) ),
+				 sim.BoardValue( p0, 2 ), int( sim.GlobalBoard()[0] ) );
+	CHECK( sim.BoardValue( p0, 0 ) == 1 && BoardToFloat( sim.BoardValue( p0, 1 ) ) == 5.0f && sim.BoardValue( p0, 2 ) == 0 && sim.GlobalBoard()[0] == 3 );
+}
+
 // Joints (a sheet's weld, rope, spring, hinge, pivot, nocollide, unjoin), a key each, on two crates:
 // one roped to the level where the aim met the floor is pulled back when moved away; welded to the
 // other, the other follows it; each kind is the joint it says; a weld frozen and let go again; unjoin
@@ -9065,16 +9105,6 @@ void TestJoints()
 	for ( int k = 0; k < 11; ++k )
 	{
 		schema.actions.push_back( { keys[k], uint8_t( k ), std::string( 1, char( 'A' + k ) ) } );
-	}
-	// (As the sheet declares them: each field of one body, and where a line met it.)
-	uint16_t slot = 0;
-	for ( const char* name : { "t.one", "t.two" } )
-	{
-		schema.fields.push_back( { name, BoardType::Int, BoardScope::Entity, slot++ } );
-		for ( const char* axis : { ".at.x", ".at.y", ".at.z" } )
-		{
-			schema.fields.push_back( { std::string( name ) + axis, BoardType::Float, BoardScope::Entity, slot++ } );
-		}
 	}
 	const std::string sheetText = "cbsheet 2\n"
 								  "player t.moves\n"
@@ -9111,14 +9141,20 @@ void TestJoints()
 		std::printf( "    %s\n%s\n", errors.c_str(), text.c_str() );
 	}
 	CHECK( errors.empty() );
-	// (The sheet declares where a line met each of its bodies: three private floats beside the field.)
+	// Its fields as the server declares them from the sheet (mod_api's: a private one is not in the
+	// simulation): each field of one body, and where a line met it, three floats of the player's own.
 	sheet::Strings ignoredErrors;
 	std::string declared;
 	for ( const sheet::Declaration& d : sheet::ReadDeclarations( sheetText, ignoredErrors ) )
 	{
-		declared += d.kind == sheet::Declaration::Kind::Field ? d.name + ":" + d.type + ( d.privately ? ":private " : " " ) : std::string();
+		if ( d.kind == sheet::Declaration::Kind::Field )
+		{
+			const BoardScope scope = d.privately ? BoardScope::Private : BoardScope::Entity;
+			schema.fields.push_back( { d.name, d.type == "float" ? BoardType::Float : BoardType::Int, scope, uint16_t( schema.fields.size() ) } );
+			declared += d.name + ":" + d.type + ( d.privately ? ":private " : " " );
+		}
 	}
-	CHECK( declared.find( "t.one.at.x:float:private t.one.at.y:float:private t.one.at.z:float:private" ) != std::string::npos );
+	CHECK( declared == "t.one:int t.one.at.x:float t.one.at.y:float t.one.at.z:float t.two:int t.two.at.x:float t.two.at.y:float t.two.at.z:float " );
 	auto has = [&]( const char* line ) { return text.find( line ) != std::string::npos; };
 	CHECK( has( "join\trope\t@t.one\taim\t30\tlength\t1" ) && has( "join\tweld\t@t.one\t@t.two" ) && has( "join\thinge\t@t.one\t@t.two\taround\tup" ) &&
 		   has( "join\tnocollide\t@t.one\t@t.two" ) && has( "unjoin\t@t.one" ) && has( "join\tspring\t@t.one\t@t.two\tlength\t2\tstiffness\t4" ) );
@@ -17411,6 +17447,7 @@ int main( int argc, char** argv )
 		{ "physics_gun", TestPhysicsGun },
 		{ "body_authority", TestBodyAuthority },
 		{ "glued_freeze", TestGluedFreeze },
+		{ "field_starts", TestFieldStarts },
 		{ "joints", TestJoints },
 		{ "motions_golden", TestMotionsGolden },
 		{ "rollback_reset", TestRollbackReset },

@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <bit>
 #include <cstdlib>
 
@@ -103,6 +104,14 @@ void Declarations::DeclareSheet( const std::string& path, const std::string& tex
 					const BoardType type = d.type == "float" || d.type == "timer" ? BoardType::Float : d.type == "bool" ? BoardType::Bool : BoardType::Int;
 					const BoardScope scope = d.on == "world" ? BoardScope::Global : d.privately ? BoardScope::Private : BoardScope::Entity;
 					Field( d.name, type, scope, d.shared );
+					// What it starts at (= VALUE): set when a player joins, or the game starts.
+					for ( BoardField& f : m_schema.fields )
+					{
+						if ( f.name == d.name && d.value != 0.0 )
+						{
+							f.start = type == BoardType::Float ? BoardFromFloat( float( d.value ) ) : int32_t( std::lround( d.value ) );
+						}
+					}
 					// A timer counts down by itself (M287): the C++'s float of the same name becomes one.
 					for ( BoardField& f : m_schema.fields )
 					{

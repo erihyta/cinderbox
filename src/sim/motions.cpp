@@ -2060,6 +2060,10 @@ std::shared_ptr<const Motions> CompileMotions( const ModSchema& schema, std::str
 		{
 			( f.scope == BoardScope::Global ? motions->globalTimers : motions->entityTimers ).push_back( f.slot );
 		}
+		if ( f.start != 0 && f.scope != BoardScope::Private )
+		{
+			( f.scope == BoardScope::Global ? motions->globalStarts : motions->entityStarts ).push_back( { f.slot, f.start } );
+		}
 	}
 	for ( const MotionSetInfo& set : schema.motionSets )
 	{

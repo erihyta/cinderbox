@@ -6,6 +6,7 @@ test "held at a crate, it grabs it; the right button freezes it; R lets it go"
 	item physgun.gun in hand
 	crate ahead 3
 	look -30
+	expect physgun.distance == 5 at 0
 	hold use from 0 to 1
 	expect event physgun.grabbed at 0
 	expect physgun.holding != 0 at 0.3

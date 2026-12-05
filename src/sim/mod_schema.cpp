@@ -280,8 +280,13 @@ void EncodeSchema( const ModSchema& schema, std::vector<uint8_t>& out )
 		const BoardField& f = schema.fields[i];
 		PutString( out, f.name );
 		PutU8( out, uint8_t( f.type ) );
-		PutU8( out, uint8_t( uint8_t( f.scope ) | ( f.shared ? 0x80 : 0 ) | ( f.timer ? 0x40 : 0 ) ) ); // (shared M255, timer M287)
+		PutU8( out, uint8_t( uint8_t( f.scope ) | ( f.shared ? 0x80 : 0 ) | ( f.timer ? 0x40 : 0 ) | ( f.start != 0 ? 0x20 : 0 ) ) ); // (shared M255, timer M287)
 		PutU16( out, f.slot );
+		if ( f.start != 0 )
+		{
+			PutU16( out, uint16_t( uint32_t( f.start ) ) );
+			PutU16( out, uint16_t( uint32_t( f.start ) >> 16 ) );
+		}
 	}
 	PutU16( out, uint16_t( std::min<size_t>( schema.events.size(), 65535 ) ) );
 	for ( size_t i = 0; i < schema.events.size() && i < 65535; ++i )
@@ -489,8 +494,14 @@ bool DecodeSchema( const uint8_t* data, size_t size, ModSchema& out )
 		uint8_t scope = r.U8();
 		f.shared = ( scope & 0x80 ) != 0;
 		f.timer = ( scope & 0x40 ) != 0;
-		scope &= 0x3F;
+		const bool started = ( scope & 0x20 ) != 0;
+		scope &= 0x1F;
 		f.slot = r.U16();
+		if ( started )
+		{
+			const uint32_t low = r.U16();
+			f.start = int32_t( low | ( uint32_t( r.U16() ) << 16 ) );
+		}
 		if ( type > uint8_t( BoardType::Bool ) || scope > uint8_t( BoardScope::Private ) || f.slot >= kFieldLimit )
 		{
 			return false;

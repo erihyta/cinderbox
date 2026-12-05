@@ -307,6 +307,15 @@ void Simulation::SetMotions( std::shared_ptr<const Motions> motions )
 	}
 	m_motions = std::move( motions );
 	m_itemMotions.clear();
+	// The game's fields that start at a value, before its first tick (a state loaded later has its own).
+	for ( size_t k = 0; m_motions != nullptr && m_globals.tick == 0 && k < m_motions->globalStarts.size(); ++k )
+	{
+		const auto& [slot, value] = m_motions->globalStarts[k];
+		if ( slot < m_globalBoard.size() )
+		{
+			m_globalBoard[slot] = value;
+		}
+	}
 	for ( size_t i = 0; m_motions && i < m_motions->list.size(); ++i )
 	{
 		const Motion& m = m_motions->list[i];
@@ -1899,6 +1908,20 @@ flecs::entity Simulation::CreatePlayer( PlayerSlot slot )
 	SetAnimState( e, AnimState{} );
 
 	m_globals.playerNetIds[slot] = netId;
+	// Its fields that start at a value (a sheet's "= VALUE").
+	if ( m_motions != nullptr && m_motions->entityStarts.empty() == false && m_config.fields > 0 )
+	{
+		Blackboard board;
+		board.values.resize( m_config.fields );
+		for ( const auto& [slotOf, value] : m_motions->entityStarts )
+		{
+			if ( slotOf < m_config.fields )
+			{
+				board.values[slotOf] = value;
+			}
+		}
+		SetBoard( e, board );
+	}
 	return e;
 }
 
