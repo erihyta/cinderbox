@@ -249,6 +249,8 @@ const LineRule kLineRules[] = {
 	{ "place", kInStep | kInEvery | kInTimeout | kInFind },
 	{ "orient", kInStep | kInEvery | kInTimeout | kInFind },
 	{ "scale", kInStep | kInEvery | kInTimeout | kInFind },
+	{ "join", kInStep | kInEvery | kInTimeout | kInFind },
+	{ "unjoin", kInStep | kInEvery | kInTimeout | kInFind },
 };
 
 const LineRule* LineRuleOf( const std::string& verb )
@@ -282,7 +284,8 @@ const char* SaidAs( const std::string& verb )
 		{ "apply", "give" },	  { "move", "movement" }, { "remove", "remove item" }, { "cast", "let" },
 		{ "every", "every T" },	  { "keep", "SET += X" }, { "drop", "SET -= X" }, { "pick", "FIELD = first ..." },
 		{ "setkeep", "SET += FIELD" }, { "setdrop", "SET -= FIELD" }, { "spin", "turn ... by mouse" }, { "freeze", "X.static = true" },
-		{ "unfreeze", "X.static = false" }, { "place", "move" }, { "orient", "turn" }, { "scale", "X.scale = V" } };
+		{ "unfreeze", "X.static = false" }, { "place", "move" }, { "orient", "turn" }, { "scale", "X.scale = V" },
+		{ "join", "weld, rope, spring, hinge, pivot or nocollide" }, { "unjoin", "unjoin" } };
 	auto it = said.find( verb );
 	return it != said.end() ? it->second : nullptr;
 }
@@ -1323,7 +1326,7 @@ private:
 			}
 		}
 		else if ( verb == "pick" || verb == "freeze" || verb == "unfreeze" || verb == "setkeep" || verb == "setdrop" || verb == "spin" || verb == "place" ||
-				  verb == "orient" || verb == "scale" )
+				  verb == "orient" || verb == "scale" || verb == "join" || verb == "unjoin" )
 		{
 			// Version 2's, in the motions file's own words: pick @FIELD D look|facing HOLDS, freeze
 			// TARGET, unfreeze TARGET, setkeep SET TARGET, setdrop SET TARGET, spin TARGET DEGREES,
@@ -1885,7 +1888,8 @@ private:
 				// What it found made still, or let go.
 				statement["kind"] = verb;
 			}
-			else if ( ( verb == "place" || verb == "orient" || verb == "scale" ) && w.size() >= 3 && w[1].text == "found" )
+			else if ( ( ( verb == "place" || verb == "orient" || verb == "scale" ) && w.size() >= 3 && w[1].text == "found" ) ||
+					  ( verb == "join" && w.size() >= 4 && w[2].text == "found" ) || ( verb == "unjoin" && w.size() == 2 && w[1].text == "found" ) )
 			{
 				// What it found put, turned or sized (version 2's, in the motions file's own words).
 				statement["kind"] = verb;

@@ -78,7 +78,8 @@ const std::set<std::string>& NameWords()
 		// abilities
 		"starts", "runs", "as", "blocked", "cancels", "cooldown", "group", "charges", "refill", "lasts", "ends", "do", "every", "tick", "start", "stop",
 		"end", "wait", "until", "if", "else", "for", "each", "let", "emit", "push", "force", "steer", "movement", "launch", "throw", "break", "link",
-		"give", "status", "remove", "release", "follow", "freeze", "unfreeze", "turn", "move", "captures", "mouse", "wheel",
+		"give", "status", "remove", "release", "follow", "freeze", "unfreeze", "turn", "move", "captures", "mouse", "wheel", "weld", "rope",
+		"spring", "hinge", "pivot", "nocollide", "unjoin",
 		// reactions and huds
 		"at", "beam", "after", "chance", "sound", "effect", "play", "set", "call", "shake", "flash", "predict", "seen", "server", "show", "text", "bind",
 		// small words
@@ -107,7 +108,7 @@ const std::set<std::string>& AllWords()
 				"jitter", "range", "bus", "volume", "blend", "momentum", "horizontal", "vertical", "alone", "reel", "length", "marking",
 				"gone", "new", "carried", "empty", "full", "everyone", "shared", "private", "int", "float", "bool", "timer", "active", "ready",
 				"cooldown", "only", "walk", "sprint", "jump", "air", "friction", "gravity", "per", "second", "fall", "rgba", "carrier",
-				"item", "around", "static", "scale" } )
+				"item", "around", "static", "scale", "stiffness" } )
 		{
 			out.insert( one );
 		}
@@ -3275,6 +3276,90 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		Emit( depth, "place " + target + " by " + bracketed( distance ) + " " + frame, at );
 		return;
 	}
+	if ( verb == "weld" || verb == "rope" || verb == "spring" || verb == "hinge" || verb == "pivot" || verb == "nocollide" )
+	{
+		// Two bodies joined (on every machine on the same tick): weld A to B (as they are now), rope A to B
+		// [, length D], spring A to B [, length D] [, stiffness N], hinge A to B around up|aim|facing|across,
+		// pivot A to B, nocollide A with B. B: a field's body, or aim, within D (what the aim meets now: a
+		// loose body, or the level). Each held where a line met it (a field a "first ... along" filled;
+		// the aim: where it meets it), else at its centre.
+		const Strings parts = CommaParts( code );
+		const std::vector<Word> p = WordsOf( parts[0] );
+		const bool hinge = verb == "hinge";
+		const std::string link = verb == "nocollide" ? "with" : "to";
+		const std::string usage = verb + " A " + link + " B" + ( hinge ? " around up|aim|facing|across" : "" ) +
+								  ( verb == "rope" ? "[, length D]" : verb == "spring" ? "[, length D][, stiffness N]" : "" ) +
+								  " (B: a field's body, or aim, within D)";
+		if ( p.size() != ( hinge ? 6u : 4u ) || p[2].text != link || ( hinge && p[4].text != "around" ) )
+		{
+			Fail( at, usage );
+			return;
+		}
+		const std::string axis = hinge ? p[5].text : std::string();
+		if ( hinge && axis != "up" && axis != "aim" && axis != "facing" && axis != "across" )
+		{
+			Fail( at, "hinge A to B around up, aim, facing or across (the owner's right)" );
+			return;
+		}
+		const bool aim = p[3].text == "aim";
+		const FieldDecl* other = aim ? nullptr : EntityFieldOf( p[3].text );
+		if ( aim == false && ( other == nullptr || other->holds == "player" ) )
+		{
+			Fail( at, "\"" + p[3].text + "\": " + verb + " joins a body to a field's body (state of owner: NAME body?), or to aim, within D" );
+			return;
+		}
+		const std::string target = bodyTarget( p[1].text, verb );
+		if ( target.empty() )
+		{
+			return;
+		}
+		std::string within, options;
+		for ( size_t k = 1; k < parts.size(); ++k )
+		{
+			const std::vector<Word> o = WordsOf( parts[k] );
+			std::string v;
+			const std::string& what = First( o );
+			const bool fits = ( what == "within" && aim ) || ( what == "length" && ( verb == "rope" || verb == "spring" ) ) || ( what == "stiffness" && verb == "spring" );
+			if ( o.size() < 2 || fits == false )
+			{
+				Fail( at, "\"" + parts[k] + "\" is not something " + verb + " takes: " + usage );
+				return;
+			}
+			if ( Amount( From( parts[k], o, 1 ), what == "stiffness" ? Q::None : Q::Distance, ctx, at, v ) == false )
+			{
+				return;
+			}
+			if ( what == "within" )
+			{
+				within = v;
+			}
+			else
+			{
+				options += " " + what + " " + bracketed( v );
+			}
+		}
+		if ( aim && within.empty() )
+		{
+			Fail( at, verb + " A " + link + " aim, within D: how far the aim reaches" );
+			return;
+		}
+		Emit( depth, "join " + verb + " " + target + " " + ( aim ? "aim " + within : "@" + other->whole ) + options + ( hinge ? " around " + ( axis == "aim" ? std::string( "look" ) : axis ) : "" ), at );
+		return;
+	}
+	if ( verb == "unjoin" )
+	{
+		// unjoin A: every joint of A's let go (a glued wall's welds too)
+		const std::string target = w.size() == 2 ? bodyTarget( w[1].text, verb ) : std::string();
+		if ( w.size() != 2 )
+		{
+			Fail( at, "unjoin A: every joint of A's let go" );
+		}
+		if ( target.empty() == false )
+		{
+			Emit( depth, "unjoin " + target, at );
+		}
+		return;
+	}
 	if ( verb == "turn" && Contains( code, " by mouse" ) == false )
 	{
 		// turn WHO to aim|facing: as the owner looks (its heading and its pitch), or faces; turn WHO by A
@@ -3898,7 +3983,7 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		return;
 	}
 	Fail( at, "\"" + verb + "\" is not something an ability does: NAME = V, BODY.static = true, BODY.scale = V, emit, push, force, steer, move, turn, "
-						 "movement, launch, throw, break, give, remove, follow, wait, if, for each, every, end" );
+						 "weld, rope, spring, hinge, pivot, nocollide, unjoin, movement, launch, throw, break, give, remove, follow, wait, if, for each, every, end" );
 }
 
 // --- Reactions ------------------------------------------------------------------------------------
@@ -4747,6 +4832,14 @@ Source Reader::Read( const std::string& text )
 		line += f.shared ? " shared" : f.privately ? " private" : "";
 		line += f.start.empty() ? std::string() : " = " + f.start;
 		m_out.lines.push_back( { line, f.line } );
+		if ( f.holds == "body" || f.holds == "entity" )
+		{
+			// Where a line met what it holds, in its own frame: where a joint holds it.
+			for ( const char* axis : { "x", "y", "z" } )
+			{
+				m_out.lines.push_back( { "field " + f.whole + ".at." + axis + " float on " + f.where + " private", f.line } );
+			}
+		}
 	}
 	for ( const EventDecl& e : m_events )
 	{

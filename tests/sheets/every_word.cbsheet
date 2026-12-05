@@ -230,6 +230,20 @@ ability Authority
 			turn b by 90° around up
 			b.scale = b.scale / 2
 
+# Joints: two bodies held together, each where a line met it (the aim: where it meets it).
+ability Joints
+	starts when alt pressed and not grabbed.static
+	do
+		weld grabbed to aim, within reach
+		rope grabbed to aim, within 30 m, length 2 m
+		spring grabbed to aim, within reach, length 1 m, stiffness 3
+		hinge grabbed to aim around across, within reach
+		pivot grabbed to aim, within reach
+		nocollide grabbed with aim, within reach
+		for each b in bodies in sphere 2 m
+			weld b to grabbed
+		unjoin held_ones
+
 ability Item
 	starts on expired
 	as item

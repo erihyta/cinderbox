@@ -91,6 +91,9 @@ struct MotionTarget
 	Kind kind = Kind::Self;
 	uint16_t slot = 0; // Kind::Field: the board slot; Kind::Set: the set (Motion::sets)
 	bool known = true; // false: the field is not one a mod declares, so the effect does nothing
+	// Kind::Field: where a line met what it holds, in its own frame: the slots of the floats
+	// FIELD.at.x, .y, .z (a sheet declares them for a field of one body), -1: none (its centre).
+	int16_t at[3] = { -1, -1, -1 };
 };
 
 // A direction, as the player has it. Every effect's is the player's own, whoever it acts on.
@@ -155,6 +158,13 @@ struct MotionEffect
 		Place = 11,
 		Orient = 12,
 		Scale = 13,
+		// Once, when its step starts: the target joined to `other` (a field's body; `toAim`: what the
+		// player's aim meets within `range`, a loose body or the level) as `joint` says (BodyJoint),
+		// each held where a line met it (MotionTarget::at; the aim: where it meets it), else at its
+		// centre; a rope's or a spring's `length` (0: as far apart as they are), a spring's
+		// stiffness `strength`, a hinge's axis `frame`. Unjoin: every joint of the target let go.
+		Join = 14,
+		Unjoin = 15,
 	};
 	enum class Replace : uint8_t
 	{
@@ -245,6 +255,11 @@ struct MotionEffect
 	int8_t set = -1;
 	// Place, Orient: to a point, a way to face (else by an amount).
 	bool to = false;
+	// Join: how, and with what.
+	uint8_t joint = 0;
+	MotionTarget other;
+	bool toAim = false;
+	float range = 0.0f;
 };
 
 // A direction turned as an effect says (MotionEffect::turned).

@@ -115,6 +115,12 @@ ability Authority
 		turn ok_one by 45° around sideways
 		turn ok_one to there
 		unfreeze ok_one
+		weld ok_one to owner
+		rope ok_one to aim
+		hinge ok_one to aim, within 3 m
+		spring ok_one to aim, within 3 m, length 2 s
+		nocollide ok_one to aim, within 3 m
+		unjoin
 
 ability Stale
 	starts when use pressed

@@ -1054,7 +1054,85 @@ rule motion line 217 head 0
                     text: text "found (scale:found / 2)"
               guard: text ""
               line: int 226
-rule motion line 234 head 0
+rule motion line 235 head 0
+  name: text "Joints"
+  trigger: text "press"
+  action: text "use2"
+  conditions: texts
+    - "not static:cov.grabbed"
+  entities: texts
+    - "cov.grabbed"
+    - "cov.held_ones.1"
+    - "cov.held_ones.2"
+    - "cov.held_ones.3"
+    - "cov.held_ones.4"
+    - "cov.held_ones.5"
+    - "cov.held_ones.6"
+    - "cov.held_ones.7"
+    - "cov.held_ones.8"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "join"
+              kind: text "join"
+              text: text "weld @cov.grabbed aim 6"
+              guard: text ""
+              line: int 237
+          - dict
+              verb: text "join"
+              kind: text "join"
+              text: text "rope @cov.grabbed aim 30 length 2"
+              guard: text ""
+              line: int 238
+          - dict
+              verb: text "join"
+              kind: text "join"
+              text: text "spring @cov.grabbed aim 6 length 1 stiffness 3"
+              guard: text ""
+              line: int 239
+          - dict
+              verb: text "join"
+              kind: text "join"
+              text: text "hinge @cov.grabbed aim 6 around across"
+              guard: text ""
+              line: int 240
+          - dict
+              verb: text "join"
+              kind: text "join"
+              text: text "pivot @cov.grabbed aim 6"
+              guard: text ""
+              line: int 241
+          - dict
+              verb: text "join"
+              kind: text "join"
+              text: text "nocollide @cov.grabbed aim 6"
+              guard: text ""
+              line: int 242
+          - dict
+              verb: text "find"
+              kind: text "find"
+              grab: bool false
+              shape: dict
+                kind: text "sphere"
+                radius: float 2
+              who: text "bodies"
+              statements: list
+                - dict
+                    line: int 244
+                    verb: text "join"
+                    only: text ""
+                    kind: text "join"
+                    text: text "weld found @cov.grabbed"
+              guard: text ""
+              line: int 243
+          - dict
+              verb: text "unjoin"
+              kind: text "unjoin"
+              text: text "@*cov.held_ones"
+              guard: text ""
+              line: int 245
+rule motion line 248 head 0
   name: text "Item"
   trigger: text "event"
   event: text "expired"
@@ -1077,7 +1155,7 @@ rule motion line 234 head 0
               kind: text "emit"
               text: text "cov.said"
               guard: text ""
-              line: int 237
+              line: int 251
           - dict
               verb: text "break"
               radius: text "2"
@@ -1085,7 +1163,7 @@ rule motion line 234 head 0
               seconds: text "3"
               kind: text "break"
               guard: text ""
-              line: int 238
+              line: int 252
           - dict
               verb: text "find"
               kind: text "find"
@@ -1096,7 +1174,7 @@ rule motion line 234 head 0
               who: text "bodies"
               statements: list
                 - dict
-                    line: int 240
+                    line: int 254
                     verb: text "impulse"
                     only: text ""
                     kind: text "part"
@@ -1107,13 +1185,13 @@ rule motion line 234 head 0
                         frame: int 6
                         target: int 3
               guard: text ""
-              line: int 239
+              line: int 253
           - dict
               verb: text "remove"
               kind: text "remove"
               guard: text ""
-              line: int 241
-rule CbReaction line 17 head 245
+              line: int 255
+rule CbReaction line 17 head 259
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1128,7 +1206,7 @@ rule CbReaction line 17 head 245
   pitch_jitter: float 0.15
   max_distance: float 40
   bus: text "SFX"
-rule CbReaction line 247 head 245
+rule CbReaction line 261 head 259
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1143,7 +1221,7 @@ rule CbReaction line 247 head 245
   pitch_jitter: float 0.15
   max_distance: float 40
   bus: text "SFX"
-rule CbReaction line 248 head 245
+rule CbReaction line 262 head 259
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1154,7 +1232,7 @@ rule CbReaction line 248 head 245
   place: int 1
   scene: text "res://vfx/hit_puff.tscn"
   scene_lifetime: float 1
-rule CbReaction line 249 head 245
+rule CbReaction line 263 head 259
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1165,7 +1243,7 @@ rule CbReaction line 249 head 245
   place: int 2
   scene: text "res://vfx/spark.tscn"
   scene_lifetime: float 1
-rule CbReaction line 250 head 245
+rule CbReaction line 264 head 259
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1176,7 +1254,7 @@ rule CbReaction line 250 head 245
   place: int 3
   place_node: text "Muzzle"
   scene: text "res://vfx/tracer.tscn"
-rule CbReaction line 253 head 245
+rule CbReaction line 267 head 259
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1190,7 +1268,7 @@ rule CbReaction line 253 head 245
   delay: float 0.1
   sound: text "res://assets/sfx/hit_marker.wav"
   volume_db: float -6
-rule CbReaction line 256 head 245
+rule CbReaction line 270 head 259
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1203,7 +1281,7 @@ rule CbReaction line 256 head 245
   chance: float 0.5
   shake: float 0.3
   shake_time: float 0.2
-rule CbReaction line 257 head 245
+rule CbReaction line 271 head 259
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1215,7 +1293,7 @@ rule CbReaction line 257 head 245
   scene_parent: text "Muzzle"
   scene: text "res://vfx/muzzle_flash.tscn"
   scene_lifetime: float 0.3
-rule CbReaction line 258 head 245
+rule CbReaction line 272 head 259
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1226,7 +1304,7 @@ rule CbReaction line 258 head 245
   animation_player: text "AnimationPlayer"
   animation: text "slash"
   animation_off: text "idle"
-rule CbReaction line 259 head 245
+rule CbReaction line 273 head 259
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1237,7 +1315,7 @@ rule CbReaction line 259 head 245
   target: text "Model/Sparks"
   method: text "restart"
   method_args: list
-rule CbReaction line 260 head 245
+rule CbReaction line 274 head 259
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1249,7 +1327,7 @@ rule CbReaction line 260 head 245
   property: text "visible"
   value: bool false
   blend_time: float 0.2
-rule CbReaction line 261 head 245
+rule CbReaction line 275 head 259
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1260,7 +1338,7 @@ rule CbReaction line 261 head 245
   target: text "Model/Light"
   property: text "light_energy"
   value_expression: text "speed * 2"
-rule CbReaction line 262 head 245
+rule CbReaction line 276 head 259
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1270,7 +1348,7 @@ rule CbReaction line 262 head 245
   subject: text "^^"
   flash_color: color 1 0 0 0.3
   flash_time: float 0.2
-rule CbReaction line 19 head 263
+rule CbReaction line 19 head 277
   when: int 0
   event: text "item.hit"
   conditions: texts
@@ -1279,7 +1357,7 @@ rule CbReaction line 19 head 263
   place: int 1
   sound: text "res://assets/sfx/body_hit.wav"
   volume_db: float -8
-rule CbReaction line 19 head 263
+rule CbReaction line 19 head 277
   when: int 0
   event: text "item.hit"
   conditions: texts
@@ -1288,28 +1366,28 @@ rule CbReaction line 19 head 263
   place: int 1
   scene: text "res://vfx/hit_puff.tscn"
   scene_lifetime: float 1
-rule CbReaction line 18 head 264
+rule CbReaction line 18 head 278
   when: int 0
   event: text "cov.said"
   subject: text "^^"
   place: int 1
   scene: text "res://vfx/hit_puff.tscn"
   scene_lifetime: float 1
-rule CbReaction line 266 head 265
+rule CbReaction line 280 head 279
   when: int 1
   conditions: texts
     - "cov.hot_left > 0"
   target: text "Model/Barrel"
   property: text "surface_material_override/0:emission_energy_multiplier"
   value: float 4
-rule CbReaction line 267 head 267
+rule CbReaction line 281 head 281
   when: int 1
   conditions: texts
     - "first_person"
   target: text "Arms"
   property: text "visible"
   value: bool true
-rule CbPrediction line 268 head 0 prediction
+rule CbPrediction line 282 head 0 prediction
   action: text "use2"
   cue: text "item.use2"
   conditions: texts

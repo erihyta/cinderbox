@@ -386,12 +386,40 @@ Every line says whom it acts on.
 | `move BODY to PLACE`, `move BODY DIR by D` | its centre put at the owner's chest or a point along the aim, or moved D along a direction; at once, its speed kept | none |
 | `turn BODY to aim\|facing`, `turn BODY by A around up\|aim\|facing\|across` | turned about its centre at once: as the owner looks (heading and pitch) or faces; or by A about the axis (`across`: the owner's right), by the right hand's rule, as Godot's `rotate` (about up: counterclockwise seen from above) | none |
 | `turn BODY by mouse[, max V]` | the body's turning brought to the player's mouse while an ability `captures mouse` (yaw about up, pitch about the look's right), at up to V (`°/s`, 720 unless said); no mouse: no turning at all, so it keeps the way it faces | none |
+| `weld BODY to B` | held to B as they are now, rigidly | none |
+| `rope BODY to B[, length D]` | no further from B than D (as far as they are, unless said); slack, and they still meet | none |
+| `spring BODY to B[, length D][, stiffness N]` | pulled back toward D apart, and pushed (N: cycles a second, 2 unless said) | none |
+| `hinge BODY to B around up\|aim\|facing\|across` | their points brought together, turning about the axis only (a wheel, a door) | none |
+| `pivot BODY to B` | their points brought together, turning every way | none |
+| `nocollide BODY with B` | they pass through each other | none |
+| `unjoin BODY` | every joint it has let go (a glued wall's welds too) | none |
 | `follow PATH over T` | carried along a `Path3D` of the scene | the same |
 
 A BODY is a loose body (a prop, an item lying about; not a player, not a ragdoll): a field's, a set's
 (each), or what a `for each` found (a frozen one too). Every machine changes it on the same tick (a
 physics event). `BODY.static` and `BODY.scale` read back in an ability (`if aimed_at.static`; 0 for
 none), as the tick found them: a line that changes one is read changed the next tick.
+
+A joint's B is a field's body, or `aim, within D`: what the player's aim meets now, a loose body or
+the level (a rope from the ceiling). Each end is held where a line met it: a field that
+`first … along aim` filled keeps where its line met the body, in the body's own frame (so it moves
+with it); the aim, where it meets it; anything else at its centre. Two clicks, as a tool gun's:
+
+```
+state of owner
+    first   body?
+ability Pick
+    starts when use pressed and not first
+    do
+        first = first body along aim, within reach       # and where the line met it
+ability Tie
+    starts when use pressed and first
+    do
+        rope first to aim, within reach, length 2 m      # from there to where the aim meets now
+        first = none
+```
+
+A body that leaves the physics world (taken over, picked up as an item) lets go of its joints.
 
 ## `reactions`
 
@@ -1010,3 +1038,4 @@ Choices made in writing this, any of which can go another way:
 | M313.1 | the second review ([step6c-plan.md](step6c-plan.md#6-the-second-review)): `is full`; a variant's misspelt number, and an `if` reading what its own step changed, are mistakes |
 | M314 | the second review's choices: abilities end at death, `wait` in reactions, `seen by` alone, `x if c else y` and `clamp`, events named alone |
 | M315 | a loose body's authority: `BODY.static` (for `freeze`, `unfreeze`), `BODY.scale`, `move`, `turn … to`, `turn … around` |
+| M316 | joints: `weld`, `rope`, `spring`, `hinge`, `pivot`, `nocollide`, `unjoin`; a pick keeps where its line met the body |
