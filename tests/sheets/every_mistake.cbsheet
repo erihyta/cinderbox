@@ -121,6 +121,9 @@ ability Authority
 		spring ok_one to aim, within 3 m, length 2 s
 		nocollide ok_one to aim, within 3 m
 		unjoin
+		despawn owner
+		remove ok_one
+		despawn
 
 ability Stale
 	starts when use pressed

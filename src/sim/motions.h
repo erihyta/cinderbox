@@ -165,6 +165,8 @@ struct MotionEffect
 		// stiffness `strength`, a hinge's axis `frame`. Unjoin: every joint of the target let go.
 		Join = 14,
 		Unjoin = 15,
+		// Once, when its step starts: a loose body gone (its joints with it; a field naming it emptied).
+		Despawn = 16,
 	};
 	enum class Replace : uint8_t
 	{

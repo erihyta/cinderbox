@@ -250,7 +250,7 @@ func _run() -> void:
 	# An item's own ability: on its expiry, where it lies; walls broken, itself removed.
 	_scratch("cbsheet 2\nitem test.bomb\ntuning\n\tradius 3 m\nevents\n\tboom\n" +
 		"ability Blast\n\tstarts on expired\n\tas item\n\tdo\n\t\temit boom\n\t\tbreak level within radius, speed 12 m/s\n" +
-		"\t\tfor each b in bodies in sphere 4 m\n\t\t\tpush b away by 10 m/s\n\t\tremove item\n")
+		"\t\tfor each b in bodies in sphere 4 m\n\t\t\tpush b away by 10 m/s\n\t\tdespawn item\n")
 	var bomb := CbItem.new()
 	bomb.name = "Bomb"
 	bomb.kind = "test.bomb"
@@ -355,7 +355,7 @@ func _run_items() -> void:
 		counted.contains("find\tplayers\t0\t16\tfacing\nshape\t2\t0\t0\t0\nchange\ttest.hits\t+=\t1\nemit\ttest.x\nendfind\n"), counted)
 	_refused("a launch in a for each", "inputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tdo\n\t\tfor each p in players in sphere 2 m\n" +
 		"\t\t\tlaunch carried along aim, speed 3 m/s\n", "line 9:")
-	_refused("remove item in a player file", "inputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tdo\n\t\tremove item\n", "line 8:")
+	_refused("despawn item in a player file", "inputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tdo\n\t\tdespawn item\n", "line 8:")
 	var lasting := _item_bake("cbsheet 2\nitem test.bomb\nability Boom\n\tstarts on expired\n\tas item\n\tdo\n\t\tforce owner up by 3 m/s²\n", "test.bomb")
 	_check("a force in an item's own ability: it happens in one tick", lasting.begins_with("ERROR") and lasting.contains("line 7:"), lasting)
 	var waits := _item_bake("cbsheet 2\nitem test.bomb\nevents\n\tx\nability Boom\n\tstarts on expired\n\tas item\n\tdo\n\t\twait 1 s\n\t\temit x\n",

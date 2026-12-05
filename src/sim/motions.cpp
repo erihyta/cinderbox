@@ -603,11 +603,11 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 		}
 		if ( inFind && key != "impulse" && key != "impulse_momentum" && key != "emit" && key != "param" && key != "turn" && key != "change" && key != "apply" &&
 			 key != "only" && key != "point" && key != "toward" && key != "marks" && key != "cap" && key != "keep" && key != "drop" && key != "freeze" &&
-			 key != "unfreeze" && key != "place" && key != "orient" && key != "scale" && key != "join" && key != "unjoin" &&
+			 key != "unfreeze" && key != "place" && key != "orient" && key != "scale" && key != "join" && key != "unjoin" && key != "despawn" &&
 			 ( key != "force" || step.finds.back().grab == false ) )
 		{
 			return fail( "\"" + key + "\" inside a find: what happens to each thing found is an impulse, an emit, a change, a keep, a drop, a param (with its "
-						 "seconds), a freeze, an unfreeze, a place, an orient, a scale, a join or an unjoin; in a grab a force too" );
+						 "seconds), a freeze, an unfreeze, a place, an orient, a scale, a join, an unjoin or a despawn; in a grab a force too" );
 		}
 		if ( key == "keep" || key == "drop" )
 		{
@@ -1017,6 +1017,33 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 				if ( e.target.kind != MotionTarget::Kind::Found )
 				{
 					return fail( "in a find, " + key + " acts on what it found" );
+				}
+				e.guard = -1;
+				e.only = findOnly;
+				step.finds.back().effects.push_back( e );
+				continue;
+			}
+			step.effects.push_back( e );
+		}
+		else if ( key == "despawn" )
+		{
+			// despawn <target>: a loose body gone, once, when its step starts
+			MotionEffect e;
+			e.kind = MotionEffect::Kind::Despawn;
+			if ( w.size() != 2 || targetOf( m, w[1], e.target ) == false || e.target.kind == MotionTarget::Kind::Self )
+			{
+				return fail( "despawn wants a target that is not the player (hit, @field, @*set, found)" );
+			}
+			e.guard = guard;
+			if ( inFind != ( e.target.kind == MotionTarget::Kind::Found ) && inFind == false )
+			{
+				return fail( "\"found\" is what a find found: inside a find" );
+			}
+			if ( inFind )
+			{
+				if ( e.target.kind != MotionTarget::Kind::Found )
+				{
+					return fail( "in a find, despawn acts on what it found" );
 				}
 				e.guard = -1;
 				e.only = findOnly;

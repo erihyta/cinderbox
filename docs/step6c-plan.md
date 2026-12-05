@@ -370,6 +370,20 @@ What a sandbox's tool gun has that a sheet cannot say yet is listed in its sheet
 | Kind | What | Status |
 |---|---|---|
 | A body's look | colour, material (`BODY.colour`, `BODY.material`) | the owner: "definitely", but not for now (2026-12-05) |
-| Removing, spawning | `remove BODY`; a copy of a body, a prop of a kind | abilities' lines if made (they change the world; a reaction only shows); asked: the owner's to decide |
+| Removing, spawning | `despawn BODY` (M318, the tool gun's remover); `spawn`: [§9](#9-spawn-proposed-2026-12-05-the-owner-decides) | ability lines: they change the world, a reaction only shows |
 | Behaviour on a body in the world | thruster, balloon, hoverball, wheel's motor, winch, button, dynamite, lamp, emitter, keep upright: what acts after the click, its owner away, until the body goes | later: Hytale's "sheets on things in the world" (ROADMAP, postponed) |
+
+## 9. Spawn (proposed 2026-12-05, the owner decides)
+
+The owner: `spawn` and `despawn`, wanted. `despawn BODY` is built (M318). `spawn` is an ability's line
+too (it changes the world on every machine, as a physics event), but it has questions to settle first.
+
+| Question | Proposed |
+|---|---|
+| What is spawned | first a copy of a body (`spawn a copy of b at PLACE`): the engine already copies a body exactly (its shapes, mass, look), so the tool gun's duplicator and stacker need nothing new; then a thing of a kind (`spawn crate at anchor`), once kinds of props have a home: a shape and a look, cooked as an item's are (items are such kinds, but players pick them up) |
+| Its owner, its budget | the spawning player's; counted against the engine's caps (props a player, props a server) and its lifetime (`lives T`), so a sheet cannot flood a server; past the cap, the oldest goes, as today |
+| Who may remove what | `despawn` takes any loose body; prop protection (only one's own) is a server's rule, its C++; reading `b.owner` would let a tool keep to its own |
+| When it appears | for its caster too, a round trip later (bodies are the server's); an effect at the place at once hides it, as a freeze's sound does |
+| One way | `launch new KIND` already spawns an item thrown: with `spawn`, `launch` becomes `spawn …` moving at a speed, or stays as the one way to throw |
+| A menu | choosing a prop from a list (a sandbox's spawn menu) is a screen: not without the owner's OK |
 

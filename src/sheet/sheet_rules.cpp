@@ -251,6 +251,7 @@ const LineRule kLineRules[] = {
 	{ "scale", kInStep | kInEvery | kInTimeout | kInFind },
 	{ "join", kInStep | kInEvery | kInTimeout | kInFind },
 	{ "unjoin", kInStep | kInEvery | kInTimeout | kInFind },
+	{ "despawn", kInStep | kInEvery | kInTimeout | kInFind },
 };
 
 const LineRule* LineRuleOf( const std::string& verb )
@@ -281,11 +282,11 @@ const char* SaidAs( const std::string& verb )
 {
 	static const std::map<std::string, const char*> said = {
 		{ "change", "NAME = V" }, { "impulse", "push" },	 { "find", "for each" },	 { "move for", "movement ..., for T" },
-		{ "apply", "give" },	  { "move", "movement" }, { "remove", "remove item" }, { "cast", "let" },
+		{ "apply", "give" },	  { "move", "movement" }, { "remove", "despawn item" }, { "cast", "let" },
 		{ "every", "every T" },	  { "keep", "SET += X" }, { "drop", "SET -= X" }, { "pick", "FIELD = first ..." },
 		{ "setkeep", "SET += FIELD" }, { "setdrop", "SET -= FIELD" }, { "spin", "turn ... by mouse" }, { "freeze", "X.static = true" },
 		{ "unfreeze", "X.static = false" }, { "place", "move" }, { "orient", "turn" }, { "scale", "X.scale = V" },
-		{ "join", "weld, rope, spring, hinge, pivot or nocollide" }, { "unjoin", "unjoin" } };
+		{ "join", "weld, rope, spring, hinge, pivot or nocollide" }, { "unjoin", "unjoin" }, { "despawn", "despawn" } };
 	auto it = said.find( verb );
 	return it != said.end() ? it->second : nullptr;
 }
@@ -1237,7 +1238,7 @@ private:
 		{
 			if ( w.size() != 2 || w[1].text != "self" )
 			{
-				Fail( number, "remove item (an item's own ability: the item leaves the world)" );
+				Fail( number, "despawn item (an item's own ability: the item leaves the world)" );
 				return;
 			}
 			statement["kind"] = "remove";
@@ -1326,7 +1327,7 @@ private:
 			}
 		}
 		else if ( verb == "pick" || verb == "freeze" || verb == "unfreeze" || verb == "setkeep" || verb == "setdrop" || verb == "spin" || verb == "place" ||
-				  verb == "orient" || verb == "scale" || verb == "join" || verb == "unjoin" )
+				  verb == "orient" || verb == "scale" || verb == "join" || verb == "unjoin" || verb == "despawn" )
 		{
 			// Version 2's, in the motions file's own words: pick @FIELD D look|facing HOLDS, freeze
 			// TARGET, unfreeze TARGET, setkeep SET TARGET, setdrop SET TARGET, spin TARGET DEGREES,
@@ -1889,7 +1890,8 @@ private:
 				statement["kind"] = verb;
 			}
 			else if ( ( ( verb == "place" || verb == "orient" || verb == "scale" ) && w.size() >= 3 && w[1].text == "found" ) ||
-					  ( verb == "join" && w.size() >= 4 && w[2].text == "found" ) || ( verb == "unjoin" && w.size() == 2 && w[1].text == "found" ) )
+					  ( verb == "join" && w.size() >= 4 && w[2].text == "found" ) ||
+					  ( ( verb == "unjoin" || verb == "despawn" ) && w.size() == 2 && w[1].text == "found" ) )
 			{
 				// What it found put, turned or sized (version 2's, in the motions file's own words).
 				statement["kind"] = verb;

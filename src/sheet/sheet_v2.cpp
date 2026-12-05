@@ -79,7 +79,7 @@ const std::set<std::string>& NameWords()
 		"starts", "runs", "as", "blocked", "cancels", "cooldown", "group", "charges", "refill", "lasts", "ends", "do", "every", "tick", "start", "stop",
 		"end", "wait", "until", "if", "else", "for", "each", "let", "emit", "push", "force", "steer", "movement", "launch", "throw", "break", "link",
 		"give", "status", "remove", "release", "follow", "freeze", "unfreeze", "turn", "move", "captures", "mouse", "wheel", "weld", "rope",
-		"spring", "hinge", "pivot", "nocollide", "unjoin",
+		"spring", "hinge", "pivot", "nocollide", "unjoin", "despawn",
 		// reactions and huds
 		"at", "beam", "after", "chance", "sound", "effect", "play", "set", "call", "shake", "flash", "predict", "seen", "server", "show", "text", "bind",
 		// small words
@@ -3927,12 +3927,28 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 	}
 	if ( verb == "remove" )
 	{
-		if ( w.size() != 2 || w[1].text != "item" )
+		Fail( at, "remove: despawn " + ( w.size() == 2 ? w[1].text : std::string( "WHO" ) ) + " (one word for it)" );
+		return;
+	}
+	if ( verb == "despawn" )
+	{
+		// despawn item: the item takes itself away (an item's own ability, as item); despawn WHO: a loose
+		// body gone on every machine on the same tick (its joints with it; a field naming it emptied).
+		if ( w.size() != 2 )
 		{
-			Fail( at, "remove item (an item's ability as item: it leaves the world)" );
+			Fail( at, "despawn WHO: a field's body, a set's, what a for each found; or despawn item (an item's ability as item)" );
 			return;
 		}
-		Emit( depth, "remove self", at );
+		if ( w[1].text == "item" )
+		{
+			Emit( depth, "remove self", at );
+			return;
+		}
+		const std::string target = bodyTarget( w[1].text, "despawn" );
+		if ( target.empty() == false )
+		{
+			Emit( depth, "despawn " + target, at );
+		}
 		return;
 	}
 	if ( verb == "follow" )
@@ -3983,7 +3999,7 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		return;
 	}
 	Fail( at, "\"" + verb + "\" is not something an ability does: NAME = V, BODY.static = true, BODY.scale = V, emit, push, force, steer, move, turn, "
-						 "weld, rope, spring, hinge, pivot, nocollide, unjoin, movement, launch, throw, break, give, remove, follow, wait, if, for each, every, end" );
+						 "weld, rope, spring, hinge, pivot, nocollide, unjoin, despawn, movement, launch, throw, break, give, follow, wait, if, for each, every, end" );
 }
 
 // --- Reactions ------------------------------------------------------------------------------------

@@ -378,7 +378,7 @@ Every line says whom it acts on.
 | `break level within R of PLACE, speed V, gone after T` | breakable walls near a place lose their pieces, which fly off at V | `break radius R speed V seconds T` |
 | `link with hook, reel V [, alone]` | a rope to what the line holds | `link reel V alone` |
 | `give WHO status S for T` | a timed status | `apply S for T on WHO` |
-| `release SET`, `X = none`, `remove item` | a set emptied; one made none; the item takes itself away | `remove self` |
+| `release SET`, `X = none`, `despawn item` | a set emptied; one made none; the item takes itself away (an item's own ability) | `remove self` |
 | `X = first WHAT along aim\|facing, within D` | what is first along a line from the player (`player`, `body`, `entity`), kept in the field `X` (`body?`); none when nothing is. At once, in the order of its lines: the lines after it act on it, the next tick's conditions read it | none |
 | `SET += X`, `SET -= X` | the field `X`'s entity kept in the set (while it has room), or taken out (`X` what a for each found: as before) | none |
 | `BODY.static = true\|false` | Box3D's static where it is (nothing moves it, not even gravity), or dynamic again, at rest | none |
@@ -393,6 +393,7 @@ Every line says whom it acts on.
 | `pivot BODY to B` | their points brought together, turning every way | none |
 | `nocollide BODY with B` | they pass through each other | none |
 | `unjoin BODY` | every joint it has let go (a glued wall's welds too) | none |
+| `despawn BODY` | gone (its joints with it; a field naming it is emptied) | none |
 | `follow PATH over T` | carried along a `Path3D` of the scene | the same |
 
 A BODY is a loose body (a prop, an item lying about; not a player, not a ragdoll): a field's, a set's
@@ -1039,3 +1040,4 @@ Choices made in writing this, any of which can go another way:
 | M314 | the second review's choices: abilities end at death, `wait` in reactions, `seen by` alone, `x if c else y` and `clamp`, events named alone |
 | M315 | a loose body's authority: `BODY.static` (for `freeze`, `unfreeze`), `BODY.scale`, `move`, `turn … to`, `turn … around` |
 | M316 | joints: `weld`, `rope`, `spring`, `hinge`, `pivot`, `nocollide`, `unjoin`; a pick keeps where its line met the body |
+| M318 | `despawn BODY`; `despawn item` for `remove item` |

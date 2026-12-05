@@ -633,6 +633,7 @@ emit	dash.started
 | `orient` | a target, then `to look` or `to facing`: turned as the player looks (heading, pitch) or faces; or `by`, degrees and an axis (`up`, `look`, `facing`, `across`: the look's right, level), by the right hand's rule. At once, about its centre; a physics event (`Orient`) |
 | `join` | how (`weld`, `rope`, `spring`, `hinge`, `pivot`, `nocollide`), a target (as `freeze`'s), and with what: `@field`, or `aim` and how far (what the aim meets: a loose body or the level). Then `length L`, `stiffness S`, `around up|look|facing|across`. Each end held where a line met it (a field's `.at.x`, `.y`, `.z`, which a `pick` writes, in the body's frame), the aim's where it meets it, else at its centre; a physics event (`Join`) |
 | `unjoin` | a target: every joint it has let go; a physics event (`Unjoin`) |
+| `despawn` | a target (as `freeze`'s): the loose body gone, when its step starts; a physics event (`Remove`) |
 | `scale` | a target and how many times as big as made it is (0.1 to 10, a number or an expression): every shape about its origin, its mass, centre and inertia with them, its `Shape::scale` (what draws it multiplies); a physics event (`Scale`) |
 | `spin` | a target and degrees a second: every tick, the body's turning set to the player's mouse this tick (yaw about up, pitch about the look's right; a physics event, `Spin`), at most that fast; no mouse: no turning |
 | `setkeep`, `setdrop` | a set and a target (`@field`, `hit`): its entity kept in the set (while it has room), or taken out, when its step starts, in the order of its lines |
@@ -640,7 +641,7 @@ emit	dash.started
 An impulse's speed, a force's strength and a launch's speed may be an expression instead of a
 number (version 3: no tab, no #). A frame may be `marker` (with x y z, as `world`: a direction drawn
 in the scene, turned as the look is). A target is `self`, `hit`, `@field`, `@*set` (every entity the set holds), or inside a find `found`. Version 3 of the file (a sheet's
-abilities) has the last nineteen; a file without them is written as version 2. Its expressions read a
+abilities) has the last twenty; a file without them is written as version 2. Its expressions read a
 loose body too: `scale:FIELD`, `static:FIELD` (how many times as big as made the body a field of the
 player's names is, whether it is frozen; 0 for none), and inside a find `scale:found`, `static:found`.
 

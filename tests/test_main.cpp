@@ -9101,8 +9101,8 @@ void TestFieldStarts()
 void TestJoints()
 {
 	ModSchema schema;
-	const char* const keys[] = { "first", "second", "tether", "welds", "hinges", "pivots", "apart", "loose", "pin", "away", "springs" };
-	for ( int k = 0; k < 11; ++k )
+	const char* const keys[] = { "first", "second", "tether", "welds", "hinges", "pivots", "apart", "loose", "pin", "away", "springs", "gone" };
+	for ( int k = 0; k < 12; ++k )
 	{
 		schema.actions.push_back( { keys[k], uint8_t( k ), std::string( 1, char( 'A' + k ) ) } );
 	}
@@ -9123,6 +9123,7 @@ void TestJoints()
 								  "\tpin = key I\n"
 								  "\taway = key J\n"
 								  "\tsprings = key K\n"
+								  "\tgone = key L\n"
 								  "ability First\n\tstarts when first pressed\n\tdo\n\t\tone = first body along aim, within 30 m\n"
 								  "ability Second\n\tstarts when second pressed\n\tdo\n\t\ttwo = first body along aim, within 30 m\n"
 								  "ability Tether\n\tstarts when tether pressed\n\tdo\n\t\trope one to aim, within 30 m, length 1 m\n"
@@ -9133,7 +9134,8 @@ void TestJoints()
 								  "ability Loose\n\tstarts when loose pressed\n\tdo\n\t\tunjoin one\n"
 								  "ability Pin\n\tstarts when pin pressed\n\tdo\n\t\tif one.static\n\t\t\tone.static = false\n\t\telse\n\t\t\tone.static = true\n"
 								  "ability Away\n\tstarts when away pressed\n\tdo\n\t\tmove one along facing by 5 m\n"
-								  "ability Springy\n\tstarts when springs pressed\n\tdo\n\t\tspring one to two, length 2 m, stiffness 4\n";
+								  "ability Springy\n\tstarts when springs pressed\n\tdo\n\t\tspring one to two, length 2 m, stiffness 4\n"
+								  "ability Gone\n\tstarts when gone pressed\n\tdo\n\t\tdespawn two\n";
 	std::string errors;
 	const std::string text = SheetMotionsText( sheetText, errors );
 	if ( errors.empty() == false )
@@ -9308,6 +9310,13 @@ void TestJoints()
 		CHECK( four.find( std::to_string( int( kind ) ) + " " ) != std::string::npos );
 	}
 	CHECK( joints( crates[0] ).empty() && joints( crates[1] ).empty() && followed );
+	// Welded again, then the second despawned: gone on both machines, its weld with it, its field emptied.
+	press( 3 );
+	press( 11 );
+	std::printf( "    despawned: gone %d (the follower's %d), the first's joints %s, its field %u\n", int( sim.FindEntity( crates[1] ).is_valid() == false ),
+				 int( follower.FindEntity( crates[1] ).is_valid() == false ), joints( crates[0] ).c_str(), uint32_t( sim.BoardValue( p0, 4 ) ) );
+	CHECK( sim.FindEntity( crates[1] ).is_valid() == false && follower.FindEntity( crates[1] ).is_valid() == false && joints( crates[0] ).empty() &&
+		   sim.BoardValue( p0, 4 ) == 0 && followed );
 }
 
 // What version 2 asks of the simulation (sheet_v2.h, docs/sheets.md), on the telekinesis as the spec

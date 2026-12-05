@@ -13,9 +13,10 @@ test "E goes through the tools, and round again"
 	press next_tool at 1.0
 	press next_tool at 1.2
 	press next_tool at 1.4
-	expect toolgun.mode == 7 at 1.6
-	press next_tool at 1.8
-	expect toolgun.mode == 1 at 2.0
+	press next_tool at 1.6
+	expect toolgun.mode == 8 at 1.8
+	press next_tool at 2.0
+	expect toolgun.mode == 1 at 2.2
 
 test "a first click at a crate keeps it; the right button forgets it"
 	mods toolgun
@@ -51,3 +52,15 @@ test "the inflator at a crate; R at a crate"
 	press clear at 1.0
 	expect event toolgun.used at 1.0 within 0.3
 	expect toolgun.loose == 0 at 1.4
+
+test "the remover at a crate"
+	mods toolgun
+	item toolgun.gun in hand
+	crate ahead 3
+	look -30
+	set toolgun.mode = 8
+	press use at 0.2
+	expect event toolgun.used at 0.2 within 0.3
+	expect toolgun.marked == 0 at 0.6
+	press use at 1.0
+	expect no event toolgun.used from 0.9 to 1.5
