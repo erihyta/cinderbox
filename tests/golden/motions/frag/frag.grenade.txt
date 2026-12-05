@@ -1,5 +1,6 @@
 cinderbox_motions	3
 motion	Throwing
+item	frag.grenade	carried
 when	event	frag.grenade.used
 cooldown	0.7
 duration	0.7

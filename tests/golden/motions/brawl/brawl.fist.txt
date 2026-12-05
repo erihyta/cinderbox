@@ -1,5 +1,6 @@
 cinderbox_motions	3
 motion	Jab
+item	brawl.fist	hand
 when	event	brawl.fist.used
 if	( not linked and brawl.combo < 2 )
 cooldown	0.3
@@ -17,6 +18,7 @@ endfind
 step	0	0.7	brawl.fist.ready
 goon
 motion	Finisher
+item	brawl.fist	hand
 when	event	brawl.fist.used
 if	( brawl.combo >= 2 )
 cooldown	0.3
@@ -34,6 +36,7 @@ endfind
 step	0	0.9	brawl.fist.ready
 goon
 motion	ComboOver
+item	brawl.fist	carried
 when	while
 if	( brawl.combo_left <= 0 and brawl.combo > 0 ) and ( carried.brawl.fist )
 change	brawl.combo	=	0

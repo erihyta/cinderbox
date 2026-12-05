@@ -840,8 +840,9 @@ record what each becomes.
 
 The debug HUD (F1) lists your abilities: each that is on, its step and what it waits for, how long it
 has been on and has left, what its line holds; and the last one you asked for that did not start, and
-why (its cooldown, its charges, its condition as written, it is on already, you may not act). A
-recording shows the followed player's.
+why (its cooldown, its charges, its condition as written, it is on already, you may not act). An item's
+ability whose item you do not have out says nothing (its key may be another's). A recording shows the
+followed player's.
 
 ## Tests
 

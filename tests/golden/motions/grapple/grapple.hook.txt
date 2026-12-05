@@ -1,5 +1,6 @@
 cinderbox_motions	3
 motion	Throw
+item	grapple.hook	hand
 when	event	grapple.hook.used
 if	( not linked )
 until	( grapple.hook.used or pressed.jump )
@@ -13,6 +14,7 @@ param	air_control	0.6
 param	gravity	0
 param	airborne	1
 motion	Throwing
+item	grapple.hook	hand
 when	event	grapple.hook.used
 if	( not linked )
 duration	0.45

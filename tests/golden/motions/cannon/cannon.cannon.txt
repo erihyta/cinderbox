@@ -1,5 +1,6 @@
 cinderbox_motions	3
 motion	Use
+item	cannon.cannon	hand
 when	event	cannon.cannon.used
 cooldown	1.2
 emit	cannon.fired

@@ -1127,8 +1127,9 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 		}
 	}
 
-	// Its lines name the item's own fields ("item:gun.rounds", M287): which copy they are of.
-	if ( Contains( text, "item:" ) && kind.empty() == false && ownerItem == false )
+	// Whose it is: an item's ability is the player's while it has the item out (or carries it), and
+	// its lines' "item:gun.rounds" is that copy's (M287).
+	if ( kind.empty() == false && ownerItem == false )
 	{
 		const size_t first = text.find( '\n' ) + 1;
 		const bool carried = p.Get( "item", "hand" ).AsString() == "carried";

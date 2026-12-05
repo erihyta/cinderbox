@@ -1,5 +1,6 @@
 cinderbox_motions	3
 motion	Guard
+item	brawl.guard	hand
 when	while
 if	( using.brawl.guard )
 tags	guard

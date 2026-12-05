@@ -2510,8 +2510,9 @@ void RunMotions( const Motions& motions, const MotionInputs& in, MotionState& st
 				refuse( MotionRefusal::Why::NothingToHold );
 			}
 		}
-		// (A while motion's condition fails on most ticks: that is no news.)
-		if ( why != MotionRefusal::Why::None && isWhile == false && in.refusals != nullptr )
+		// (A while motion's condition fails on most ticks: that is no news. Nor is an item's ability
+		// whose item the player has not out: another item's may share its key.)
+		if ( why != MotionRefusal::Why::None && isWhile == false && in.refusals != nullptr && ( m.heldKind < 0 || mine != nullptr ) )
 		{
 			in.refusals->push_back( { uint16_t( i ), why } );
 		}
