@@ -1,0 +1,53 @@
+# The tool gun (toolgun.cbsheet; its mod is switched off: the test runs it). Run with cb_sheet test,
+# and in CI (net_sheet_tests). What its joints do to bodies: the simulation's test (joints).
+
+test "E goes through the tools, and round again"
+	mods toolgun
+	item toolgun.gun in hand
+	expect toolgun.mode == 1 at 0
+	press next_tool at 0.2
+	expect event toolgun.switched at 0.2
+	expect toolgun.mode == 2 at 0.4
+	press next_tool at 0.6
+	press next_tool at 0.8
+	press next_tool at 1.0
+	press next_tool at 1.2
+	press next_tool at 1.4
+	expect toolgun.mode == 7 at 1.6
+	press next_tool at 1.8
+	expect toolgun.mode == 1 at 2.0
+
+test "a first click at a crate keeps it; the right button forgets it"
+	mods toolgun
+	item toolgun.gun in hand
+	crate ahead 3
+	look -30
+	press use at 0.2
+	expect toolgun.first != 0 at 0.4
+	expect event toolgun.used at 0.2 within 0.3
+	press alternate at 0.8
+	expect event toolgun.missed at 0.8
+	expect toolgun.first == 0 at 1.0
+
+test "a click at nothing keeps nothing and says nothing"
+	mods toolgun
+	item toolgun.gun in hand
+	look 20
+	press use at 0.2
+	expect toolgun.first == 0 at 0.5
+	expect no event toolgun.used from 0 to 1
+	press clear at 1.2
+	expect no event toolgun.used from 1.1 to 1.6
+
+test "the inflator at a crate; R at a crate"
+	mods toolgun
+	item toolgun.gun in hand
+	crate ahead 3
+	look -30
+	set toolgun.mode = 7
+	press use at 0.2
+	expect event toolgun.used at 0.2 within 0.3
+	expect toolgun.sized == 0 at 0.6
+	press clear at 1.0
+	expect event toolgun.used at 1.0 within 0.3
+	expect toolgun.loose == 0 at 1.4

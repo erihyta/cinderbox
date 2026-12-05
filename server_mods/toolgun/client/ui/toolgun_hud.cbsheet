@@ -1,0 +1,18 @@
+cbsheet 2
+hud toolgun.toolgun_hud
+
+# The tool gun's tool, what a click does now, and its keys.
+from toolgun: mode, first
+
+control Tool
+	text "TOOL  WELD" if mode == 1
+	text "TOOL  ROPE" if mode == 2
+	text "TOOL  ELASTIC" if mode == 3
+	text "TOOL  AXIS" if mode == 4
+	text "TOOL  BALL SOCKET" if mode == 5
+	text "TOOL  NO-COLLIDE" if mode == 6
+	text "TOOL  INFLATOR" if mode == 7
+control Help
+	text "[LMB] the second, or the level  ·  [RMB] forget the first" if first
+	text "[LMB] bigger  ·  [RMB] smaller  ·  [E] next tool  ·  [R] let go of its joints" if mode == 7
+	text "[LMB] the first  ·  [E] next tool  ·  [R] let go of its joints" if mode < 7 and not first

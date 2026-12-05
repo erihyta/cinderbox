@@ -1,0 +1,84 @@
+cinderbox_motions	3
+motion	Next
+item	toolgun.gun	hand
+when	press	next_tool
+if	( toolgun.gun )
+entities	toolgun.first	toolgun.sized	toolgun.loose
+change	toolgun.mode	=	((1 - (not (toolgun.mode >= 7))) * (1) + (not (toolgun.mode >= 7)) * (toolgun.mode + 1))
+change	toolgun.first	=	0
+emit	toolgun.switched
+motion	First
+item	toolgun.gun	hand
+when	event	toolgun.gun.used
+if	( toolgun.mode <= 6 and not toolgun.first )
+entities	toolgun.first	toolgun.sized	toolgun.loose
+pick	@toolgun.first	60	look	bodies
+motion	Took
+item	toolgun.gun	hand
+when	edge	toolgun.first
+if	( toolgun.gun )
+entities	toolgun.first	toolgun.sized	toolgun.loose
+emit	toolgun.used
+motion	Join
+item	toolgun.gun	hand
+when	event	toolgun.gun.used
+if	( toolgun.mode <= 6 and toolgun.first )
+entities	toolgun.first	toolgun.sized	toolgun.loose
+guard	( toolgun.mode == 1 )
+join	weld	@toolgun.first	aim	60
+guard	( toolgun.mode == 2 )
+join	rope	@toolgun.first	aim	60
+guard	( toolgun.mode == 3 )
+join	spring	@toolgun.first	aim	60	stiffness	3
+guard	( toolgun.mode == 4 )
+join	hinge	@toolgun.first	aim	60	around	look
+guard	( toolgun.mode == 5 )
+join	pivot	@toolgun.first	aim	60
+guard	( toolgun.mode == 6 )
+join	nocollide	@toolgun.first	aim	60
+guard
+change	toolgun.first	=	0
+emit	toolgun.used
+motion	Forget
+item	toolgun.gun	hand
+when	press	alternate
+if	( toolgun.gun ) and ( toolgun.mode <= 6 and toolgun.first )
+entities	toolgun.first	toolgun.sized	toolgun.loose
+change	toolgun.first	=	0
+emit	toolgun.missed
+motion	Bigger
+item	toolgun.gun	hand
+when	event	toolgun.gun.used
+if	( toolgun.mode == 7 )
+entities	toolgun.first	toolgun.sized	toolgun.loose
+change	toolgun.factor	=	1.25
+pick	@toolgun.sized	60	look	bodies
+motion	Smaller
+item	toolgun.gun	hand
+when	press	alternate
+if	( toolgun.gun ) and ( toolgun.mode == 7 )
+entities	toolgun.first	toolgun.sized	toolgun.loose
+change	toolgun.factor	=	0.8
+pick	@toolgun.sized	60	look	bodies
+motion	Inflate
+item	toolgun.gun	hand
+when	edge	toolgun.sized
+if	( toolgun.gun )
+entities	toolgun.first	toolgun.sized	toolgun.loose
+scale	@toolgun.sized	(scale:toolgun.sized * toolgun.factor)
+change	toolgun.sized	=	0
+emit	toolgun.used
+motion	Find
+item	toolgun.gun	hand
+when	press	clear
+if	( toolgun.gun )
+entities	toolgun.first	toolgun.sized	toolgun.loose
+pick	@toolgun.loose	60	look	bodies
+motion	Clear
+item	toolgun.gun	hand
+when	edge	toolgun.loose
+if	( toolgun.gun )
+entities	toolgun.first	toolgun.sized	toolgun.loose
+unjoin	@toolgun.loose
+change	toolgun.loose	=	0
+emit	toolgun.used

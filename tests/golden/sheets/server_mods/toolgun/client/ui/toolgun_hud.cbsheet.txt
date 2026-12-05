@@ -1,0 +1,60 @@
+rule CbFieldBinding line 8 head 0
+  conditions: texts
+    - "toolgun.mode == 1"
+  hides: bool false
+  text_format: text "TOOL  WELD"
+  target: text "Tool"
+rule CbFieldBinding line 9 head 0
+  conditions: texts
+    - "toolgun.mode == 2"
+  hides: bool false
+  text_format: text "TOOL  ROPE"
+  target: text "Tool"
+rule CbFieldBinding line 10 head 0
+  conditions: texts
+    - "toolgun.mode == 3"
+  hides: bool false
+  text_format: text "TOOL  ELASTIC"
+  target: text "Tool"
+rule CbFieldBinding line 11 head 0
+  conditions: texts
+    - "toolgun.mode == 4"
+  hides: bool false
+  text_format: text "TOOL  AXIS"
+  target: text "Tool"
+rule CbFieldBinding line 12 head 0
+  conditions: texts
+    - "toolgun.mode == 5"
+  hides: bool false
+  text_format: text "TOOL  BALL SOCKET"
+  target: text "Tool"
+rule CbFieldBinding line 13 head 0
+  conditions: texts
+    - "toolgun.mode == 6"
+  hides: bool false
+  text_format: text "TOOL  NO-COLLIDE"
+  target: text "Tool"
+rule CbFieldBinding line 14 head 0
+  conditions: texts
+    - "toolgun.mode == 7"
+  hides: bool false
+  text_format: text "TOOL  INFLATOR"
+  target: text "Tool"
+rule CbFieldBinding line 16 head 0
+  conditions: texts
+    - "toolgun.first"
+  hides: bool false
+  text_format: text "[LMB] the second, or the level  ·  [RMB] forget the first"
+  target: text "Help"
+rule CbFieldBinding line 17 head 0
+  conditions: texts
+    - "toolgun.mode == 7"
+  hides: bool false
+  text_format: text "[LMB] bigger  ·  [RMB] smaller  ·  [E] next tool  ·  [R] let go of its joints"
+  target: text "Help"
+rule CbFieldBinding line 18 head 0
+  conditions: texts
+    - "toolgun.mode < 7 and not toolgun.first"
+  hides: bool false
+  text_format: text "[LMB] the first  ·  [E] next tool  ·  [R] let go of its joints"
+  target: text "Help"

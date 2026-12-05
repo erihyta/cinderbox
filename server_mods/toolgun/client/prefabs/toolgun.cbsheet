@@ -1,0 +1,141 @@
+cbsheet 2
+item toolgun.gun
+
+# The tool gun: one gun, many tools, a physics sandbox's. [E] the next tool (the HUD says which).
+# [LMB] uses the tool on what is under the crosshair. A tool that joins two things takes two clicks:
+# the first thing, then the second, or the level (a rope from a ceiling); each is held where the
+# crosshair met it. [RMB] forgets the first click (the inflator: smaller). [R] lets go of every joint
+# of what is under the crosshair. Every simulation runs it; what it does reaches every machine as
+# the server's physics events, on the same tick.
+#
+#   1 weld          the two held as they are now
+#   2 rope          no further apart than they are
+#   3 elastic       a spring between them
+#   4 axis          the first turns on the second about the line you look along (a wheel on a car:
+#                   look at the car's side as you click it)
+#   5 ball socket   the first turns every way on the second
+#   6 no-collide    they pass through each other
+#   7 inflator      a quarter bigger; [RMB] smaller
+#
+# Not yet: what a sandbox's tool gun has that the sheets cannot say yet (docs/step6c-plan.md).
+#   Behaviour on a body in the world (it acts after the click, when its owner is away, until it goes):
+#     thruster      pushes the body it is welded to, while a key of its owner's is held
+#     balloon       lifts what it is roped to, for ever
+#     hoverball     holds the body it is on at a height ([key] up, [key] down)
+#     wheel         a hinge's motor: turns while a key is held (a car)
+#     motor, winch, hydraulic, slider, pulley: a hinge that turns, a rope a key reels in or out, a
+#                   joint that slides, two ropes over a wheel
+#     button        says an event when a player uses it (a door's)
+#     dynamite      blows up when a key of its owner's is pressed
+#     lamp, light   a light that rides on the body
+#     emitter       an effect that rides on the body, again and again
+#     keep upright  turned back upright, every tick
+#   And:
+#     remover       remove BODY (the owner's to decide: a sheet's line)
+#     colour        BODY.colour = ... (planned: drawn on every screen)
+#     material      BODY.material = ... (planned)
+#     physical properties  BODY.mass, BODY.gravity, BODY.friction
+#     duplicator, stacker  a copy of a body, of what is joined to it (spawning: the owner's to decide)
+
+tuning
+	reach 60 m   elastic 3   grow 1.25   shrink 0.8   tools 7
+
+state of owner
+	mode     int = 1     # the tool
+	first    body?       # the first click
+	sized    body?       # what the inflator found
+	factor   float       # how much bigger it makes it
+	loose    body?       # what R found
+
+inputs
+	next_tool = key E
+	alternate = key MouseRight
+	clear = key R
+
+events
+	used
+	missed
+	switched
+
+ability Next
+	starts when next_tool pressed
+	do
+		mode = 1 if mode >= tools else mode + 1
+		first = none
+		emit switched
+
+# The joining tools: the first click finds what is under the crosshair (and where the line met it);
+# the next tick's conditions read it.
+ability First
+	starts when use pressed and mode <= 6 and not first
+	do
+		first = first body along aim, within reach
+
+ability Took
+	starts when first
+	do
+		emit used
+
+ability Join
+	starts when use pressed and mode <= 6 and first
+	do
+		if mode == 1
+			weld first to aim, within reach
+		if mode == 2
+			rope first to aim, within reach
+		if mode == 3
+			spring first to aim, within reach, stiffness elastic
+		if mode == 4
+			hinge first to aim around aim, within reach
+		if mode == 5
+			pivot first to aim, within reach
+		if mode == 6
+			nocollide first with aim, within reach
+		first = none
+		emit used
+
+ability Forget
+	starts when alternate pressed and mode <= 6 and first
+	do
+		first = none
+		emit missed
+
+# The inflator: a click finds, the next tick sizes.
+ability Bigger
+	starts when use pressed and mode == 7
+	do
+		factor = grow
+		sized = first body along aim, within reach
+
+ability Smaller
+	starts when alternate pressed and mode == 7
+	do
+		factor = shrink
+		sized = first body along aim, within reach
+
+ability Inflate
+	starts when sized
+	do
+		sized.scale = sized.scale * factor
+		sized = none
+		emit used
+
+# R: every joint of what is under the crosshair let go.
+ability Find
+	starts when clear pressed
+	do
+		loose = first body along aim, within reach
+
+ability Clear
+	starts when loose
+	do
+		unjoin loose
+		loose = none
+		emit used
+
+reactions
+	on used               at Muzzle: sound prop_spawn -12 dB, pitch 2.2, range 25 m
+	on missed             at Muzzle: sound jump -14 dB, pitch 1.2, range 20 m
+	on switched           at Muzzle: sound land -16 dB, pitch 2.5, range 10 m
+	while first
+		set Model/Tip:visible to true
