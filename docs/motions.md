@@ -607,6 +607,7 @@ emit	dash.started
 | `impulse_momentum` | as `impulse`, its number momentum (N s) shared out by what the target weighs |
 | `every` | seconds: what follows in its step happens when the step starts and that often after, for as long as the step lasts (M295) |
 | `owner` | `item`: the item of the set's kind runs it, lying in the world, once, when its event is said at it |
+| `item` | a kind and `hand` or `carried`: an item's ability (every one of an item's sheet has it): the player's while it has the item out (or carries it), its `item:FIELD` that copy's; one whose item is not out says no refusal (another item's may share its key) |
 | `break` | a radius, a speed, seconds (each a number or an expression): walls near the owner broken |
 | `remove` | the owner item leaves the world |
 | `turn` | a heading and a pitch (degrees, right and up): the direction of the effect on the line before, turned |

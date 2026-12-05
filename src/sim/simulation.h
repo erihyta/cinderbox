@@ -913,6 +913,8 @@ private:
 	bool FreezableBody( flecs::entity who, b3BodyId& body ) const;
 	// A loose body made `scale` times as big as it was made (PhysicsEventType::Scale; Shape::scale).
 	void ScaleBody( flecs::entity e, b3BodyId body, float scale );
+	// A body's welds made again, after its type changed, with a static body first (Box3D's rule).
+	void TurnWelds( b3BodyId body );
 	// A line's change to the loose body `id` (a freeze, an unfreeze, a place, an orient, a scale): a
 	// physics event, so every machine makes it on the same tick.
 	void ChangeBody( flecs::entity e, const Character& c, const Transform& t, const PlayerInput& in, const Motion& m, const MotionEffect& effect,

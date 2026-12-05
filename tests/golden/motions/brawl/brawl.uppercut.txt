@@ -1,5 +1,6 @@
 cinderbox_motions	3
 motion	Rise
+item	brawl.uppercut	hand
 when	event	brawl.uppercut.used
 if	( not linked and grounded )
 cooldown	4

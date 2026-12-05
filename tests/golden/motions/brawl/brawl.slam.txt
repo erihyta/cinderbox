@@ -1,5 +1,6 @@
 cinderbox_motions	3
 motion	Slam
+item	brawl.slam	hand
 when	event	brawl.slam.used
 if	( not grounded )
 cooldown	5

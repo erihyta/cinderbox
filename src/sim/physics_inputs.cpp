@@ -290,10 +290,12 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 				b3Body_SetLinearVelocity( body, { 0.0f, 0.0f, 0.0f } );
 				b3Body_SetAngularVelocity( body, { 0.0f, 0.0f, 0.0f } );
 				b3Body_SetType( body, b3_staticBody );
+				TurnWelds( body );
 			}
 			else if ( event.mode == 0 && IsFrozen( body ) )
 			{
 				b3Body_SetType( body, b3_dynamicBody );
+				TurnWelds( body );
 				b3Body_SetAwake( body, true );
 			}
 			break;
@@ -542,6 +544,39 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 			EnforceRagdollCap( event.count );
 			break;
 		}
+	}
+}
+
+void Simulation::TurnWelds( b3BodyId body )
+{
+	// A weld (a glued wall's) has a static body first, if it has one: Box3D's solver reads its second
+	// as moving (one the other way round read past its arrays: a frozen glued piece crashed the
+	// server). After a body's type changes, each of its welds whose second is static and first is not
+	// is made again the other way round; one of two static bodies waits, unsolved, as Box3D keeps it.
+	std::vector<b3JointId> joints( size_t( b3Body_GetJointCount( body ) ) );
+	joints.resize( size_t( b3Body_GetJoints( body, joints.data(), int( joints.size() ) ) ) );
+	for ( b3JointId joint : joints )
+	{
+		const b3BodyId a = b3Joint_GetBodyA( joint );
+		const b3BodyId b = b3Joint_GetBodyB( joint );
+		if ( b3Joint_GetType( joint ) != b3_weldJoint || b3Body_GetType( b ) != b3_staticBody || b3Body_GetType( a ) == b3_staticBody )
+		{
+			continue;
+		}
+		b3WeldJointDef def = b3DefaultWeldJointDef();
+		def.base.bodyIdA = b;
+		def.base.bodyIdB = a;
+		def.base.localFrameA = b3Joint_GetLocalFrameB( joint );
+		def.base.localFrameB = b3Joint_GetLocalFrameA( joint );
+		def.base.forceThreshold = b3Joint_GetForceThreshold( joint );
+		def.base.torqueThreshold = b3Joint_GetTorqueThreshold( joint );
+		def.base.collideConnected = b3Joint_GetCollideConnected( joint );
+		def.linearHertz = b3WeldJoint_GetLinearHertz( joint );
+		def.linearDampingRatio = b3WeldJoint_GetLinearDampingRatio( joint );
+		def.angularHertz = b3WeldJoint_GetAngularHertz( joint );
+		def.angularDampingRatio = b3WeldJoint_GetAngularDampingRatio( joint );
+		b3DestroyJoint( joint, false );
+		b3CreateWeldJoint( m_physicsWorld, &def );
 	}
 }
 

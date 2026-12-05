@@ -108,9 +108,10 @@ func _run() -> void:
 	var motions: Dictionary = item.bake_motions()
 	var item_text := String(motions["text"])
 	_check("an item's sheet bakes with it", item_text.begins_with("cinderbox_motions\t3\n"), String(motions["error"]))
-	_check("use pressed: the item's use", item_text.contains("motion\tSmash\nwhen\tevent\ttest.hammer.used\nemit\ttest.smash\nstep\t0\t0\tgrounded\n"), item_text)
-	_check("as carrier: whoever has it", item_text.contains("motion\tGlow\nwhen\tedge\tspeed > 5\nif\t( carried.test.hammer )\n"), item_text)
-	_check("by default: whoever has it out", item_text.contains("motion\tSpin\nwhen\tpress\tspin\nif\t( test.hammer )\n"), item_text)
+	# (Each says whose it is: the item's, in the hand or carried.)
+	_check("use pressed: the item's use", item_text.contains("motion\tSmash\nitem\ttest.hammer\thand\nwhen\tevent\ttest.hammer.used\nemit\ttest.smash\nstep\t0\t0\tgrounded\n"), item_text)
+	_check("as carrier: whoever has it", item_text.contains("motion\tGlow\nitem\ttest.hammer\tcarried\nwhen\tedge\tspeed > 5\nif\t( carried.test.hammer )\n"), item_text)
+	_check("by default: whoever has it out", item_text.contains("motion\tSpin\nitem\ttest.hammer\thand\nwhen\tpress\tspin\nif\t( test.hammer )\n"), item_text)
 	item.free()
 
 	# Queries: a region drawn in the scene (an Area3D, a box ahead), or one written in the line.
@@ -339,12 +340,12 @@ func _run_items() -> void:
 	var boots := _item_bake("cbsheet 2\nitem test.boots\nstate of owner\n\tleft int\nevents\n\tdashed\n" +
 		"ability Use\n\tstarts when use pressed and left > 0\n\tcooldown 0.4 s\n\tdo\n\t\tleft -= 1\n\t\temit dashed\n" +
 		"\t\tpush owner along move to 11 m/s, horizontal\n\t\tmovement friction 0, for 0.18 s\n", "test.boots")
-	_check("use pressed: on the item's use", boots.contains("motion\tUse\nwhen\tevent\ttest.boots.used\n" +
+	_check("use pressed: on the item's use", boots.contains("motion\tUse\nitem\ttest.boots\thand\nwhen\tevent\ttest.boots.used\n" +
 		"if\t( test.left > 0 )\ncooldown\t0.4\nchange\ttest.left\t-=\t1\nemit\ttest.dashed\nimpulse\tself\t11\tmove\thorizontal\nparam\tfriction\t0\t0.18\n"), boots)
 	var held := _item_bake("cbsheet 2\nitem test.guard\nevents\n\tup\nability Guard\n\truns while use held\n\ton start\n\t\temit up\n" +
 		"\tevery tick\n\t\tmovement walk 1.5 m/s\n", "test.guard", 2)
 	_check("use held: on while it is held",
-		held.contains("motion\tGuard\nwhen\twhile\nif\t( using.test.guard )\nemit\ttest.up\nparam\twalk_speed\t1.5\n"), held)
+		held.contains("motion\tGuard\nitem\ttest.guard\thand\nwhen\twhile\nif\t( using.test.guard )\nemit\ttest.up\nparam\twalk_speed\t1.5\n"), held)
 	var placed := _set_bake("inputs\n\ta = key Q\nevents\n\tx(target: entity)\nability A\n\tstarts when a pressed\n\tdo\n" +
 		"\t\tfor each p in entities in sphere 2 m, at up 1 m ahead 3 m\n\t\t\temit x(p)\n")
 	_check("a shape written in the line, moved: a metre up, 3 m ahead (+Z)", placed.contains("shape\t2\t0\t1\t3\n"), placed)

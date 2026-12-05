@@ -1,5 +1,6 @@
 cinderbox_motions	3
 motion	Strike
+item	brawl.dash_strike	hand
 when	event	brawl.dash_strike.used
 cooldown	3
 tags	attack

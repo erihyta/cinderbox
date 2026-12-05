@@ -1,5 +1,6 @@
 cinderbox_motions	3
 motion	Throwing
+item	grenade.shell	carried
 when	event	grenade.shell.used
 cooldown	0.7
 duration	0.7

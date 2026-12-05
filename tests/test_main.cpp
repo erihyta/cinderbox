@@ -6562,17 +6562,21 @@ void TestMotionAmounts()
 void TestMotionInspector()
 {
 	ModSchema schema;
+	schema.itemKinds = { "t.gun" };
 	schema.fields.push_back( { "t.ready", BoardType::Int, BoardScope::Entity, 0 } );
 	schema.actions.push_back( { "dive", 0, "Q" } );
 	schema.actions.push_back( { "zap", 1, "E" } );
+	// (Pin: an item's ability on the zap's key, its item not out: not the player's, so it says nothing;
+	// it said its if, and was the note in place of the zap's.)
 	const std::string text = "cinderbox_motions\t3\n"
 							 "motion\tDive\nwhen\tpress\tdive\ncooldown\t2\nimpulse\tself\t3\tup\tnone\nstep\t0\t0\tgrounded and t.ready > 0\n"
-							 "motion\tZap\nwhen\tpress\tzap\nif\tt.ready > 0\nimpulse\tself\t1\tup\tnone\n";
+							 "motion\tZap\nwhen\tpress\tzap\nif\tt.ready > 0\nimpulse\tself\t1\tup\tnone\n"
+							 "motion\tPin\nitem\tt.gun\thand\nwhen\tpress\tzap\nif\tt.gun\nimpulse\tself\t1\tup\tnone\n";
 	schema.motionSets.push_back( { "t", "t.moves", text } );
 	std::string warnings;
 	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
-	CHECK( motions != nullptr && motions->list.size() == 2 );
-	if ( motions == nullptr || motions->list.size() != 2 )
+	CHECK( motions != nullptr && motions->list.size() == 3 );
+	if ( motions == nullptr || motions->list.size() != 3 )
 	{
 		std::printf( "    %s\n", warnings.c_str() );
 		return;
@@ -8903,6 +8907,151 @@ void TestBodyAuthority()
 	CHECK( sim.BoardValue( p0, 3 ) == 1 && scale( sim ) == 2.0f && frozen( sim ) );
 	std::printf( "    the follower's physics the same throughout %d, its scale %.2f\n", int( followed ), double( scale( follower ) ) );
 	CHECK( followed && scale( follower ) == 2.0f && frozen( follower ) );
+}
+
+// The owner's playtest: the top of test_ground's glued tower grabbed, moved a little and frozen
+// crashed the server. Here: grabbed (steered toward a point ahead), frozen while still welded, then
+// let go, and the tower blown apart around it.
+void TestGluedFreeze()
+{
+	ModSchema schema;
+	const char* const keys[] = { "choose", "hold", "pin" };
+	for ( int k = 0; k < 3; ++k )
+	{
+		schema.actions.push_back( { keys[k], uint8_t( k ), std::string( 1, char( 'A' + k ) ) } );
+	}
+	schema.fields.push_back( { "t.b", BoardType::Int, BoardScope::Entity, 0 } );
+	const std::string sheetText = "cbsheet 2\n"
+								  "player t.moves\n"
+								  "state of owner\n"
+								  "\tb body?\n"
+								  "inputs\n"
+								  "\tchoose = key A\n"
+								  "\thold = key B\n"
+								  "\tpin = key C\n"
+								  "define anchor = point 6 m along aim, stopped by level\n"
+								  "ability Choose\n"
+								  "\tstarts when choose pressed\n"
+								  "\tdo\n"
+								  "\t\tb = first body along aim, within 40 m\n"
+								  "ability Hold\n"
+								  "\truns while hold held and b\n"
+								  "\ton start\n"
+								  "\t\tb.static = false\n"
+								  "\tevery tick\n"
+								  "\t\tsteer b toward anchor, speed 30 m/s, accel 150 m/s\xC2\xB2\n"
+								  "ability Pin\n"
+								  "\tstarts when pin pressed\n"
+								  "\tdo\n"
+								  "\t\tb.static = true\n";
+	std::string errors;
+	const std::string text = SheetMotionsText( sheetText, errors );
+	CHECK( errors.empty() );
+	schema.motionSets.push_back( { "t", "t.moves", text } );
+	std::string warnings;
+	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
+	CHECK( motions != nullptr && warnings.empty() );
+	LevelLayout ground;
+	std::vector<uint8_t> bytes;
+	CHECK( LoadMapFile( std::string( CB_SOURCE_DIR ) + "/godot/maps/test_ground.cbmap", ground, bytes, errors ) );
+	if ( motions == nullptr )
+	{
+		return;
+	}
+	Simulation sim( TestConfig(), ground );
+	Simulation follower( TestConfig(), ground );
+	sim.SetMotions( motions );
+	follower.SetFollowsPhysics( true );
+	InputFrame f;
+	bool followed = true;
+	auto step = [&]( int n ) {
+		for ( int i = 0; i < n; ++i )
+		{
+			f.tick = sim.Tick();
+			sim.Step( f );
+			InputFrame given = f;
+			given.events.clear();
+			given.inputs = {};
+			given.pushers = sim.PhysicsMade().pushers;
+			given.physics = sim.PhysicsMade().physics;
+			follower.Step( given );
+			followed = followed && follower.PhysicsHash() == sim.PhysicsHash();
+			f.events.clear();
+			f.commands.clear();
+		}
+	};
+	// The tower's top piece, and a place 7 m from it, level with its foot.
+	uint32_t top = 0;
+	b3Vec3 at = {}, middle = {};
+	int pieces = 0;
+	for ( const Simulation::EntityRef& r : sim.Entities() )
+	{
+		flecs::entity e( sim.World(), r.entity );
+		const WallPiece* piece = e.try_get<WallPiece>();
+		if ( piece != nullptr && piece->wallTemplate < ground.templates.size() && ground.templates[piece->wallTemplate].glue > 0.0f )
+		{
+			const b3Vec3 p = e.get<Transform>().position;
+			middle = b3Add( middle, p );
+			pieces += 1;
+			if ( top == 0 || p.y > at.y )
+			{
+				top = r.netId;
+				at = p;
+			}
+		}
+	}
+	CHECK( top != 0 );
+	if ( top == 0 )
+	{
+		return;
+	}
+	middle = b3MulSV( 1.0f / float( pieces ), middle );
+	f.events.push_back( { PlayerEventType::Join, 0 } );
+	step( 2 );
+	const uint32_t p0 = sim.PlayerNetId( 0 );
+	SimCommand place;
+	place.type = CommandType::Respawn;
+	place.target = p0;
+	place.mode = 1;
+	place.a = { middle.x, middle.y, middle.z - 7.0f };
+	f.commands.push_back( place );
+	step( 60 );
+	const b3Vec3 chest = sim.ViewPivot( sim.FindEntity( p0 ), sim.EntityTransform( p0 )->position );
+	const b3Vec3 to = b3Sub( at, chest );
+	const float turn = 65536.0f / ( 2.0f * 3.14159265f );
+	f.inputs[0].cameraYaw = uint16_t( int32_t( std::atan2( to.x, to.z ) * turn ) & 0xFFFF );
+	f.inputs[0].cameraPitch = int16_t( std::atan2( to.y, std::sqrt( to.x * to.x + to.z * to.z ) ) * turn );
+	f.inputs[0].actions = 1;
+	step( 2 );
+	f.inputs[0].actions = 0;
+	step( 2 );
+	// (What is first along the look toward its top: a piece near the top.)
+	const uint32_t chosen = uint32_t( sim.BoardValue( p0, 0 ) );
+	std::printf( "    the tower: %d pieces; chose %u, a glued piece %d\n", pieces, chosen,
+				 int( chosen != 0 && sim.FindEntity( chosen ).is_valid() && sim.FindEntity( chosen ).has<WallPiece>() ) );
+	CHECK( chosen != 0 && sim.FindEntity( chosen ).has<WallPiece>() );
+	top = chosen;
+	// Held, and moved a little (the look a little to the side), then frozen while held; then let go.
+	f.inputs[0].actions = 2;
+	step( 10 );
+	f.inputs[0].cameraYaw = uint16_t( f.inputs[0].cameraYaw + 600 );
+	step( 10 );
+	f.inputs[0].actions = 2 | 4;
+	step( 2 );
+	f.inputs[0].actions = 0;
+	step( 120 );
+	b3BodyId body = sim.BodyOf( sim.FindEntity( top ).get<PhysicsBody>() );
+	const bool frozen = b3Body_GetType( body ) == b3_staticBody;
+	const int welds = b3Body_GetJointCount( body );
+	// Held again (let go of its freeze, dynamic: its welds the other way round once more), then let go.
+	f.inputs[0].actions = 2;
+	step( 20 );
+	f.inputs[0].actions = 0;
+	step( 120 );
+	body = sim.BodyOf( sim.FindEntity( top ).get<PhysicsBody>() );
+	std::printf( "    frozen: %d, welded to %d; held again: dynamic %d; the follower the same throughout %d\n", int( frozen ), welds,
+				 int( b3Body_GetType( body ) == b3_dynamicBody ), int( followed ) );
+	CHECK( frozen && b3Body_GetType( body ) == b3_dynamicBody && followed );
 }
 
 // What version 2 asks of the simulation (sheet_v2.h, docs/sheets.md), on the telekinesis as the spec
@@ -17041,6 +17190,7 @@ int main( int argc, char** argv )
 		{ "motion_death", TestMotionDeath },
 		{ "physics_gun", TestPhysicsGun },
 		{ "body_authority", TestBodyAuthority },
+		{ "glued_freeze", TestGluedFreeze },
 		{ "motions_golden", TestMotionsGolden },
 		{ "rollback_reset", TestRollbackReset },
 		{ "gameplay_sanity", TestGameplaySanity },

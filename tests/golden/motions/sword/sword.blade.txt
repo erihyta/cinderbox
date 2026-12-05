@@ -1,5 +1,6 @@
 cinderbox_motions	3
 motion	Swing
+item	sword.blade	hand
 when	event	sword.blade.used
 cooldown	0.4
 tags	attack
@@ -15,6 +16,7 @@ endfind
 step	0	1	sword.done
 goon
 motion	Block
+item	sword.blade	hand
 when	while
 if	( held.use2 ) and ( sword.blade )
 tags	block
@@ -23,6 +25,7 @@ param	walk_speed	2
 param	sprint_speed	2
 param	jump_speed	0
 motion	Reeling
+item	sword.blade	carried
 when	while
 if	( stunned ) and ( carried.sword.blade )
 param	walk_speed	1

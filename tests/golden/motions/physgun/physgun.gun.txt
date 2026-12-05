@@ -1,9 +1,11 @@
 cinderbox_motions	3
 motion	Pick
+item	physgun.gun	hand
 when	event	physgun.gun.used
 entities	physgun.holding	physgun.aimed_at	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
 pick	@physgun.holding	40	look	bodies
 motion	Grab
+item	physgun.gun	hand
 when	while
 if	( using.physgun.gun ) and ( physgun.holding )
 entities	physgun.holding	physgun.aimed_at	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
@@ -20,16 +22,19 @@ atend
 change	physgun.holding	=	0
 change	physgun.distance	=	5
 motion	Release
+item	physgun.gun	hand
 when	release	use
 if	( physgun.gun )
 entities	physgun.holding	physgun.aimed_at	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
 change	physgun.holding	=	0
 motion	Rotate
+item	physgun.gun	hand
 when	while
 if	( held.rotate and motion.Grab ) and ( physgun.gun )
 entities	physgun.holding	physgun.aimed_at	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
 takes	pointer
 motion	Freeze
+item	physgun.gun	hand
 when	press	pin
 if	( physgun.gun ) and ( motion.Grab and (physgun.frozen.1 == 0 or physgun.frozen.2 == 0 or physgun.frozen.3 == 0 or physgun.frozen.4 == 0 or physgun.frozen.5 == 0 or physgun.frozen.6 == 0 or physgun.frozen.7 == 0 or physgun.frozen.8 == 0 or physgun.frozen.9 == 0 or physgun.frozen.10 == 0 or physgun.frozen.11 == 0 or physgun.frozen.12 == 0 or physgun.frozen.13 == 0 or physgun.frozen.14 == 0 or physgun.frozen.15 == 0 or physgun.frozen.16 == 0) )
 entities	physgun.holding	physgun.aimed_at	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
@@ -38,12 +43,14 @@ setkeep	physgun.frozen	@physgun.holding
 change	physgun.holding	=	0
 emit	physgun.froze
 motion	Spot
+item	physgun.gun	hand
 when	press	unpin
 if	( physgun.gun ) and ( physgun.last_unpin <= 0 )
 entities	physgun.holding	physgun.aimed_at	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
 change	physgun.last_unpin	=	0.3
 pick	@physgun.aimed_at	40	look	bodies
 motion	Unfreeze
+item	physgun.gun	hand
 when	edge	physgun.aimed_at
 if	( physgun.gun )
 entities	physgun.holding	physgun.aimed_at	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16
@@ -54,6 +61,7 @@ guard
 setdrop	physgun.frozen	@physgun.aimed_at
 change	physgun.aimed_at	=	0
 motion	UnfreezeAll
+item	physgun.gun	hand
 when	press	unpin
 if	( physgun.gun ) and ( physgun.last_unpin > 0 )
 entities	physgun.holding	physgun.aimed_at	physgun.frozen.1	physgun.frozen.2	physgun.frozen.3	physgun.frozen.4	physgun.frozen.5	physgun.frozen.6	physgun.frozen.7	physgun.frozen.8	physgun.frozen.9	physgun.frozen.10	physgun.frozen.11	physgun.frozen.12	physgun.frozen.13	physgun.frozen.14	physgun.frozen.15	physgun.frozen.16

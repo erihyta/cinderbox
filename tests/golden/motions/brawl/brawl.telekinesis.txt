@@ -1,5 +1,6 @@
 cinderbox_motions	3
 motion	Pull
+item	brawl.telekinesis	hand
 when	event	brawl.telekinesis.used
 if	( (brawl.tk.held.1 == 0 and brawl.tk.held.2 == 0 and brawl.tk.held.3 == 0 and brawl.tk.held.4 == 0 and brawl.tk.held.5 == 0 and brawl.tk.held.6 == 0 and brawl.tk.held.7 == 0 and brawl.tk.held.8 == 0) )
 cooldown	4
@@ -16,6 +17,7 @@ force	hit	move	velocity	60	14	0	0
 for	0.6
 toward	owner
 motion	Hold
+item	brawl.telekinesis	hand
 when	while
 if	( held.use2 ) and ( brawl.telekinesis )
 blocked	pulled
@@ -39,6 +41,7 @@ change	brawl.tk.held.6	=	0
 change	brawl.tk.held.7	=	0
 change	brawl.tk.held.8	=	0
 motion	Throw
+item	brawl.telekinesis	hand
 when	event	brawl.telekinesis.used
 if	( (brawl.tk.held.1 != 0 or brawl.tk.held.2 != 0 or brawl.tk.held.3 != 0 or brawl.tk.held.4 != 0 or brawl.tk.held.5 != 0 or brawl.tk.held.6 != 0 or brawl.tk.held.7 != 0 or brawl.tk.held.8 != 0) )
 tags	attack
