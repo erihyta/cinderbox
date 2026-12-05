@@ -369,7 +369,7 @@ What a sandbox's tool gun has that a sheet cannot say yet is listed in its sheet
 
 | Kind | What | Status |
 |---|---|---|
-| A body's look | colour, material (`BODY.colour`, `BODY.material`) | the owner: "definitely"; next |
-| Removing, spawning | `remove BODY`; a copy of a body, a prop of a kind | asked: the owner's to decide |
+| A body's look | colour, material (`BODY.colour`, `BODY.material`) | the owner: "definitely", but not for now (2026-12-05) |
+| Removing, spawning | `remove BODY`; a copy of a body, a prop of a kind | abilities' lines if made (they change the world; a reaction only shows); asked: the owner's to decide |
 | Behaviour on a body in the world | thruster, balloon, hoverball, wheel's motor, winch, button, dynamite, lamp, emitter, keep upright: what acts after the click, its owner away, until the body goes | later: Hytale's "sheets on things in the world" (ROADMAP, postponed) |
 
