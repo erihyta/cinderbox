@@ -5579,7 +5579,7 @@ bool Simulation::FreezableBody( flecs::entity who, b3BodyId& body ) const
 }
 
 void Simulation::ChangeBody( flecs::entity e, const Character& c, const Transform& t, const PlayerInput& in, const Motion& m, const MotionEffect& effect,
-							 const AnimGraphInputs& values, uint32_t id )
+							 const AnimGraphInputs& values, uint32_t id, const Blackboard& board )
 {
 	b3BodyId body;
 	if ( id == 0 || FreezableBody( FindEntity( id ), body ) == false )
@@ -5671,6 +5671,57 @@ void Simulation::ChangeBody( flecs::entity e, const Character& c, const Transfor
 			event.turn[3] = q.s;
 			break;
 		}
+		case MotionEffect::Kind::Join:
+		{
+			// Held where a line met each (its field's where), else at its centre; the aim's where it
+			// meets what it meets (a loose body, or the level).
+			auto where = [&]( const MotionTarget& target, b3BodyId at ) -> b3Vec3 {
+				const auto read = [&]( int16_t slot ) { return BoardToFloat( board.values[size_t( slot )] ); };
+				const bool kept = target.kind == MotionTarget::Kind::Field && target.at[0] >= 0 && target.at[1] >= 0 && target.at[2] >= 0 &&
+								  size_t( std::max( { target.at[0], target.at[1], target.at[2] } ) ) < board.values.size();
+				return kept ? b3Vec3{ read( target.at[0] ), read( target.at[1] ), read( target.at[2] ) } : b3Body_GetLocalCenter( at );
+			};
+			uint32_t other = 0;
+			b3BodyId with = {};
+			b3Vec3 otherAt = {};
+			if ( effect.toAim )
+			{
+				RayHit hit;
+				if ( AimHit( e, t, in, effect.range, false, hit ) == false || JoinableBody( FindEntity( hit.netId ), with ) == false )
+				{
+					return;
+				}
+				other = hit.netId;
+				otherAt = b3Body_GetLocalPoint( with, hit.point );
+			}
+			else
+			{
+				other = effect.other.known && effect.other.slot < board.values.size() ? uint32_t( board.values[effect.other.slot] ) : 0u;
+				if ( other == 0 || JoinableBody( FindEntity( other ), with ) == false )
+				{
+					return;
+				}
+				otherAt = where( effect.other, with );
+			}
+			if ( other == id )
+			{
+				return;
+			}
+			const b3Vec3 at = where( effect.target, body );
+			const b3Vec3 axis = MotionDirection( effect.frame, effect.direction, c, in );
+			event.type = PhysicsEventType::Join;
+			event.mode = effect.joint;
+			event.owner = other;
+			event.at = { at.x, at.y, at.z };
+			event.hitAt = { otherAt.x, otherAt.y, otherAt.z };
+			event.vector = { axis.x, axis.y, axis.z };
+			event.yaw = MotionAmount( m, effect.length, effect.lengthExpr, values, 0.0f, kMaxMotionPlace );
+			event.mass = MotionAmount( m, effect.strength, effect.strengthExpr, values, 0.0f, 60.0f );
+			break;
+		}
+		case MotionEffect::Kind::Unjoin:
+			event.type = PhysicsEventType::Unjoin;
+			break;
 		default:
 			return;
 	}
@@ -5695,7 +5746,7 @@ float Simulation::BodyValue( const void* user, uint8_t kind, uint32_t netId )
 	return shape != nullptr ? shape->scale : 1.0f;
 }
 
-uint32_t Simulation::PickAlong( flecs::entity e, const Transform& t, const PlayerInput& in, float range, bool facing, uint8_t holds )
+bool Simulation::AimHit( flecs::entity e, const Transform& t, const PlayerInput& in, float range, bool facing, RayHit& out )
 {
 	// As a line a motion throws at once (AttachHold): along the camera's look from where it passes the
 	// player, then from the player to what that met, so something in between is first.
@@ -5714,7 +5765,7 @@ uint32_t Simulation::PickAlong( flecs::entity e, const Transform& t, const Playe
 	RayHit seen;
 	if ( CastRay( view, b3MulSV( range, look ), self, seen ) == false )
 	{
-		return 0;
+		return false;
 	}
 	RayHit hit = seen;
 	RayHit nearer;
@@ -5722,7 +5773,22 @@ uint32_t Simulation::PickAlong( flecs::entity e, const Transform& t, const Playe
 	{
 		hit = nearer;
 	}
-	return ( HoldKind( hit ) & holds ) != 0 ? hit.netId : 0u;
+	out = hit;
+	return true;
+}
+
+uint32_t Simulation::PickAlong( flecs::entity e, const Transform& t, const PlayerInput& in, float range, bool facing, uint8_t holds, b3Vec3* met )
+{
+	RayHit hit;
+	if ( AimHit( e, t, in, range, facing, hit ) == false || ( HoldKind( hit ) & holds ) == 0 )
+	{
+		return 0;
+	}
+	if ( met != nullptr )
+	{
+		*met = hit.point;
+	}
+	return hit.netId;
 }
 
 void Simulation::HoldOn( MotionHold& hold, const RayHit& hit ) const
@@ -6531,12 +6597,14 @@ void Simulation::ActOnFound( flecs::entity e, Character& c, const Transform& t, 
 	for ( const MotionEffect& effect : find.effects )
 	{
 		if ( effect.kind == MotionEffect::Kind::Freeze || effect.kind == MotionEffect::Kind::Unfreeze || effect.kind == MotionEffect::Kind::Place ||
-			 effect.kind == MotionEffect::Kind::Orient || effect.kind == MotionEffect::Kind::Scale )
+			 effect.kind == MotionEffect::Kind::Orient || effect.kind == MotionEffect::Kind::Scale || effect.kind == MotionEffect::Kind::Join ||
+			 effect.kind == MotionEffect::Kind::Unjoin )
 		{
-			// What it found made still or let go, put, turned or sized.
+			// What it found made still or let go, put, turned, sized, joined or let go of its joints.
 			if ( OnlyHolds( bits, effect.only ) )
 			{
-				ChangeBody( e, c, t, in, m, effect, values, target.netId );
+				const Blackboard board = HasBoard( e ) ? GetBoard( e ) : Blackboard{};
+				ChangeBody( e, c, t, in, m, effect, values, target.netId, board );
 			}
 			continue;
 		}
@@ -7495,7 +7563,8 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 			// order of the lines.
 			if ( effect.kind == MotionEffect::Kind::Pick || effect.kind == MotionEffect::Kind::Freeze || effect.kind == MotionEffect::Kind::Unfreeze ||
 				 effect.kind == MotionEffect::Kind::Keep || effect.kind == MotionEffect::Kind::Drop || effect.kind == MotionEffect::Kind::Place ||
-				 effect.kind == MotionEffect::Kind::Orient || effect.kind == MotionEffect::Kind::Scale )
+				 effect.kind == MotionEffect::Kind::Orient || effect.kind == MotionEffect::Kind::Scale || effect.kind == MotionEffect::Kind::Join ||
+				 effect.kind == MotionEffect::Kind::Unjoin )
 			{
 				if ( startsNow == false )
 				{
@@ -7505,7 +7574,20 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 				{
 					if ( effect.target.known )
 					{
-						setField( effect.target.slot, PickAlong( e, t, in, effect.speed, effect.frame == MotionFrame::Facing, effect.holds ) );
+						b3Vec3 met = {};
+						const uint32_t picked = PickAlong( e, t, in, effect.speed, effect.frame == MotionFrame::Facing, effect.holds, &met );
+						setField( effect.target.slot, picked );
+						// Where the line met it, in its own frame (where a joint holds it); none: nowhere.
+						b3BodyId at;
+						const b3Vec3 local = picked != 0 && JoinableBody( FindEntity( picked ), at ) ? b3Body_GetLocalPoint( at, met ) : b3Vec3{};
+						const float axes[] = { local.x, local.y, local.z };
+						for ( int k = 0; k < 3; ++k )
+						{
+							if ( effect.target.at[k] >= 0 )
+							{
+								setField( uint16_t( effect.target.at[k] ), uint32_t( BoardFromFloat( axes[k] ) ) );
+							}
+						}
 					}
 					continue;
 				}
@@ -7559,7 +7641,7 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 						}
 						continue;
 					}
-					ChangeBody( e, c, t, in, m, effect, values, id );
+					ChangeBody( e, c, t, in, m, effect, values, id, board );
 				}
 				continue;
 			}

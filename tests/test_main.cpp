@@ -9054,6 +9054,226 @@ void TestGluedFreeze()
 	CHECK( frozen && b3Body_GetType( body ) == b3_dynamicBody && followed );
 }
 
+// Joints (a sheet's weld, rope, spring, hinge, pivot, nocollide, unjoin), a key each, on two crates:
+// one roped to the level where the aim met the floor is pulled back when moved away; welded to the
+// other, the other follows it; each kind is the joint it says; a weld frozen and let go again; unjoin
+// lets go of them all. A pick keeps where its line met the body. A follower's physics the same.
+void TestJoints()
+{
+	ModSchema schema;
+	const char* const keys[] = { "first", "second", "tether", "welds", "hinges", "pivots", "apart", "loose", "pin", "away", "springs" };
+	for ( int k = 0; k < 11; ++k )
+	{
+		schema.actions.push_back( { keys[k], uint8_t( k ), std::string( 1, char( 'A' + k ) ) } );
+	}
+	// (As the sheet declares them: each field of one body, and where a line met it.)
+	uint16_t slot = 0;
+	for ( const char* name : { "t.one", "t.two" } )
+	{
+		schema.fields.push_back( { name, BoardType::Int, BoardScope::Entity, slot++ } );
+		for ( const char* axis : { ".at.x", ".at.y", ".at.z" } )
+		{
+			schema.fields.push_back( { std::string( name ) + axis, BoardType::Float, BoardScope::Entity, slot++ } );
+		}
+	}
+	const std::string sheetText = "cbsheet 2\n"
+								  "player t.moves\n"
+								  "state of owner\n"
+								  "\tone body?\n"
+								  "\ttwo body?\n"
+								  "inputs\n"
+								  "\tfirst = key A\n"
+								  "\tsecond = key B\n"
+								  "\ttether = key C\n"
+								  "\twelds = key D\n"
+								  "\thinges = key E\n"
+								  "\tpivots = key F\n"
+								  "\tapart = key G\n"
+								  "\tloose = key H\n"
+								  "\tpin = key I\n"
+								  "\taway = key J\n"
+								  "\tsprings = key K\n"
+								  "ability First\n\tstarts when first pressed\n\tdo\n\t\tone = first body along aim, within 30 m\n"
+								  "ability Second\n\tstarts when second pressed\n\tdo\n\t\ttwo = first body along aim, within 30 m\n"
+								  "ability Tether\n\tstarts when tether pressed\n\tdo\n\t\trope one to aim, within 30 m, length 1 m\n"
+								  "ability Weld\n\tstarts when welds pressed\n\tdo\n\t\tweld one to two\n"
+								  "ability Hinge\n\tstarts when hinges pressed\n\tdo\n\t\thinge one to two around up\n"
+								  "ability Pivot\n\tstarts when pivots pressed\n\tdo\n\t\tpivot one to two\n"
+								  "ability Apart\n\tstarts when apart pressed\n\tdo\n\t\tnocollide one with two\n"
+								  "ability Loose\n\tstarts when loose pressed\n\tdo\n\t\tunjoin one\n"
+								  "ability Pin\n\tstarts when pin pressed\n\tdo\n\t\tif one.static\n\t\t\tone.static = false\n\t\telse\n\t\t\tone.static = true\n"
+								  "ability Away\n\tstarts when away pressed\n\tdo\n\t\tmove one along facing by 5 m\n"
+								  "ability Springy\n\tstarts when springs pressed\n\tdo\n\t\tspring one to two, length 2 m, stiffness 4\n";
+	std::string errors;
+	const std::string text = SheetMotionsText( sheetText, errors );
+	if ( errors.empty() == false )
+	{
+		std::printf( "    %s\n%s\n", errors.c_str(), text.c_str() );
+	}
+	CHECK( errors.empty() );
+	// (The sheet declares where a line met each of its bodies: three private floats beside the field.)
+	sheet::Strings ignoredErrors;
+	std::string declared;
+	for ( const sheet::Declaration& d : sheet::ReadDeclarations( sheetText, ignoredErrors ) )
+	{
+		declared += d.kind == sheet::Declaration::Kind::Field ? d.name + ":" + d.type + ( d.privately ? ":private " : " " ) : std::string();
+	}
+	CHECK( declared.find( "t.one.at.x:float:private t.one.at.y:float:private t.one.at.z:float:private" ) != std::string::npos );
+	auto has = [&]( const char* line ) { return text.find( line ) != std::string::npos; };
+	CHECK( has( "join\trope\t@t.one\taim\t30\tlength\t1" ) && has( "join\tweld\t@t.one\t@t.two" ) && has( "join\thinge\t@t.one\t@t.two\taround\tup" ) &&
+		   has( "join\tnocollide\t@t.one\t@t.two" ) && has( "unjoin\t@t.one" ) && has( "join\tspring\t@t.one\t@t.two\tlength\t2\tstiffness\t4" ) );
+	schema.motionSets.push_back( { "t", "t.moves", text } );
+	std::string warnings;
+	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
+	if ( motions == nullptr || warnings.empty() == false )
+	{
+		std::printf( "    %s\n%s\n", warnings.c_str(), text.c_str() );
+	}
+	CHECK( motions != nullptr && warnings.empty() );
+	if ( motions == nullptr )
+	{
+		return;
+	}
+	Simulation sim( TestConfig(), FlatMap() );
+	Simulation follower( TestConfig(), FlatMap() );
+	sim.SetMotions( motions );
+	follower.SetFollowsPhysics( true );
+	InputFrame f;
+	bool followed = true;
+	auto step = [&]( int n ) {
+		for ( int i = 0; i < n; ++i )
+		{
+			f.tick = sim.Tick();
+			sim.Step( f );
+			InputFrame given = f;
+			given.events.clear();
+			given.inputs = {};
+			given.pushers = sim.PhysicsMade().pushers;
+			given.physics = sim.PhysicsMade().physics;
+			follower.Step( given );
+			followed = followed && follower.PhysicsHash() == sim.PhysicsHash();
+			f.events.clear();
+			f.commands.clear();
+		}
+	};
+	auto press = [&]( int key ) {
+		f.inputs[0].actions = uint16_t( 1u << key );
+		step( 2 );
+		f.inputs[0].actions = 0;
+		step( 2 );
+	};
+	f.events.push_back( { PlayerEventType::Join, 0 } );
+	step( 2 );
+	const uint32_t p0 = sim.PlayerNetId( 0 );
+	SimCommand place;
+	place.type = CommandType::Respawn;
+	place.target = p0;
+	place.mode = 1;
+	place.a = { 0.0f, 1.0f, 0.0f };
+	f.commands.push_back( place );
+	for ( float x : { 0.0f, 1.5f } )
+	{
+		SimCommand crate;
+		crate.type = CommandType::SpawnProp;
+		crate.mode = uint8_t( ShapeKind::Box );
+		crate.value = -1;
+		crate.a = { x, 0.3f, 3.0f };
+		crate.c = { 0.3f, 0.3f, 0.3f };
+		f.commands.push_back( crate );
+	}
+	step( 60 );
+	std::vector<uint32_t> crates;
+	for ( const auto& r : sim.Entities() )
+	{
+		if ( flecs::entity( sim.World(), r.entity ).has<Prop>() )
+		{
+			crates.push_back( r.netId );
+		}
+	}
+	CHECK( crates.size() == 2 );
+	if ( crates.size() != 2 )
+	{
+		return;
+	}
+	auto body = [&]( Simulation& s, uint32_t id ) { return s.BodyOf( s.FindEntity( id ).get<PhysicsBody>() ); };
+	auto centre = [&]( uint32_t id ) { return b3Body_GetWorldCenter( body( sim, id ) ); };
+	const b3Vec3 chest = sim.ViewPivot( sim.FindEntity( p0 ), sim.EntityTransform( p0 )->position );
+	auto aim = [&]( b3Vec3 at ) {
+		const b3Vec3 to = b3Sub( at, chest );
+		const float turn = 65536.0f / ( 2.0f * 3.14159265f );
+		f.inputs[0].cameraYaw = uint16_t( int32_t( std::atan2( to.x, to.z ) * turn ) & 0xFFFF );
+		f.inputs[0].cameraPitch = int16_t( std::atan2( to.y, std::sqrt( to.x * to.x + to.z * to.z ) ) * turn );
+	};
+	auto joints = [&]( uint32_t id ) {
+		std::vector<b3JointId> list( 8 );
+		list.resize( size_t( b3Body_GetJoints( body( sim, id ), list.data(), 8 ) ) );
+		std::string kinds;
+		for ( b3JointId j : list )
+		{
+			kinds += std::to_string( int( b3Joint_GetType( j ) ) ) + " ";
+		}
+		return kinds;
+	};
+	// The first crate chosen (its near face met), the second too.
+	aim( centre( crates[0] ) );
+	press( 0 );
+	aim( centre( crates[1] ) );
+	press( 1 );
+	const b3Vec3 met = { BoardToFloat( sim.BoardValue( p0, 1 ) ), BoardToFloat( sim.BoardValue( p0, 2 ) ), BoardToFloat( sim.BoardValue( p0, 3 ) ) };
+	std::printf( "    chosen: %u, %u; the line met the first at %.2f %.2f %.2f in its frame\n", uint32_t( sim.BoardValue( p0, 0 ) ),
+				 uint32_t( sim.BoardValue( p0, 4 ) ), double( met.x ), double( met.y ), double( met.z ) );
+	CHECK( uint32_t( sim.BoardValue( p0, 0 ) ) == crates[0] && uint32_t( sim.BoardValue( p0, 4 ) ) == crates[1] && std::fabs( met.z + 0.3f ) < 0.02f );
+	// Roped to the floor where the aim meets it, a metre: moved 5 m away, pulled back.
+	const b3Vec3 floor = { 0.0f, 0.0f, 2.0f };
+	aim( floor );
+	press( 2 );
+	press( 9 );
+	step( 120 );
+	const float pulled = b3Distance( b3Body_GetWorldPoint( body( sim, crates[0] ), met ), floor );
+	std::printf( "    roped to the floor, moved 5 m away: its point %.2f m from the rope's end; joints %s\n", double( pulled ), joints( crates[0] ).c_str() );
+	CHECK( pulled < 1.1f && joints( crates[0] ) == std::to_string( int( b3_distanceJoint ) ) + " " );
+	// Let go of it; welded to the second: moved, the second follows.
+	press( 7 );
+	CHECK( joints( crates[0] ).empty() );
+	step( 120 );
+	const b3Vec3 apart = b3Sub( centre( crates[1] ), centre( crates[0] ) );
+	press( 3 );
+	auto separation = [&]() {
+		b3JointId j[1];
+		return b3Body_GetJoints( body( sim, crates[0] ), j, 1 ) == 1 ? b3Joint_GetLinearSeparation( j[0] ) : -1.0f;
+	};
+	press( 9 );
+	const float pulledApart = separation();
+	step( 120 );
+	const float after = b3Distance( centre( crates[0] ), centre( crates[1] ) );
+	std::printf( "    welded %.2f m apart, the first moved: its weld %.2f m off, then %.3f; %.2f m apart again; joints %s\n", double( b3Length( apart ) ),
+				 double( pulledApart ), double( separation() ), double( after ), joints( crates[0] ).c_str() );
+	CHECK( pulledApart > 0.05f && separation() < 0.01f && std::fabs( after - b3Length( apart ) ) < 0.02f &&
+		   joints( crates[0] ) == std::to_string( int( b3_weldJoint ) ) + " " );
+	// Frozen and let go again while welded (its weld turned each time: Box3D's rule).
+	press( 8 );
+	step( 30 );
+	press( 8 );
+	step( 60 );
+	CHECK( b3Body_GetType( body( sim, crates[0] ) ) == b3_dynamicBody && joints( crates[0] ) == std::to_string( int( b3_weldJoint ) ) + " " );
+	// Each kind the joint it says; unjoin lets go of them all.
+	press( 7 );
+	press( 4 );
+	press( 5 );
+	press( 6 );
+	press( 10 );
+	const std::string four = joints( crates[0] );
+	press( 7 );
+	step( 30 );
+	std::printf( "    hinge, pivot, nocollide, spring: joints %s; unjoined: %s; the follower the same throughout %d\n", four.c_str(), joints( crates[0] ).c_str(),
+				 int( followed ) );
+	for ( b3JointType kind : { b3_revoluteJoint, b3_sphericalJoint, b3_filterJoint, b3_distanceJoint } )
+	{
+		CHECK( four.find( std::to_string( int( kind ) ) + " " ) != std::string::npos );
+	}
+	CHECK( joints( crates[0] ).empty() && joints( crates[1] ).empty() && followed );
+}
+
 // What version 2 asks of the simulation (sheet_v2.h, docs/sheets.md), on the telekinesis as the spec
 // writes it: a set of the player's kept across abilities (held += what is in a sphere, steer held, for
 // each b in held, release held, held is empty), a let's line that holds or misses (if target, else), what
@@ -17191,6 +17411,7 @@ int main( int argc, char** argv )
 		{ "physics_gun", TestPhysicsGun },
 		{ "body_authority", TestBodyAuthority },
 		{ "glued_freeze", TestGluedFreeze },
+		{ "joints", TestJoints },
 		{ "motions_golden", TestMotionsGolden },
 		{ "rollback_reset", TestRollbackReset },
 		{ "gameplay_sanity", TestGameplaySanity },

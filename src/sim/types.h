@@ -570,6 +570,24 @@ enum class PhysicsEventType : uint8_t
 	Place = 11,	 // put where `mode` 0: its centre at `at`; 1: moved by `vector`
 	Orient = 12, // turned (about its centre) `mode` 0: to `turn`; 1: by `turn` (about the world's axes)
 	Scale = 13,	 // made `vector.x` times as big as it was made (its shapes about its origin; its mass with them)
+	// Two bodies joined: `netId` a loose body, `owner` a loose body or a piece of the level, held where
+	// `at` (in the first's frame) and `hitAt` (in the second's) are. `mode` says how (BodyJoint);
+	// `yaw` a rope's or a spring's length (0: as far apart as they are), `mass` a spring's stiffness
+	// (cycles a second), `vector` a hinge's axis (the world's).
+	Join = 14,
+	Unjoin = 15, // every joint of `netId`'s let go
+};
+
+// How two bodies are joined (a sheet's weld, rope, spring, hinge, pivot, nocollide).
+enum class BodyJoint : uint8_t
+{
+	Weld = 0,	   // as they are now, rigidly
+	Rope = 1,	   // no further apart than its length; slack, and they still meet
+	Spring = 2,	   // pulled back toward its length, and pushed
+	Hinge = 3,	   // their points held together, turning about one axis
+	Pivot = 4,	   // their points held together, turning every way
+	NoCollide = 5, // they pass through each other, nothing else
+	Count = 6,
 };
 
 // What a body may be scaled to (Shape::scale), times as made: smaller is lost in the physics'

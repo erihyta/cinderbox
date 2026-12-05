@@ -857,7 +857,7 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 				text += "end\n";
 			}
 			else if ( what == "pick" || what == "freeze" || what == "unfreeze" || what == "setkeep" || what == "setdrop" || what == "spin" || what == "place" ||
-					  what == "orient" || what == "scale" )
+					  what == "orient" || what == "scale" || what == "join" || what == "unjoin" )
 			{
 				const std::string rest = Strip( statement.Get( "text", "" ).AsString() );
 				if ( Plain( rest ) == false || rest.empty() )
@@ -1069,7 +1069,8 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 						text += each.Get( "kind", "" ).AsString() + "\tfound\n";
 						continue;
 					}
-					if ( each.Get( "kind", "" ).AsString() == "place" || each.Get( "kind", "" ).AsString() == "orient" || each.Get( "kind", "" ).AsString() == "scale" )
+					const std::string eachKind = each.Get( "kind", "" ).AsString();
+					if ( eachKind == "place" || eachKind == "orient" || eachKind == "scale" || eachKind == "join" || eachKind == "unjoin" )
 					{
 						// (Version 2's: what it found put, turned or sized, in the motions file's words.)
 						const std::string rest = Strip( each.Get( "text", "" ).AsString() );

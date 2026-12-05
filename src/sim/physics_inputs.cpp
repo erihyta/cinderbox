@@ -349,6 +349,34 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 			}
 			break;
 		}
+		case PhysicsEventType::Join:
+		{
+			b3BodyId a, b;
+			if ( FreezableBody( FindEntity( event.netId ), a ) && JoinableBody( FindEntity( event.owner ), b ) && event.netId != event.owner )
+			{
+				MakeJoint( event, a, b );
+			}
+			break;
+		}
+		case PhysicsEventType::Unjoin:
+		{
+			// Every joint it has let go (a glued wall's welds too), the bodies it held awake.
+			b3BodyId body;
+			if ( FreezableBody( FindEntity( event.netId ), body ) )
+			{
+				std::vector<b3JointId> joints( size_t( b3Body_GetJointCount( body ) ) );
+				joints.resize( size_t( b3Body_GetJoints( body, joints.data(), int( joints.size() ) ) ) );
+				for ( b3JointId joint : joints )
+				{
+					b3DestroyJoint( joint, true );
+				}
+				if ( b3Body_GetType( body ) == b3_dynamicBody )
+				{
+					b3Body_SetAwake( body, true );
+				}
+			}
+			break;
+		}
 		case PhysicsEventType::Break:
 		{
 			if ( flecs::entity wall = FindEntity( event.netId ); wall.is_valid() )
@@ -543,6 +571,133 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 			ApplyImpulse( body, hit );
 			EnforceRagdollCap( event.count );
 			break;
+		}
+	}
+}
+
+bool Simulation::JoinableBody( flecs::entity who, b3BodyId& body ) const
+{
+	// A loose body, or a piece of the level (static: what a rope hangs from).
+	if ( FreezableBody( who, body ) )
+	{
+		return true;
+	}
+	const PhysicsBody* pb = who.is_valid() && who.has<StaticGeometry>() ? who.try_get<PhysicsBody>() : nullptr;
+	body = pb != nullptr ? BodyOf( *pb ) : b3BodyId{};
+	return pb != nullptr && b3Body_IsValid( body ) && b3Body_GetType( body ) == b3_staticBody;
+}
+
+namespace
+{
+// The turn that takes +Z to `axis` (a unit vector): a hinge's frame turns about its own z.
+b3Quat TurnFromZ( b3Vec3 axis )
+{
+	const float d = axis.z;
+	if ( d < -0.9999f )
+	{
+		return { { 1.0f, 0.0f, 0.0f }, 0.0f }; // (half a turn about x)
+	}
+	return b3NormalizeQuat( { { -axis.y, axis.x, 0.0f }, 1.0f + d } );
+}
+} // namespace
+
+void Simulation::MakeJoint( const PhysicsEvent& event, b3BodyId a, b3BodyId b )
+{
+	// Held where its event says: a point in each body's frame (from its origin, as Box3D's frames are).
+	const b3WorldTransform xa = b3Body_GetTransform( a );
+	const b3WorldTransform xb = b3Body_GetTransform( b );
+	const b3Vec3 la = { event.at.x, event.at.y, event.at.z };
+	const b3Vec3 lb = { event.hitAt.x, event.hitAt.y, event.hitAt.z };
+	const b3Vec3 wa = b3Add( xa.p, b3RotateVector( xa.q, la ) );
+	const b3Vec3 wb = b3Add( xb.p, b3RotateVector( xb.q, lb ) );
+	const float apart = b3Distance( wa, wb );
+	const float length = event.yaw > 0.0f ? event.yaw : apart;
+	b3JointId made = {};
+	switch ( BodyJoint( event.mode ) )
+	{
+		case BodyJoint::Weld:
+		{
+			// As they are now: B's frame where A's is, in the world. (A static body first: Box3D's rule.)
+			const bool turn = b3Body_GetType( b ) == b3_staticBody && b3Body_GetType( a ) != b3_staticBody;
+			const b3BodyId first = turn ? b : a;
+			const b3BodyId second = turn ? a : b;
+			const b3WorldTransform xf = turn ? xb : xa;
+			const b3WorldTransform xs = turn ? xa : xb;
+			const b3Vec3 anchor = turn ? lb : la;
+			const b3Vec3 world = b3Add( xf.p, b3RotateVector( xf.q, anchor ) );
+			b3WeldJointDef def = b3DefaultWeldJointDef();
+			def.base.bodyIdA = first;
+			def.base.bodyIdB = second;
+			def.base.localFrameA = { anchor, b3Quat_identity };
+			def.base.localFrameB = { b3InvRotateVector( xs.q, b3Sub( world, xs.p ) ), b3InvMulQuat( xs.q, xf.q ) };
+			made = b3CreateWeldJoint( m_physicsWorld, &def );
+			break;
+		}
+		case BodyJoint::Rope:
+		case BodyJoint::Spring:
+		{
+			const bool rope = BodyJoint( event.mode ) == BodyJoint::Rope;
+			b3DistanceJointDef def = b3DefaultDistanceJointDef();
+			def.base.bodyIdA = a;
+			def.base.bodyIdB = b;
+			def.base.localFrameA = { la, b3Quat_identity };
+			def.base.localFrameB = { lb, b3Quat_identity };
+			def.base.collideConnected = true;
+			def.length = length;
+			def.enableSpring = true;
+			def.hertz = rope ? 0.0f : ( event.mass > 0.0f ? event.mass : 2.0f );
+			def.dampingRatio = rope ? 0.0f : 0.3f;
+			def.enableLimit = rope;
+			def.minLength = 0.0f;
+			def.maxLength = length;
+			made = b3CreateDistanceJoint( m_physicsWorld, &def );
+			break;
+		}
+		case BodyJoint::Hinge:
+		case BodyJoint::Pivot:
+		{
+			// Their points brought together (B's to A's), turning about the axis in the world, or every way.
+			const b3Vec3 axis = { event.vector.x, event.vector.y, event.vector.z };
+			float size = 0.0f;
+			const b3Vec3 unit = b3GetLengthAndNormalize( &size, axis );
+			const b3Quat world = BodyJoint( event.mode ) == BodyJoint::Hinge && size > 0.001f ? TurnFromZ( unit ) : b3Quat_identity;
+			if ( BodyJoint( event.mode ) == BodyJoint::Hinge )
+			{
+				b3RevoluteJointDef def = b3DefaultRevoluteJointDef();
+				def.base.bodyIdA = a;
+				def.base.bodyIdB = b;
+				def.base.localFrameA = { la, b3InvMulQuat( xa.q, world ) };
+				def.base.localFrameB = { lb, b3InvMulQuat( xb.q, world ) };
+				made = b3CreateRevoluteJoint( m_physicsWorld, &def );
+			}
+			else
+			{
+				b3SphericalJointDef def = b3DefaultSphericalJointDef();
+				def.base.bodyIdA = a;
+				def.base.bodyIdB = b;
+				def.base.localFrameA = { la, b3InvMulQuat( xa.q, world ) };
+				def.base.localFrameB = { lb, b3InvMulQuat( xb.q, world ) };
+				made = b3CreateSphericalJoint( m_physicsWorld, &def );
+			}
+			break;
+		}
+		case BodyJoint::NoCollide:
+		{
+			b3FilterJointDef def = b3DefaultFilterJointDef();
+			def.base.bodyIdA = a;
+			def.base.bodyIdB = b;
+			made = b3CreateFilterJoint( m_physicsWorld, &def );
+			break;
+		}
+		default:
+			break;
+	}
+	(void)made;
+	for ( b3BodyId one : { a, b } )
+	{
+		if ( b3Body_GetType( one ) == b3_dynamicBody )
+		{
+			b3Body_SetAwake( one, true );
 		}
 	}
 }

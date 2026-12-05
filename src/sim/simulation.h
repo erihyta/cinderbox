@@ -915,16 +915,22 @@ private:
 	void ScaleBody( flecs::entity e, b3BodyId body, float scale );
 	// A body's welds made again, after its type changed, with a static body first (Box3D's rule).
 	void TurnWelds( b3BodyId body );
+	// What a joint may hold: a loose body, or a piece of the level (static).
+	bool JoinableBody( flecs::entity who, b3BodyId& body ) const;
+	// Two bodies joined as a Join event says (PhysicsEventType::Join).
+	void MakeJoint( const PhysicsEvent& event, b3BodyId a, b3BodyId b );
 	// A line's change to the loose body `id` (a freeze, an unfreeze, a place, an orient, a scale): a
 	// physics event, so every machine makes it on the same tick.
 	void ChangeBody( flecs::entity e, const Character& c, const Transform& t, const PlayerInput& in, const Motion& m, const MotionEffect& effect,
-					 const AnimGraphInputs& values, uint32_t id );
+					 const AnimGraphInputs& values, uint32_t id, const Blackboard& board );
 	// What an expression reads of a body (AnimExpr::VarKind::BodyScale, BodyStatic): `user` the simulation.
 	static float BodyValue( const void* user, uint8_t kind, uint32_t netId );
 	bool IsFrozen( b3BodyId body ) const;
 	// What is first along a line from the player (its look, or level along its facing), out to
 	// `range`, if it is of the kinds `holds` names (kProbeHolds bits): its NetId, or 0.
-	uint32_t PickAlong( flecs::entity e, const Transform& t, const PlayerInput& in, float range, bool facing, uint8_t holds );
+	uint32_t PickAlong( flecs::entity e, const Transform& t, const PlayerInput& in, float range, bool facing, uint8_t holds, b3Vec3* met = nullptr );
+	// What the player's aim meets first, within `range` (PickAlong's line): false for nothing.
+	bool AimHit( flecs::entity e, const Transform& t, const PlayerInput& in, float range, bool facing, RayHit& hit );
 	// An impulse on `target` along `direction`, after taking away what it replaces.
 	void ImpulseEnd( const MotionEffect& effect, float strength, const MotionEnd& target, Character& c, b3Vec3 direction );
 	// A find of a motion step that starts now: what its shape overlaps, and what happens to each.

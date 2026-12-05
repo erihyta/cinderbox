@@ -141,6 +141,13 @@ bool ParseTarget( const std::string& word, const ModSchema& schema, const std::s
 			return true;
 		}
 		out.slot = field->slot;
+		// (Where a line met it: the floats a sheet declares beside a field of one body.)
+		const char* const axes[] = { ".at.x", ".at.y", ".at.z" };
+		for ( int k = 0; k < 3; ++k )
+		{
+			const BoardField* at = schema.FindField( word.substr( 1 ) + axes[k] );
+			out.at[k] = at != nullptr && at->scope == BoardScope::Entity && at->type == BoardType::Float ? int16_t( at->slot ) : int16_t( -1 );
+		}
 		return true;
 	}
 	return false;
@@ -596,10 +603,11 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 		}
 		if ( inFind && key != "impulse" && key != "impulse_momentum" && key != "emit" && key != "param" && key != "turn" && key != "change" && key != "apply" &&
 			 key != "only" && key != "point" && key != "toward" && key != "marks" && key != "cap" && key != "keep" && key != "drop" && key != "freeze" &&
-			 key != "unfreeze" && key != "place" && key != "orient" && key != "scale" && ( key != "force" || step.finds.back().grab == false ) )
+			 key != "unfreeze" && key != "place" && key != "orient" && key != "scale" && key != "join" && key != "unjoin" &&
+			 ( key != "force" || step.finds.back().grab == false ) )
 		{
 			return fail( "\"" + key + "\" inside a find: what happens to each thing found is an impulse, an emit, a change, a keep, a drop, a param (with its "
-						 "seconds), a freeze, an unfreeze, a place, an orient or a scale; in a grab a force too" );
+						 "seconds), a freeze, an unfreeze, a place, an orient, a scale, a join or an unjoin; in a grab a force too" );
 		}
 		if ( key == "keep" || key == "drop" )
 		{
@@ -1003,6 +1011,89 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 			if ( inFind != ( e.target.kind == MotionTarget::Kind::Found || e.frame == MotionFrame::Away ) && inFind == false )
 			{
 				return fail( "\"found\" and \"away\" are what a find found: inside a find" );
+			}
+			if ( inFind )
+			{
+				if ( e.target.kind != MotionTarget::Kind::Found )
+				{
+					return fail( "in a find, " + key + " acts on what it found" );
+				}
+				e.guard = -1;
+				e.only = findOnly;
+				step.finds.back().effects.push_back( e );
+				continue;
+			}
+			step.effects.push_back( e );
+		}
+		else if ( key == "join" || key == "unjoin" )
+		{
+			// join <weld|rope|spring|hinge|pivot|nocollide> <target> <@field | aim D> [length L] [stiffness S]
+			// [around up|look|facing|across]; unjoin <target>: once, when its step starts
+			static const char* const kJoints[] = { "weld", "rope", "spring", "hinge", "pivot", "nocollide" };
+			MotionEffect e;
+			e.kind = key == "join" ? MotionEffect::Kind::Join : MotionEffect::Kind::Unjoin;
+			const char* usage = "join wants how (weld, rope, spring, hinge, pivot, nocollide), a target that is not the player (@field, @*set, found), and "
+								"what with (@field, or aim and how far); then length L, stiffness S, around up|look|facing|across";
+			bool ok = false;
+			size_t next = 0;
+			if ( key == "unjoin" )
+			{
+				ok = w.size() == 2 && targetOf( m, w[1], e.target ) && e.target.kind != MotionTarget::Kind::Self && e.target.kind != MotionTarget::Kind::Hit;
+				usage = "unjoin wants a target that is not the player (@field, @*set, found)";
+				next = w.size();
+			}
+			else if ( w.size() >= 4 )
+			{
+				int kind = -1;
+				for ( int k = 0; k < int( BodyJoint::Count ); ++k )
+				{
+					kind = w[1] == kJoints[k] ? k : kind;
+				}
+				e.joint = uint8_t( kind >= 0 ? kind : 0 );
+				ok = kind >= 0 && targetOf( m, w[2], e.target ) && e.target.kind != MotionTarget::Kind::Self && e.target.kind != MotionTarget::Kind::Hit;
+				if ( ok && w[3] == "aim" )
+				{
+					e.toAim = true;
+					ok = w.size() >= 5 && Number( w[4], 0.5f, 500.0f, e.range );
+					next = 5;
+				}
+				else if ( ok )
+				{
+					ok = ParseTarget( w[3], schema, m.name, e.other, warnings ) && e.other.kind == MotionTarget::Kind::Field;
+					next = 4;
+				}
+				e.frame = MotionFrame::Up;
+				while ( ok && next + 1 < w.size() )
+				{
+					if ( w[next] == "length" )
+					{
+						ok = amount( m, w[next + 1], 0.0f, kMaxMotionPlace, e.length, e.lengthExpr );
+					}
+					else if ( w[next] == "stiffness" )
+					{
+						ok = amount( m, w[next + 1], 0.0f, 60.0f, e.strength, e.strengthExpr );
+					}
+					else if ( w[next] == "around" )
+					{
+						const std::string& axis = w[next + 1];
+						ok = axis == "up" || axis == "look" || axis == "facing" || axis == "across";
+						e.frame = axis == "look" ? MotionFrame::Look : axis == "facing" ? MotionFrame::Facing : axis == "across" ? MotionFrame::Across : MotionFrame::Up;
+					}
+					else
+					{
+						ok = false;
+					}
+					next += 2;
+				}
+			}
+			if ( ok == false || next != w.size() )
+			{
+				return fail( usage );
+			}
+			e.guard = guard;
+			if ( inFind != ( e.target.kind == MotionTarget::Kind::Found ) && inFind == false )
+			{
+				return fail( "\"found\" is what a find found: inside a find" );
 			}
 			if ( inFind )
 			{
