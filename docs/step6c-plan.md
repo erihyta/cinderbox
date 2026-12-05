@@ -359,3 +359,17 @@ file and its drawing; a move and a turn as physics events, like a freeze.
   right, the one word version 2 had for it (`at ... across C`).
 - A frozen body is a body to a `for each` now (before, one was never found, and `unfreeze` in a
   `for each` was refused by the motions compiler: nothing had used it).
+
+## 8. The tool gun (the owner's, 2026-12-05)
+
+The owner: the tool gun covers so much of a physics sandbox that it matters most. Built so far:
+joints (M316), the `toolgun` mod (M317: weld, rope, elastic, axis, ball socket, no-collide, inflator).
+What a sandbox's tool gun has that a sheet cannot say yet is listed in its sheet's comments
+(`server_mods/toolgun/client/prefabs/toolgun.cbsheet`), in three kinds:
+
+| Kind | What | Status |
+|---|---|---|
+| A body's look | colour, material (`BODY.colour`, `BODY.material`) | the owner: "definitely"; next |
+| Removing, spawning | `remove BODY`; a copy of a body, a prop of a kind | asked: the owner's to decide |
+| Behaviour on a body in the world | thruster, balloon, hoverball, wheel's motor, winch, button, dynamite, lamp, emitter, keep upright: what acts after the click, its owner away, until the body goes | later: Hytale's "sheets on things in the world" (ROADMAP, postponed) |
+

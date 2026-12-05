@@ -80,6 +80,21 @@ shook against the wall".
 | 2b.9 | A: the left button, the right button, R and R twice, each at the sky | no sound; holding the left button, the wheel still zooms |
 | 2b.10 | A: R at a crate that is not frozen | nothing happens, no sound |
 
+## 2c. The tool gun
+
+`tools\playtest.ps1 -Add toolgun,physgun` (slot 8; in the bag when the hotbar is full: drag it onto the hotbar, I)
+
+| # | Do | Expect |
+|---|---|---|
+| 2c.1 | A: the gun out, [E] a few times | the HUD names each tool: weld, rope, elastic, axis, ball socket, no-collide, inflator, then weld again |
+| 2c.2 | A, weld: click a crate, then another | the second click joins them; push one (the physics gun): the other comes with it, as they were, on both screens |
+| 2c.3 | A, rope: click a crate, then the ceiling or a wall high up | the crate hangs from where you clicked, by the point you clicked it at; pull it away: the rope holds it |
+| 2c.4 | A, elastic: a crate to another | pulled apart, they spring back |
+| 2c.5 | A, axis: click a crate (a wheel), then look at another's side and click it | the first turns on the second about the line you looked along |
+| 2c.6 | A, ball socket; no-collide | the first swings every way on the second; with no-collide they pass through each other |
+| 2c.7 | A, inflator: [LMB] at a crate, [RMB] at it | a quarter bigger, then smaller; it is drawn as big as it is (B sees it too), and stands on the floor as big |
+| 2c.8 | A: [R] at a joined crate | its joints let go; [RMB] after a first click forgets it (a sound) |
+
 ## 3. Another character
 
 `tools\playtest.ps1 -Character critter`

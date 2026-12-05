@@ -1,0 +1,313 @@
+rule motion line 61 head 0
+  name: text "Next"
+  trigger: text "press"
+  action: text "next_tool"
+  entities: texts
+    - "toolgun.first"
+    - "toolgun.sized"
+    - "toolgun.loose"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "toolgun.mode = ((1 - (not (toolgun.mode >= 7))) * (1) + (not (toolgun.mode >= 7)) * (toolgun.mode + 1))"
+              guard: text ""
+              line: int 63
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "toolgun.first = 0"
+              guard: text ""
+              line: int 64
+          - dict
+              verb: text "emit"
+              kind: text "emit"
+              text: text "toolgun.switched"
+              guard: text ""
+              line: int 65
+rule motion line 70 head 0
+  name: text "First"
+  trigger: text "use"
+  use: text "pressed"
+  conditions: texts
+    - "toolgun.mode <= 6 and not toolgun.first"
+  entities: texts
+    - "toolgun.first"
+    - "toolgun.sized"
+    - "toolgun.loose"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "pick"
+              kind: text "pick"
+              text: text "@toolgun.first 60 look bodies"
+              guard: text ""
+              line: int 72
+rule motion line 75 head 0
+  name: text "Took"
+  trigger: text "when"
+  expression: text "toolgun.first"
+  entities: texts
+    - "toolgun.first"
+    - "toolgun.sized"
+    - "toolgun.loose"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "emit"
+              kind: text "emit"
+              text: text "toolgun.used"
+              guard: text ""
+              line: int 77
+rule motion line 80 head 0
+  name: text "Join"
+  trigger: text "use"
+  use: text "pressed"
+  conditions: texts
+    - "toolgun.mode <= 6 and toolgun.first"
+  entities: texts
+    - "toolgun.first"
+    - "toolgun.sized"
+    - "toolgun.loose"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "join"
+              kind: text "join"
+              text: text "weld @toolgun.first aim 60"
+              guard: text "( toolgun.mode == 1 )"
+              line: int 83
+          - dict
+              verb: text "join"
+              kind: text "join"
+              text: text "rope @toolgun.first aim 60"
+              guard: text "( toolgun.mode == 2 )"
+              line: int 85
+          - dict
+              verb: text "join"
+              kind: text "join"
+              text: text "spring @toolgun.first aim 60 stiffness 3"
+              guard: text "( toolgun.mode == 3 )"
+              line: int 87
+          - dict
+              verb: text "join"
+              kind: text "join"
+              text: text "hinge @toolgun.first aim 60 around look"
+              guard: text "( toolgun.mode == 4 )"
+              line: int 89
+          - dict
+              verb: text "join"
+              kind: text "join"
+              text: text "pivot @toolgun.first aim 60"
+              guard: text "( toolgun.mode == 5 )"
+              line: int 91
+          - dict
+              verb: text "join"
+              kind: text "join"
+              text: text "nocollide @toolgun.first aim 60"
+              guard: text "( toolgun.mode == 6 )"
+              line: int 93
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "toolgun.first = 0"
+              guard: text ""
+              line: int 94
+          - dict
+              verb: text "emit"
+              kind: text "emit"
+              text: text "toolgun.used"
+              guard: text ""
+              line: int 95
+rule motion line 98 head 0
+  name: text "Forget"
+  trigger: text "press"
+  action: text "alternate"
+  conditions: texts
+    - "toolgun.mode <= 6 and toolgun.first"
+  entities: texts
+    - "toolgun.first"
+    - "toolgun.sized"
+    - "toolgun.loose"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "toolgun.first = 0"
+              guard: text ""
+              line: int 100
+          - dict
+              verb: text "emit"
+              kind: text "emit"
+              text: text "toolgun.missed"
+              guard: text ""
+              line: int 101
+rule motion line 105 head 0
+  name: text "Bigger"
+  trigger: text "use"
+  use: text "pressed"
+  conditions: texts
+    - "toolgun.mode == 7"
+  entities: texts
+    - "toolgun.first"
+    - "toolgun.sized"
+    - "toolgun.loose"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "toolgun.factor = 1.25"
+              guard: text ""
+              line: int 107
+          - dict
+              verb: text "pick"
+              kind: text "pick"
+              text: text "@toolgun.sized 60 look bodies"
+              guard: text ""
+              line: int 108
+rule motion line 111 head 0
+  name: text "Smaller"
+  trigger: text "press"
+  action: text "alternate"
+  conditions: texts
+    - "toolgun.mode == 7"
+  entities: texts
+    - "toolgun.first"
+    - "toolgun.sized"
+    - "toolgun.loose"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "toolgun.factor = 0.8"
+              guard: text ""
+              line: int 113
+          - dict
+              verb: text "pick"
+              kind: text "pick"
+              text: text "@toolgun.sized 60 look bodies"
+              guard: text ""
+              line: int 114
+rule motion line 117 head 0
+  name: text "Inflate"
+  trigger: text "when"
+  expression: text "toolgun.sized"
+  entities: texts
+    - "toolgun.first"
+    - "toolgun.sized"
+    - "toolgun.loose"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "scale"
+              kind: text "scale"
+              text: text "@toolgun.sized (scale:toolgun.sized * toolgun.factor)"
+              guard: text ""
+              line: int 119
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "toolgun.sized = 0"
+              guard: text ""
+              line: int 120
+          - dict
+              verb: text "emit"
+              kind: text "emit"
+              text: text "toolgun.used"
+              guard: text ""
+              line: int 121
+rule motion line 125 head 0
+  name: text "Find"
+  trigger: text "press"
+  action: text "clear"
+  entities: texts
+    - "toolgun.first"
+    - "toolgun.sized"
+    - "toolgun.loose"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "pick"
+              kind: text "pick"
+              text: text "@toolgun.loose 60 look bodies"
+              guard: text ""
+              line: int 127
+rule motion line 130 head 0
+  name: text "Clear"
+  trigger: text "when"
+  expression: text "toolgun.loose"
+  entities: texts
+    - "toolgun.first"
+    - "toolgun.sized"
+    - "toolgun.loose"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "unjoin"
+              kind: text "unjoin"
+              text: text "@toolgun.loose"
+              guard: text ""
+              line: int 132
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "toolgun.loose = 0"
+              guard: text ""
+              line: int 133
+          - dict
+              verb: text "emit"
+              kind: text "emit"
+              text: text "toolgun.used"
+              guard: text ""
+              line: int 134
+rule CbReaction line 137 head 137
+  when: int 0
+  event: text "toolgun.used"
+  subject: text "^^"
+  place: int 4
+  place_node: text "Muzzle"
+  sound: text "res://assets/sfx/prop_spawn.wav"
+  volume_db: float -12
+  pitch_scale: float 2.2
+  max_distance: float 25
+rule CbReaction line 138 head 138
+  when: int 0
+  event: text "toolgun.missed"
+  subject: text "^^"
+  place: int 4
+  place_node: text "Muzzle"
+  sound: text "res://assets/sfx/jump.wav"
+  volume_db: float -14
+  pitch_scale: float 1.2
+  max_distance: float 20
+rule CbReaction line 139 head 139
+  when: int 0
+  event: text "toolgun.switched"
+  subject: text "^^"
+  place: int 4
+  place_node: text "Muzzle"
+  sound: text "res://assets/sfx/land.wav"
+  volume_db: float -16
+  pitch_scale: float 2.5
+  max_distance: float 10
+rule CbReaction line 141 head 140
+  when: int 1
+  conditions: texts
+    - "toolgun.first"
+  target: text "Model/Tip"
+  property: text "visible"
+  value: bool true
