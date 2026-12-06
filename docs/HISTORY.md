@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M320: a ragdoll's parts are bodies (found, held, frozen, welded; the ragdoll despawned whole) | done |
 | M319: packages: a cooked item is a package, `.cbpackage` (step 6d's first) | done |
 | M318: despawn (a loose body gone; `despawn item` for `remove item`); the tool gun's remover; spawn proposed | done |
 | M317: the tool gun: weld, rope, elastic, axis, ball socket, no-collide, inflator; what a sandbox's tool gun has that a sheet cannot say yet, in its sheet's comments | done |
@@ -770,6 +771,25 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M320** (done; [step 6d](step6d-plan.md)): **a ragdoll's parts are bodies**. A corpse was one entity of
+eleven bodies that no sheet could reach: the physics gun could not grab it.
+- **Its parts' ids**: the NetIds after the ragdoll's own, kept for them when it is made
+  (`RagdollPartId`; no entity has one: `Simulation::PartOf`). A line that meets a part gives the part
+  (`RayHit::body`); a body's id reaches the physics events as any body's does.
+- **The language**: `first body along aim` finds the part (held, frozen, welded, moved, let go of by
+  itself, the rest hanging from it); `first entity along aim` the ragdoll; `despawn` of a part removes the
+  ragdoll whole; `unjoin` keeps the joints between its parts; a part keeps its size.
+- **Found on the way**: a ragdoll's stored handles name the physics world as 0 (`PartBody` gives the live
+  one); the follower check caught a part's push applied to the other simulation's world.
+- **Tests**: `ragdoll_parts` (the ids kept, a part found as a body and the ragdoll as an entity, held up
+  2.5 m, frozen in the air and let go, every part frozen in turn and let go, welded to the floor and unjoined with its own three joints kept,
+  despawned whole on both machines, its field emptied, the follower the same throughout).
+- **Reference hashes** again: a ragdoll keeps eleven NetIds, so what is made after it has others.
+- **Published**: physgun (its comment: a dead one's arm can be grabbed).
+- **Checked**: 128 tests; the reference hashes made again, the same with GCC; 86 net tests
+  (`seen_back_capped` failed under load, passed alone); the Godot checks (92); GCC with no new warning;
+  an unattended playtest (0 desyncs, the replay verified).
 
 **M319** (done; step 6d's first, [the plan](step6d-plan.md)): **packages**. What a mod publishes was a
 "cooked item" (`.cbitem`), a "workshop item" too, while `CbItem` is a held thing's node: one word for two.

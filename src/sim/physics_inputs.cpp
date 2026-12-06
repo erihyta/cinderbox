@@ -269,11 +269,12 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 	{
 		case PhysicsEventType::Push:
 		{
+			// A body's: an entity's, or a ragdoll's part's (RagdollPartId).
 			flecs::entity e = FindEntity( event.netId );
-			const PhysicsBody* pb = e.is_valid() && e.has<Character>() == false ? e.try_get<PhysicsBody>() : nullptr;
-			if ( pb != nullptr && b3Body_GetType( BodyOf( *pb ) ) == b3_dynamicBody )
+			const b3BodyId body = e.is_valid() && e.has<Character>() ? b3BodyId{} : BodyById( event.netId );
+			if ( b3Body_IsValid( body ) && b3Body_GetType( body ) == b3_dynamicBody )
 			{
-				b3Body_ApplyLinearImpulse( BodyOf( *pb ), vector, at, true );
+				b3Body_ApplyLinearImpulse( body, vector, at, true );
 			}
 			break;
 		}
@@ -281,7 +282,7 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 		{
 			// Still where it is, or let go again (at rest: it falls if nothing holds it up).
 			b3BodyId body;
-			if ( FreezableBody( FindEntity( event.netId ), body ) == false )
+			if ( FreezableBody( event.netId, body ) == false )
 			{
 				break;
 			}
@@ -303,7 +304,7 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 		case PhysicsEventType::Spin:
 		{
 			b3BodyId body;
-			if ( FreezableBody( FindEntity( event.netId ), body ) && b3Body_GetType( body ) == b3_dynamicBody )
+			if ( FreezableBody( event.netId, body ) && b3Body_GetType( body ) == b3_dynamicBody )
 			{
 				b3Body_SetAngularVelocity( body, vector );
 				b3Body_SetAwake( body, true );
@@ -315,7 +316,7 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 		{
 			// Put elsewhere, or turned about its centre, at once: its speed kept (a static one has none).
 			b3BodyId body;
-			if ( FreezableBody( FindEntity( event.netId ), body ) == false )
+			if ( FreezableBody( event.netId, body ) == false )
 			{
 				break;
 			}
@@ -352,7 +353,7 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 		case PhysicsEventType::Join:
 		{
 			b3BodyId a, b;
-			if ( FreezableBody( FindEntity( event.netId ), a ) && JoinableBody( FindEntity( event.owner ), b ) && event.netId != event.owner )
+			if ( FreezableBody( event.netId, a ) && JoinableBody( event.owner, b ) && event.netId != event.owner )
 			{
 				MakeJoint( event, a, b );
 			}
@@ -360,14 +361,32 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 		}
 		case PhysicsEventType::Unjoin:
 		{
-			// Every joint it has let go (a glued wall's welds too), the bodies it held awake.
+			// Every joint it has let go (a glued wall's welds too), the bodies it held awake; a ragdoll's
+			// part keeps those to its other parts (what makes it one body).
 			b3BodyId body;
-			if ( FreezableBody( FindEntity( event.netId ), body ) )
+			if ( FreezableBody( event.netId, body ) )
 			{
+				flecs::entity ragdoll;
+				int part = 0;
+				const RagdollBodies* own = PartOf( event.netId, ragdoll, part ) ? ragdoll.try_get<RagdollBodies>() : nullptr;
+				auto ownPart = [&]( b3BodyId other ) {
+					for ( int i = 0; own != nullptr && i < kRagdollParts; ++i )
+					{
+						if ( B3_ID_EQUALS( PartBody( *own, i ), other ) )
+						{
+							return true;
+						}
+					}
+					return false;
+				};
 				std::vector<b3JointId> joints( size_t( b3Body_GetJointCount( body ) ) );
 				joints.resize( size_t( b3Body_GetJoints( body, joints.data(), int( joints.size() ) ) ) );
 				for ( b3JointId joint : joints )
 				{
+					if ( ownPart( b3Joint_GetBodyA( joint ) ) && ownPart( b3Joint_GetBodyB( joint ) ) )
+					{
+						continue;
+					}
 					b3DestroyJoint( joint, true );
 				}
 				if ( b3Body_GetType( body ) == b3_dynamicBody )
@@ -573,6 +592,11 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 			break;
 		}
 	}
+}
+
+bool Simulation::JoinableBody( uint32_t id, b3BodyId& body ) const
+{
+	return FreezableBody( id, body ) || JoinableBody( FindEntity( id ), body );
 }
 
 bool Simulation::JoinableBody( flecs::entity who, b3BodyId& body ) const

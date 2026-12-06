@@ -256,6 +256,13 @@ struct Blackboard
 // A ragdoll left behind by a Kill command. One entity holds every body part: the bodies live in
 // RagdollBodies, and their poses are mirrored into RagdollPose each tick like any other body.
 inline constexpr int kRagdollParts = 11;
+// Each part is a body of its own (a sheet's `body`: the physics gun holds a forearm, a weld holds a
+// hand): its id is a NetId after the ragdoll's, in the parts' order, kept for it when the ragdoll is
+// made (no entity ever has it: Simulation::PartOf). The ragdoll is the entity: what is removed whole.
+inline uint32_t RagdollPartId( uint32_t ragdoll, int part )
+{
+	return ragdoll + 1u + uint32_t( part );
+}
 
 struct Ragdoll
 {

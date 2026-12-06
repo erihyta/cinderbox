@@ -6,8 +6,9 @@ item physgun.gun
 # E and move the mouse to turn it (your view holds still meanwhile); nothing else turns it while held.
 # The right button freezes it where it is: nothing moves it, not even gravity, until it is unfrozen.
 # R unfreezes the one under the crosshair; R twice quickly, every one you froze. Let go, it keeps its
-# speed: a flick throws it. Players cannot be grabbed. Every simulation runs it (nothing of it is the
-# server's alone); a freeze reaches every machine on the same tick.
+# speed: a flick throws it. Players cannot be grabbed; a dead one's arm can (the body hangs from it).
+# Every simulation runs it (nothing of it is the server's alone); a freeze reaches every machine on the
+# same tick.
 
 tuning
 	reach 40 m   near 1.5 m   far 40 m   grab_distance 5 m   notch 0.5 m
