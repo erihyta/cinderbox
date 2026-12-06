@@ -1,9 +1,8 @@
 extends SceneTree
-## Checks what the map bake makes of a CbStatic's CollisionShape3D children: each a piece of its own,
+## Checks what the map bake makes of a static CbBody's CollisionShape3D children: each a piece of its own,
 ## turned as the node is (roll too), sized by its shape and the scale above it; cylinders and convex
 ## polygons are hulls (their points scaled, two identical ones sharing a list); a flat hull, a shape a
-## level cannot have yet and a disabled one are said and skipped; a CbStatic without children is its
-## own box, as before.
+## level cannot have yet and a disabled one are said and skipped.
 ##
 ##   godot --headless --path godot --script res://addons/cinderbox_maps/check_map_shapes.gd
 ##
@@ -37,17 +36,20 @@ func _initialize() -> void:
 	var spawn := CbSpawn.new()
 	root.add_child(spawn)
 
-	# A plain CbStatic: its own box.
-	var floor_box := CbStatic.new()
+	# A floor: a static body of one box.
+	var floor_box := CbBody.new()
+	floor_box.set("static", true)
 	floor_box.name = "Floor"
-	floor_box.size = Vector3(20, 1, 20)
 	floor_box.position = Vector3(0, -0.5, 0)
+	var floor_shape := BoxShape3D.new()
+	floor_shape.size = Vector3(20, 1, 20)
+	_shape(floor_box, "Box", floor_shape, Transform3D())
 	root.add_child(floor_box)
 
-	# A CbStatic turned and scaled, with shapes of every kind under it.
-	var rocks := CbStatic.new()
+	# A static body turned and scaled, with shapes of every kind under it.
+	var rocks := CbBody.new()
+	rocks.set("static", true)
 	rocks.name = "Rocks"
-	rocks.size = Vector3(99, 99, 99) # not used: it has shapes
 	rocks.transform = Transform3D(Basis.from_euler(Vector3(0, deg_to_rad(30), 0)).scaled(Vector3(2, 2, 2)), Vector3(5, 0, 0))
 	root.add_child(rocks)
 	var box := BoxShape3D.new()
@@ -95,7 +97,7 @@ func _initialize() -> void:
 		return
 
 	var floor_piece: Dictionary = pieces[0]
-	_check("a CbStatic without shapes is its own box", floor_piece["kind"] == "box" and _close(floor_piece["half_extents"], Vector3(10, 0.5, 10)),
+	_check("the floor: its box", floor_piece["kind"] == "box" and _close(floor_piece["half_extents"], Vector3(10, 0.5, 10)),
 		floor_piece)
 
 	# Each piece where its node is, as Godot has it: centre, turn (the stored YXZ euler gives back the

@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M321: a map's entities and bodies: `CbEntity`, `CbBody`; `CbProp`, `CbStatic`, `CbBreakable`, `CbTemplate`, `CbComponent` gone, every map converted | done |
 | M320.1: a sheet's words: `character` (anyone's), `player` (a person's), `body` (was `prop`), `characters first` | done |
 | M320: a ragdoll's parts are bodies (found, held, frozen, welded; the ragdoll despawned whole) | done |
 | M319: packages: a cooked item is a package, `.cbpackage` (step 6d's first) | done |
@@ -772,6 +773,33 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M321** (done; [step 6d](step6d-plan.md)): **a map's entities and bodies**. Five nodes said what is
+solid (`CbStatic`, `CbProp`, `CbBreakable`, `CbTemplate` with `CbComponent`s, `CbEntity`); now two.
+- **`CbEntity`**: what is made, owned and removed together, placed where it stands. `kind` (a kind
+  others place by name; with no body of its own, the kind it places), `placed` (off: a kind defined
+  only), `spawnable`, `lifetime`, `visual`; `breakable`, `held_at`, `glue` (a wall that breaks: its
+  `CollisionShape3D` children its shapes whole, its `CbBody` children its pieces). One body an entity
+  for now.
+- **`CbBody`**: one rigid body, its shapes its `CollisionShape3D` children (no `size` of its own), its
+  meshes its look. `mass`, `density`, `friction`, `bounce`, `rolling`, `drag` as before; new
+  `spin_drag`, `gravity_scale`, `static` (alone: a piece of the level; an entity's: a pedestal),
+  `pushed_by_characters`. A body that moves goes under an entity (alone: skipped, said). An item
+  hides the four new ones.
+- **The bake** writes the same `.cbmap` format: an entity that is only a box or a ball is the prop
+  list; a kind is a template (its `Material` and `Body` from the body, `Prop` with its lifetime for a
+  loose one); a breakable as before. The look nodes are the entities and the breakables' pieces.
+- **Every map converted** (a one-off script, not kept): `arena` bakes byte for byte as before;
+  `test_ground` and `example_arena` differ only in their three kinds (a shape set for the `Shape`
+  component; the heavy crate a loose body's `Prop` now, its spin's fade `spin_drag`). The generators
+  (`make_arena.py`, `fracture.gd`, `fracture_scenes.gd`, `make_test_ground.gd`) and the Fracture button
+  make the new nodes: the arena made again from them bakes byte for byte as before too.
+- **Split off**: `CbJoint` (M321.1): nothing ships with one yet.
+- **Tests**: the Godot checks `map_bodies` (rewritten: a plain crate, a table, a kind placed by name,
+  a static body alone, a moving one refused), `map_breakable`, `map_shapes`, `map_surfaces`, `fracture`.
+- **Checked**: 129 tests and the reference hashes (unchanged); 86 net tests; the Godot checks (92); GCC
+  with no new warning; an unattended playtest on the converted `test_ground` (drawn from its scene, 0
+  desyncs, the replay verified).
 
 **M320.1** (done; [step 6d §5](step6d-plan.md#5-a-sheets-words-for-what-it-finds-decided-2026-12-06)): **a sheet's words for
 what it finds** (the owner: GMod's `IsPlayer`). `player` meant any character, an NPC too.

@@ -213,7 +213,7 @@ struct ItemShape
 	// whoever threw it as the second, at where it was. A fused grenade goes off on it.
 	uint16_t expiredEvent = 0xFFFF;
 	// It breaks walls (CbItem.break_speed): lying in the world, a copy that meets a breakable (a
-	// map's CbBreakable, or a piece of one left standing) at `breakSpeed` m/s or faster knocks a hole
+	// map's breakable CbEntity, or a piece of one left standing) at `breakSpeed` m/s or faster knocks a hole
 	// in it there, in the same step, so every simulation sees it at once: `breakHole` metres across
 	// (its radius) at 30 m/s, wider the faster; the pieces flung its way; it goes on with
 	// `breakThrough` of the velocity it had (0: it bounces off as it would). `breakEvent`

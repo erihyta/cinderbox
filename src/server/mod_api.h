@@ -642,7 +642,7 @@ public:
 		return SlotOf( netId ) >= 0;
 	}
 	bool IsDynamic( uint32_t netId ) const;
-	// A wall that breaks (a map's CbBreakable, whole, or a piece of it a blast left standing): what
+	// A wall that breaks (a map's breakable CbEntity, whole, or a piece of it a blast left standing): what
 	// Break takes.
 	bool IsBreakable( uint32_t netId ) const;
 	// How fast a body moves (its centre, m/s): a prop, an item lying or flying, a player. Zero for
@@ -651,7 +651,7 @@ public:
 	// Everything loose within `radius` of `point`, nearest first: props, items lying in the world,
 	// ragdolls (what Push moves). Not players, and not the map. For a blast, a magnet, a wind.
 	std::vector<NearBody> BodiesNear( b3Vec3 point, float radius ) const;
-	// What breaks (a map's CbBreakable: whole, or what a blast left standing of it) with a piece's
+	// What breaks (a map's breakable CbEntity: whole, or what a blast left standing of it) with a piece's
 	// centre within `radius` of `point`, nearest first: one each, to give Break (the whole wall, or
 	// its standing piece nearest the point).
 	std::vector<uint32_t> BreakablesNear( b3Vec3 point, float radius ) const;

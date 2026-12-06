@@ -335,6 +335,14 @@ struct CbItem::PreviewRun
 
 void CbItem::_validate_property( PropertyInfo& property ) const
 {
+	// (A map body's settings: an item's body is its kind's, never static, never pushed by characters
+	// as a map's ball is: it is pushed as an item lying about.)
+	if ( property.name == StringName( "static" ) || property.name == StringName( "pushed_by_characters" ) ||
+		 property.name == StringName( "gravity_scale" ) || property.name == StringName( "spin_drag" ) )
+	{
+		property.usage = PROPERTY_USAGE_NONE;
+		return;
+	}
 	names::Hint( this, property );
 }
 

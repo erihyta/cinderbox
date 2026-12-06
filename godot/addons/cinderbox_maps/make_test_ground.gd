@@ -35,8 +35,9 @@ func _material(color: Color) -> StandardMaterial3D:
 
 
 # A breakable wall of concrete, a box of `size` cut by the fracture tool into `pieces` chunks.
-func _cut_wall(wall_name: String, at: Vector3, size: Vector3, color: Color, pieces: int, seed: int, crowd: float) -> CbBreakable:
-	var wall := CbBreakable.new()
+func _cut_wall(wall_name: String, at: Vector3, size: Vector3, color: Color, pieces: int, seed: int, crowd: float) -> CbEntity:
+	var wall := CbEntity.new()
+	wall.breakable = true
 	wall.name = wall_name
 	wall.position = at
 	var slab := BoxShape3D.new()
@@ -69,7 +70,8 @@ func _initialize() -> void:
 		east.free()
 
 	# The terrain: its collision a height map, its look the same heights as triangles.
-	var ground := CbStatic.new()
+	var ground := CbBody.new()
+	ground.set("static", true)
 	ground.name = "Terrain"
 	ground.position = ORIGIN
 	root.add_child(ground)
@@ -107,11 +109,17 @@ func _initialize() -> void:
 	ground.add_child(look)
 
 	# The tower: a block the size of a building, on the terrain (its foot below the ground there).
-	var tower := CbStatic.new()
+	var tower := CbBody.new()
+	tower.set("static", true)
 	tower.name = "Tower"
 	var foot := 46.0
 	tower.position = Vector3(foot, 18.0 + _height(foot - ORIGIN.x, -8.0) - 1.0, -8.0)
-	tower.size = Vector3(12, 36, 12)
+	var tower_box := BoxShape3D.new()
+	tower_box.size = Vector3(12, 36, 12)
+	var tower_shape := CollisionShape3D.new()
+	tower_shape.name = "Shape"
+	tower_shape.shape = tower_box
+	tower.add_child(tower_shape)
 	root.add_child(tower)
 	var block := MeshInstance3D.new()
 	block.name = "Mesh"
@@ -122,7 +130,8 @@ func _initialize() -> void:
 	tower.add_child(block)
 
 	# A wall that breaks (a frag grenade's blast breaks it): 4 x 3 m, twelve bricks of 1 x 1 x 0.4 m.
-	var wall := CbBreakable.new()
+	var wall := CbEntity.new()
+	wall.breakable = true
 	wall.name = "BrickWall"
 	wall.position = Vector3(0, 1.5, -12)
 	var whole := BoxShape3D.new()
@@ -146,10 +155,16 @@ func _initialize() -> void:
 	dark.material = _material(Color(0.5, 0.25, 0.19))
 	for row in 3:
 		for column in 4:
-			var brick := CbProp.new()
+			var brick := CbBody.new()
 			brick.name = "Brick%d_%d" % [row, column]
-			brick.size = Vector3(0.98, 0.98, 0.4)
+			brick.rolling = 0.05
 			brick.position = Vector3(-1.5 + column, -1.0 + row, 0)
+			var brick_box := BoxShape3D.new()
+			brick_box.size = Vector3(0.98, 0.98, 0.4)
+			var brick_shape := CollisionShape3D.new()
+			brick_shape.name = "Shape"
+			brick_shape.shape = brick_box
+			brick.add_child(brick_shape)
 			var look_brick := MeshInstance3D.new()
 			look_brick.name = "Mesh"
 			look_brick.mesh = brick_mesh if (row + column) % 2 == 0 else dark
@@ -163,15 +178,15 @@ func _initialize() -> void:
 	# A great one across the arena's north end, 11 m ahead of the spawn: 24 x 7 x 0.6 m in 150 chunks,
 	# a little crowded toward its middle, for holes upon holes.
 	root.add_child(_cut_wall("GreatWall", Vector3(0, 3.5, 15), Vector3(24, 7, 0.6), Color(0.6, 0.6, 0.64), 150, 11, 0.25))
-	# A glued tower (CbBreakable.glue): 2.5 x 6 x 2.5 m in 40 chunks, welded where they touch at
+	# A glued tower (CbEntity.glue): 2.5 x 6 x 2.5 m in 40 chunks, welded where they touch at
 	# 20000 N, standing at its foot. It is bodies from the start: a hole lets what is above it sag,
 	# crack and fall by its own physics.
 	var glued := _cut_wall("GluedTower", Vector3(-12, 3, 8), Vector3(2.5, 6, 2.5), Color(0.72, 0.6, 0.45), 40, 3, 0.0)
 	glued.glue = 20000.0
 	root.add_child(glued)
 
-	# Balls that roll to a stop: the props (a CbProp starts at 0.05) and the spawnable template's.
-	var material := root.get_node_or_null("Templates/bouncy_ball/Material")
+	# Balls that roll to a stop: the props (0.05) and the spawnable kind's.
+	var material := root.get_node_or_null("Templates/bouncy_ball/Body")
 	if material != null:
 		material.set("rolling", 0.03)
 

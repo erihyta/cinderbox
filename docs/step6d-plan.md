@@ -60,7 +60,8 @@ from what it is made of.** No setting says it.
 | M319 | **Packages**: `.cbpackage`, the word "package" for "cooked item" and "workshop item", the tools and classes renamed, every package republished |
 | M320 | **A ragdoll's parts are bodies**: each its own id (the NetIds after the ragdoll's), found, held, frozen, welded, let go of; the ragdoll the entity, despawned whole |
 | M320.1 | **The words in the sheets** (§5): `character`, `player`, `is body`, `characters first`; the shipped sheets on them |
-| M321 | **Authoring**: `CbEntity`, `CbBody`, `CbJoint`; the old nodes converted, the maps baked again |
+| M321 | **Authoring**: `CbEntity` and `CbBody`; the old nodes converted, the maps baked again |
+| M321.1 | **`CbJoint`**: weld, rope, spring, hinge, pivot, no-collide between a map's bodies (the format's joints; split from M321: nothing ships with one yet) |
 | M322 | **Characters and items as kinds**: `CbCharacter` and `CbItem` kinds of `CbEntity`; a map places a character with a `CbEntity`; driving as §3 says |
 | M323 | **Spawn**: `spawn KIND at PLACE`, a copy of an entity; owner, caps, lifetime (the C++'s `Prop` becomes any spawned entity's owner and lifetime: moved here from M320.1, where it would have been a rename alone); the tool gun's duplicator |
 | M324 | **Undo and cleanup**: what each player made, newest first; Z undoes |

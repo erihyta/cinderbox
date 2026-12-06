@@ -1,18 +1,11 @@
 #pragma once
 
-// Authoring nodes for entities made of simulation components.
+// The authoring node for an entity: its bodies (CbBody children), its look; placed in a map, or a kind
+// defined there. The baker writes it into the .cbmap as the simulation's templates and components
+// (src/sim/reflect.h).
 //
-//   CbTemplate   defines a named entity: what it looks like and which components it has.
-//   CbComponent  one component on a template, its fields taken from the simulation's registry.
-//   CbEntity     places a template in the level, or defines one inline from its own children.
-//
-// A CbComponent builds its inspector from cb::AuthorableComponents() (src/sim/reflect.h), so a
-// field added to the simulation shows up in the editor with no code on this side. That is what
-// keeps map authoring drag-and-drop: the schema travels from the simulation, the author only
-// picks values, and the baker writes them into the .cbmap.
-//
-// None of these nodes do anything at runtime. The entities they describe are created by the
-// simulation, on the server and inside every client's prediction.
+// It does nothing at runtime: the entities it describes are made by the simulation, on the server and
+// in every client's.
 
 #include <godot_cpp/classes/mesh_instance3d.hpp>
 #include <godot_cpp/classes/node.hpp>
@@ -23,89 +16,30 @@
 namespace cb::gd
 {
 
-// A component is not spatial: it describes its entity, so it has no transform of its own.
-class CbComponent : public godot::Node
-{
-	GDCLASS( CbComponent, godot::Node )
-
-public:
-	void set_component( int index );
-	int get_component() const
-	{
-		return m_component;
-	}
-
-	// Field values by name, in the registry's units. Read by the baker.
-	godot::Dictionary get_values() const;
-	// Name of the selected component ("Shape", "Body", ...), "" when none is selected.
-	godot::String component_name() const;
-
-protected:
-	static void _bind_methods();
-	void _get_property_list( godot::List<godot::PropertyInfo>* list ) const;
-	bool _set( const godot::StringName& name, const godot::Variant& value );
-	bool _get( const godot::StringName& name, godot::Variant& out ) const;
-	bool _property_can_revert( const godot::StringName& name ) const;
-	bool _property_get_revert( const godot::StringName& name, godot::Variant& out ) const;
-
-private:
-	int m_component = 0;
-	godot::Dictionary m_values;
-};
-
-class CbTemplate : public godot::Node3D
-{
-	GDCLASS( CbTemplate, godot::Node3D )
-
-public:
-	void set_template_name( const godot::String& name )
-	{
-		m_name = name;
-	}
-	godot::String get_template_name() const
-	{
-		return m_name;
-	}
-	void set_visual( const godot::String& visual )
-	{
-		m_visual = visual;
-	}
-	godot::String get_visual() const
-	{
-		return m_visual;
-	}
-	void set_spawnable( bool value )
-	{
-		m_spawnable = value;
-	}
-	bool get_spawnable() const
-	{
-		return m_spawnable;
-	}
-
-protected:
-	static void _bind_methods();
-
-private:
-	godot::String m_name;
-	// Prefab clients draw for it: res://prefabs/<visual>.tscn. Empty falls back to the shape.
-	godot::String m_visual;
-	// True for the template the spawn button creates. One per map.
-	bool m_spawnable = false;
-};
-
+// An entity: what is made, owned and removed together. Its CbBody children are its bodies (one
+// for now; a breakable's are its pieces), its meshes its look. It places itself in the level, a kind
+// defined here (`kind`: others name it), or names a kind defined elsewhere in the map and has no body
+// of its own. `placed` off: the kind is defined, not placed (what the spawn button makes).
 class CbEntity : public godot::Node3D
 {
 	GDCLASS( CbEntity, godot::Node3D )
 
 public:
-	void set_template_name( const godot::String& name )
+	enum HeldAt
 	{
-		m_template = name;
+		HELD_BOTTOM = 1,
+		HELD_TOP = 2,
+		HELD_SIDES = 4,
+	};
+
+	void set_kind( const godot::String& name )
+	{
+		m_kind = name;
+		update_configuration_warnings();
 	}
-	godot::String get_template_name() const
+	godot::String get_kind() const
 	{
-		return m_template;
+		return m_kind;
 	}
 	void set_visual( const godot::String& visual )
 	{
@@ -115,14 +49,77 @@ public:
 	{
 		return m_visual;
 	}
+	void set_placed( bool v )
+	{
+		m_placed = v;
+	}
+	bool get_placed() const
+	{
+		return m_placed;
+	}
+	void set_spawnable( bool v )
+	{
+		m_spawnable = v;
+	}
+	bool get_spawnable() const
+	{
+		return m_spawnable;
+	}
+	void set_lifetime( double v )
+	{
+		m_lifetime = v;
+	}
+	double get_lifetime() const
+	{
+		return m_lifetime;
+	}
+	void set_breakable( bool v )
+	{
+		m_breakable = v;
+		update_configuration_warnings();
+	}
+	bool get_breakable() const
+	{
+		return m_breakable;
+	}
+	void set_held_at( int held )
+	{
+		m_heldAt = held;
+	}
+	int get_held_at() const
+	{
+		return m_heldAt;
+	}
+	void set_glue( double glue )
+	{
+		m_glue = glue;
+	}
+	double get_glue() const
+	{
+		return m_glue;
+	}
+
+	godot::PackedStringArray _get_configuration_warnings() const override;
+	void _notification( int what );
 
 protected:
 	static void _bind_methods();
+	// (An older scene says template_name: the kind it names.)
+	bool _set( const godot::StringName& name, const godot::Variant& value );
 
 private:
-	// Empty uses this node's own CbComponent children as an inline template.
-	godot::String m_template;
+	godot::String m_kind;
+	// Prefab clients draw for it: res://prefabs/<visual>.tscn. Empty: its own meshes, or its shape's.
 	godot::String m_visual;
+	bool m_placed = true;
+	bool m_spawnable = false;
+	double m_lifetime = 0.0; // seconds, 0: for ever
+	// A wall that breaks: whole (its CollisionShape3D children), static and costing nothing until a
+	// mod breaks it; its CbBody children are what it breaks into. Where it is held up, and its glue
+	// (newtons, 0: not glued: its pieces bodies from the start, welded where they touch).
+	bool m_breakable = false;
+	int m_heldAt = HELD_BOTTOM;
+	double m_glue = 0.0;
 };
 
 } // namespace cb::gd

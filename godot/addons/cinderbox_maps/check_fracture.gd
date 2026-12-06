@@ -19,8 +19,9 @@ func _check(what: String, ok: bool, detail = "") -> void:
 		_failures += 1
 
 
-func _wall(shape: Shape3D) -> CbBreakable:
-	var wall := CbBreakable.new()
+func _wall(shape: Shape3D) -> CbEntity:
+	var wall := CbEntity.new()
+	wall.breakable = true
 	var node := CollisionShape3D.new()
 	node.name = "Shape"
 	node.shape = shape
@@ -104,7 +105,7 @@ func _initialize() -> void:
 	var darker := false
 	for piece in pieces:
 		var mesh: ArrayMesh = piece.get_node("Mesh").mesh
-		own = own and piece is CbProp and piece.get_node("Shape").shape is ConvexPolygonShape3D and mesh.get_surface_count() >= 1
+		own = own and piece is CbBody and piece.get_node("Shape").shape is ConvexPolygonShape3D and mesh.get_surface_count() >= 1
 		if mesh.get_surface_count() == 2:
 			darker = darker or mesh.surface_get_material(1).albedo_color.v < mesh.surface_get_material(0).albedo_color.v
 	_check("each chunk a hull and a mesh of its own", own)
@@ -159,7 +160,8 @@ func _initialize() -> void:
 
 	# A wall with a window (M280, the arena's): four boxes around it, a sill and a lintel as high as
 	# the wall is thick and more. Thin is judged on the wall: every chunk goes through it.
-	var framed := CbBreakable.new()
+	var framed := CbEntity.new()
+	framed.breakable = true
 	for part in [[Vector3(4, 1.0, 0.5), Vector3(0, -1.0, 0)], [Vector3(4, 0.8, 0.5), Vector3(0, 1.1, 0)],
 			[Vector3(1.5, 1.2, 0.5), Vector3(-1.25, 0.1, 0)], [Vector3(1.5, 1.2, 0.5), Vector3(1.25, 0.1, 0)]]:
 		var side := CollisionShape3D.new()
@@ -196,8 +198,11 @@ func _initialize() -> void:
 	# Baked: each chunk a hull template of its own, the wall the one placement.
 	var root := Node3D.new()
 	root.add_child(CbSpawn.new())
-	var ground := CbStatic.new()
-	ground.size = Vector3(20, 1, 20)
+	var ground := CbBody.new()
+	ground.set("static", true)
+	var ground_shape := CollisionShape3D.new()
+	ground_shape.shape = _box(Vector3(20, 1, 20))
+	ground.add_child(ground_shape)
 	root.add_child(ground)
 	var baked := _wall(_box(Vector3(4, 3, 0.4)))
 	baked.position = Vector3(0, 1.5, -5)

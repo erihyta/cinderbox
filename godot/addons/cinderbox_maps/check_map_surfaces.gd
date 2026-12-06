@@ -1,10 +1,10 @@
 extends SceneTree
-## Checks what the map bake makes of level surfaces under a CbStatic:
+## Checks what the map bake makes of level surfaces under a static CbBody:
 ##   - a ConcavePolygonShape3D (here Godot's own trimesh of a PlaneMesh): a triangle mesh, its
 ##     triangles facing the way the plane does (counter-clockwise for Box3D), its corners shared;
 ##   - a HeightMapShape3D: a height field from its corner (Godot's is centred), scaled, a point that
 ##     is not a number a hole in the four cells around it;
-##   - either under a CbProp, or in an item, is refused and said (Box3D moves no body of one).
+##   - either under an entity's body, or in an item, is refused and said (Box3D moves no body of one).
 ##
 ##   godot --headless --path godot --script res://addons/cinderbox_maps/check_map_surfaces.gd
 ##
@@ -30,7 +30,8 @@ func _shape(parent: Node, shape: Shape3D, at := Transform3D()) -> CollisionShape
 func _initialize() -> void:
 	var root := Node3D.new()
 	root.add_child(CbSpawn.new())
-	var level := CbStatic.new()
+	var level := CbBody.new()
+	level.set("static", true)
 	level.name = "Ground"
 	level.position = Vector3(10, 0, 0)
 	root.add_child(level)
@@ -51,9 +52,12 @@ func _initialize() -> void:
 	map.map_data = data
 	_shape(level, map, Transform3D(Basis().scaled(Vector3(2, 3, 2)), Vector3(0, 0, 20)))
 	# Neither may move.
-	var prop := CbProp.new()
-	prop.name = "Lump"
-	_shape(prop, plane.create_trimesh_shape())
+	var prop := CbEntity.new()
+	prop.name = "LumpEntity"
+	var lump := CbBody.new()
+	lump.name = "Lump"
+	prop.add_child(lump)
+	_shape(lump, plane.create_trimesh_shape())
 	root.add_child(prop)
 
 	var result: Dictionary = CinderboxMapBaker.new().bake(root, "user://check_map_surfaces.cbmap")
@@ -76,7 +80,7 @@ func _initialize() -> void:
 			var n := (vertices[indices[t + 1]] - a).cross(vertices[indices[t + 2]] - a)
 			up = up and n.y > 0.0
 		_check("every triangle counter-clockwise seen from above (it faces up, as the plane does)", up)
-		_check("where the CbStatic is", (mesh["center"] as Vector3).is_equal_approx(Vector3(10, 0, 0)), mesh["center"])
+		_check("where the static body is", (mesh["center"] as Vector3).is_equal_approx(Vector3(10, 0, 0)), mesh["center"])
 	_check("a height field", field.size() > 0, result.get("pieces"))
 	if field.size() > 0:
 		_check("5 by 5 points, scaled 2 across and 3 up", field["count"] == Vector2i(5, 5) and (field["scale"] as Vector3).is_equal_approx(Vector3(2, 3, 2)),
@@ -86,7 +90,7 @@ func _initialize() -> void:
 	var said := false
 	for w in result["warnings"]:
 		said = said or (w.contains("Lump") and w.contains("level geometry only"))
-	_check("a concave polygon on a CbProp is skipped and said", said, result["warnings"])
+	_check("a concave polygon on an entity's body is skipped and said", said, result["warnings"])
 
 	var item := CbItem.new()
 	item.kind = "test.lump"

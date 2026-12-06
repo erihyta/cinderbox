@@ -160,14 +160,9 @@ void InitializeCinderbox( ModuleInitializationLevel level )
 	GDREGISTER_INTERNAL_CLASS( cb::gd::CbPerson );
 	GDREGISTER_CLASS( cb::gd::CbTrackPlayer );
 	// Map authoring: inert marker nodes plus the baker they are baked with.
-	GDREGISTER_ABSTRACT_CLASS( cb::gd::CbBody );
-	GDREGISTER_CLASS( cb::gd::CbStatic );
-	GDREGISTER_CLASS( cb::gd::CbProp );
-	GDREGISTER_CLASS( cb::gd::CbBreakable );
+	GDREGISTER_CLASS( cb::gd::CbBody );
 	GDREGISTER_CLASS( cb::gd::CbSpawn );
 	GDREGISTER_CLASS( cb::gd::CbCharacterBody );
-	GDREGISTER_CLASS( cb::gd::CbComponent );
-	GDREGISTER_CLASS( cb::gd::CbTemplate );
 	GDREGISTER_CLASS( cb::gd::CbEntity );
 	GDREGISTER_CLASS( cb::gd::CinderboxMapBaker );
 	// Effect bindings: data a mod ships to say what plays when.

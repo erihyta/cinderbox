@@ -1,6 +1,6 @@
 extends SceneTree
 ## Cuts the breakables of scenes into chunks, as the editor's Fracture button does, and saves them:
-## every CbBreakable that says how (its "cinderbox_fracture" metadata: pieces, seed, crowd, and
+## every breakable CbEntity that says how (its "cinderbox_fracture" metadata: pieces, seed, crowd, and
 ## optionally density, kg per cubic metre, for its chunks), its pieces replaced by the new ones.
 ##
 ##   godot --headless --path godot --script res://addons/cinderbox_maps/fracture_scenes.gd -- res://maps/arena_parts
@@ -52,7 +52,7 @@ func _fracture_scene(path: String) -> int:
 			root.free()
 			return 1
 		for child in wall.get_children():
-			if child is CbProp:
+			if child is CbBody:
 				wall.remove_child(child)
 				child.free()
 		for piece in result.pieces:
@@ -71,7 +71,7 @@ func _fracture_scene(path: String) -> int:
 
 # The breakables that say how to cut them: the scene's own nodes (not ones another scene places).
 func _find(node: Node, root: Node, out: Array) -> void:
-	if node is CbBreakable and node.has_meta("cinderbox_fracture") and (node == root or node.owner == root):
+	if node is CbEntity and node.breakable and node.has_meta("cinderbox_fracture") and (node == root or node.owner == root):
 		out.append(node)
 	for child in node.get_children():
 		_find(child, root, out)

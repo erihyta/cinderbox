@@ -1,12 +1,12 @@
 @tool
 extends RefCounted
-## Cuts a CbBreakable's shape into irregular chunks (Voronoi cells): each chunk a CbProp with a
+## Cuts a breakable CbEntity's shape into irregular chunks (Voronoi cells): each chunk a CbBody with a
 ## convex hull (ConvexPolygonShape3D) and a mesh of its own, the outside faces in the wall's own
 ## material and the cut faces in a darker one. Editor tooling (the Fracture button) and scripts
 ## (make_test_ground.gd) use it; nothing here runs in a game.
 ##
 ##   var made: Dictionary = Fracture.fracture(wall, 24, 1, 0.5)
-##   made.pieces: the new CbProp nodes (not added to the wall), made.error: "" or why not.
+##   made.pieces: the new CbBody nodes (not added to the wall), made.error: "" or why not.
 ##
 ## The wall's BoxShape3D and ConvexPolygonShape3D children are what is cut (each its share of the
 ## pieces, by size). A thin wall is cut through: every chunk goes from face to face. Thin is judged
@@ -15,7 +15,7 @@ extends RefCounted
 ## `crowd` (0 to 1): the share of chunks crowded around the focus (a child Node3D named
 ## "FractureFocus", else the wall's centre), so they are small there and big farther out.
 ## The same settings always give the same chunks. Each chunk weighs by its size (`density`); the
-## body settings are taken from a piece the wall had before, if any.
+## body settings are taken from a piece the wall had before, if any (else it rolls to a stop: 0.05).
 
 const GAP := 0.001 # each cut face moved in this much, so chunks never start overlapping
 const EPS := 0.0001
@@ -93,7 +93,7 @@ static func fracture(wall: Node3D, count: int, seed: int, crowd: float) -> Dicti
 				pieces.append(piece)
 	# The body settings of a piece it had before, if any (its weight by its size: mass 0, density).
 	for child in wall.get_children():
-		if child is CbProp:
+		if child is CbBody:
 			for piece in pieces:
 				for setting in ["density", "friction", "bounce", "rolling", "drag"]:
 					piece.set(setting, child.get(setting))
@@ -189,7 +189,7 @@ static func _seeds(source: Dictionary, rng: RandomNumberGenerator, focus: Vector
 const NEAREST := 40
 
 
-# The chunk nearer seed i than to any other, inside the shape: a CbProp centred on it.
+# The chunk nearer seed i than to any other, inside the shape: a CbBody centred on it.
 static func _cell(seeds: Array, i: int, outer: Array, outside: Material, inside: Material) -> Node3D:
 	var others := range(seeds.size()).filter(func(j): return j != i)
 	others.sort_custom(func(a, b): return seeds[a].distance_squared_to(seeds[i]) < seeds[b].distance_squared_to(seeds[i]))
@@ -256,7 +256,8 @@ static func _cell(seeds: Array, i: int, outer: Array, outside: Material, inside:
 			surfaces[which].commit(mesh)
 			mesh.surface_set_material(mesh.get_surface_count() - 1, outside if which == 0 else inside)
 
-	var piece := CbProp.new()
+	var piece := CbBody.new()
+	piece.rolling = 0.05
 	piece.position = centre
 	var shape := ConvexPolygonShape3D.new()
 	var local := PackedVector3Array()

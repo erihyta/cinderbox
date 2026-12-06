@@ -1,5 +1,6 @@
 #include "cinderbox_map_nodes.h"
 
+#include "cinderbox_body.h"
 #include "cinderbox_entity_nodes.h"
 
 #include "map.h"
@@ -172,65 +173,6 @@ uint32_t AddShapeSet( BakeContext& ctx, std::vector<LevelBox>&& set )
 	return uint32_t( ctx.layout.shapeSets.size() - 1 );
 }
 
-int32_t QuantizeField( const FieldDef& field, const Variant& value, int component )
-{
-	switch ( field.type )
-	{
-		case FieldType::Vec3:
-		{
-			Vector3 v = value;
-			float raw = component == 0 ? float( v.x ) : ( component == 1 ? float( v.y ) : float( v.z ) );
-			return MapQuantize( std::clamp( raw, field.min, field.max ), kMapPositionScale );
-		}
-		case FieldType::Bool:
-			return bool( value ) ? 1 : 0;
-		case FieldType::Int:
-		case FieldType::Enum:
-			return std::clamp( int32_t( int64_t( value ) ), int32_t( field.min ), int32_t( field.max ) );
-		case FieldType::Float:
-		default:
-			return MapQuantize( std::clamp( float( double( value ) ), field.min, field.max ), kMapPositionScale );
-	}
-}
-
-// Reads the CbComponent children of a template or entity node into authored values.
-std::vector<AuthoredComponent> ReadComponents( Node* node, const String& owner, BakeContext& ctx )
-{
-	std::vector<AuthoredComponent> components;
-	for ( int i = 0; i < node->get_child_count(); ++i )
-	{
-		auto* source = Object::cast_to<CbComponent>( node->get_child( i ) );
-		if ( source == nullptr )
-		{
-			continue;
-		}
-		const ComponentDef* def = FindComponent( std::string( source->component_name().utf8().get_data() ) );
-		if ( def == nullptr )
-		{
-			ctx.warnings.push_back( String( "skipped a component with nothing selected on " ) + owner );
-			continue;
-		}
-
-		AuthoredComponent component;
-		component.id = def->Id();
-		Dictionary values = source->get_values();
-		for ( const FieldDef& field : def->fields )
-		{
-			Variant value = values[String( field.name )];
-			AuthoredField authored;
-			authored.id = field.Id();
-			int count = field.type == FieldType::Vec3 ? 3 : 1;
-			for ( int c = 0; c < count; ++c )
-			{
-				authored.raw[c] = QuantizeField( field, value, c );
-			}
-			component.fields.push_back( authored );
-		}
-		components.push_back( std::move( component ) );
-	}
-	return components;
-}
-
 bool SameComponents( const std::vector<AuthoredComponent>& a, const std::vector<AuthoredComponent>& b )
 {
 	if ( a.size() != b.size() )
@@ -299,44 +241,49 @@ uint32_t FindTemplateByName( const BakeContext& ctx, const std::string& name )
 	return kNoTemplate;
 }
 
-void BodyOfNode( Node3D* node, const Transform3D& here, EntityTemplate& t, BakeContext& ctx );
+bool BodyTemplate( CbBody* body, const Transform3D& frame, const CbEntity* entity, bool debris, EntityTemplate& t, BakeContext& ctx );
+CbBody* OnlyBody( CbEntity* entity, BakeContext* ctx );
 
-// First pass: named templates, so an entity can reference one that appears later in the scene.
+// First pass: kinds an entity defines (named, or not placed), so an entity can place one that
+// appears later in the scene.
 void CollectTemplates( Node* node, BakeContext& ctx )
 {
-	if ( auto* source = Object::cast_to<CbTemplate>( node ) )
+	auto* entity = Object::cast_to<CbEntity>( node );
+	CbBody* body = entity != nullptr && entity->get_breakable() == false ? OnlyBody( entity, nullptr ) : nullptr;
+	if ( body != nullptr && ( entity->get_placed() == false || entity->get_kind().is_empty() == false ) )
 	{
 		EntityTemplate t;
-		// An unnamed template is known by its node name, which is what an author sees in the tree.
-		String templateName = source->get_template_name();
-		t.name = SafeText( templateName.is_empty() ? String( source->get_name() ) : templateName );
-		t.visual = SafeText( source->get_visual() );
-		t.components = ReadComponents( source, source->get_name(), ctx );
-		// (Where a template stands does not matter, only its own scale.)
-		BodyOfNode( source, source->get_transform(), t, ctx );
-
-		if ( FindTemplateByName( ctx, t.name ) != kNoTemplate )
+		// (Where it stands does not matter here, only its own scale: an instance places it.)
+		if ( BodyTemplate( body, ScaleOf( entity->get_transform() ) * body->get_transform(), entity, false, t, ctx ) )
 		{
-			ctx.warnings.push_back( String( "duplicate template name \"" ) + String( t.name.c_str() ) + "\", the later one is ignored" );
-		}
-		else
-		{
-			bool spawnable = source->get_spawnable();
-			// Templates are added by name here, never deduplicated: an author named them on purpose.
-			ctx.layout.templates.push_back( std::move( t ) );
-			uint32_t index = uint32_t( ctx.layout.templates.size() - 1 );
-			if ( spawnable )
+			// An unnamed kind is known by its node's name, what an author sees in the tree.
+			const String kind = entity->get_kind();
+			t.name = SafeText( kind.is_empty() ? String( entity->get_name() ) : kind );
+			t.visual = SafeText( entity->get_visual() );
+			t.look = t.visual.empty() && HasLook( entity ) ? LookOf( ctx, entity ) : kNoLook;
+			if ( FindTemplateByName( ctx, t.name ) != kNoTemplate )
 			{
-				if ( ctx.layout.spawnTemplate != kNoTemplate )
+				ctx.warnings.push_back( String( "duplicate kind \"" ) + String( t.name.c_str() ) + "\", the later one is ignored" );
+			}
+			else
+			{
+				// Kinds are added by name here, never shared: an author named them on purpose.
+				ctx.layout.templates.push_back( std::move( t ) );
+				const uint32_t index = uint32_t( ctx.layout.templates.size() - 1 );
+				if ( entity->get_spawnable() && ctx.layout.spawnTemplate != kNoTemplate )
 				{
-					ctx.warnings.push_back( String( "more than one spawnable template, using the first" ) );
+					ctx.warnings.push_back( String( "more than one spawnable kind, using the first" ) );
 				}
-				else
+				else if ( entity->get_spawnable() )
 				{
 					ctx.layout.spawnTemplate = index;
 				}
 			}
 		}
+	}
+	else if ( entity != nullptr && entity->get_spawnable() )
+	{
+		ctx.warnings.push_back( entity->get_name() + String( ": spawnable is a kind's (named, or not placed), with a body of its own" ) );
 	}
 
 	for ( int i = 0; i < node->get_child_count(); ++i )
@@ -515,9 +462,9 @@ bool Uneven( float a, float b )
 	return std::fabs( a - b ) > kScaleEpsilon * std::max( std::fabs( a ), std::fabs( b ) );
 }
 
-// A body node's CollisionShape3D children, each a piece where `frame` puts it (a CbStatic's: in
+// A body node's CollisionShape3D children, each a piece where `frame` puts it (a static body's alone: in
 // the map; a body's: in its own frame, the scale above it in), into `out`. Returns how many there
-// were (used or not): with none, a node is its own box or ball.
+// were (used or not).
 int BakeShapes( Node* body, const Transform3D& frame, std::vector<LevelBox>& out, BakeContext& ctx, bool level = false )
 {
 	int found = 0;
@@ -540,7 +487,7 @@ int BakeShapes( Node* body, const Transform3D& frame, std::vector<LevelBox>& out
 		if ( ( baked.kind == ShapeKind::Mesh || baked.kind == ShapeKind::HeightField ) && level == false )
 		{
 			ctx.warnings.push_back( String( "skipped " ) + name +
-									": a concave polygon or a height map is level geometry only (a CbStatic's): Box3D moves no body of one" );
+									": a concave polygon or a height map is level geometry only (a static body's, alone): Box3D moves no body of one" );
 			continue;
 		}
 		LevelBox piece = PieceAt( baked.at, baked.kind, baked.half );
@@ -569,28 +516,6 @@ int BakeShapes( Node* body, const Transform3D& frame, std::vector<LevelBox>& out
 	return found;
 }
 
-// A template's shapes from its node's CollisionShape3D children, and its look: the node itself
-// when it has no visual and draws something of its own.
-void BodyOfNode( Node3D* node, const Transform3D& here, EntityTemplate& t, BakeContext& ctx )
-{
-	std::vector<LevelBox> set;
-	if ( BakeShapes( node, ScaleOf( here ), set, ctx ) > 0 )
-	{
-		if ( set.empty() )
-		{
-			ctx.warnings.push_back( node->get_name() + String( ": none of its shapes could be used; its Shape component is" ) );
-		}
-		else
-		{
-			t.shapes = AddShapeSet( ctx, std::move( set ) );
-		}
-	}
-	if ( t.visual.empty() && HasLook( node ) )
-	{
-		t.look = LookOf( ctx, node );
-	}
-}
-
 LevelInstance InstanceAt( uint32_t index, const Transform3D& here )
 {
 	Vector3 euler = here.basis.orthonormalized().get_euler( EULER_ORDER_YXZ );
@@ -603,57 +528,59 @@ LevelInstance InstanceAt( uint32_t index, const Transform3D& here )
 	return instance;
 }
 
-// A CbProp with CollisionShape3D children, or with a look of its own (a mesh under it), is a body
-// like a template's: its shapes (or its box or ball) on one body, drawn by its own node, turned as
-// it stands. Returns false for a plain one (the map's prop list, as always).
-// The template of a prop that is a body of its own (BakeBodyProp; a breakable's piece): `here` is
-// where it stands, its scale in (the body has none). False when none of its shapes could be used.
-bool PropTemplate( CbProp* prop, const Transform3D& here, bool debris, EntityTemplate& t, BakeContext& ctx );
-
-bool BakeBodyProp( CbProp* prop, const Transform3D& here, BakeContext& ctx )
+// An entity's body (a breakable's: its pieces are its bodies, BakeBreakable); none, or the first of
+// several with a warning (one body an entity for now).
+CbBody* OnlyBody( CbEntity* entity, BakeContext* ctx )
 {
-	std::vector<LevelBox> unused;
-	BakeContext probe; // (only whether it has shapes: the real bake is PropTemplate's)
-	const int found = BakeShapes( prop, ScaleOf( here ), unused, probe );
-	// (A plain one pushed by characters is a template too: the map's prop list has no room for it.)
-	if ( found == 0 && HasLook( prop ) == false && prop->get_pushed_by_characters() == false )
+	CbBody* found = nullptr;
+	int count = 0;
+	for ( int i = 0; i < entity->get_child_count(); ++i )
 	{
-		return false;
+		if ( auto* body = Object::cast_to<CbBody>( entity->get_child( i ) ) )
+		{
+			found = found != nullptr ? found : body;
+			count += 1;
+		}
 	}
-	EntityTemplate t;
-	if ( PropTemplate( prop, here, false, t, ctx ) )
+	if ( count > 1 && ctx != nullptr )
 	{
-		ctx.layout.instances.push_back( InstanceAt( AddTemplate( ctx, std::move( t ) ), here ) );
+		ctx->warnings.push_back( entity->get_name() + String( ": one body an entity for now (several are a breakable's pieces); the first is used" ) );
 	}
-	return true;
+	return found;
 }
 
-bool PropTemplate( CbProp* prop, const Transform3D& here, bool debris, EntityTemplate& t, BakeContext& ctx )
+// A body's template: its shapes (its CollisionShape3D children, where `frame` puts them: its place in
+// its entity's frame, the scale above it in), what it is made of, and what it is: a breakable's piece
+// (`debris`), or a loose body (its owner and lifetime, the entity's), or a static one. Its name, its
+// visual and its look are the caller's. False when none of its shapes could be used.
+bool BodyTemplate( CbBody* body, const Transform3D& frame, const CbEntity* entity, bool debris, EntityTemplate& t, BakeContext& ctx )
 {
 	std::vector<LevelBox> set;
-	const int found = BakeShapes( prop, ScaleOf( here ), set, ctx );
-	const bool look = HasLook( prop );
-	if ( found == 0 )
-	{
-		Vector3 scale = here.basis.get_scale().abs();
-		set.push_back( prop->get_shape() == CbProp::SHAPE_SPHERE
-						   ? PieceAt( Transform3D(), ShapeKind::Sphere, Vector3( prop->get_radius() * float( scale.x ), 0.0f, 0.0f ) )
-						   : PieceAt( Transform3D(), ShapeKind::Box, prop->get_size() * scale * 0.5f ) );
-	}
+	BakeShapes( body, frame, set, ctx );
 	if ( set.empty() )
 	{
-		ctx.warnings.push_back( String( "skipped " ) + prop->get_name() + ": none of its shapes could be used" );
+		ctx.warnings.push_back( String( "skipped " ) + body->get_name() + ": it has no CollisionShape3D children that can be used" );
 		return false;
 	}
-	t.name = SafeText( prop->get_name() );
-	t.components.push_back( MakeComponent( "Material", { { "density", prop->get_density() },
-														  { "friction", prop->get_friction() },
-														  { "restitution", prop->get_bounce() },
-														  { "mass", prop->get_mass() },
-														  { "rolling", prop->get_rolling() } } ) );
-	if ( prop->get_drag() > 0.0 )
+	t.name = SafeText( entity != nullptr ? entity->get_name() : body->get_name() );
+	t.components.push_back( MakeComponent( "Material", { { "density", body->get_density() },
+														  { "friction", body->get_friction() },
+														  { "restitution", body->get_bounce() },
+														  { "mass", body->get_mass() },
+														  { "rolling", body->get_rolling() } } ) );
+	const bool plain = body->get_static() == false && body->get_gravity_scale() == 1.0 && body->get_spin_drag() == 0.0;
+	if ( plain && body->get_drag() > 0.0 )
 	{
-		t.components.push_back( MakeComponent( "Body", { { "linear_damping", prop->get_drag() }, { "angular_damping", prop->get_drag() } } ) );
+		t.components.push_back( MakeComponent( "Body", { { "linear_damping", body->get_drag() }, { "angular_damping", body->get_drag() } } ) );
+	}
+	else if ( plain == false )
+	{
+		AuthoredComponent made = MakeComponent( "Body", { { "type", 0.0 },
+														  { "gravity_scale", body->get_gravity_scale() },
+														  { "linear_damping", body->get_drag() },
+														  { "angular_damping", body->get_drag() + body->get_spin_drag() } } );
+		made.fields[0].raw[0] = body->get_static() ? 0 : 2; // (an enum: static or dynamic)
+		t.components.push_back( made );
 	}
 	if ( debris )
 	{
@@ -661,10 +588,10 @@ bool PropTemplate( CbProp* prop, const Transform3D& here, bool debris, EntityTem
 		rubble.id = Fnv32( "Debris" );
 		t.components.push_back( rubble );
 	}
-	else
+	else if ( body->get_static() == false )
 	{
-		t.components.push_back( MakeComponent( "Prop", { { "lifetime_seconds", 0.0 } } ) );
-		if ( prop->get_pushed_by_characters() )
+		t.components.push_back( MakeComponent( "Prop", { { "lifetime_seconds", entity != nullptr ? entity->get_lifetime() : 0.0 } } ) );
+		if ( body->get_pushed_by_characters() )
 		{
 			AuthoredComponent pushable;
 			pushable.id = Fnv32( "Pushable" );
@@ -672,7 +599,57 @@ bool PropTemplate( CbProp* prop, const Transform3D& here, bool debris, EntityTem
 		}
 	}
 	t.shapes = AddShapeSet( ctx, std::move( set ) );
-	t.look = look ? LookOf( ctx, prop ) : kNoLook;
+	return true;
+}
+
+// An entity that is only a box or a ball the level starts with, nothing else said of it (a crate,
+// upright): the map's prop list. False for anything more.
+bool PlainProp( CbEntity* entity, CbBody* body, const Transform3D& here, BakeContext& ctx )
+{
+	if ( entity->get_visual().is_empty() == false || entity->get_lifetime() > 0.0 || entity->get_spawnable() || body->get_static() ||
+		 body->get_pushed_by_characters() || body->get_gravity_scale() != 1.0 || body->get_spin_drag() != 0.0 || HasLook( entity ) ||
+		 body->get_transform() != Transform3D() || here.basis.orthonormalized().is_equal_approx( Basis() ) == false )
+	{
+		return false;
+	}
+	CollisionShape3D* only = nullptr;
+	int count = 0;
+	for ( int i = 0; i < body->get_child_count(); ++i )
+	{
+		if ( auto* shape = Object::cast_to<CollisionShape3D>( body->get_child( i ) ) )
+		{
+			only = shape;
+			count += 1;
+		}
+	}
+	if ( count != 1 || only->is_disabled() || only->get_transform() != Transform3D() || only->get_shape().is_null() )
+	{
+		return false;
+	}
+	const Vector3 scale = here.basis.get_scale();
+	LevelProp out;
+	out.position = ToSim( here.origin );
+	if ( auto* box = Object::cast_to<BoxShape3D>( only->get_shape().ptr() ) )
+	{
+		out.kind = ShapeKind::Box;
+		out.halfExtents = ToSim( box->get_size() * scale * 0.5f );
+	}
+	else if ( auto* ball = Object::cast_to<SphereShape3D>( only->get_shape().ptr() ) )
+	{
+		out.kind = ShapeKind::Sphere;
+		out.halfExtents = b3Vec3{ ball->get_radius() * float( scale.x ), 0.0f, 0.0f };
+	}
+	else
+	{
+		return false;
+	}
+	out.mass = float( body->get_mass() );
+	out.density = float( body->get_density() );
+	out.friction = float( body->get_friction() );
+	out.restitution = float( body->get_bounce() );
+	out.rolling = float( body->get_rolling() );
+	out.drag = float( body->get_drag() );
+	ctx.layout.props.push_back( out );
 	return true;
 }
 
@@ -714,24 +691,15 @@ void ShapePoints( const CollisionShape3D* node, const Transform3D& at, std::vect
 	}
 }
 
-// A piece's points where `in` puts it (in the wall's frame): its shapes', or its own box or ball's.
-std::vector<Vector3> PiecePoints( CbProp* prop, const Transform3D& in )
+// A piece's points where `in` puts it (in the wall's frame): its shapes'.
+std::vector<Vector3> PiecePoints( CbBody* body, const Transform3D& in )
 {
 	std::vector<Vector3> out;
-	for ( int i = 0; i < prop->get_child_count(); ++i )
+	for ( int i = 0; i < body->get_child_count(); ++i )
 	{
-		if ( auto* shape = Object::cast_to<CollisionShape3D>( prop->get_child( i ) ) )
+		if ( auto* shape = Object::cast_to<CollisionShape3D>( body->get_child( i ) ) )
 		{
 			ShapePoints( shape, in * shape->get_transform(), out );
-		}
-	}
-	if ( out.empty() )
-	{
-		const Vector3 half = prop->get_shape() == CbProp::SHAPE_SPHERE ? Vector3( 1, 1, 1 ) * prop->get_radius() : prop->get_size() * 0.5f;
-		const AABB box( -half, half * 2.0f );
-		for ( int i = 0; i < 8; ++i )
-		{
-			out.push_back( in.xform( box.get_endpoint( i ) ) );
 		}
 	}
 	return out;
@@ -866,8 +834,8 @@ void LinkPieces( const std::vector<std::vector<Vector3>>& pieces, const AABB& wa
 	for ( size_t i = 0; i < pieces.size() && i < t.pieces.size(); ++i )
 	{
 		const Vector3 a = bounds[i].position, b = bounds[i].position + bounds[i].size;
-		t.pieces[i].held = ( ( heldAt & CbBreakable::HELD_BOTTOM ) && a.y <= low.y + kTouch ) || ( ( heldAt & CbBreakable::HELD_TOP ) && b.y >= high.y - kTouch ) ||
-						   ( ( heldAt & CbBreakable::HELD_SIDES ) && ( a.x <= low.x + kTouch || b.x >= high.x - kTouch ) );
+		t.pieces[i].held = ( ( heldAt & CbEntity::HELD_BOTTOM ) && a.y <= low.y + kTouch ) || ( ( heldAt & CbEntity::HELD_TOP ) && b.y >= high.y - kTouch ) ||
+						   ( ( heldAt & CbEntity::HELD_SIDES ) && ( a.x <= low.x + kTouch || b.x >= high.x - kTouch ) );
 		for ( size_t j = i + 1; j < pieces.size() && j < t.pieces.size() && t.links.size() < kMapPieceLinkLimit; ++j )
 		{
 			if ( bounds[i].grow( kTouch ).intersects( bounds[j] ) == false )
@@ -885,9 +853,9 @@ void LinkPieces( const std::vector<std::vector<Vector3>>& pieces, const AABB& wa
 	}
 }
 
-// A breakable: a static template of its shapes and look, its CbProp children its pieces (rubble
+// A breakable: a static template of its shapes and look, its CbBody children its pieces (rubble
 // templates, placed in its frame), which of them touch and which hold it up, and its placement.
-void BakeBreakable( CbBreakable* node, const Transform3D& here, BakeContext& ctx )
+void BakeBreakable( CbEntity* node, const Transform3D& here, BakeContext& ctx )
 {
 	std::vector<LevelBox> set;
 	BakeShapes( node, ScaleOf( here ), set, ctx );
@@ -920,20 +888,21 @@ void BakeBreakable( CbBreakable* node, const Transform3D& here, BakeContext& ctx
 	}
 	for ( int i = 0; i < node->get_child_count(); ++i )
 	{
-		auto* prop = Object::cast_to<CbProp>( node->get_child( i ) );
-		if ( prop == nullptr )
+		auto* body = Object::cast_to<CbBody>( node->get_child( i ) );
+		if ( body == nullptr )
 		{
 			continue;
 		}
 		// Where the piece is in the wall's frame, the scale above it in its shapes.
-		const Transform3D in = frame.affine_inverse() * ( here * prop->get_transform() );
+		const Transform3D in = frame.affine_inverse() * ( here * body->get_transform() );
 		EntityTemplate piece;
-		if ( PropTemplate( prop, Transform3D( Basis::from_scale( in.basis.get_scale().abs() ), Vector3() ), true, piece, ctx ) == false )
+		if ( BodyTemplate( body, Transform3D( Basis::from_scale( in.basis.get_scale().abs() ), Vector3() ), nullptr, true, piece, ctx ) == false )
 		{
 			continue;
 		}
-		points.push_back( PiecePoints( prop, in ) );
-		piece.name = SafeText( node->get_name() + String( "_" ) + prop->get_name() );
+		piece.look = HasLook( body ) ? LookOf( ctx, body ) : kNoLook;
+		points.push_back( PiecePoints( body, in ) );
+		piece.name = SafeText( node->get_name() + String( "_" ) + body->get_name() );
 		const Vector3 euler = in.basis.orthonormalized().get_euler( EULER_ORDER_YXZ );
 		TemplatePiece placed;
 		placed.templateIndex = AddTemplate( ctx, std::move( piece ) );
@@ -945,7 +914,7 @@ void BakeBreakable( CbBreakable* node, const Transform3D& here, BakeContext& ctx
 	}
 	if ( wall.pieces.empty() )
 	{
-		ctx.warnings.push_back( node->get_name() + String( ": it has no CbProp children, so it never breaks" ) );
+		ctx.warnings.push_back( node->get_name() + String( ": it has no CbBody children, so it never breaks" ) );
 	}
 	LinkPieces( points, bounds, node->get_held_at(), wall );
 	wall.glue = float( std::max( node->get_glue(), 0.0 ) );
@@ -955,6 +924,47 @@ void BakeBreakable( CbBreakable* node, const Transform3D& here, BakeContext& ctx
 		ctx.warnings.push_back( node->get_name() + String( ": none of its pieces is where it is held (held_at), so a hole brings all of it down" ) );
 	}
 	ctx.layout.instances.push_back( InstanceAt( AddTemplate( ctx, std::move( wall ) ), here ) );
+}
+
+// An entity where the scene puts it: a breakable, a kind placed (defined here or elsewhere), the map's
+// plain box or ball, or a body of its own (a template, placed).
+void BakeEntity( CbEntity* entity, const Transform3D& here, BakeContext& ctx )
+{
+	if ( entity->get_breakable() )
+	{
+		BakeBreakable( entity, here, ctx );
+		return;
+	}
+	if ( entity->get_placed() == false )
+	{
+		return; // (a kind defined only: CollectTemplates)
+	}
+	CbBody* body = OnlyBody( entity, &ctx );
+	const String kind = entity->get_kind();
+	if ( body == nullptr || kind.is_empty() == false )
+	{
+		const uint32_t index = kind.is_empty() ? kNoTemplate : FindTemplateByName( ctx, SafeText( kind ) );
+		if ( index == kNoTemplate )
+		{
+			ctx.warnings.push_back( String( "skipped " ) + entity->get_name() +
+									( kind.is_empty() ? String( ": it has no CbBody and names no kind" ) : String( ": no kind named \"" ) + kind + "\"" ) );
+			return;
+		}
+		ctx.layout.instances.push_back( InstanceAt( index, here ) );
+		return;
+	}
+	if ( PlainProp( entity, body, here, ctx ) )
+	{
+		return;
+	}
+	EntityTemplate t;
+	if ( BodyTemplate( body, ScaleOf( here ) * body->get_transform(), entity, false, t, ctx ) == false )
+	{
+		return;
+	}
+	t.visual = SafeText( entity->get_visual() );
+	t.look = t.visual.empty() && HasLook( entity ) ? LookOf( ctx, entity ) : kNoLook;
+	ctx.layout.instances.push_back( InstanceAt( AddTemplate( ctx, std::move( t ) ), here ) );
 }
 
 // Transforms are accumulated down the tree instead of read with get_global_transform(), so baking
@@ -967,90 +977,21 @@ void BakeNode( Node* node, const Transform3D& parent, BakeContext& ctx )
 		here = parent * spatial->get_transform();
 	}
 
-	if ( auto* breakable = Object::cast_to<CbBreakable>( node ) )
+	if ( auto* entity = Object::cast_to<CbEntity>( node ) )
 	{
-		BakeBreakable( breakable, here, ctx );
-		return; // its pieces are its own, not the map's props
+		BakeEntity( entity, here, ctx );
+		return; // its bodies are its own, not the level's
 	}
-	if ( auto* box = Object::cast_to<CbStatic>( node ) )
+	if ( auto* body = Object::cast_to<CbBody>( node ) )
 	{
-		// Its CollisionShape3D children, or else its own box.
-		if ( BakeShapes( box, here, ctx.layout.statics, ctx, true ) == 0 )
+		// Alone, a static body is a piece of the level: each of its shapes one, where it is.
+		if ( body->get_static() == false )
 		{
-			Vector3 size = box->get_size() * here.basis.get_scale().abs();
-			if ( size.x <= 0.0f || size.y <= 0.0f || size.z <= 0.0f )
-			{
-				ctx.warnings.push_back( String( "skipped " ) + box->get_name() + ": size must be positive" );
-			}
-			else
-			{
-				ctx.layout.statics.push_back( PieceAt( here, ShapeKind::Box, size * 0.5f ) );
-			}
+			ctx.warnings.push_back( String( "skipped " ) + body->get_name() + ": a body that moves is an entity's (put it under a CbEntity)" );
 		}
-	}
-	else if ( auto* prop = Object::cast_to<CbProp>( node ); prop != nullptr && BakeBodyProp( prop, here, ctx ) )
-	{
-		// (A body of its own shapes, or drawn by its own node: a template and its placement.)
-	}
-	else if ( prop != nullptr )
-	{
-		const Transform3D& gt = here;
-		Vector3 scale = gt.basis.get_scale();
-		LevelProp out;
-		out.position = ToSim( gt.origin );
-		if ( prop->get_shape() == CbProp::SHAPE_SPHERE )
+		else if ( BakeShapes( body, here, ctx.layout.statics, ctx, true ) == 0 )
 		{
-			out.kind = ShapeKind::Sphere;
-			out.halfExtents = b3Vec3{ prop->get_radius() * float( scale.x ), 0.0f, 0.0f };
-		}
-		else
-		{
-			out.kind = ShapeKind::Box;
-			out.halfExtents = ToSim( prop->get_size() * scale * 0.5f );
-		}
-		out.mass = float( prop->get_mass() );
-		out.density = float( prop->get_density() );
-		out.friction = float( prop->get_friction() );
-		out.restitution = float( prop->get_bounce() );
-		out.rolling = float( prop->get_rolling() );
-		out.drag = float( prop->get_drag() );
-		ctx.layout.props.push_back( out );
-	}
-	else if ( auto* entity = Object::cast_to<CbEntity>( node ) )
-	{
-		std::string named = SafeText( entity->get_template_name() );
-		uint32_t index = kNoTemplate;
-		if ( named.empty() == false )
-		{
-			index = FindTemplateByName( ctx, named );
-			if ( index == kNoTemplate )
-			{
-				ctx.warnings.push_back( String( "skipped " ) + entity->get_name() + ": no CbTemplate named \"" +
-										entity->get_template_name() + "\"" );
-			}
-		}
-		else
-		{
-			// No name: the node's own components define a template just for it.
-			EntityTemplate inlineTemplate;
-			inlineTemplate.name = SafeText( entity->get_name() );
-			inlineTemplate.visual = SafeText( entity->get_visual() );
-			inlineTemplate.components = ReadComponents( entity, entity->get_name(), ctx );
-			BodyOfNode( entity, here, inlineTemplate, ctx );
-			if ( inlineTemplate.components.empty() )
-			{
-				ctx.warnings.push_back( String( "skipped " ) + entity->get_name() +
-										": it has no CbComponent children and names no template" );
-			}
-			else
-			{
-				index = AddTemplate( ctx, std::move( inlineTemplate ) );
-			}
-		}
-
-		if ( index != kNoTemplate )
-		{
-			ctx.layout.instances.push_back( InstanceAt( index, here ) );
+			ctx.warnings.push_back( String( "skipped " ) + body->get_name() + ": it has no CollisionShape3D children" );
 		}
 	}
 	else if ( auto* placed = Object::cast_to<CbCharacterBody>( node ) )
@@ -1062,11 +1003,11 @@ void BakeNode( Node* node, const Transform3D& parent, BakeContext& ctx )
 		}
 		else
 		{
-			LevelBody body;
-			body.character = std::string( name.utf8().get_data() );
-			body.feet = ToSim( here.origin );
-			body.yaw = float( here.basis.orthonormalized().get_euler( EULER_ORDER_YXZ ).y );
-			ctx.layout.bodies.push_back( body );
+			LevelBody character;
+			character.character = std::string( name.utf8().get_data() );
+			character.feet = ToSim( here.origin );
+			character.yaw = float( here.basis.orthonormalized().get_euler( EULER_ORDER_YXZ ).y );
+			ctx.layout.bodies.push_back( character );
 		}
 	}
 	else if ( auto* tagged = Object::cast_to<CbSpawn>( node ); tagged != nullptr && tagged->get_tag().strip_edges().is_empty() == false )
@@ -1213,7 +1154,7 @@ String BakeShape( const CollisionShape3D* node, const Transform3D& at, const Str
 	else
 	{
 		return String( "a " ) + shape->get_class() +
-			   " is not a body's shape yet (box, sphere, capsule, cylinder, convex polygon; on a CbStatic also concave polygon and height map)";
+			   " is not a body's shape yet (box, sphere, capsule, cylinder, convex polygon; on a static body alone also concave polygon and height map)";
 	}
 	bool boxy = out.kind == ShapeKind::Box;
 	if ( out.kind != ShapeKind::Hull && ( ( boxy && ( out.half.x <= 0.0f || out.half.y <= 0.0f || out.half.z <= 0.0f ) ) || out.half.x <= 0.0f ) )
@@ -1225,183 +1166,14 @@ String BakeShape( const CollisionShape3D* node, const Transform3D& at, const Str
 
 bool IsLookNode( const Node* node )
 {
-	return Object::cast_to<CbProp>( node ) != nullptr || Object::cast_to<CbTemplate>( node ) != nullptr ||
-		   Object::cast_to<CbEntity>( node ) != nullptr || Object::cast_to<CbBreakable>( node ) != nullptr;
-}
-
-// --- CbBreakable --------------------------------------------------------------------------------
-
-void CbBreakable::_bind_methods()
-{
-	ClassDB::bind_method( D_METHOD( "set_held_at", "held" ), &CbBreakable::set_held_at );
-	ClassDB::bind_method( D_METHOD( "get_held_at" ), &CbBreakable::get_held_at );
-	ADD_PROPERTY( PropertyInfo( Variant::INT, "held_at", PROPERTY_HINT_FLAGS, "Bottom,Top,Sides" ), "set_held_at", "get_held_at" );
-	BIND_CONSTANT( HELD_BOTTOM );
-	BIND_CONSTANT( HELD_TOP );
-	BIND_CONSTANT( HELD_SIDES );
-	ClassDB::bind_method( D_METHOD( "set_glue", "glue" ), &CbBreakable::set_glue );
-	ClassDB::bind_method( D_METHOD( "get_glue" ), &CbBreakable::get_glue );
-	ADD_PROPERTY( PropertyInfo( Variant::FLOAT, "glue", PROPERTY_HINT_RANGE, "0,200000,100,or_greater,suffix:N" ), "set_glue", "get_glue" );
-}
-
-PackedStringArray CbBreakable::_get_configuration_warnings() const
-{
-	PackedStringArray warnings;
-	bool shapes = false, pieces = false;
-	for ( int i = 0; i < get_child_count(); ++i )
+	// An entity, and a breakable's piece (a body of its own when it breaks): each draws as itself.
+	if ( Object::cast_to<CbEntity>( node ) != nullptr )
 	{
-		shapes = shapes || Object::cast_to<CollisionShape3D>( get_child( i ) ) != nullptr;
-		pieces = pieces || Object::cast_to<CbProp>( get_child( i ) ) != nullptr;
+		return true;
 	}
-	if ( shapes == false )
-	{
-		warnings.push_back( "Give it CollisionShape3D children: its shapes while it stands." );
-	}
-	if ( pieces == false )
-	{
-		warnings.push_back( "Give it CbProp children: the pieces it breaks into (each its own shapes or box, and meshes)." );
-	}
-	return warnings;
-}
-
-void CbBreakable::_notification( int what )
-{
-	if ( what == NOTIFICATION_CHILD_ORDER_CHANGED && InEditor() )
-	{
-		update_configuration_warnings();
-	}
-}
-
-// --- CbStatic -----------------------------------------------------------------------------------
-
-void CbStatic::_bind_methods()
-{
-	ClassDB::bind_method( D_METHOD( "set_size", "size" ), &CbStatic::set_size );
-	ClassDB::bind_method( D_METHOD( "get_size" ), &CbStatic::get_size );
-	ADD_PROPERTY( PropertyInfo( Variant::VECTOR3, "size", PROPERTY_HINT_NONE ), "set_size", "get_size" );
-}
-
-void CbStatic::set_size( const Vector3& size )
-{
-	m_size = size;
-	UpdatePreview();
-	update_gizmos();
-}
-
-void CbStatic::_notification( int what )
-{
-	if ( what == NOTIFICATION_ENTER_TREE || what == NOTIFICATION_READY || what == NOTIFICATION_CHILD_ORDER_CHANGED )
-	{
-		UpdatePreview();
-	}
-}
-
-PackedStringArray CbStatic::_get_configuration_warnings() const
-{
-	PackedStringArray warnings;
-	for ( int i = 0; i < get_child_count(); ++i )
-	{
-		if ( Object::cast_to<CollisionShape3D>( get_child( i ) ) != nullptr )
-		{
-			warnings.push_back( "The CollisionShape3D children are its shape; `size` is not used. (Their own warning about a "
-								"missing physics body can be ignored: Cinderbox's physics reads them.)" );
-			break;
-		}
-	}
-	return warnings;
-}
-
-void CbStatic::UpdatePreview()
-{
-	if ( InEditor() == false || is_inside_tree() == false )
-	{
-		return;
-	}
-	MeshInstance3D* preview = EnsurePreview( this, m_preview );
-	// With CollisionShape3D children those are its shape, and Godot draws them itself.
-	bool shaped = false;
-	for ( int i = 0; i < get_child_count(); ++i )
-	{
-		shaped |= Object::cast_to<CollisionShape3D>( get_child( i ) ) != nullptr;
-	}
-	preview->set_visible( shaped == false );
-	update_configuration_warnings();
-	Ref<BoxMesh> mesh;
-	mesh.instantiate();
-	mesh->set_size( m_size );
-	mesh->set_material( PreviewMaterial( Color( 0.45f, 0.75f, 1.0f, 0.35f ) ) );
-	preview->set_mesh( mesh );
-}
-
-// --- CbProp -------------------------------------------------------------------------------------
-
-void CbProp::_bind_methods()
-{
-	ClassDB::bind_method( D_METHOD( "set_shape", "shape" ), &CbProp::set_shape );
-	ClassDB::bind_method( D_METHOD( "get_shape" ), &CbProp::get_shape );
-	ClassDB::bind_method( D_METHOD( "set_size", "size" ), &CbProp::set_size );
-	ClassDB::bind_method( D_METHOD( "get_size" ), &CbProp::get_size );
-	ClassDB::bind_method( D_METHOD( "set_radius", "radius" ), &CbProp::set_radius );
-	ClassDB::bind_method( D_METHOD( "get_radius" ), &CbProp::get_radius );
-	ADD_PROPERTY( PropertyInfo( Variant::INT, "shape", PROPERTY_HINT_ENUM, "Box,Sphere" ), "set_shape", "get_shape" );
-	ADD_PROPERTY( PropertyInfo( Variant::VECTOR3, "size" ), "set_size", "get_size" );
-	ADD_PROPERTY( PropertyInfo( Variant::FLOAT, "radius" ), "set_radius", "get_radius" );
-	ClassDB::bind_method( D_METHOD( "set_pushed_by_characters", "pushed" ), &CbProp::set_pushed_by_characters );
-	ClassDB::bind_method( D_METHOD( "get_pushed_by_characters" ), &CbProp::get_pushed_by_characters );
-	ADD_PROPERTY( PropertyInfo( Variant::BOOL, "pushed_by_characters" ), "set_pushed_by_characters", "get_pushed_by_characters" );
-}
-
-void CbProp::set_shape( int shape )
-{
-	m_shape = shape == SHAPE_SPHERE ? SHAPE_SPHERE : SHAPE_BOX;
-	UpdatePreview();
-}
-
-void CbProp::set_size( const Vector3& size )
-{
-	m_size = size;
-	UpdatePreview();
-}
-
-void CbProp::set_radius( float radius )
-{
-	m_radius = radius;
-	UpdatePreview();
-}
-
-void CbProp::_notification( int what )
-{
-	if ( what == NOTIFICATION_ENTER_TREE || what == NOTIFICATION_READY )
-	{
-		UpdatePreview();
-	}
-}
-
-void CbProp::UpdatePreview()
-{
-	if ( InEditor() == false || is_inside_tree() == false )
-	{
-		return;
-	}
-	MeshInstance3D* preview = EnsurePreview( this, m_preview );
-	Ref<StandardMaterial3D> material = PreviewMaterial( Color( 1.0f, 0.8f, 0.35f, 0.4f ) );
-	if ( m_shape == SHAPE_SPHERE )
-	{
-		Ref<SphereMesh> mesh;
-		mesh.instantiate();
-		mesh->set_radius( m_radius );
-		mesh->set_height( m_radius * 2.0f );
-		mesh->set_material( material );
-		preview->set_mesh( mesh );
-	}
-	else
-	{
-		Ref<BoxMesh> mesh;
-		mesh.instantiate();
-		mesh->set_size( m_size );
-		mesh->set_material( material );
-		preview->set_mesh( mesh );
-	}
+	const auto* body = Object::cast_to<CbBody>( node );
+	const auto* wall = body != nullptr ? Object::cast_to<CbEntity>( body->get_parent() ) : nullptr;
+	return wall != nullptr && wall->get_breakable();
 }
 
 // --- CbSpawn ------------------------------------------------------------------------------------
@@ -1604,7 +1376,7 @@ Dictionary CinderboxMapBaker::bake( Node* root, const String& path )
 
 	if ( ctx.layout.statics.empty() && ctx.layout.instances.empty() )
 	{
-		result["error"] = "the scene has no CbStatic or CbEntity nodes";
+		result["error"] = "the scene has no static CbBody or CbEntity nodes";
 		return result;
 	}
 	if ( ctx.spawnCount == 0 )

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="CbEntity" inherits="Node3D" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<brief_description>
+		An entity of a map: what is made, owned and removed together. Its body is its [CbBody] child.
+	</brief_description>
+	<description>
+		Placed where it stands: its [CbBody] child (one for now) is its body, its meshes (under it or under the body) its look. A kind defined here: give it a [member kind] name, and another [CbEntity] with that name and no body of its own places the same. [member placed] off: the kind is defined and not placed (what the spawn button makes, [member spawnable]).
+		A breakable one ([member breakable]) is a wall that stands whole (its [CollisionShape3D] children), static and costing nothing, until a mod breaks it; its [CbBody] children are the pieces it breaks into.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="kind" type="String" setter="set_kind" getter="get_kind" default="&quot;&quot;">
+			With a body: the name of the kind it defines (others place it by this name). Without: the kind it places, defined elsewhere in the map.
+		</member>
+		<member name="visual" type="String" setter="set_visual" getter="get_visual" default="&quot;&quot;">
+			The prefab a client draws for it: res://prefabs/&lt;visual&gt;.tscn. Empty: its own meshes, or its shape's.
+		</member>
+		<member name="placed" type="bool" setter="set_placed" getter="get_placed" default="true">
+			Off: the kind is defined, not placed in the level.
+		</member>
+		<member name="spawnable" type="bool" setter="set_spawnable" getter="get_spawnable" default="false">
+			The kind the spawn button makes (one a map).
+		</member>
+		<member name="lifetime" type="float" setter="set_lifetime" getter="get_lifetime" default="0.0">
+			Seconds until it goes once made; 0: for ever.
+		</member>
+		<member name="breakable" type="bool" setter="set_breakable" getter="get_breakable" default="false">
+			A wall that breaks: its [CollisionShape3D] children its shapes whole, its [CbBody] children its pieces.
+		</member>
+		<member name="held_at" type="int" setter="set_held_at" getter="get_held_at" default="1">
+			Where a breakable is held up: its bottom (the ground), its top, its sides. A hole leaves a piece standing while touching pieces join it to a held one.
+		</member>
+		<member name="glue" type="float" setter="set_glue" getter="get_glue" default="0.0">
+			Newtons, 0: not glued. Glued, its pieces are bodies from the start, welded where they touch, the held ones static; a weld pulled harder than this breaks.
+		</member>
+	</members>
+	<constants>
+		<constant name="HELD_BOTTOM" value="1">
+		</constant>
+		<constant name="HELD_TOP" value="2">
+		</constant>
+		<constant name="HELD_SIDES" value="4">
+		</constant>
+	</constants>
+</class>
