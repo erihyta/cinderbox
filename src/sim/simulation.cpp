@@ -760,6 +760,8 @@ b3ShapeId Simulation::CreateShape( b3BodyId body, const Shape& shape, uint64_t c
 void Simulation::BuildLevel()
 {
 	const LevelLayout& layout = m_map;
+	// What each of its entries made (a joint names them): a static piece's, a prop's, a placed entity's.
+	std::vector<flecs::entity> statics, props, instances;
 
 	for ( const LevelBox& box : layout.statics )
 	{
@@ -781,6 +783,7 @@ void Simulation::BuildLevel()
 		e.set<Shape>( shape );
 		e.set<PhysicsBody>( MakePhysicsBody( body, shapeId ) );
 		e.add<StaticGeometry>();
+		statics.push_back( e );
 	}
 
 	for ( const LevelProp& prop : layout.props )
@@ -793,7 +796,7 @@ void Simulation::BuildLevel()
 			float volume = prop.kind == ShapeKind::Sphere ? 4.18879f * h.x * h.x * h.x : 8.0f * h.x * h.y * h.z;
 			material.density = prop.mass / std::max( volume, 1e-6f );
 		}
-		CreateProp( prop.kind, prop.position, b3Quat{ { 0.0f, 0.0f, 0.0f }, 1.0f }, prop.halfExtents, { 0.0f, 0.0f, 0.0f }, 0, 0, material );
+		props.push_back( CreateProp( prop.kind, prop.position, b3Quat{ { 0.0f, 0.0f, 0.0f }, 1.0f }, prop.halfExtents, { 0.0f, 0.0f, 0.0f }, 0, 0, material ) );
 	}
 
 	// Template instances come last, in the order the map lists them.
@@ -804,9 +807,40 @@ void Simulation::BuildLevel()
 			 layout.templates[instance.templateIndex].pieces.empty() == false )
 		{
 			CreateGluedWall( instance.templateIndex, instance.position, rotation );
+			instances.push_back( flecs::entity() ); // (its pieces: no one body to join)
 			continue;
 		}
-		CreateFromTemplate( instance.templateIndex, instance.position, rotation, { 0.0f, 0.0f, 0.0f }, 0 );
+		instances.push_back( CreateFromTemplate( instance.templateIndex, instance.position, rotation, { 0.0f, 0.0f, 0.0f }, 0 ) );
+	}
+
+	// Its joints, last: each held where the map says, as a sheet's joint is (MakeJoint).
+	for ( const LevelJoint& joint : layout.joints )
+	{
+		auto bodyOf = [&]( const LevelJointEnd& end ) {
+			const std::vector<flecs::entity>& list = end.kind == LevelJointEnd::Kind::Static ? statics
+													 : end.kind == LevelJointEnd::Kind::Prop	? props
+																								: instances;
+			const flecs::entity e = end.index < list.size() ? list[end.index] : flecs::entity();
+			const PhysicsBody* pb = e.is_valid() ? e.try_get<PhysicsBody>() : nullptr;
+			return pb != nullptr ? BodyOf( *pb ) : b3BodyId{};
+		};
+		const b3BodyId a = bodyOf( joint.a ), b = bodyOf( joint.b );
+		if ( b3Body_IsValid( a ) == false || b3Body_IsValid( b ) == false || B3_ID_EQUALS( a, b ) ||
+			 ( b3Body_GetType( a ) == b3_staticBody && b3Body_GetType( b ) == b3_staticBody ) )
+		{
+			continue;
+		}
+		PhysicsEvent made;
+		made.mode = uint8_t( joint.kind );
+		// (A rope or a spring from A's point to B's; anything else holds both at one point.)
+		const bool apart = joint.kind == BodyJoint::Rope || joint.kind == BodyJoint::Spring;
+		const b3Vec3 la = b3Body_GetLocalPoint( a, joint.at ), lb = b3Body_GetLocalPoint( b, apart ? joint.to : joint.at );
+		made.at = { la.x, la.y, la.z };
+		made.hitAt = { lb.x, lb.y, lb.z };
+		made.vector = { joint.axis.x, joint.axis.y, joint.axis.z };
+		made.yaw = joint.length;
+		made.mass = joint.stiffness;
+		MakeJoint( made, a, b );
 	}
 }
 

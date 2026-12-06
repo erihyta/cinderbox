@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="CbJoint" inherits="Node3D" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<brief_description>
+		Two of a map's bodies joined when the level is built, as a sheet's weld, rope, spring, hinge, pivot or nocollide joins them.
+	</brief_description>
+	<description>
+		Where the node stands is where it holds both ends; a rope or a spring holds [member body_a] there and [member body_b] at [member end]. A hinge turns about the node's Z axis (blue). Each end is a [CbBody] (an entity's, or a static one alone: the level) or a [CbEntity] (its body), never a breakable's piece. Every machine makes the same joints from the map alone.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="kind" type="int" setter="set_kind" getter="get_kind" enum="CbJoint.Kind" default="0">
+			Weld: held as they are. Rope: no further apart than [member length]. Spring: pulled back toward [member length]. Hinge: turning about the joint's Z axis only. Pivot: turning every way. No Collide: they pass through each other.
+		</member>
+		<member name="body_a" type="NodePath" setter="set_body_a" getter="get_body_a" default="NodePath(&quot;&quot;)">
+			One end: a [CbBody] or a [CbEntity].
+		</member>
+		<member name="body_b" type="NodePath" setter="set_body_b" getter="get_body_b" default="NodePath(&quot;&quot;)">
+			The other end: a [CbBody] (a static one alone holds it to the level) or a [CbEntity].
+		</member>
+		<member name="end" type="Vector3" setter="set_end" getter="get_end" default="Vector3(0, 0, 0)">
+			Where a rope or a spring holds [member body_b], in the joint's own frame.
+		</member>
+		<member name="length" type="float" setter="set_length" getter="get_length" default="0.0">
+			A rope's or a spring's length in metres; 0: as far apart as its two points are.
+		</member>
+		<member name="stiffness" type="float" setter="set_stiffness" getter="get_stiffness" default="2.0">
+			A spring's, in cycles a second.
+		</member>
+	</members>
+	<constants>
+		<constant name="WELD" value="0" enum="Kind">
+		</constant>
+		<constant name="ROPE" value="1" enum="Kind">
+		</constant>
+		<constant name="SPRING" value="2" enum="Kind">
+		</constant>
+		<constant name="HINGE" value="3" enum="Kind">
+		</constant>
+		<constant name="PIVOT" value="4" enum="Kind">
+		</constant>
+		<constant name="NO_COLLIDE" value="5" enum="Kind">
+		</constant>
+	</constants>
+</class>

@@ -66,6 +66,32 @@ struct LevelPlace
 	float radius = 0.0f;
 };
 
+// A joint the map makes between two of its bodies when the level is built (a CbJoint): as a sheet's
+// (BodyJoint: weld, rope, spring, hinge, pivot, no-collide). Each end a body the map made, by its index
+// in its list: a static piece, a prop, or a placed entity (not a breakable).
+struct LevelJointEnd
+{
+	enum class Kind : uint8_t
+	{
+		Static = 1,
+		Prop = 2,
+		Instance = 3,
+	};
+	Kind kind = Kind::Static;
+	uint32_t index = 0;
+};
+struct LevelJoint
+{
+	BodyJoint kind = BodyJoint::Weld;
+	LevelJointEnd a;
+	LevelJointEnd b;
+	b3Vec3 at = {};						  // where it holds A, in the map (and B, but a rope's and a spring's)
+	b3Vec3 to = {};						  // where a rope or a spring holds B, in the map
+	b3Vec3 axis = { 0.0f, 0.0f, 1.0f }; // a hinge turns about it, in the map
+	float length = 0.0f;				  // a rope's, a spring's: 0, as far apart as they are
+	float stiffness = 0.0f;				  // a spring's: cycles a second (0: 2)
+};
+
 struct LevelProp
 {
 	ShapeKind kind;
@@ -113,6 +139,8 @@ struct LevelLayout
 	std::vector<LevelProp> props;
 	std::vector<LevelBody> bodies;
 	std::vector<LevelPlace> places;
+	// Made last, once every body is (version 14 on).
+	std::vector<LevelJoint> joints;
 	b3Vec3 spawnCenter;
 	float spawnRadius;
 };

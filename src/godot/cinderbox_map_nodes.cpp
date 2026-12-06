@@ -86,6 +86,9 @@ struct BakeContext
 	int spawnCount = 0;
 	// Each look node's number (MapLookNodes).
 	std::unordered_map<const Node*, uint32_t> looks;
+	// What each entity and body became (a joint names them), and the joints, made once all are.
+	std::unordered_map<const Node*, LevelJointEnd> made;
+	std::vector<std::pair<CbJoint*, Transform3D>> joints;
 };
 
 uint32_t LookOf( const BakeContext& ctx, const Node* node )
@@ -950,11 +953,13 @@ void BakeEntity( CbEntity* entity, const Transform3D& here, BakeContext& ctx )
 									( kind.is_empty() ? String( ": it has no CbBody and names no kind" ) : String( ": no kind named \"" ) + kind + "\"" ) );
 			return;
 		}
+		ctx.made[entity] = { LevelJointEnd::Kind::Instance, uint32_t( ctx.layout.instances.size() ) };
 		ctx.layout.instances.push_back( InstanceAt( index, here ) );
 		return;
 	}
 	if ( PlainProp( entity, body, here, ctx ) )
 	{
+		ctx.made[entity] = ctx.made[body] = { LevelJointEnd::Kind::Prop, uint32_t( ctx.layout.props.size() - 1 ) };
 		return;
 	}
 	EntityTemplate t;
@@ -964,7 +969,65 @@ void BakeEntity( CbEntity* entity, const Transform3D& here, BakeContext& ctx )
 	}
 	t.visual = SafeText( entity->get_visual() );
 	t.look = t.visual.empty() && HasLook( entity ) ? LookOf( ctx, entity ) : kNoLook;
+	ctx.made[entity] = ctx.made[body] = { LevelJointEnd::Kind::Instance, uint32_t( ctx.layout.instances.size() ) };
 	ctx.layout.instances.push_back( InstanceAt( AddTemplate( ctx, std::move( t ) ), here ) );
+}
+
+// The joints, once every body is made: each end what its node became.
+void BakeJoints( BakeContext& ctx )
+{
+	for ( const auto& [joint, here] : ctx.joints )
+	{
+		auto end = [&]( const NodePath& path, LevelJointEnd& out ) -> String {
+			Node* named = path.is_empty() ? nullptr : joint->get_node_or_null( path );
+			if ( named == nullptr )
+			{
+				return "names no node";
+			}
+			// An entity's body stands for its entity.
+			auto* body = Object::cast_to<CbBody>( named );
+			auto* entity = body != nullptr ? Object::cast_to<CbEntity>( body->get_parent() ) : nullptr;
+			if ( entity != nullptr && entity->get_breakable() )
+			{
+				return "names a breakable's piece (not yet)";
+			}
+			auto it = ctx.made.find( named );
+			if ( it == ctx.made.end() && entity != nullptr )
+			{
+				it = ctx.made.find( entity );
+			}
+			if ( it == ctx.made.end() )
+			{
+				return "names nothing the map made a body of (a CbBody, or a CbEntity)";
+			}
+			out = it->second;
+			return String();
+		};
+		LevelJoint made;
+		const String a = end( joint->get_body_a(), made.a ), b = end( joint->get_body_b(), made.b );
+		if ( a.is_empty() == false || b.is_empty() == false )
+		{
+			ctx.warnings.push_back( String( "skipped " ) + joint->get_name() + ": its " + ( a.is_empty() ? String( "body_b " ) + b : String( "body_a " ) + a ) );
+			continue;
+		}
+		if ( made.a.kind == made.b.kind && made.a.index == made.b.index )
+		{
+			ctx.warnings.push_back( String( "skipped " ) + joint->get_name() + ": both its ends are one body" );
+			continue;
+		}
+		made.kind = BodyJoint( std::clamp( joint->get_kind(), 0, int( BodyJoint::Count ) - 1 ) );
+		made.at = ToSim( here.origin );
+		made.to = ToSim( here.xform( joint->get_end() ) );
+		made.axis = ToSim( here.basis.get_column( 2 ).normalized() );
+		made.length = float( std::max( joint->get_length(), 0.0 ) );
+		made.stiffness = float( std::max( joint->get_stiffness(), 0.0 ) );
+		if ( ctx.layout.joints.size() >= kMapJointLimit )
+		{
+			ctx.warnings.push_back( String( "skipped " ) + joint->get_name() + ": a map makes at most " + String::num_int64( kMapJointLimit ) + " joints" );
+			continue;
+		}
+		ctx.layout.joints.push_back( made );
+	}
 }
 
 // Transforms are accumulated down the tree instead of read with get_global_transform(), so baking
@@ -989,10 +1052,22 @@ void BakeNode( Node* node, const Transform3D& parent, BakeContext& ctx )
 		{
 			ctx.warnings.push_back( String( "skipped " ) + body->get_name() + ": a body that moves is an entity's (put it under a CbEntity)" );
 		}
-		else if ( BakeShapes( body, here, ctx.layout.statics, ctx, true ) == 0 )
+		else
 		{
-			ctx.warnings.push_back( String( "skipped " ) + body->get_name() + ": it has no CollisionShape3D children" );
+			const uint32_t first = uint32_t( ctx.layout.statics.size() );
+			if ( BakeShapes( body, here, ctx.layout.statics, ctx, true ) == 0 )
+			{
+				ctx.warnings.push_back( String( "skipped " ) + body->get_name() + ": it has no CollisionShape3D children" );
+			}
+			else if ( ctx.layout.statics.size() > first )
+			{
+				ctx.made[body] = { LevelJointEnd::Kind::Static, first }; // (a joint holds its first piece)
+			}
 		}
+	}
+	else if ( auto* joint = Object::cast_to<CbJoint>( node ) )
+	{
+		ctx.joints.push_back( { joint, here } );
 	}
 	else if ( auto* placed = Object::cast_to<CbCharacterBody>( node ) )
 	{
@@ -1218,6 +1293,51 @@ void CbSpawn::UpdatePreview()
 	preview->set_mesh( mesh );
 }
 
+// --- CbJoint ------------------------------------------------------------------------------------
+
+void CbJoint::_bind_methods()
+{
+	ClassDB::bind_method( D_METHOD( "set_kind", "kind" ), &CbJoint::set_kind );
+	ClassDB::bind_method( D_METHOD( "get_kind" ), &CbJoint::get_kind );
+	ClassDB::bind_method( D_METHOD( "set_body_a", "path" ), &CbJoint::set_body_a );
+	ClassDB::bind_method( D_METHOD( "get_body_a" ), &CbJoint::get_body_a );
+	ClassDB::bind_method( D_METHOD( "set_body_b", "path" ), &CbJoint::set_body_b );
+	ClassDB::bind_method( D_METHOD( "get_body_b" ), &CbJoint::get_body_b );
+	ClassDB::bind_method( D_METHOD( "set_end", "point" ), &CbJoint::set_end );
+	ClassDB::bind_method( D_METHOD( "get_end" ), &CbJoint::get_end );
+	ClassDB::bind_method( D_METHOD( "set_length", "metres" ), &CbJoint::set_length );
+	ClassDB::bind_method( D_METHOD( "get_length" ), &CbJoint::get_length );
+	ClassDB::bind_method( D_METHOD( "set_stiffness", "hertz" ), &CbJoint::set_stiffness );
+	ClassDB::bind_method( D_METHOD( "get_stiffness" ), &CbJoint::get_stiffness );
+	ADD_PROPERTY( PropertyInfo( Variant::INT, "kind", PROPERTY_HINT_ENUM, "Weld,Rope,Spring,Hinge,Pivot,No Collide" ), "set_kind", "get_kind" );
+	ADD_PROPERTY( PropertyInfo( Variant::NODE_PATH, "body_a", PROPERTY_HINT_NODE_PATH_VALID_TYPES, "CbBody,CbEntity" ), "set_body_a", "get_body_a" );
+	ADD_PROPERTY( PropertyInfo( Variant::NODE_PATH, "body_b", PROPERTY_HINT_NODE_PATH_VALID_TYPES, "CbBody,CbEntity" ), "set_body_b", "get_body_b" );
+	ADD_PROPERTY( PropertyInfo( Variant::VECTOR3, "end", PROPERTY_HINT_NONE, "suffix:m" ), "set_end", "get_end" );
+	ADD_PROPERTY( PropertyInfo( Variant::FLOAT, "length", PROPERTY_HINT_RANGE, "0,100,0.01,or_greater,suffix:m" ), "set_length", "get_length" );
+	ADD_PROPERTY( PropertyInfo( Variant::FLOAT, "stiffness", PROPERTY_HINT_RANGE, "0,30,0.1,or_greater,suffix:Hz" ), "set_stiffness", "get_stiffness" );
+	BIND_ENUM_CONSTANT( WELD );
+	BIND_ENUM_CONSTANT( ROPE );
+	BIND_ENUM_CONSTANT( SPRING );
+	BIND_ENUM_CONSTANT( HINGE );
+	BIND_ENUM_CONSTANT( PIVOT );
+	BIND_ENUM_CONSTANT( NO_COLLIDE );
+}
+
+PackedStringArray CbJoint::_get_configuration_warnings() const
+{
+	PackedStringArray warnings;
+	for ( const NodePath& path : { m_a, m_b } )
+	{
+		Node* named = path.is_empty() || is_inside_tree() == false ? nullptr : get_node_or_null( path );
+		if ( Object::cast_to<CbBody>( named ) == nullptr && Object::cast_to<CbEntity>( named ) == nullptr )
+		{
+			warnings.push_back( "Give body_a and body_b: each a CbBody (an entity's, or a static one alone: the level) or a CbEntity." );
+			break;
+		}
+	}
+	return warnings;
+}
+
 // --- CbCharacterBody ----------------------------------------------------------------------------
 
 void CbCharacterBody::_bind_methods()
@@ -1295,6 +1415,7 @@ Dictionary CinderboxMapBaker::bake( Node* root, const String& path )
 	}
 	CollectTemplates( root, ctx );
 	BakeNode( root, Transform3D(), ctx );
+	BakeJoints( ctx );
 
 	result["statics"] = int( ctx.layout.statics.size() );
 	result["hulls"] = int( ctx.layout.hulls.size() );
@@ -1371,6 +1492,7 @@ Dictionary CinderboxMapBaker::bake( Node* root, const String& path )
 	result["props"] = int( ctx.layout.props.size() );
 	result["templates"] = int( ctx.layout.templates.size() );
 	result["instances"] = int( ctx.layout.instances.size() );
+	result["joints"] = int( ctx.layout.joints.size() );
 	result["spawn_found"] = ctx.spawnCount > 0;
 	result["warnings"] = ctx.warnings;
 

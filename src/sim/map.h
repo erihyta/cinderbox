@@ -43,6 +43,9 @@
 //   u32 spawnTemplate (kNoTemplate for none)
 //   u32 bodyCount,    per body:   name, i32 feet[3], i32 yaw                     (version 12 on)
 //   u32 placeCount,   per place:  tag, i32 at[3], i32 yaw, i32 radius            (version 13 on)
+//   u32 jointCount,   per joint:  u8 kind, u8 aKind, u8 bKind, u8 pad, u32 aIndex, u32 bIndex,
+//                                 i32 at[3], i32 to[3], i32 axis[3] (1/4096), i32 length, i32 stiffness
+//                                 (thousandths)                                   (version 14 on)
 //
 // Component and field ids are name hashes (see reflect.h), so the registry can grow and be
 // reordered without invalidating baked maps: unknown entries are dropped when the map is read.
@@ -64,13 +67,15 @@
 namespace cb
 {
 
-// 13: places mods name (a CbSpawn's tag). 12: characters' bodies the map places. 11: a breakable's glue. 10: which pieces of a breakable hold it up, and which touch (holes). 9: breakable templates (their pieces). 8: a prop's rolling and drag. 7: triangle meshes and height fields. 6: bodies of several shapes, a template's look, an
+// 14: joints between its bodies (a CbJoint). 13: places mods name (a CbSpawn's tag). 12: characters' bodies the map places. 11: a breakable's glue. 10: which pieces of a breakable hold it up, and which touch (holes). 9: breakable templates (their pieces). 8: a prop's rolling and drag. 7: triangle meshes and height fields. 6: bodies of several shapes, a template's look, an
 // instance's roll. 5: hulls. 4: a static's shape and roll. 3: a prop's body.
-inline constexpr uint32_t kMapVersion = 13;
+inline constexpr uint32_t kMapVersion = 14;
 // Characters' bodies a map may place.
 inline constexpr uint32_t kMapBodyLimit = 256;
 // Places a map may name.
 inline constexpr uint32_t kMapPlaceLimit = 256;
+// Joints a map may make.
+inline constexpr uint32_t kMapJointLimit = 1024;
 // Pieces a breakable may come apart into, and pairs of them that touch.
 inline constexpr uint32_t kMapPieceLimit = 256;
 inline constexpr uint32_t kMapPieceLinkLimit = 4096;

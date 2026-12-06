@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M321.1: a map's joints: `CbJoint` (map version 14); test_ground's roped crate and hinged door | done |
 | M321: a map's entities and bodies: `CbEntity`, `CbBody`; `CbProp`, `CbStatic`, `CbBreakable`, `CbTemplate`, `CbComponent` gone, every map converted | done |
 | M320.1: a sheet's words: `character` (anyone's), `player` (a person's), `body` (was `prop`), `characters first` | done |
 | M320: a ragdoll's parts are bodies (found, held, frozen, welded; the ragdoll despawned whole) | done |
@@ -773,6 +774,24 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M321.1** (done): **a map's joints**. `CbJoint` joins two of a map's bodies when the level is built,
+as a sheet's joints do: `kind` (weld, rope, spring, hinge, pivot, no-collide), `body_a` and `body_b`
+(a `CbBody`, an entity's or a static one alone, or a `CbEntity`), held where the node stands (a rope or
+a spring from there to its `end`), a hinge about the node's Z axis, `length`, `stiffness`.
+- **The format**: map version 14, a joint list after the places (each end a static piece, a prop or a
+  placed entity, by its index); a map naming a body it has not is refused. Protocol 110: a game of 109
+  cannot read it. The simulation makes them last in `BuildLevel`, with a sheet's `MakeJoint`.
+- **Not yet**: a breakable's piece as an end (said and skipped); a joint between an entity's own
+  bodies (one body an entity).
+- **`test_ground`**: a crate roped under a beam and a door hinged to its post, west of the spawn
+  (playtest 2.10).
+- **Tests**: `map_joints` (read back the same, a wrong end refused; the crate hangs at 3 m, the door
+  swings about the post's line only); the Godot check `map_joints` (a rope and a hinge made; one naming
+  nothing, a breakable's piece or one body twice skipped, said).
+- **Checked**: 130 tests and the reference hashes (unchanged); 86 net tests; the Godot checks (93); GCC
+  with no new warning; an unattended playtest on `test_ground` with its joints (0 desyncs, the replay
+  verified).
 
 **M321** (done; [step 6d](step6d-plan.md)): **a map's entities and bodies**. Five nodes said what is
 solid (`CbStatic`, `CbProp`, `CbBreakable`, `CbTemplate` with `CbComponent`s, `CbEntity`); now two.

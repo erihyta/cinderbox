@@ -25,7 +25,7 @@ and every machine runs the same physics. Its look and names are Cinderbox's own.
 |---|---|
 | `CbEntity` | the root of a kind's scene; in a map, an entity defined in place, or a kind placed by name |
 | `CbBody` | one rigid body: mass, friction, bounce, `static`; its `CollisionShape3D` children are its shapes, its meshes its look |
-| `CbJoint` (new) | weld, rope, spring, hinge, pivot or no-collide between two of its bodies: the sheet's words |
+| `CbJoint` | weld, rope, spring, hinge, pivot or no-collide between two of a map's bodies: the sheet's words (M321.1) |
 | `CbCharacter`, `CbItem` | kinds of `CbEntity` |
 
 `CbProp`, `CbTemplate`, `CbComponent` and `CbCharacterBody` are folded in (a map places the critter

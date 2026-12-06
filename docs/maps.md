@@ -11,6 +11,7 @@ for what is solid: an **entity** (`CbEntity`: what is made, owned and removed to
 
 | Node | What it becomes |
 |---|---|
+| `CbJoint` | Two bodies [joined](#joints) when the level is built. |
 | `CbBody`, `static` on, alone | Solid level geometry: floor, wall, ramp, step, platform: each of its [shapes](#collision-shapes) a piece of the level. |
 | `CbEntity` with a `CbBody` under it | An entity the level starts with, its body that body: a [body](#a-body) like any other (`mass`, `density`, `friction`, `bounce`), drawn by its own meshes. Solid to characters unless the body is `pushed_by_characters` ([who pushes what](#who-pushes-what)); a `static` body stands where it is (a pedestal). See [entities and kinds](#entities-and-kinds) |
 | `CbEntity`, `breakable` on | A [wall that breaks](#walls-that-break): static and whole until a mod breaks it, then the `CbBody` pieces under it. |
@@ -132,6 +133,23 @@ godot --headless --path godot --script res://addons/cinderbox_maps/fracture_scen
 powershell -ExecutionPolicy Bypass -File tools\bake_map.ps1 -Scene res://maps/arena.tscn
 ```
 
+
+## Joints
+
+A `CbJoint` joins two of the map's bodies when the level is built, as a sheet's `weld`, `rope`,
+`spring`, `hinge`, `pivot` and `nocollide` do (the same joints, on every machine, from the map alone).
+
+| On the joint | Means |
+|---|---|
+| `kind` | Weld (as they are), Rope (no further apart than its length), Spring (pulled back to its length), Hinge (turning about the joint's Z axis, blue, only), Pivot (turning every way), No Collide (passing through each other) |
+| `body_a`, `body_b` | each a `CbBody` (an entity's, or a static one alone: the level) or a `CbEntity` (its body). Not a breakable's piece, not one body twice |
+| where it stands | where it holds both; a rope or a spring holds A there and B at `end` (in the joint's frame) |
+| `length` | a rope's or a spring's (0: as far apart as they are) |
+| `stiffness` | a spring's, cycles a second (2) |
+
+A static body of several shapes is held by its first. A joint that names nothing the map made a body
+of is skipped, with a warning. `test_ground` has two, west of the spawn: a crate roped under a beam,
+and a door hinged to its post. At most 1024 a map (map version 14).
 
 ## Who pushes what
 

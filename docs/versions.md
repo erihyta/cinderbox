@@ -12,6 +12,7 @@ Earlier versions were not written down: the protocol's 1 to 3, the replay's 1, t
 
 | Version | What changed |
 |---|---|
+| 110 | A map may make joints between its bodies (map version 14: a CbJoint's): a game of 109 cannot read a map of 14 (M321.1) |
 | 109 | In a motion set: `characters` (anyone's) beside `players` (a person's) in a find, a pick and `holds`; the expression name `character`; a ragdoll's parts named by the NetIds after its own (M320, M320.1) |
 | 108 | The `Items` message is `Packages` (same number, same bytes) and the game looks for `<sha256>.cbpackage` files, whose first bytes are `CBPK` (were `.cbitem` and `CBIT`): a game of 107 finds none of a 108 server's packages (M319) |
 | 107 | In a motion set: `despawn` (a loose body gone: the physics event `Remove`) (M318) |

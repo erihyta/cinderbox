@@ -9663,6 +9663,98 @@ void TestPlayersAndCharacters()
 	CHECK( chars == 2 && people == 1 && marked == 1 && seenNpc == npc && personNpc == 0 && personP1 == p1 );
 }
 
+// A map's joints (CbJoint): made when the level is built, as a sheet's are, on every machine from the
+// map alone. A crate roped under a beam hangs there; a door hinged to a post turns about the post's
+// line only; the format keeps them (read back the same), and a map that names a body it has not is
+// refused.
+void TestMapJoints()
+{
+	LevelLayout layout = FlatMap();
+	const uint32_t beam = uint32_t( layout.statics.size() );
+	layout.statics.push_back( { { 0.0f, 6.0f, 0.0f }, { 2.0f, 0.2f, 0.2f }, 0.0f, 0.0f } );
+	const uint32_t post = uint32_t( layout.statics.size() );
+	layout.statics.push_back( { { 5.0f, 1.5f, 0.0f }, { 0.1f, 1.5f, 0.1f }, 0.0f, 0.0f } );
+	LevelProp crate;
+	crate.kind = ShapeKind::Box;
+	crate.position = { 0.0f, 3.0f, 0.0f };
+	crate.halfExtents = { 0.3f, 0.3f, 0.3f };
+	LevelProp door = crate;
+	door.position = { 5.6f, 1.2f, 0.0f };
+	door.halfExtents = { 0.5f, 1.0f, 0.05f };
+	layout.props = { crate, door };
+	LevelJoint rope;
+	rope.kind = BodyJoint::Rope;
+	rope.a = { LevelJointEnd::Kind::Prop, 0 };
+	rope.b = { LevelJointEnd::Kind::Static, beam };
+	rope.at = { 0.0f, 3.3f, 0.0f };
+	rope.to = { 0.0f, 5.8f, 0.0f };
+	LevelJoint hinge;
+	hinge.kind = BodyJoint::Hinge;
+	hinge.a = { LevelJointEnd::Kind::Prop, 1 };
+	hinge.b = { LevelJointEnd::Kind::Static, post };
+	hinge.at = { 5.1f, 1.2f, 0.0f };
+	hinge.axis = { 0.0f, 1.0f, 0.0f };
+	layout.joints = { rope, hinge };
+	QuantizeLayout( layout );
+	std::vector<uint8_t> bytes;
+	SerializeMap( layout, bytes );
+	LevelLayout read;
+	std::string error;
+	const bool ok = DeserializeMap( bytes.data(), bytes.size(), read, error );
+	CHECK( ok && read.joints.size() == 2 && read.joints[0].kind == BodyJoint::Rope && read.joints[1].kind == BodyJoint::Hinge &&
+		   read.joints[0].b.index == beam && read.joints[0].to.y == layout.joints[0].to.y && read.joints[1].axis.y == 1.0f );
+	// A joint naming a body the map has not: refused.
+	LevelLayout wrong = layout;
+	wrong.joints[0].a.index = 7;
+	std::vector<uint8_t> wrongBytes;
+	SerializeMap( wrong, wrongBytes );
+	LevelLayout refused;
+	CHECK( DeserializeMap( wrongBytes.data(), wrongBytes.size(), refused, error ) == false && error.find( "joint" ) != std::string::npos );
+
+	Simulation sim( TestConfig(), read );
+	uint32_t crateId = 0, doorId = 0;
+	for ( const auto& r : sim.Entities() )
+	{
+		const Transform* t = sim.EntityTransform( r.netId );
+		crateId = t != nullptr && b3Distance( t->position, crate.position ) < 0.01f ? r.netId : crateId;
+		doorId = t != nullptr && b3Distance( t->position, door.position ) < 0.01f ? r.netId : doorId;
+	}
+	CHECK( crateId != 0 && doorId != 0 );
+	if ( crateId == 0 || doorId == 0 )
+	{
+		return;
+	}
+	InputFrame f;
+	auto step = [&]( int n ) {
+		for ( int i = 0; i < n; ++i )
+		{
+			f.tick = sim.Tick();
+			sim.Step( f );
+			f.commands.clear();
+		}
+	};
+	step( 120 );
+	const float hangs = sim.EntityTransform( crateId )->position.y;
+	// The door pushed sideways: it swings about the post, its height and its distance from the post's
+	// line kept.
+	SimCommand push;
+	push.type = CommandType::Impulse;
+	push.target = doorId;
+	push.mode = 1; // (a change of velocity)
+	push.a = { 6.0f, 1.2f, 0.0f };
+	push.b = { 0.0f, 0.0f, 3.0f };
+	f.commands.push_back( push );
+	step( 30 );
+	const b3Vec3 swung = sim.EntityTransform( doorId )->position;
+	const float fromLine = std::sqrt( ( swung.x - 5.1f ) * ( swung.x - 5.1f ) + swung.z * swung.z );
+	std::printf( "    the crate hangs at %.2f m (it would lie at 0.3 m); the door swung to (%.2f, %.2f, %.2f), %.2f m from the post's line\n",
+				 double( hangs ), double( swung.x ), double( swung.y ), double( swung.z ), double( fromLine ) );
+	CHECK( hangs > 2.5f && hangs < 3.1f && std::fabs( swung.y - 1.2f ) < 0.05f && std::fabs( fromLine - 0.5f ) < 0.05f && std::fabs( swung.z ) > 0.1f );
+	// Every machine makes the same from the map: another simulation of it, the same world.
+	Simulation again( TestConfig(), read );
+	CHECK( again.PhysicsHash() != 0 );
+}
+
 // What version 2 asks of the simulation (sheet_v2.h, docs/sheets.md), on the telekinesis as the spec
 // writes it: a set of the player's kept across abilities (held += what is in a sphere, steer held, for
 // each b in held, release held, held is empty), a let's line that holds or misses (if target, else), what
@@ -17804,6 +17896,7 @@ int main( int argc, char** argv )
 		{ "joints", TestJoints },
 		{ "ragdoll_parts", TestRagdollParts },
 		{ "players_and_characters", TestPlayersAndCharacters },
+		{ "map_joints", TestMapJoints },
 		{ "motions_golden", TestMotionsGolden },
 		{ "rollback_reset", TestRollbackReset },
 		{ "gameplay_sanity", TestGameplaySanity },

@@ -62,6 +62,7 @@ shook against the wall".
 | 2.7 | B shoots and punches the crate A drives | the crate is hit as its own shape |
 | 2.8 | A: P away from the crate | it is a loose crate again, falls, solid (a skill moves it, walking does not) |
 | 2.9 | A: die while driving the crate | the crate is a loose crate again; A comes back as itself |
+| 2.10 | A: west of the spawn, the crate hanging under the beam and the door on its post: punch or push each (the physics gun) | the crate swings on its rope and stays under the beam; the door turns about its post only; both the same on B's screen |
 
 ## 2b. The physics gun
 
