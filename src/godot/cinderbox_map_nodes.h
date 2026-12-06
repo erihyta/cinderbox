@@ -99,6 +99,91 @@ private:
 	godot::MeshInstance3D* m_preview = nullptr;
 };
 
+// Two of a map's bodies joined when the level is built, as a sheet joins them: where the node stands
+// is where it holds both (a rope or a spring: A there, B at `end`, in the node's frame), a hinge turns
+// about the node's Z axis (blue). Each end a CbBody (an entity's, or a static one alone: the level) or
+// a CbEntity (its body); not a breakable's piece.
+class CbJoint : public godot::Node3D
+{
+	GDCLASS( CbJoint, godot::Node3D )
+
+public:
+	enum Kind
+	{
+		WELD = 0,
+		ROPE = 1,
+		SPRING = 2,
+		HINGE = 3,
+		PIVOT = 4,
+		NO_COLLIDE = 5,
+	};
+
+	void set_kind( int kind )
+	{
+		m_kind = kind;
+		update_configuration_warnings();
+	}
+	int get_kind() const
+	{
+		return m_kind;
+	}
+	void set_body_a( const godot::NodePath& path )
+	{
+		m_a = path;
+		update_configuration_warnings();
+	}
+	godot::NodePath get_body_a() const
+	{
+		return m_a;
+	}
+	void set_body_b( const godot::NodePath& path )
+	{
+		m_b = path;
+		update_configuration_warnings();
+	}
+	godot::NodePath get_body_b() const
+	{
+		return m_b;
+	}
+	void set_end( const godot::Vector3& v )
+	{
+		m_end = v;
+	}
+	godot::Vector3 get_end() const
+	{
+		return m_end;
+	}
+	void set_length( double v )
+	{
+		m_length = v;
+	}
+	double get_length() const
+	{
+		return m_length;
+	}
+	void set_stiffness( double v )
+	{
+		m_stiffness = v;
+	}
+	double get_stiffness() const
+	{
+		return m_stiffness;
+	}
+
+	godot::PackedStringArray _get_configuration_warnings() const override;
+
+protected:
+	static void _bind_methods();
+
+private:
+	int m_kind = WELD;
+	godot::NodePath m_a;
+	godot::NodePath m_b;
+	godot::Vector3 m_end;	  // where a rope or a spring holds B, in the node's frame
+	double m_length = 0.0;	  // a rope's, a spring's: 0, as far apart as they are
+	double m_stiffness = 2.0; // a spring's: cycles a second
+};
+
 // The nodes of a map's scene a template's look can be (EntityTemplate::look): every CbEntity, and every
 // breakable's piece (a CbBody of one), in scene-tree order. The bake numbers them and a client finds
 // them so. A look drawn is a copy of its node without the look nodes under it (a breakable's pieces).
@@ -142,3 +227,5 @@ protected:
 };
 
 } // namespace cb::gd
+
+VARIANT_ENUM_CAST( cb::gd::CbJoint::Kind );

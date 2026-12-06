@@ -313,6 +313,14 @@ void QuantizeLayout( LevelLayout& layout )
 		Snap( place.yaw, kMapAngleScale );
 		Snap( place.radius, kMapPositionScale );
 	}
+	for ( LevelJoint& joint : layout.joints )
+	{
+		SnapVec( joint.at, kMapPositionScale );
+		SnapVec( joint.to, kMapPositionScale );
+		SnapVec( joint.axis, kMapAngleScale );
+		Snap( joint.length, kMapPositionScale );
+		Snap( joint.stiffness, kMapBodyScale );
+	}
 	SnapVec( layout.spawnCenter, kMapPositionScale );
 	Snap( layout.spawnRadius, kMapPositionScale );
 }
@@ -481,6 +489,26 @@ void SerializeMap( const LevelLayout& layout, std::vector<uint8_t>& out )
 		AppendPos( out, place.at );
 		AppendI32( out, MapQuantize( place.yaw, kMapAngleScale ) );
 		AppendI32( out, MapQuantize( place.radius, kMapPositionScale ) );
+	}
+
+	AppendU32( out, uint32_t( std::min<size_t>( layout.joints.size(), kMapJointLimit ) ) );
+	for ( size_t i = 0; i < layout.joints.size() && i < kMapJointLimit; ++i )
+	{
+		const LevelJoint& joint = layout.joints[i];
+		out.push_back( uint8_t( joint.kind ) );
+		out.push_back( uint8_t( joint.a.kind ) );
+		out.push_back( uint8_t( joint.b.kind ) );
+		out.push_back( 0 );
+		AppendU32( out, joint.a.index );
+		AppendU32( out, joint.b.index );
+		AppendPos( out, joint.at );
+		AppendPos( out, joint.to );
+		for ( float f : { joint.axis.x, joint.axis.y, joint.axis.z } )
+		{
+			AppendI32( out, MapQuantize( f, kMapAngleScale ) );
+		}
+		AppendI32( out, MapQuantize( joint.length, kMapPositionScale ) );
+		AppendI32( out, MapQuantize( joint.stiffness, kMapBodyScale ) );
 	}
 }
 
@@ -918,6 +946,54 @@ bool DeserializeMap( const uint8_t* data, size_t size, LevelLayout& out, std::st
 				return false;
 			}
 			layout.places.push_back( std::move( place ) );
+		}
+	}
+
+	if ( version >= 14 )
+	{
+		const uint32_t jointCount = rd.U32();
+		if ( rd.ok == false || jointCount > kMapJointLimit )
+		{
+			error = "corrupt joint list";
+			return false;
+		}
+		// Each end a body the map made: its index in its list.
+		auto valid = [&]( const LevelJointEnd& end ) {
+			switch ( end.kind )
+			{
+				case LevelJointEnd::Kind::Static:
+					return end.index < layout.statics.size();
+				case LevelJointEnd::Kind::Prop:
+					return end.index < layout.props.size();
+				case LevelJointEnd::Kind::Instance:
+					return end.index < layout.instances.size();
+			}
+			return false;
+		};
+		for ( uint32_t i = 0; i < jointCount && rd.ok; ++i )
+		{
+			LevelJoint joint;
+			const uint8_t kind = rd.U8();
+			joint.a.kind = LevelJointEnd::Kind( rd.U8() );
+			joint.b.kind = LevelJointEnd::Kind( rd.U8() );
+			rd.U8();
+			joint.a.index = rd.U32();
+			joint.b.index = rd.U32();
+			joint.at = rd.Pos();
+			joint.to = rd.Pos();
+			joint.axis.x = MapDequantize( rd.I32(), kMapAngleScale );
+			joint.axis.y = MapDequantize( rd.I32(), kMapAngleScale );
+			joint.axis.z = MapDequantize( rd.I32(), kMapAngleScale );
+			joint.length = MapDequantize( rd.I32(), kMapPositionScale );
+			joint.stiffness = MapDequantize( rd.I32(), kMapBodyScale );
+			joint.kind = BodyJoint( kind );
+			if ( kind >= uint8_t( BodyJoint::Count ) || valid( joint.a ) == false || valid( joint.b ) == false ||
+				 ( joint.a.kind == joint.b.kind && joint.a.index == joint.b.index ) || joint.length < 0.0f || joint.stiffness < 0.0f )
+			{
+				error = "bad joint in the joint list";
+				return false;
+			}
+			layout.joints.push_back( joint );
 		}
 	}
 

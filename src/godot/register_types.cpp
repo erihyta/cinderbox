@@ -162,6 +162,7 @@ void InitializeCinderbox( ModuleInitializationLevel level )
 	// Map authoring: inert marker nodes plus the baker they are baked with.
 	GDREGISTER_CLASS( cb::gd::CbBody );
 	GDREGISTER_CLASS( cb::gd::CbSpawn );
+	GDREGISTER_CLASS( cb::gd::CbJoint );
 	GDREGISTER_CLASS( cb::gd::CbCharacterBody );
 	GDREGISTER_CLASS( cb::gd::CbEntity );
 	GDREGISTER_CLASS( cb::gd::CinderboxMapBaker );
