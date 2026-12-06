@@ -105,7 +105,7 @@ func _process(delta: float) -> bool:
 					if mesh.owner == copy or mesh.owner == null and mesh.get_parent() == copy or copy.is_ancestor_of(mesh) and mesh.scene_file_path == "" and not mesh.has_meta("cb_added"):
 						parts += 1
 	# (M303.4) What the game draws: the scene cooked in memory, one node and its rules' nodes.
-	var drawn: Dictionary = CbItemFile.describe_drawn(copy) if copy != null else {}
+	var drawn: Dictionary = CbPackageFile.describe_drawn(copy) if copy != null else {}
 	if not drawn.is_empty():
 		parts = int(drawn["meshes"])
 	print("copies in the hand: %d, %s, with %d meshes (the item has %d)" % [copies,

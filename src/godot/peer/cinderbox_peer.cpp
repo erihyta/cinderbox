@@ -185,15 +185,15 @@ Dictionary CinderboxPeer::get_query()
 	out["players"] = int64_t( info.players );
 	out["max_players"] = int64_t( info.maxPlayers );
 	out["compatible"] = m_query->Compatible();
-	Array items;
-	for ( const ModItem& item : info.items )
+	Array packages;
+	for ( const ModPackage& package : info.packages )
 	{
 		Dictionary entry;
-		entry["mod"] = String::utf8( item.mod.c_str() );
-		entry["sha256"] = String::utf8( item.sha256.c_str() );
-		items.push_back( entry );
+		entry["mod"] = String::utf8( package.mod.c_str() );
+		entry["sha256"] = String::utf8( package.sha256.c_str() );
+		packages.push_back( entry );
 	}
-	out["items"] = items;
+	out["packages"] = packages;
 	return out;
 }
 

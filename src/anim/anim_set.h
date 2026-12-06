@@ -25,7 +25,7 @@ namespace cb::anim
 
 // Reads a file of a character folder by its name relative to the folder ("anim.cfg", "run.ozz").
 // Returns false when it does not exist. Lets the same loader read a folder on disk, a mounted Godot
-// pack (res://) or a workshop item's zip on the server.
+// pack (res://) or a package's zip on the server.
 using FileReader = std::function<bool( const std::string& name, std::string& bytes )>;
 
 // A FileReader over a folder on disk.

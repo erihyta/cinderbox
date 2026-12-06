@@ -61,8 +61,8 @@ Each runs headless and exits 0 when everything held.
 | `godot --headless --path godot --script res://addons/cinderbox_maps/check_map_bodies.gd` | Bodies with shapes and looks of their own: a `CbProp` with shapes and a mesh as a template drawn by its node, one with only a mesh, a plain one, a `CbTemplate` placed by a `CbEntity` |
 | `godot --headless --path godot --script res://addons/cinderbox_maps/check_map_breakable.gd` | A `CbBreakable`: a static template of its shapes and look, its `CbProp` children its pieces, which of them touch and which hold it up |
 | `godot --headless --path godot --script res://addons/cinderbox_maps/check_fracture.gd` | The fracture tool: the chunks fill the wall, each goes through it, the same settings give the same chunks, crowding at the focus, faces outward, convex walls cut, each chunk baked as a hull |
-| `godot --headless --path godot --script res://addons/cinderbox_maps/check_workshop.gd -- --workshop=DIR --cache=DIR --store=DIR` | Where workshop items come from: missing, then fetched from the store into the cache a piece at a time, subscribed and trimmed (three empty folders of its own); a cooked item (the melee project) fetched, read by the item reader and used, with no pack (M305); one damaged, an old zip, or cooked as another mod refused |
-| `godot --headless --path godot --script res://addons/cinderbox_maps/check_restyle.gd -- NEON.cbitem DIR` | A player's own mod (M305.1): the example restyle (mods_src/example_neon, cooked) used as the game uses it (its reactions listed, its prop box and spawn effect built from its looks, its sound from its samples); a restyle of an item's sheet has the last word over the item; a Godot pack and a damaged item refused |
+| `godot --headless --path godot --script res://addons/cinderbox_maps/check_workshop.gd -- --workshop=DIR --cache=DIR --store=DIR` | Where packages come from: missing, then fetched from the store into the cache a piece at a time, subscribed and trimmed (three empty folders of its own); a package (the melee project) fetched, read by the package reader and used, with no pack (M305); one damaged, an old zip, or cooked as another mod refused |
+| `godot --headless --path godot --script res://addons/cinderbox_maps/check_restyle.gd -- NEON.cbpackage DIR` | A player's own mod (M305.1): the example restyle (mods_src/example_neon, cooked) used as the game uses it (its reactions listed, its prop box and spawn effect built from its looks, its sound from its samples); a restyle of an item's sheet has the last word over the item; a Godot pack and a damaged item refused |
 
 ```sh
 # a lossy 64-player session, recorded and verified afterwards
@@ -138,9 +138,9 @@ the example player mod used (`check_restyle`). Not there: `check_menu` (a window
 first; Godot crashes as it quits after a project's first import with the extension loaded (found
 in M269, older than it; not after a later import), so that step's exit code is not asked.
 
-**Cooked items** (M298, M299): `cb_tests item_format` (an item of every chunk kind read back byte
-for byte; 40 hand-made mistakes, each refused with what it says), `item_mutations` (20,000 damaged
-items: read and written back the same, or refused with why), `item_cook` (every client project of
+**Packages** (M298, M299): `cb_tests package_format` (a package of every chunk kind read back byte
+for byte; 40 hand-made mistakes, each refused with what it says), `package_mutations` (20,000 damaged
+packages: read and written back the same, or refused with why), `package_cook` (every client project of
 the checkout cooked and read back). The Godot checks' `cook-*` (M300): every project cooked as
 Publish cooks it, each look compared with its scene (a character's too, M301: bones, skins,
 sockets); `check_look` cooks the game's own characters in memory and compares them; `check_drawn_look` (M303)
@@ -156,21 +156,21 @@ following a node (moved, hidden, freed), a beam stretched, a scene not drawn who
 at once; `check_drawn_reactions` (M303.1, M303.2) has reactions act on a drawn
 item's parts, then on stand-ins out of the tree (one kind's reactions for each: its own state, its own
 cues, its holder's). The reader and what is inside an item under libFuzzer: **Fuzzing**, below. What
-enters a store (M305.2): `cb_tests item_store` adds the sample item, refuses a damaged one and one past
+enters a store (M305.2): `cb_tests package_store` adds the sample package, refuses a damaged one and one past
 each limit (nothing written), and checks a store with files put there by hand (another mod's folder,
 a name that is not the hash, a damaged item, a stray file); `cb_store check STORE` does the same to a
 real store.
 
-**Fuzzing** (`tests/fuzz`; the sanitizers workflow's `fuzz-item` job: Linux clang, ASan and UBSan):
+**Fuzzing** (`tests/fuzz`; the sanitizers workflow's `fuzz-package` job: Linux clang, ASan and UBSan):
 
 | Target | Fed broken | First corpus | CI |
 |---|---|---|---|
-| `cb_item_fuzz` | the item reader: a `.cbitem`'s container and every chunk it decodes | `cb_item sample DIR`, and the inputs the runs before kept | 3 min |
+| `cb_package_fuzz` | the package reader: a `.cbpackage`'s container and every chunk it decodes | `cb_package sample DIR`, and the inputs the runs before kept | 3 min |
 | `cb_inside_fuzz` | what is inside an item (`inside.h`): expressions; sheets (read, formatted, names checked); a shipped motion set with one file replaced, compiled as the server does; motions files; state machines; a shipped character or animation pack with one file replaced, loaded and every clip sampled; item bodies; ozz archives | `cb_inside_seeds DIR` (what ships), and the inputs the runs before kept | 7 min |
 
 - Each CI run starts where the last one ended: the corpora are kept in the Actions cache (`fuzz-corpora-*`), minimized after each run (`-merge=1`: the fewest inputs that reach all they reached).
 
-- The same entries run short and fixed on every machine: `cb_tests item_mutations` (20,000 damaged items) and `inside_mutations` (every seed, and 30 damaged copies of each).
+- The same entries run short and fixed on every machine: `cb_tests package_mutations` (20,000 damaged packages) and `inside_mutations` (every seed, and 30 damaged copies of each).
 - `ozz_check`: every shipped ozz archive passes `CheckOzz`; each way a made-up one could lead ozz astray is refused, with why. `sheet_names`: misspelled names, each at its line, and expressions that are not ones.
 - Locally: `cmake -B DIR -DCB_FUZZ=ON -DCB_SANITIZE=address,undefined` (clang, Linux or macOS), then `cb_inside_seeds corpus` and `cb_inside_fuzz corpus`. On Windows (clang, no `CB_SANITIZE`): `-DCMAKE_CXX_FLAGS="-fsanitize=address -D_DISABLE_STRING_ANNOTATION -D_DISABLE_VECTOR_ANNOTATION"` (libFuzzer there is built without the STL's ASan annotations, and with the static CRT, which a fuzz build uses), and LLVM's `lib/clang/<version>/lib/windows` on `PATH` to run it.
 

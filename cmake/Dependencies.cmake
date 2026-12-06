@@ -90,7 +90,7 @@ FetchContent_Declare(ozz
 	GIT_SHALLOW FALSE
 )
 
-# --- miniz 3.1.2 (the server reads a character's workshop item, a zip) ---
+# --- miniz 3.1.2 (the server reads a character's package, a zip) ---
 FetchContent_Declare(miniz
 	GIT_REPOSITORY https://github.com/richgel999/miniz.git
 	GIT_TAG 77d0dce8627735138c51770d1799a1ef48f2117d # 3.1.2

@@ -109,7 +109,7 @@ func _initialize() -> void:
 	print(drawn)
 	_check(int(drawn.get("skinned", 0)) == 1 and int(drawn.get("meshes", 0)) == 1, "the mannequin is one skinned mesh")
 	_check(PackedStringArray(drawn.get("not_drawn", [])).is_empty(), "nothing of the mannequin is left out")
-	# M301: the game's characters are cooked in memory as Publish cooks a character item, and drawn
+	# M301: the game's characters are cooked in memory as Publish cooks a character package, and drawn
 	# from that: the cooked look is the scene's (bones, skinned meshes, binds, sockets, materials).
 	for path in ["res://characters/mannequin/character.tscn", "res://characters/ual_mannequin/character.tscn"]:
 		if not ResourceLoader.exists(path):

@@ -1,12 +1,12 @@
-# Cooks a mod project into a cooked item (.cbitem, step 6b): what the game uses of a mod, read by our
-# own item reader, built and drawn by our code. A player's own mod (a restyle: mods_src/<name>) goes
-# to mods\<name>.cbitem, which the game uses from its mods folders over what it and the server's items
+# Cooks a mod project into a package (.cbpackage, step 6b): what the game uses of a mod, read by our
+# own package reader, built and drawn by our code. A player's own mod (a restyle: mods_src/<name>) goes
+# to mods\<name>.cbpackage, which the game uses from its mods folders over what it and the server's packages
 # ship; tools\publish_mod.ps1 cooks a server mod's look with it into the workshop.
 #
-#   powershell -ExecutionPolicy Bypass -File tools\cook_mod.ps1 -Project mods_src\example_neon [-Output mods\example_neon.cbitem] [-Mod name]
+#   powershell -ExecutionPolicy Bypass -File tools\cook_mod.ps1 -Project mods_src\example_neon [-Output mods\example_neon.cbpackage] [-Mod name]
 #
 # The project is imported, its items, characters, animation packs and motions baked, the names its
-# scenes use checked against what the server's mods declare, and then cooked (cook_item.gd): every
+# scenes use checked against what the server's mods declare, and then cooked (cook_package.gd): every
 # look, HUD and sound compared with its scene. What cannot be cooked stops it, said: there is no pack
 # to fall back on (M305). Until M305.1 this was pack_mod.ps1, which made a Godot pack.
 
@@ -22,7 +22,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $Project = (Resolve-Path $Project).Path
 $name = Split-Path -Leaf $Project
 if (-not $Mod) { $Mod = $name }
-if (-not $Output) { $Output = Join-Path $root "mods\$name.cbitem" }
+if (-not $Output) { $Output = Join-Path $root "mods\$name.cbpackage" }
 New-Item -ItemType Directory -Force (Split-Path -Parent $Output) | Out-Null
 $Output = [System.IO.Path]::GetFullPath($Output)
 
@@ -94,7 +94,7 @@ if (Test-Path $checkNames) {
 	& $Godot --headless --path $Project --script $checkNames
 	if ($LASTEXITCODE -ne 0) { throw "a scene names something no mod declares (see above)" }
 }
-$cookItem = Join-Path $root "godot\addons\cinderbox_maps\cook_item.gd"
-& $Godot --headless --path $Project --script $cookItem -- $Mod $Output | Out-Host
-if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Output)) { throw "the item could not be cooked (see above)" }
+$cookPackage = Join-Path $root "godot\addons\cinderbox_maps\cook_package.gd"
+& $Godot --headless --path $Project --script $cookPackage -- $Mod $Output | Out-Host
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Output)) { throw "the package could not be cooked (see above)" }
 Write-Host "cooked ${Output}"

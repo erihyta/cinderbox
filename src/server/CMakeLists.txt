@@ -1,8 +1,8 @@
-add_library(cb_server_core STATIC game_server.cpp crowd_bench.cpp mod_api.cpp character_item.cpp hit_test.cpp navigation.cpp worker_pool.cpp)
+add_library(cb_server_core STATIC game_server.cpp crowd_bench.cpp mod_api.cpp character_package.cpp hit_test.cpp navigation.cpp worker_pool.cpp)
 target_include_directories(cb_server_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 # (In a checkout a server finds the starter packs there too: cb_server, the tests.)
 target_compile_definitions(cb_server_core PRIVATE CB_STARTER_PACKS_SOURCE_DIR="${PROJECT_SOURCE_DIR}/starter_packs")
-target_link_libraries(cb_server_core PUBLIC cb_net cb_anim cb_capture cb_item PRIVATE cb_sheet cb_sheet_bake miniz Recast Detour)
+target_link_libraries(cb_server_core PUBLIC cb_net cb_anim cb_capture cb_package PRIVATE cb_sheet cb_sheet_bake miniz Recast Detour)
 cb_target_warnings(cb_server_core)
 
 # Sheet tests (M291: .cbtest files): a script played on the real server with the compiled mods.

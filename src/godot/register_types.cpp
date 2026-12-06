@@ -9,7 +9,7 @@
 #include "cinderbox_body.h"
 #include "cinderbox_drawn_item.h"
 #include "cinderbox_person.h"
-#include "cinderbox_item_file.h"
+#include "cinderbox_package_file.h"
 #include "look_cook.h"
 #include "cinderbox_item_look.h"
 #include "cinderbox_motion.h"
@@ -155,7 +155,7 @@ void InitializeCinderbox( ModuleInitializationLevel level )
 	GDREGISTER_CLASS( cb::gd::CbRules );
 	GDREGISTER_CLASS( cb::gd::CbPrediction );
 	GDREGISTER_CLASS( cb::gd::CbNames );
-	GDREGISTER_CLASS( cb::gd::CbItemFile );
+	GDREGISTER_CLASS( cb::gd::CbPackageFile );
 	GDREGISTER_INTERNAL_CLASS( cb::gd::CbDrawnItem );
 	GDREGISTER_INTERNAL_CLASS( cb::gd::CbPerson );
 	GDREGISTER_CLASS( cb::gd::CbTrackPlayer );

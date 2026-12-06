@@ -1,5 +1,5 @@
 extends SceneTree
-## Builds the second example character item's scene, a critter, and bakes it:
+## Builds the second example character package's scene, a critter, and bakes it:
 ##
 ##   godot --headless --path godot --script res://addons/cinderbox_maps/make_critter.gd -- --out=<folder>
 ##

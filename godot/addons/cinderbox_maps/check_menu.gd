@@ -17,7 +17,7 @@ extends SceneTree
 ##
 ## With a second server that runs other mods (cb_server --port 7792 --mods inventory,props) and
 ## --other-port=7792 --result=<abs file>, it then joins that one from the menu. The first server's
-## workshop items cannot be unloaded, so the game must start again and join by itself; the restarted
+## packages cannot be unloaded, so the game must start again and join by itself; the restarted
 ## run finds itself here again (by its --host), checks that nothing of the first server is loaded,
 ## and writes "ok" or what failed into the result file.
 
@@ -182,7 +182,7 @@ func _run() -> void:
 
 	print("the server")
 	_type_and_join("127.0.0.1:%d" % _port)
-	_check("  the server panel lists its workshop items", await _until(func(): return _shown("Server") and not _server_rows().is_empty(), 10.0))
+	_check("  the server panel lists its packages", await _until(func(): return _shown("Server") and not _server_rows().is_empty(), 10.0))
 	var states := _server_rows()
 	print("    %d items: %s" % [states.size(), ", ".join(states)])
 	await _shot("menu_3a_server")

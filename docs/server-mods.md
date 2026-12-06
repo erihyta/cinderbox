@@ -1,6 +1,6 @@
 # Server mods
 
-The game's rules: C++ mods compiled into `cb_server`, and the workshop items that carry their looks. Part of the [manual](../README.md#the-manual).
+The game's rules: C++ mods compiled into `cb_server`, and the packages that carry their looks. Part of the [manual](../README.md#the-manual).
 
 ## Writing a server mod
 
@@ -286,7 +286,7 @@ ctx.Emit( m_damage, SlotTarget( slot ), hit.netId, 40, hit.point, push );
 
 - Events are heard a tick after they are sent: damage lands the tick after the hit.
 - Without the mod (`--mods gun,inventory`) weapons fire and report hits, and nobody dies.
-- Its look is its own workshop item: the health bar, YOU DIED, the kill feed and the scoreboard
+- Its look is its own package: the health bar, YOU DIED, the kill feed and the scoreboard
   (`ui/hud_combat.tscn`), and the red flash when you are hurt or die (`vfx/reactions_combat.tscn`),
   whatever weapon did it. A weapon's look keeps what is the weapon's (the hit puff, the hit marker).
 
@@ -458,38 +458,38 @@ from the simulation's animation state at that tick, and `hit.zone` names the zon
 does this (mods run there), so hit tests cost clients nothing and never enter the rolled-back
 simulation. The `gun` mod multiplies its damage by `gun.zone.<zone>`.
 
-## Workshop items
+## Packages
 
-A mod's **look** (reactions, HUD, meshes, sounds) is a workshop item, like a Steam Workshop or
-Counter-Strike mod. **Game servers never send it**: a server only announces which item each of its
-mods needs (a name and a SHA-256), and players get that exact item from the workshop: subscribed
+A mod's **look** (reactions, HUD, meshes, sounds) is a package, like a Steam Workshop or
+Counter-Strike mod. **Game servers never send it**: a server only announces which package each of its
+mods needs (a name and a SHA-256), and players get that exact package from the workshop: subscribed
 beforehand, or fetched when they connect.
 
 | Piece | Where |
 |---|---|
-| The item's source | `server_mods/<mod>/client/`, a Godot project next to the mod's code, with a "Mod" export preset |
-| Publishing | `tools\publish_mod.ps1 -Mod <mod>`: imports and bakes the project, cooks it (step 6b: a `.cbitem` of the simulation's files and sheets, which the server reads, and the looks, HUDs and sounds, which the game builds with our code; no Godot pack since M305: what cannot be cooked stops the publish, said), names it by the cooked file's SHA-256, installs it into the local workshop, writes `server_mods/<mod>/client_item.cfg` (commit it) |
-| Subscribed items | kept: `user://workshop/<mod>/<sha256>.cbitem` (`%APPDATA%\Godot\app_userdata\Cinderbox\workshop`, or `--workshop=DIR`) |
-| Cached items | fetched on connect: `user://cache/<mod>/<sha256>.cbitem` (or `--cache=DIR`); at start, what was not used for 30 days goes, then the least recently used past 2 GB (and the packs items carried until M305, once unpacked to `user://cache/packs/`) |
-| The workshop store | where missing items come from: for now a folder of the same layout (`--store=DIR`, or Settings > Workshop store). `godot/workshop.gd` is the one place a real store plugs in: Cinderbox's own, not Steam ([ROADMAP.md](../ROADMAP.md#6b-cooked-items)) |
-| Into a store | only through its check (M305.2): `cb_store add STORE FILE.cbitem` (or `publish_mod.ps1 -Store DIR`) reads it with the item reader and holds it to the store's limits (16 MB, 100,000 triangles, 200,000 vertices, 2 minutes of sound, 4096 parts; `--max-...` to set them), then writes it at `<mod>/<sha256>.cbitem`; what it refuses never reaches the store. `cb_store check STORE` checks every file there again |
-| What the server announces | the hash from `bin/items/<mod>.item` (the build copies `client_item.cfg` there; `--items DIR` to use another folder) |
+| The package's source | `server_mods/<mod>/client/`, a Godot project next to the mod's code, with a "Mod" export preset |
+| Publishing | `tools\publish_mod.ps1 -Mod <mod>`: imports and bakes the project, cooks it (step 6b: a `.cbpackage` of the simulation's files and sheets, which the server reads, and the looks, HUDs and sounds, which the game builds with our code; no Godot pack since M305: what cannot be cooked stops the publish, said), names it by the cooked file's SHA-256, installs it into the local workshop, writes `server_mods/<mod>/package.cfg` (commit it) |
+| Subscribed packages | kept: `user://workshop/<mod>/<sha256>.cbpackage` (`%APPDATA%\Godot\app_userdata\Cinderbox\workshop`, or `--workshop=DIR`) |
+| Cached packages | fetched on connect: `user://cache/<mod>/<sha256>.cbpackage` (or `--cache=DIR`); at start, what was not used for 30 days goes, then the least recently used past 2 GB (and the packs packages carried until M305, once unpacked to `user://cache/packs/`) |
+| The workshop store | where missing packages come from: for now a folder of the same layout (`--store=DIR`, or Settings > Workshop store). `godot/workshop.gd` is the one place a real store plugs in: Cinderbox's own, not Steam ([ROADMAP.md](../ROADMAP.md#6b-cooked-packages)) |
+| Into a store | only through its check (M305.2): `cb_store add STORE FILE.cbpackage` (or `publish_mod.ps1 -Store DIR`) reads it with the package reader and holds it to the store's limits (16 MB, 100,000 triangles, 200,000 vertices, 2 minutes of sound, 4096 parts; `--max-...` to set them), then writes it at `<mod>/<sha256>.cbpackage`; what it refuses never reaches the store. `cb_store check STORE` checks every file there again |
+| What the server announces | the hash from `bin/packages/<mod>.package` (the build copies `package.cfg` there; `--packages DIR` to use another folder) |
 
 Joining a server from the menu:
 1. **Asked first** (an `InfoRequest` on the game port: the asker never becomes a player). The server
-   answers with its map, its players and the items it needs.
-2. **The server panel** lists each item: Subscribed, In the cache, Downloads on connect (its size),
-   or Not available (not in the store: Connect is off). Subscribe on a row keeps an item.
+   answers with its map, its players and the packages it needs.
+2. **The server panel** lists each package: Subscribed, In the cache, Downloads on connect (its size),
+   or Not available (not in the store: Connect is off). Subscribe on a row keeps a package.
 3. **Connect** (bottom right) fetches what is missing from the store into the cache, checks every
    file against its hash, then joins.
-4. Items load after the base game and **before your own mods**, which load again last, so you can
-   still restyle what an item ships. Their `ui/hud_<mod>.tscn` is laid over the game's HUD.
-   Each is read by the item reader (everything checked before anything is used) and used from what
+4. Packages load after the base game and **before your own mods**, which load again last, so you can
+   still restyle what a package ships. Their `ui/hud_<mod>.tscn` is laid over the game's HUD.
+   Each is read by the package reader (everything checked before anything is used) and used from what
    it holds: our code builds its looks and HUDs, Godot gets its sounds' samples (M305: no Godot
-   loader or parser sees an item's bytes; it carries no pack). Your own mods are still Godot packs,
-   checked by `boot.gd` and mounted (cooked too in M305.1).
+   loader or parser sees a package's bytes; it carries no pack). Your own mods are packages
+   too (M305.1), read the same way by `boot.gd`.
 
-Joining without the menu (`--host`, a link later) fetches from the store the same way; an item the
+Joining without the menu (`--host`, a link later) fetches from the store the same way; a package the
 store has not got ends the attempt, naming it.
 
 After changing a mod's client project, publish it again and rebuild: the new hash is what servers

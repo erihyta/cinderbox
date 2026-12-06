@@ -68,7 +68,7 @@ bool GameServer::Start( const ServerOptions& options )
 		return false;
 	}
 	m_schema = declarations.Schema();
-	m_schema.items = options.items;
+	m_schema.packages = options.packages;
 	if ( LoadStarterPack() == false )
 	{
 		return false;
@@ -176,7 +176,7 @@ bool GameServer::Start( const ServerOptions& options )
 	std::shared_ptr<const CharacterAsset> character = options.character ? options.character : BuiltInCharacter();
 	m_schema.characters.front().name = character->name;
 	// The characters the map places bodies of (CbCharacterBody): on the list like a mod's, each from
-	// its own item (a character item: its name is its mod's), and that item announced to players.
+	// its own item (a character package: its name is its mod's), and that item announced to players.
 	if ( options.mapPath.empty() == false )
 	{
 		LevelLayout placed;
@@ -196,11 +196,11 @@ bool GameServer::Start( const ServerOptions& options )
 				info.name = body.character;
 				info.mod = body.character;
 				m_schema.characters.push_back( info );
-				ModItem item;
-				if ( options.characterItem && options.characterItem( body.character, item ) &&
-					 std::none_of( m_schema.items.begin(), m_schema.items.end(), [&]( const ModItem& i ) { return i.mod == item.mod; } ) )
+				ModPackage item;
+				if ( options.characterPackage && options.characterPackage( body.character, item ) &&
+					 std::none_of( m_schema.packages.begin(), m_schema.packages.end(), [&]( const ModPackage& i ) { return i.mod == item.mod; } ) )
 				{
-					m_schema.items.push_back( item );
+					m_schema.packages.push_back( item );
 				}
 			}
 		}
@@ -575,9 +575,9 @@ bool GameServer::Start( const ServerOptions& options )
 		}
 		Log( "mods: %s (%zu fields, %zu events, %zu actions)", names.c_str(), m_schema.fields.size(), m_schema.events.size(),
 			 m_schema.actions.size() );
-		for ( const ModItem& item : m_schema.items )
+		for ( const ModPackage& item : m_schema.packages )
 		{
-			Log( "clients need workshop item %s %.12s", item.mod.c_str(), item.sha256.c_str() );
+			Log( "clients need package %s %.12s", item.mod.c_str(), item.sha256.c_str() );
 		}
 		InputFrame none;
 		none.tick = m_sim->Tick();
@@ -862,7 +862,7 @@ void GameServer::HandleEvent( const NetEvent& ev, double now )
 				{
 					info.players += other.used ? 1 : 0;
 				}
-				info.items = m_schema.items;
+				info.packages = m_schema.packages;
 				info.model = m_options.netModel;
 				Encode( info, m_buffer );
 				m_transport.Send( ev.peer, ChannelReliable, m_buffer, true );
@@ -1709,10 +1709,10 @@ void GameServer::SendPrivates( const Client& c )
 	Deliver( c, m_buffer, true, &CrowdBench::other );
 }
 
-bool GameServer::ReplaceItem( const ModItem& item )
+bool GameServer::ReplaceItem( const ModPackage& item )
 {
 	bool known = false;
-	for ( ModItem& mine : m_schema.items )
+	for ( ModPackage& mine : m_schema.packages )
 	{
 		if ( mine.mod == item.mod )
 		{
@@ -1726,8 +1726,8 @@ bool GameServer::ReplaceItem( const ModItem& item )
 	}
 	// (Whoever joins from now on gets it in the welcome's schema.)
 	EncodeSchema( m_schema, m_schemaBytes );
-	MsgItems msg;
-	msg.items = m_schema.items;
+	MsgPackages msg;
+	msg.packages = m_schema.packages;
 	Encode( msg, m_itemsBuffer );
 	for ( const Client& c : m_clients )
 	{

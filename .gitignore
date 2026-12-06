@@ -47,7 +47,7 @@ Universal Animation Library*/
 /paid/
 # The rifle (a gun of the gun mod's look, made with licensed animations): its scene, pack, effects
 # and sounds are local only. The gun mod is in the repository with the pistol; a checkout without
-# these has no rifle. The gun mod's published item names what is in it, so it is local too.
+# these has no rifle. The gun mod's published package names what is in it, so it is local too.
 server_mods/gun/client/prefabs/rifle.tscn
 server_mods/gun/client/animation_packs/rifle_hold.tscn
 server_mods/gun/client/animation_packs/source/*ifle*
@@ -60,7 +60,7 @@ server_mods/gun/client/prefabs/rifle.cbsheet*
 server_mods/gun/client/prefabs/rifle.cbtest
 server_mods/gun/client/motions/gun.rifle.cfg
 tests/golden/motions/gun/gun.rifle.txt
-server_mods/gun/client_item.cfg
+server_mods/gun/package.cfg
 # The character built from the paid Source pack (its glb, scene, baked clips): local only.
 godot/characters/ual_mannequin/
 

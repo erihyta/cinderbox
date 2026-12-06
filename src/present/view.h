@@ -70,7 +70,7 @@ struct ViewFrame
 	std::vector<std::string> templateNames;
 	std::vector<std::string> templateVisuals;
 	// What the server's mods declared: names of fields, events, actions, items; the character and
-	// its state machine; the workshop items a viewer needs. The generation changes with it.
+	// its state machine; the packages a viewer needs. The generation changes with it.
 	ModSchema schema;
 	uint64_t schemaGeneration = 0;
 	// The local player's private fields (BoardScope::Private), by slot: what only it was sent. All 0

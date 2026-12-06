@@ -2,13 +2,13 @@
 
 These are **client** mods (restyles): cosmetic mods for the Godot client that players install
 themselves. The game's rules are server mods, compiled into `cb_server`, and each server mod's own
-look is a workshop item (`server_mods/<mod>/client/`, see [Workshop items](../docs/server-mods.md#workshop-items)).
+look is a package (`server_mods/<mod>/client/`, see [Packages](../docs/server-mods.md#packages)).
 A client mod is used after both, so it can restyle the base game and any item, but never change what
 the rules do.
 
 Each folder here is a small Godot project, cooked into a client mod with
-`tools\cook_mod.ps1 -Project mods_src\<name>`. The result is `mods\<name>.cbitem`: a cooked item
-(step 6b, M305.1), like a workshop item. The game reads it with its own item reader and builds what
+`tools\cook_mod.ps1 -Project mods_src\<name>`. The result is `mods\<name>.cbpackage`: a package
+(step 6b, M305.1), like a server mod's look. The game reads it with its own package reader and builds what
 it holds with its own code; no Godot loader or parser sees it. (Until M305.1 a client mod was a
 Godot pack, `.zip`: the game no longer loads one, and says so.)
 
@@ -34,7 +34,7 @@ script, or a node or property outside the lists, stops the cook.
 
 | Path | Used for | Notes |
 |---|---|---|
-| `characters/<name>/character.tscn` | each body of a server's character (the mannequin, a character item) | The character's own scene, with its baked files beside it ([characters.md](../docs/characters.md)). A mod that replaces it changes what its player sees, not the server's hit tests. `ragdoll.tscn` beside it, if there is one, is its ragdoll. |
+| `characters/<name>/character.tscn` | each body of a server's character (the mannequin, a character package) | The character's own scene, with its baked files beside it ([characters.md](../docs/characters.md)). A mod that replaces it changes what its player sees, not the server's hit tests. `ragdoll.tscn` beside it, if there is one, is its ragdoll. |
 | `prefabs/player.tscn` | a player on a server with no character (the built-in rig, `--character none`) | The root sits at the feet and faces +Z. It contains a `CinderboxSkeleton`, which poses it from the simulation (bone boxes, or a `Skeleton3D` with humanoid-profile bone names, with `use_slot_color` for the player's colour). |
 | `prefabs/prop_box.tscn` | box props | Unit cube (1×1×1). The node is scaled to the prop's size. |
 | `prefabs/prop_sphere.tscn` | sphere props | Unit-diameter sphere, scaled like the box. |
@@ -42,7 +42,7 @@ script, or a node or property outside the lists, stops the cook.
 | `prefabs/<visual>.tscn` | entities from a map template | A template names the prefab it draws as. Unit-sized like the others: the client scales it to the shape the template authored. |
 | `prefabs/ragdoll.tscn` | the built-in rig's ragdolls (optional) | Posed like a player; without it the player prefab is used. It needs a `CinderboxSkeleton` to be posed. |
 | `vfx/reactions*.tscn` | what plays on which event | A scene with a rules sheet (`CbRules`): scenes, sounds, camera shake and screen flashes, on the game's events and the server mods' (see [Looks](../docs/looks.md)). Every scene matching this name is used, so ship `vfx/reactions_<yourmod>.tscn` and your effects are added to the game's instead of replacing them. |
-| `vfx/reactions_gun.tscn`, `ui/hud_gun.tscn`, `ui/pistol_hud.tscn`, `prefabs/pistol.tscn`, `vfx/muzzle_flash.tscn`, `vfx/tracer.tscn`, `vfx/bullet_spark.tscn`, `vfx/hit_puff.tscn` | the pistol's look | These come with the pistol's workshop item; a client mod can override any of them at the same path, because player mods are used after items. The tracer is one metre long along -Z; a beam reaction stretches it. |
+| `vfx/reactions_gun.tscn`, `ui/hud_gun.tscn`, `ui/pistol_hud.tscn`, `prefabs/pistol.tscn`, `vfx/muzzle_flash.tscn`, `vfx/tracer.tscn`, `vfx/bullet_spark.tscn`, `vfx/hit_puff.tscn` | the pistol's look | These come with the pistol's package; a client mod can override any of them at the same path, because player mods are used after items. The tracer is one metre long along -Z; a beam reaction stretches it. |
 | `assets/...` | sounds and other shared files | A reaction can name any stream your mod ships, for example `res://assets/sfx/<yours>.wav`. |
 | `vfx/prop_spawn.tscn`, `vfx/prop_destroy.tscn` | prop spawned / removed | One-shot effects the game's own reactions play. Every `GPUParticles3D` in the scene is restarted; the node is freed after its lifetime. |
 | `vfx/jump.tscn`, `vfx/land.tscn` | a player jumps / lands | Placed at the player's feet. |
@@ -69,7 +69,7 @@ Rules sheets, HUD nodes (and any other Cinderbox type) need the game's viewer ex
 while the mod project is open and while it is cooked. `tools\cook_mod.ps1` copies
 `cinderbox.gdextension` and the viewer library (`godot\bin\libcinderbox.*`, never the peer) into
 the mod project for you (the build does too, into every project here); to edit in the editor, open
-the project after that. They are developer files: nothing of them is in the cooked item.
+the project after that. They are developer files: nothing of them is in the package.
 
 ## example_neon
 

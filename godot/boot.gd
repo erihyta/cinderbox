@@ -1,22 +1,22 @@
 extends Node
 ## Uses the player's own mods, then starts the game.
 ##
-## Two kinds of content reach the game, both cooked items (.cbitem, step 6b: read by our own item
+## Two kinds of content reach the game, both packages (.cbpackage, step 6b: read by our own package
 ## reader, built and drawn by our code; nothing of them goes through a Godot loader or parser):
-##   - workshop items: the look of a server mod (the pistol's HUD, effects, sounds). A server
-##     announces which items it needs; game.gd finds them in the workshop and uses them on join.
+##   - a server's packages: the look of a server mod (the pistol's HUD, effects, sounds). A server
+##     announces which packages it needs; game.gd finds them in the workshop and uses them on join.
 ##     Servers never send them (workshop.gd).
 ##   - the player's own mods (restyles): cooked by tools\cook_mod.ps1 from a project of their own
-##     (mods_src/), installed by hand, used here at startup and again after a server's items, so
-##     their looks, HUDs and sounds take the place of what the game and the items ship (M305.1).
+##     (mods_src/), installed by hand, used here at startup and again after a server's packages, so
+##     their looks, HUDs and sounds take the place of what the game and the packages ship (M305.1).
 ## Neither can change gameplay: the simulation lives in C++, and the rules in the server's mods.
 ##
 ## Player mods are searched in (later ones take the place of earlier ones, alphabetically within a
 ## folder): <game folder>/mods, user://mods, and every --mods=<dir> on the command line. A Godot pack
 ## (.zip, what a player mod was until M305.1) is not used: its warning says to cook it again.
 
-## The player's mods that were read, in order. game.gd uses them again after a server's workshop
-## items so they keep the last word.
+## The player's mods that were read, in order. game.gd uses them again after a server's
+## packages so they keep the last word.
 static var player_mods: PackedStringArray = []
 
 
@@ -40,7 +40,7 @@ func _use_mods_in(dir: String) -> void:
 		if file.get_extension().to_lower() == "zip":
 			push_warning("Mod %s is a Godot pack, which the game no longer loads (M305.1): cook it again with tools\\cook_mod.ps1" % file)
 			continue
-		if file.get_extension().to_lower() != "cbitem":
+		if file.get_extension().to_lower() != "cbpackage":
 			continue
 		var problem := use_mod(path)
 		if problem != "":
@@ -50,10 +50,10 @@ func _use_mods_in(dir: String) -> void:
 		player_mods.append(path)
 
 
-## Reads a player's mod with the item reader and lays what it holds over what the game has: its
+## Reads a player's mod with the package reader and lays what it holds over what the game has: its
 ## looks, HUDs, sounds, sheets and files take the place of those of the same paths. "" or why not.
 static func use_mod(path: String) -> String:
-	var item := CbItemFile.new()
+	var item := CbPackageFile.new()
 	var why := item.open(path)
 	if why != "":
 		return why

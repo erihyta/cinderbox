@@ -1,4 +1,4 @@
-; The combat mod's look: a workshop item players subscribe to. It contains no code; everything here
+; The combat mod's look: a package players subscribe to. It contains no code; everything here
 ; is keyed on names the combat server mod declares ("combat.*").
 ; Publish it with: tools\publish_mod.ps1 -Mod combat
 

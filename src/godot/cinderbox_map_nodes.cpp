@@ -1452,7 +1452,7 @@ void CbCharacterBody::_bind_methods()
 {
 	ClassDB::bind_method( D_METHOD( "set_character", "name" ), &CbCharacterBody::set_character );
 	ClassDB::bind_method( D_METHOD( "get_character" ), &CbCharacterBody::get_character );
-	ADD_PROPERTY( PropertyInfo( Variant::STRING, "character", PROPERTY_HINT_PLACEHOLDER_TEXT, "a character item's name: critter" ), "set_character",
+	ADD_PROPERTY( PropertyInfo( Variant::STRING, "character", PROPERTY_HINT_PLACEHOLDER_TEXT, "a character package's name: critter" ), "set_character",
 				  "get_character" );
 }
 

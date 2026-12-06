@@ -77,7 +77,7 @@ Files that already exist are kept. Delete the starters a mod does not need.
 | `anim/<pack>/graph.cfg` | saving a pack, publishing | the pack's state machines as text: clips, layers, states, transitions, conditions. What the simulation runs | no: edit the tree |
 | `anim/<pack>/anim.cfg` | the same | which `.ozz` file is which clip, and the skeleton they were made on | no |
 | `anim/<pack>/*.ozz` | the same | the skeleton and the clips, in the format the game plays | no |
-| `..\client_item.cfg` (beside `client\`) | publishing | the published mod's SHA-256: the exact pack the server tells players they need | no |
+| `..\package.cfg` (beside `client\`) | publishing | the published mod's SHA-256: the exact package the server tells players they need | no |
 
 - **Baked files are outputs.** They are overwritten on every save and publish; a change made in
   them is lost.

@@ -96,7 +96,7 @@ func _script() -> GDScript:
 
 func _initialize() -> void:
 	var scene := _hud()
-	var cooked: Dictionary = CbItemFile.cook_hud(scene)
+	var cooked: Dictionary = CbPackageFile.cook_hud(scene)
 	_check(cooked.has("built") and (cooked["left_out"] as PackedStringArray).is_empty(), "a HUD like the mods' is cooked", str(cooked.get("left_out")))
 	if cooked.has("built"):
 		_check(int(cooked["controls"]) == 9 and int(cooked["styles"]) == 2, "... its 9 controls and 2 resources (the shared one once)",
@@ -123,7 +123,7 @@ func _initialize() -> void:
 	for case in cases:
 		var bad := _hud()
 		(case[1] as Callable).call(bad)
-		var result: Dictionary = CbItemFile.cook_hud(bad)
+		var result: Dictionary = CbPackageFile.cook_hud(bad)
 		var said := " ".join(result.get("left_out", PackedStringArray()))
 		_check(not result.has("built") and said.contains(case[2]), "not cooked: " + case[0], said)
 		if result.has("built"):

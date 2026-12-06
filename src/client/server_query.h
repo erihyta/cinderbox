@@ -1,6 +1,6 @@
 #pragma once
 
-// Asking a server what it is, before joining: its map, how many play, and the workshop items its
+// Asking a server what it is, before joining: its map, how many play, and the packages its
 // mods need (net::MsgInfo). The asker is never a player: it connects, asks, takes the answer and
 // leaves. A menu lists the items, fetches the missing ones from the workshop (never from the
 // server), and only then joins.

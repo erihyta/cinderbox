@@ -17,7 +17,7 @@ the look does not matter.
 ```
 inputs ──> server: simulation + mods ──> authoritative frames (inputs + mod commands) ──> every simulation
            (the hybrid: commands + physics events in the frames, the characters as states)    │
-looks (workshop items, no scripts) <── viewer (Godot) <── ViewFrame <── a source (live, replay, file)
+looks (packages, no scripts) <── viewer (Godot) <── ViewFrame <── a source (live, replay, file)
 ```
 
 | Principle | What it means here |
@@ -27,7 +27,7 @@ looks (workshop items, no scripts) <── viewer (Godot) <── ViewFrame <─
 | Clients present, they do not decide | A client never runs a rule; it draws what mods publish, with looks made of data |
 | Authored in Godot, baked for the simulation | Maps, characters, state machines and item bodies are Godot scenes; a bake turns them into small files the server reads |
 | A viewer and its sources | The Godot viewer draws frames and does not know where they come from |
-| Mods travel like workshop items | Servers name items by SHA-256; the game connection never carries mod files. An item is cooked: read by our own reader, what is inside it by our compilers, never by a Godot loader |
+| Mods travel as packages | Servers name packages by SHA-256; the game connection never carries mod files. A package is read by our own reader, what is inside it by our compilers, never by a Godot loader |
 | Nodes never grow with players | Every visual that comes with an entity is drawn through the RenderingServer; nodes are a fixed set (the HUD's frame, menus, the camera) and fixed pools. Decided 2026-11-17. Drawn so: bodies, players' entities, other players' items, effects. Still nodes: HUD lists' rows, a grapple's rope, the map |
 
 ## Stack
@@ -43,7 +43,7 @@ looks (workshop items, no scripts) <── viewer (Godot) <── ViewFrame <─
 | Pathfinding | Recast & Detour 1.6.0, server only (a navigation mesh built at start; not part of the simulation) |
 | Client | Godot 4.7 through two GDExtensions (godot-cpp 4.5 API): a viewer and a peer |
 | Game rules | C++ server mods compiled into `cb_server` (`server_mods/`); they change the world only through commands |
-| Looks | Godot scenes in resource packs; scripts are refused by two checks (the first tightened in M262: [Workshop items and packs](#workshop-items-and-packs)) |
+| Looks | Godot scenes in resource packs; scripts are refused by two checks (the first tightened in M262: [Packages and packs](#packages-and-packs)) |
 | Build output | `%LOCALAPPDATA%/cinderbox-build/<project folder>/<preset>`: outside OneDrive, one per checkout |
 
 | Library | Holds | Links |
@@ -149,7 +149,7 @@ event once, and a rollback un-counts what did not happen.
 
 Mods publish values by name. A `Blackboard` (an int per declared field, per entity) and a global
 board are hashed state written by `Set` commands. The **schema** (field names and types; event,
-action, layer, stance and item kind names; the characters' state machines; the workshop items
+action, layer, stance and item kind names; the characters' state machines; the packages
 players need) goes out in the welcome and in replay headers. It is not hashed: different mods on
 the same build are fine.
 
@@ -364,15 +364,15 @@ inputs ──> server: mods read the world + this tick's inputs ──> commands
 
 Every mod, its names and options: [docs/server-mods.md](docs/server-mods.md).
 
-## Workshop items and packs
+## Packages and packs
 
-A server mod has two halves: its **rules** (C++ in `cb_server`) and its **look** (a workshop item
-players subscribe to). Characters are items too.
+A server mod has two halves: its **rules** (C++ in `cb_server`) and its **look** (a package
+players subscribe to). Characters are packages too.
 
 ```
-server_mods/gun/client/  ──publish_mod.ps1──>  workshop: gun/<sha256>.cbitem   (a cooked item, M299: players have it)
-                                     └──> client_item.cfg (sha256) ──build──> bin/items/gun.item
-cb_server announces "gun <sha256>" in the schema; a client without that exact item leaves and says what is missing
+server_mods/gun/client/  ──publish_mod.ps1──>  workshop: gun/<sha256>.cbpackage   (a package, M299: players have it)
+                                     └──> package.cfg (sha256) ──build──> bin/packages/gun.package
+cb_server announces "gun <sha256>" in the schema; a client without that exact package leaves and says what is missing
 ```
 
 | Defence | When | What |
@@ -382,8 +382,8 @@ cb_server announces "gun <sha256>" in the schema; a client without that exact it
 | Baked files | at cook time | `cook_mod.ps1` bakes item bodies and characters from the scenes that ship, so an item is never stale |
 
 - **Identity is the content hash**: every player on a server sees the same look; an update is a new
-  item.
-- **Load order**: base game, the server's items, then the player's own mods (which have the last word).
+  package.
+- **Load order**: base game, the server's packages, then the player's own mods (which have the last word).
   Every pack is loaded with `replace_files`: an item may replace the base game's files in the moddable
   folders, and another item's.
 - **The validator decides before anything loads**: the scene guard comes after the load
@@ -395,7 +395,7 @@ cb_server announces "gun <sha256>" in the schema; a client without that exact it
   resources (Godot follows an id before a path), and ties each converted file to the redirect of the
   file it is a copy of (named by the MD5 of that file's path), so a pack replaces only what it may
   replace anyway. What no byte check can promise is that Godot's parsers are safe against a
-  malformed binary file: cooked items, which no Godot loader reads, end that
+  malformed binary file: packages, which no Godot loader reads, end that
   ([ROADMAP.md](ROADMAP.md#6b-cooked-items)).
 - **What the guard does hold**: a scene with no script still cannot act (no `HTTPRequest`, `Timer`
   or wired signal is instantiated): every scene the game shows is instantiated through it
@@ -474,8 +474,8 @@ AnimationTree (Godot) ──bake──> graph.cfg + clips (.ozz) ──> the sch
 
 ## Looks
 
-Everything a player sees and hears beyond bodies is data in workshop items: no scripts (what the
-checks hold and do not: [Workshop items and packs](#workshop-items-and-packs)).
+Everything a player sees and hears beyond bodies is data in packages: no scripts (what the
+checks hold and do not: [Packages and packs](#packages-and-packs)).
 
 | Node | Does |
 |---|---|
@@ -602,8 +602,8 @@ knows where items are.
 | `src/anim/` | ozz: the placeholder rig and baked characters (`anim_set.*`), the pose (`pose.*`), joint names (`profile.*`), hitboxes, retargeting, joint math |
 | `src/net/` | the protocol, the ENet transport, the hybrid's state codec (`state_codec.*`), the network simulator, replay files |
 | `src/server/` | `GameServer`, the mod API, hit tests, the navigation mesh, character and look items, the worker pool, the crowd bench, `cb_server`'s `main.cpp` |
-| `server_mods/` | the gameplay mods compiled into `cb_server`; `<mod>/client/` is a mod's look as a Godot project, `<mod>/client_item.cfg` its published item's SHA-256 |
-| `characters/` | character items: `<name>/client` the item's Godot project, `<name>/client_item.cfg` its hash |
+| `server_mods/` | the gameplay mods compiled into `cb_server`; `<mod>/client/` is a mod's look as a Godot project, `<mod>/package.cfg` its published package's SHA-256 |
+| `characters/` | character packages: `<name>/client` the package's Godot project, `<name>/package.cfg` its hash |
 | `src/client/` | `GameClient` (no rendering; also a "lite" mode), the live and replay sources, replay playback, asking a server before joining, the level's static shapes for the camera |
 | `src/present/` | engine-independent presentation: the viewer protocol (`view.h`), the frame codec, view files, `PresentationFrame` and capture, the mirror, fields, the led and caught-up animations, event news, camera collision, pose tools, `scripts/` (spawn effects, player poses, ragdolls) |
 | `src/godot/` | the viewer extension (`cinderbox`): `CinderboxClient` (`cinderbox_client*.cpp`, five parts), the look (`look.*`), authoring nodes (map, entity, character, item, motion, HUD, text), the editor's skeleton, the track player, the autobake, the sheet editor; `cue/` the reaction addon (director, reactions, predictions, paths, the scene guard, names, rules sheets, Cue Preview); `peer/` the peer extension (`cinderbox_peer`) |
@@ -629,7 +629,7 @@ knows where items are.
 | Aiming | no marker when the shot is blocked by something the camera sees past (cover in third person); the first-person camera does not lower when crouching (crouching is an animation); the bat's strike is rays along the look from the chest, not the bat's path; bots always use the camera behind |
 | First-person body | the world is the third-person one; first person only shows copies: the body casts its shadow without being drawn, legs and arms copies are made for the eye (three poses of one skeleton), and the arms and held item are drawn by a second camera (the sun's shadow map drawn once more). Legs slide back when looking down; the view's pose is the standing upper body; most items need a `view_offset` and `view_rotation`; fingers are the clip's; a held item's shadow is of its meshes at rest; what is stowed on the body is not drawn |
 | Items | two kinds sharing a holster socket overlap |
-| Packs and servers | the pack validator reads bytes and Godot's binary format's start, not every resource Godot would build ([Workshop items and packs](#workshop-items-and-packs)); neither the checks nor the client make Godot's, ozz's or the network decoders safe against malformed files or a malicious server ([ROADMAP.md](ROADMAP.md#before-launch)) |
+| Packs and servers | the pack validator reads bytes and Godot's binary format's start, not every resource Godot would build ([Packages and packs](#packages-and-packs)); neither the checks nor the client make Godot's, ozz's or the network decoders safe against malformed files or a malicious server ([ROADMAP.md](ROADMAP.md#before-launch)) |
 | Menu | no server browser |
 | Large files | `simulation.cpp` about 7,000 lines; `cinderbox_client.cpp` in five parts, the largest 2,150; `tests/test_main.cpp` about 13,800 ([ROADMAP.md](ROADMAP.md#housekeeping)) |
 

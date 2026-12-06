@@ -78,7 +78,7 @@ func _initialize() -> void:
 	rules.sheet = "res://addons/cinderbox_maps/check_drawn_reactions.cbsheet"
 	root.add_child(rules)
 
-	_drawn = CbItemFile.drawn_item(root)
+	_drawn = CbPackageFile.drawn_item(root)
 	_root = root
 	_director = CbDirector.new()
 	get_root().add_child(_director)
@@ -96,7 +96,7 @@ func _initialize() -> void:
 
 
 func _glow() -> float:
-	var materials: Array = CbItemFile.probe_part(_drawn, "Model/Barrel").get("materials", [])
+	var materials: Array = CbPackageFile.probe_part(_drawn, "Model/Barrel").get("materials", [])
 	return float((materials[0] as Material).get("emission_energy_multiplier")) if not materials.is_empty() and materials[0] else -1.0
 
 
@@ -124,7 +124,7 @@ func _process(delta: float) -> bool:
 			_check(is_equal_approx(_glow(), 1.0), "... and stops when it is not")
 			_director.cue("thing.swing", _owner, null, {})
 		6:
-			_check(bool(CbItemFile.probe_part(_drawn, "Model/Flames").get("emitting", false)), "a swing plays its animation: the flames are on")
+			_check(bool(CbPackageFile.probe_part(_drawn, "Model/Flames").get("emitting", false)), "a swing plays its animation: the flames are on")
 			_director.cue("thing.flash", _owner, null, {})
 		7:
 			var effects: Array = _director.get_effects()
@@ -134,9 +134,9 @@ func _process(delta: float) -> bool:
 				_check((flash.transform as Transform3D).origin.is_equal_approx(_drawn.global_transform * Vector3(0, 0, -0.5)), "... where its muzzle is")
 			_director.cue("thing.hide", _owner, null, {})
 		8:
-			_check(not bool(CbItemFile.probe_part(_drawn, "Model").get("visible", true)), "a hide hides its model")
+			_check(not bool(CbPackageFile.probe_part(_drawn, "Model").get("visible", true)), "a hide hides its model")
 		_ when _since > 0.8 and _stand_in == null and _stand_ins_made.is_empty():
-			_check(not bool(CbItemFile.probe_part(_drawn, "Model/Flames").get("emitting", true)), "the animation ran on: the flames are off again")
+			_check(not bool(CbPackageFile.probe_part(_drawn, "Model/Flames").get("emitting", true)), "the animation ran on: the flames are off again")
 			_check(_director.get_voice_count() > 0, "the flash's sound plays on a voice of the director's")
 			_stand_ins()
 		_ when _stand_in != null:
@@ -164,7 +164,7 @@ func _stand_ins() -> void:
 		holders.append(holder)
 	_holder = holders[0]
 	for i in 3:
-		var one: Node3D = CbItemFile.stand_in(_root, _director)
+		var one: Node3D = CbPackageFile.stand_in(_root, _director)
 		_check(one != null and not one.is_inside_tree(), "a stand-in: drawn, and no node of the tree")
 		if one == null:
 			quit(1)
@@ -179,12 +179,12 @@ func _stand_ins() -> void:
 
 
 func _glows(one: Node3D) -> bool:
-	var materials: Array = CbItemFile.probe_part(one, "Model/Barrel").get("materials", [])
+	var materials: Array = CbPackageFile.probe_part(one, "Model/Barrel").get("materials", [])
 	return not materials.is_empty() and is_equal_approx(float(materials[0].get("emission_energy_multiplier")), 4.0)
 
 
 func _shown(one: Node3D) -> bool:
-	return bool(CbItemFile.probe_part(one, "Model").get("visible", false))
+	return bool(CbPackageFile.probe_part(one, "Model").get("visible", false))
 
 
 func _stand_in_steps() -> void:
@@ -197,10 +197,10 @@ func _stand_in_steps() -> void:
 		102:
 			_check(_glows(a) and not _glows(b) and not _glows(c), "the one whose state says hot glows, the others not")
 			_director.cue("thing.swing", _holder, null, {})
-			CbItemFile.advance(a, 0.05)
+			CbPackageFile.advance(a, 0.05)
 		103:
-			_check(bool(CbItemFile.probe_part(a, "Model/Flames").get("emitting", false)), "a swing at its holder plays its animation")
-			_check(not bool(CbItemFile.probe_part(b, "Model/Flames").get("emitting", true)), "... and not the others'")
+			_check(bool(CbPackageFile.probe_part(a, "Model/Flames").get("emitting", false)), "a swing at its holder plays its animation")
+			_check(not bool(CbPackageFile.probe_part(b, "Model/Flames").get("emitting", true)), "... and not the others'")
 			_made_before = _director.get_child_count()
 			_director.cue("thing.flash", _holder, null, {})
 		104:

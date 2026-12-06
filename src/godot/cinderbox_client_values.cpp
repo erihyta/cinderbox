@@ -819,7 +819,7 @@ String CinderboxClient::FormatWith( int64_t net_id, const String& format, const 
 Array CinderboxClient::get_required_items() const
 {
 	Array out;
-	for ( const ModItem& item : m_frame.schema.items )
+	for ( const ModPackage& item : m_frame.schema.packages )
 	{
 		Dictionary d;
 		d["mod"] = String( item.mod.c_str() );

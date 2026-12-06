@@ -9,7 +9,7 @@ extends Node3D
 ## Everything visual it uses is loaded by path, so mods can replace it:
 ##   res://ui/hud.tscn          HUD layout. Optional unique nodes: %Stats, %Banner, %Help.
 ##   res://ui/menu.tscn         the menus (join, in-game, settings), driven by menu.gd.
-##   res://ui/hud_*.tscn        HUDs that come with workshop items, laid over the game's.
+##   res://ui/hud_*.tscn        HUDs that come with packages, laid over the game's.
 ##   res://vfx/reactions*.tscn  world reactions (CbReaction nodes: scenes, sounds and screen effects
 ##                              on events), run by the client. Items are res://items/*.cfg, baked from CbItem scenes.
 ##   res://prefabs/*.tscn       entity visuals (loaded by CinderboxClient).
@@ -20,11 +20,11 @@ extends Node3D
 ##
 ## Joining: the game starts in the menu (an address, the servers joined last), unless --host or
 ## --port says where to go. A server picked in the menu is asked first (CinderboxPeer.query_server):
-## the menu lists the workshop items it needs and where each stands here (subscribed, in the cache,
+## the menu lists the packages it needs and where each stands here (subscribed, in the cache,
 ## to download from the workshop store, not available), and Connect fetches the missing ones into
 ## the cache (workshop.gd), then joins. Joining without the menu fetches them too. An attempt that fails comes back to the menu and says why: the address
-## does not exist, nobody answered, the server refused, or its workshop items are missing. The
-## server announces the workshop items its mods need. They must all be in the local workshop
+## does not exist, nobody answered, the server refused, or its packages are missing. The
+## server announces the packages its mods need. They must all be in the local workshop
 ## (workshop.gd), exactly as announced. Loaded items come before the player's own mods, which are
 ## loaded again after them.
 ##
@@ -33,7 +33,7 @@ extends Node3D
 ##
 ## Watching: --replay=FILE plays a recording (cb_server --record) instead of joining, and
 ## --view=FILE a view file (cb_server --record-view: the frames as they were, no simulation). The
-## client draws either like a server: the file names the same workshop items, and the player it
+## client draws either like a server: the file names the same packages, and the player it
 ## follows is the local one, with its HUD. Nothing is sent anywhere; the keys steer the playback.
 ##
 ## Extensions: this script's `client` (CinderboxClient, the viewer) draws frames and holds no
@@ -73,7 +73,7 @@ const JOIN_TIMEOUT := 10.0
 ## These outlive the scene, which is reloaded when a server is left.
 static var _started := false # the command line's --host has been used
 static var _menu_message := "" # why the last server was left, for the menu
-static var _loaded_items := {} # sha256 -> the mod it is of: workshop items loaded into this process
+static var _loaded_items := {} # sha256 -> the mod it is of: packages loaded into this process
 
 @onready var client: CinderboxClient = $Client
 ## The peer extension's CinderboxPeer, or null when this copy of the game does not have it.
@@ -153,7 +153,7 @@ func _ready() -> void:
 	# Everything a mod can replace goes through the guard (CbDirector.instantiate): a scene with
 	# anything but listed node classes and data is refused, and null comes back.
 	# (A player's restyle of it is cooked, M305.1: built by our code; else the game's own scene.)
-	hud = CbItemFile.build_scene("res://ui/hud.tscn")
+	hud = CbPackageFile.build_scene("res://ui/hud.tscn")
 	if hud == null:
 		hud = CbDirector.instantiate(load("res://ui/hud.tscn") as PackedScene)
 	if hud:
@@ -298,7 +298,7 @@ func _watch_inspection() -> void:
 			_inspecting = {}
 			menu.show_main(String(answer.get("error", "The server did not answer.")))
 			return
-		_inspecting["items"] = answer.get("items", [])
+		_inspecting["packages"] = answer.get("packages", [])
 		menu.fill_server(answer)
 		return
 	if _fetch != null:
@@ -321,7 +321,7 @@ func _connect_inspected() -> void:
 	if _inspecting.is_empty() or not _inspecting["answered"] or _fetch != null:
 		return
 	var wanted := []
-	for item in _inspecting.get("items", []):
+	for item in _inspecting.get("packages", []):
 		if Workshop.status(item["mod"], item["sha256"]) == "in_store":
 			wanted.append(item)
 	_fetch = WorkshopFetch.new(wanted)
@@ -492,7 +492,7 @@ func _on_schema_changed() -> void:
 		keys.bind_actions()
 
 
-## Loads the workshop items the server announced. False (and leaves) if any is missing or refused.
+## Loads the packages the server announced. False (and leaves) if any is missing or refused.
 func _load_items() -> bool:
 	var missing: Array[String] = []
 	var paths: Array[String] = []
@@ -501,14 +501,14 @@ func _load_items() -> bool:
 		if path == "" and Workshop.status(item["mod"], item["sha256"]) == "in_store":
 			# (A join without the menu: fetched now, into the cache.)
 			var problem: String = Workshop.fetch_now(item["mod"], item["sha256"])
-			print("workshop item fetched from the store: %s %s" % [item["mod"], problem if problem != "" else "ok"])
+			print("package fetched from the store: %s %s" % [item["mod"], problem if problem != "" else "ok"])
 			path = Workshop.find_item(item["mod"], item["sha256"])
 		if path == "":
 			missing.append("%s (%s)" % [item["mod"], String(item["sha256"]).substr(0, 12)])
 		else:
 			paths.append(path)
 	if not missing.is_empty():
-		_refuse("This server needs workshop items you do not have, and your workshop store has not got them:\n%s" % ", ".join(missing))
+		_refuse("This server needs packages you do not have, and your workshop store has not got them:\n%s" % ", ".join(missing))
 		return false
 	# Packs cannot be unloaded: an item from an earlier server that this one does not use would
 	# keep its HUD and reactions. A fresh process joins instead.
@@ -532,11 +532,11 @@ func _load_items() -> bool:
 		var mod := path.get_base_dir().get_file()
 		if _loaded_items.has(sha):
 			continue
-		# A cooked item: read by the item reader and used from what it holds (M305: nothing of it
+		# A package: read by the package reader and used from what it holds (M305: nothing of it
 		# goes through a Godot loader; it carries no pack).
 		var problem := Workshop.use(mod, path)
 		if problem != "":
-			_refuse("Workshop item %s was refused: %s" % [mod, problem])
+			_refuse("Package %s was refused: %s" % [mod, problem])
 			return false
 		# The same mod's item from before: this one took its looks' places (drawn again below).
 		for old in _loaded_items.keys():
@@ -545,10 +545,10 @@ func _load_items() -> bool:
 				replaced = true
 		_loaded_items[sha] = mod
 		added = true
-		print("workshop item loaded: %s/%s" % [mod, path.get_file()])
+		print("package loaded: %s/%s" % [mod, path.get_file()])
 	if added:
 		# The player's own mods come last, so their looks take the place of what an item ships
-		# (M305.1: cooked items too, laid over the server's).
+		# (M305.1: packages too, laid over the server's).
 		for mod in Boot.player_mods:
 			Boot.use_mod(mod)
 	# Also when the items were loaded by an earlier visit: this scene has not shown them yet.

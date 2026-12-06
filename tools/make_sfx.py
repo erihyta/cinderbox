@@ -204,13 +204,13 @@ def chime(notes, note_seconds=0.14):
     return out
 
 
-# The deathmatch mod's sounds belong to its workshop item.
+# The deathmatch mod's sounds belong to its package.
 deathmatch_dir = "server_mods/deathmatch/client/assets/sfx"
 os.makedirs(deathmatch_dir, exist_ok=True)
 write_wav(os.path.join(deathmatch_dir, "round_end.wav"), chime([523.0, 659.0, 784.0, 1047.0], 0.16))
 write_wav(os.path.join(deathmatch_dir, "round_start.wav"), chime([392.0, 392.0, 784.0], 0.12))
 
-# The pistol's sounds belong to its workshop item, not the base game.
+# The pistol's sounds belong to its package, not the base game.
 pistol_dir = "server_mods/pistol/client/assets/sfx"
 os.makedirs(pistol_dir, exist_ok=True)
 write_wav(os.path.join(pistol_dir, "gunshot.wav"), gunshot())
@@ -220,7 +220,7 @@ write_wav(os.path.join(pistol_dir, "hit_marker.wav"), hit_marker())
 write_wav(os.path.join(pistol_dir, "body_hit.wav"), body_hit())
 write_wav(os.path.join(pistol_dir, "ricochet.wav"), ricochet())
 
-# The melee mod's sounds belong to its workshop item.
+# The melee mod's sounds belong to its package.
 melee_dir = "server_mods/melee/client/assets/sfx"
 os.makedirs(melee_dir, exist_ok=True)
 write_wav(os.path.join(melee_dir, "swing.wav"), whoosh(int(RATE * 0.28)))

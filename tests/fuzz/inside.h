@@ -1,7 +1,7 @@
 #pragma once
 
-// What is inside an item, fed broken: the code that reads an item's sheets, simulation files and ozz
-// archives once the item reader has taken its container apart (docs/testing.md, Fuzzing). One entry,
+// What is inside a package, fed broken: the code that reads a package's sheets, simulation files and ozz
+// archives once the package reader has taken its container apart (docs/testing.md, Fuzzing). One entry,
 // run by libFuzzer (cb_inside_fuzz, CI's fuzz job) and by the tests' own short run (cb_tests
 // inside_mutations, on every machine).
 //

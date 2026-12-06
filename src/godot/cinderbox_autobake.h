@@ -7,7 +7,7 @@
 // it: when the saved scene's root is a CbCharacter (or a CbAnimPack), its bake runs. A bake that
 // changes nothing writes nothing. The Bake button stays for what a scene save does not see (an
 // animation saved to its own file), and packing an item bakes its characters again
-// (tools/pack_mod.ps1), so a published item is never stale.
+// (tools/pack_mod.ps1), so a published package is never stale.
 //
 // A scene whose root is a CbMotionSet is baked the same way (cinderbox_motion.h), and the plugin
 // gives it its inspector help.

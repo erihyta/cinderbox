@@ -1,5 +1,5 @@
 extends RefCounted
-## Fetching workshop items from the store into the cache, a piece at a time (step() each frame), so
+## Fetching packages from the store into the cache, a piece at a time (step() each frame), so
 ## a menu can show how far it is (workshop.gd).
 
 const Workshop := preload("res://workshop.gd")
@@ -62,10 +62,10 @@ func step(budget := PIECE) -> bool:
 			_from = null
 			_to.close()
 			_to = null
-			# What arrived has to be the item the server named.
+			# What arrived has to be the package the server named.
 			if FileAccess.get_sha256(_to_path + ".part") != sha:
 				DirAccess.remove_absolute(_to_path + ".part")
-				error = "%s from the store is not the item the server named." % mod
+				error = "%s from the store is not the package the server named." % mod
 				return true
 			DirAccess.remove_absolute(_to_path)
 			DirAccess.rename_absolute(_to_path + ".part", _to_path)

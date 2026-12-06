@@ -88,7 +88,7 @@ const std::set<std::string>& SheetWords();
 // file (common brawl), each found among the host's sheets by its kind line. Their lines are
 // kFromUsed + N and kFromCommon + N, said at this sheet's kind line.
 
-// How a sheet reads another, by its res:// path: each host's (the editor's files, a workshop item's,
+// How a sheet reads another, by its res:// path: each host's (the editor's files, a package's,
 // the command line's folder).
 using SheetLoader = std::function<bool( const std::string& path, std::string& text )>;
 void SetSheetLoader( SheetLoader loader );

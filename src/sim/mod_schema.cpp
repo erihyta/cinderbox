@@ -13,7 +13,7 @@ namespace cb
 namespace
 {
 
-constexpr uint32_t kSchemaMagic = 0x4942434Du; // 'MCBI': 18 a list of characters, each its state machine and capsule; 17 an item its slot's key uses; 16 an item kind's own key, no slot keys; 15 intents a mod declares; 14 stacks; 13 an item thrown fast (a bullet); 12 an item's time is up; 11 an item's hand; 10 an item's own fields' defaults; 2 workshop items, 3 the character, 4 layers and stances, 5 the
+constexpr uint32_t kSchemaMagic = 0x4942434Du; // 'MCBI': 18 a list of characters, each its state machine and capsule; 17 an item its slot's key uses; 16 an item kind's own key, no slot keys; 15 intents a mod declares; 14 stacks; 13 an item thrown fast (a bullet); 12 an item's time is up; 11 an item's hand; 10 an item's own fields' defaults; 2 packages, 3 the character, 4 layers and stances, 5 the
 												// character's state machine, 6 item kinds and sockets, 7 animation packs,
 												// 8 item shapes, 9 slots' keys
 
@@ -307,11 +307,11 @@ void EncodeSchema( const ModSchema& schema, std::vector<uint8_t>& out )
 		PutU8( out, a.bit );
 		PutString( out, a.key );
 	}
-	PutU8( out, uint8_t( std::min<size_t>( schema.items.size(), 255 ) ) );
-	for ( size_t i = 0; i < schema.items.size() && i < 255; ++i )
+	PutU8( out, uint8_t( std::min<size_t>( schema.packages.size(), 255 ) ) );
+	for ( size_t i = 0; i < schema.packages.size() && i < 255; ++i )
 	{
-		PutString( out, schema.items[i].mod );
-		PutString( out, schema.items[i].sha256 );
+		PutString( out, schema.packages[i].mod );
+		PutString( out, schema.packages[i].sha256 );
 	}
 	// The characters: [0] the server's own, then those mods declare.
 	PutU8( out, uint8_t( std::min<size_t>( schema.characters.size(), kMaxCharacters ) ) );
@@ -541,14 +541,14 @@ bool DecodeSchema( const uint8_t* data, size_t size, ModSchema& out )
 	uint8_t items = r.U8();
 	for ( uint8_t i = 0; i < items && r.ok; ++i )
 	{
-		ModItem item;
+		ModPackage item;
 		item.mod = r.String();
 		item.sha256 = r.String();
 		if ( IsSha256( item.sha256 ) == false || item.mod.empty() )
 		{
 			return false;
 		}
-		out.items.push_back( std::move( item ) );
+		out.packages.push_back( std::move( item ) );
 	}
 	// The characters (a workshop character is also one of the items; one that ships with the game is
 	// not): at least the server's own, each a capsule a body can be.

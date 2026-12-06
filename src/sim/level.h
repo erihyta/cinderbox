@@ -48,7 +48,7 @@ struct LevelHeightField
 };
 
 // A character's body the map places, nobody driving it (CbCharacterBody): the server spawns it when
-// the game starts, of that character (a character item's name: the server loads it and announces it).
+// the game starts, of that character (a character package's name: the server loads it and announces it).
 struct LevelBody
 {
 	std::string character;

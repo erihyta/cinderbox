@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M319: packages: a cooked item is a package, `.cbpackage` (step 6d's first) | done |
 | M318: despawn (a loose body gone; `despawn item` for `remove item`); the tool gun's remover; spawn proposed | done |
 | M317: the tool gun: weld, rope, elastic, axis, ball socket, no-collide, inflator; what a sandbox's tool gun has that a sheet cannot say yet, in its sheet's comments | done |
 | M316.1: a field's start value set (the physics gun's first grab held at 1.5 m); where a line met a body in the simulation (it was declared private) | done |
@@ -769,6 +770,20 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M319** (done; step 6d's first, [the plan](step6d-plan.md)): **packages**. What a mod publishes was a
+"cooked item" (`.cbitem`), a "workshop item" too, while `CbItem` is a held thing's node: one word for two.
+- **The word**: a **package**, `<sha256>.cbpackage` (s&box's word for what it publishes; "pack" is Godot's
+  `.pck` and `CbAnimPack`, "addon" Godot's editor plugins). Its first bytes `CBPK`; every package
+  published again (new hashes).
+- **Renamed with it**: `src/package` (`cb::package::Package`), the tools `cb_package` and `cook_package.gd`,
+  `CbPackageFile`, a mod's `package.cfg` (was `client_item.cfg`), the server's `bin/packages/<mod>.package`
+  and `--packages DIR`, the `Packages` message (protocol 108), the tests `package_*`, the fuzz target
+  `cb_package_fuzz` (its job `fuzz-package`). A held thing is still an item.
+- **Docs**: the manual's words; HISTORY and the old plans keep theirs.
+- **Checked**: 127 tests and the reference hashes (unchanged); 86 net tests (`reconnect` and `names` failed
+  under load, passed alone); the Godot checks (92); GCC with no new warning; all 22 packages published
+  again; an unattended playtest (every package loaded from its `.cbpackage`, 0 desyncs, the replay verified).
 
 **M318** (done): **despawn**, and the tool gun's remover (the owner: "spawn and despawn", wanted).
 - **The language**: `despawn BODY`: a loose body (a prop, an item lying about; a field's, a set's each, what a `for each` found) gone on every machine on the same tick (the physics event `Remove`), its joints with it, a field naming it emptied. `despawn item` is an item's own ability's (`remove item` before: one word for both now; `remove` is a mistake that says so). Players and the level are never despawned; whose body a player may remove is a server's rule (its C++).

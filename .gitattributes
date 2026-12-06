@@ -1,4 +1,4 @@
-# Every text file is LF in the working copy too, whatever core.autocrlf says. A published item's
+# Every text file is LF in the working copy too, whatever core.autocrlf says. A published package's
 # hash is the SHA-256 of its pack, and the pack holds sheets and scenes as they are on disk: a clone
 # with CRLF would publish every item under another hash. Godot and the bakes write LF themselves.
 * text=auto eol=lf

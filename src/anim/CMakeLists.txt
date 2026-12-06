@@ -1,4 +1,4 @@
-# ozz's archives checked before ozz reads them (ozz_check.h): the item reader's and the loader's.
+# ozz's archives checked before ozz reads them (ozz_check.h): the package reader's and the loader's.
 add_library(cb_ozz_check STATIC ozz_check.cpp)
 target_include_directories(cb_ozz_check PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 set_target_properties(cb_ozz_check PROPERTIES POSITION_INDEPENDENT_CODE ON)

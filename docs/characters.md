@@ -11,14 +11,14 @@ Players do not bring characters of their own. The server's own:
 
 ```bash
 cb_server                      # the default: ual_mannequin where it is built (below), else mannequin
-cb_server --character critter  # a workshop item [--workshop DIR]
+cb_server --character critter  # a package [--workshop DIR]
 cb_server --character none     # the procedural placeholder rig
 ```
 
 | Kind | Lives in | Server reads | Players need |
 |---|---|---|---|
 | shipped with the game (`mannequin`) | `godot/characters/<name>/` | `bin/characters/<name>/` (the build copies the baked files there) | nothing: it is in the base game |
-| workshop item (`critter`) | `characters/<name>/client/` | the item's zip in the workshop | the exact item (by SHA-256) |
+| package (`critter`) | `characters/<name>/client/` | the package in the workshop | the exact package (by SHA-256) |
 
 ### Characters per body
 
@@ -27,7 +27,7 @@ eyes and first person (M218).*
 
 | Piece | How |
 |---|---|
-| A mod's character | `declare.Character( "zoo.dragon" )`: a `CbCharacter` scene in the mod's client project, baked into `characters/<name>/` of its item (as a character item's is). Players download it with the mod's item |
+| A mod's character | `declare.Character( "zoo.dragon" )`: a `CbCharacter` scene in the mod's client project, baked into `characters/<name>/` of its package (as a character package's is). Players download it with the mod's package |
 | A body becomes it | `ctx.SetCharacter( SlotTarget( slot ), dragon )`: from the next tick, every simulation runs that body as it; an invalid handle gives the server's own back |
 | Its capsule | a `CollisionShape3D` with a `CapsuleShape3D` right under the `CbCharacter`, as a Godot character has its collision shape: its radius and whole height (none: 0.3 m round, 1.6 m tall). When a body changes character its feet stay where they were |
 | Its state machine | its own: the body's layers start over when it changes. Animation packs are fitted to each character's skeleton |
@@ -109,7 +109,7 @@ jog speed (3 m/s), a walk inside and the sprint ahead; `turn_legs` is off and `f
 
 ### Workshop characters
 
-A workshop character is a **workshop item**, like a mod's look: the server announces it by name and SHA-256
+A workshop character is a **package**, like a mod's look: the server announces it by name and SHA-256
 and players must already have that exact item (a missing one refuses the join). It is shipped in
 Godot's runtime format, and **nothing is imported or converted when a player joins**: the item
 already holds what the game needs, baked in the editor.
@@ -235,7 +235,7 @@ following it. So a crowd of a few hundred costs little more than its meshes, and
 | `CbHitbox`es, the `AnimationTree`, the first-person `Camera3D` | baked (the simulation's), not drawn |
 | a script, any other node (a `Sprite3D`, a `Label3D`), a skeleton modifier (look-at, spring bones), Godot animation on the skeleton | **not in the game** |
 
-**Cooked** (M301): a character item's look is cooked when it is published (its skeleton's bones,
+**Cooked** (M301): a character package's look is cooked when it is published (its skeleton's bones,
 how the `CinderboxSkeleton` drives them, its meshes skinned or on bones, their materials, its sockets)
 and compared with its scene; the game draws the character from that, with nothing of its scene
 loaded. The game's own characters (the mannequins) are cooked in memory the same way when they are
@@ -472,7 +472,7 @@ The SDK's starter pack is the second row. The rifle's hold is the fourth (two st
 and the shot on `item.use`).
 
 The swap is simulation state: the server's hit tests and every client pose the swapped layer, and a
-rollback replays it. The server reads the pack from the mod's workshop item; its graph travels in the
+rollback replays it. The server reads the pack from the mod's package; its graph travels in the
 schema; each player's pack clips come from the item they subscribed to.
 
 Retargeting assumes characters imported the Godot way: the humanoid bone map, the rest fixer's
