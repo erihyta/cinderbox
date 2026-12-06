@@ -83,11 +83,12 @@ Which steps launch needs: [the road](#the-road).
 | 6 | [Sheets improved](#6-sheets-improved) | **done** (M283 to M292, 2026-11-21 and 22): one compiler, plain C++ (M283); the `.cbsheet` file, a resource, and the editor's Sheet screen (M284); version 1, one spelling, every sheet converted (M285); names and numbers declared in the sheet (M286); timers, `wait for X or S` anywhere, emit values, an item's own fields in its motions, the guns' rounds and the bat's heat in their sheets (M287); how skills meet: tags, blocked by, cancels, shared cooldowns, tap and hold, statuses (M288); one sheet for many items: uses, replace, let (M289); where and on what: points, players first, grab, toward, thrown marks, an if for each thing found; telekinesis (M290); sheet tests (.cbtest, cb_sheet test, in CI), Format and mistakes in the Sheet screen, a VS Code grammar (M291); rows a mod publishes for a CbList (the shop's offers written once), version 0 refused, a blast's cover and a shove by momentum (the frag), curves postponed (M292). **Step 6 done** (2026-11-22); what it left: [leftovers](#leftovers-by-area), Sheets and HUDs | yes: the sheet's format settled, with a version |
 | 6.5 | [The sheet compiler, for real](#65-the-sheet-compiler-for-real) | **done** (M293 to M297.6, 2026-11-26 to 29; the owner's playtest 2026-11-29: nothing wrong): from [the step 6 review](docs/step6-review.md); [the plan](docs/step6.5-plan.md), M293 to M297. M293 done: one front end (a sheet read as a tree), version 0 and the converter gone, every rule the same. M294 done: the server compiles every mod's motions from its sheets. M295 done: no limit that shrinks as mods are added (`active` any motion, any number of tags, `every` uncapped). M296 done: one way to say where (`at P attached`), tags declared and checked, `down`, `per second`, `steer`, a field from a param, a HUD reads a motion's cooldown, `item.ruled` derived. M297 built: the shipped sheets on the new words (brawl's `cd_*` fields gone, the bots ask the motions; the guns' numbers once; units; lets); the playtest by hand is the owner's. M297.1 to M297.3: a player's own shot shown at once again; the pistol declares its second use; a sheet a text file again, opened in the script editor (the Sheet tab gone) | yes: 6b makes the sheet compiler the reader for strangers' content |
 | 6b | [Cooked items](#6b-cooked-items) | **its milestones done** (M298 to M306, 2026-11-29 to 2026-12-01: [HISTORY](docs/HISTORY.md), [the plan](docs/step6b-plan.md)): an item is cooked and read by our own reader alone, no Godot loader sees a mod's bytes, what is inside an item is fuzzed; the step closes when the owner says. A HUD list's rows still grow with players (kept as is: a suggested change under [A thousand in one crowd](#a-thousand-in-one-crowd)) | yes: before anyone else's items reach players |
-| 6c | [The sheet language, settled](#6c-the-sheet-language-settled) | **started** (added 2026-12-02): the language the review's chat made up from scratch, as version 2 (decided: D1 to D6), no server section and no lag compensation in a sheet; M309 written, [version 2's spec](docs/sheets.md); M310 done, version 2 read wherever a sheet is; M311 done, what it needs of the simulation (the telekinesis shipped in it); M312 done, every sheet in it, version 1 no longer read; M313 done, the physics gun a mod, played by hand still the owner's; M313.1 done, the owner's second review checked; M314 done, its choices ([§6](docs/step6c-plan.md#6-the-second-review)); M315 done, a body's authority: static or not, moved, turned, sized ([§7](docs/step6c-plan.md#7-a-bodys-authority-proposed-and-decided-2026-12-04-built-in-m315)); M316 done, joints (the tool gun's first piece); M316.1 done, a field's start value set; M317 done, the tool gun ([§8](docs/step6c-plan.md#8-the-tool-gun-the-owners-2026-12-05)); M318 done, despawn, the remover; spawn proposed ([§9](docs/step6c-plan.md#9-spawn-proposed-2026-12-05-the-owner-decides)) ([the plan](docs/step6c-plan.md)) | yes: before modders copy the shipped sheets |
+| 6c | [The sheet language, settled](#6c-the-sheet-language-settled) | **started** (added 2026-12-02): the language the review's chat made up from scratch, as version 2 (decided: D1 to D6), no server section and no lag compensation in a sheet; M309 written, [version 2's spec](docs/sheets.md); M310 done, version 2 read wherever a sheet is; M311 done, what it needs of the simulation (the telekinesis shipped in it); M312 done, every sheet in it, version 1 no longer read; M313 done, the physics gun a mod, played by hand still the owner's; M313.1 done, the owner's second review checked; M314 done, its choices ([§6](docs/step6c-plan.md#6-the-second-review)); M315 done, a body's authority: static or not, moved, turned, sized ([§7](docs/step6c-plan.md#7-a-bodys-authority-proposed-and-decided-2026-12-04-built-in-m315)); M316 done, joints (the tool gun's first piece); M316.1 done, a field's start value set; M317 done, the tool gun ([§8](docs/step6c-plan.md#8-the-tool-gun-the-owners-2026-12-05)); M318 done, despawn, the remover; spawn proposed ([§9](docs/step6c-plan.md#9-spawn-proposed-2026-12-05-the-owner-decides)), then moved to [6d](#6d-the-sandbox) ([the plan](docs/step6c-plan.md)) | yes: before modders copy the shipped sheets |
+| 6d | [The sandbox](#6d-the-sandbox) | **next** (decided 2026-12-06: before 7 and 8): a physics sandbox as the default hybrid game; the world's words first (entity, body, kind), then spawn, undo, sheets on things in the world. Before or after 4c and 4b: open | yes: its words are what step 10's API is made of |
 | 4c | [The slice, continued](#4c-the-slice-continued) | after 6c: what step 4 left, the owner's weapons on the new sheets | yes |
 | 4b | [The alpha](#4b-the-alpha) | after 4c: strangers on one official server, official items only | yes, before 9 to 11 |
-| 7 | [Timing from the clip](#7-timing-from-the-clip) | when the slice asks | as far as the slice needs |
-| 8 | [Body parts with priorities](#8-body-parts-with-priorities) | when the slice asks | as far as the slice needs |
+| 7 | [Timing from the clip](#7-timing-from-the-clip) | after [6d](#6d-the-sandbox), when the slice asks | as far as the slice needs |
+| 8 | [Body parts with priorities](#8-body-parts-with-priorities) | after [6d](#6d-the-sandbox), when the slice asks | as far as the slice needs |
 | 9 | [Cinderbox Studio](#9-cinderbox-studio) | after the alpha | yes: modding without a compiler |
 | 10 | [Server rules in Luau](#10-server-rules-in-luau) | after the alpha | yes: rules without a compiler; a mod's crash stops the mod, not the server |
 | 11 | [Avatars](#11-avatars) | after the alpha | yes (decided 2026-11-17) |
@@ -564,6 +565,25 @@ wait). Modders will copy these sheets and 4c writes the owner's weapons on them:
 
 **Done when** no version 1 sheet ships, a one-page spec answers the review's questions, and a
 physics gun is a mod.
+
+### 6d. The sandbox
+
+**Decided (the owner, 2026-12-06)**: before steps 7 and 8. A physics sandbox as the default hybrid
+game: the physics gun and the tool gun (6c) are its start. GMod's and s&box's sandboxes are the
+checklist of what players expect (spawning, undo, a spawn menu, tools on things in the world), not
+the design: they send objects' state, Cinderbox sends events and every machine runs the same physics.
+Its look and names are Cinderbox's own.
+
+**Why before 7 and 8**: those serve a fighting game's feel, when the slice asks; the owner's friends
+played the slice on 2026-12-06 and it asked for neither. The sandbox settles the world's words (what
+a thing is, what is spawned, who owns it, undo) that [step 10](#10-server-rules-in-luau)'s API is made
+of, and it is the game that asks for what is postponed: [sheets on things in the
+world](#postponed-kept-open), a ragdoll's parts, [building](#building) and [vehicles](#vehicles).
+
+**First, the words** (proposed 2026-12-06, the owner decides): an **entity** is anything in the world
+(a player, a crate, a corpse, an item lying there), a **body** one of its rigid bodies (a crate has
+one, a corpse eleven), a **kind** what an entity is made from (a scene, cooked). Spawn takes a kind,
+despawn an entity; the physics gun holds a body. The plan is written once they are settled.
 
 ### 4c. The slice, continued
 
