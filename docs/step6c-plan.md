@@ -375,6 +375,9 @@ What a sandbox's tool gun has that a sheet cannot say yet is listed in its sheet
 
 ## 9. Spawn (proposed 2026-12-05, the owner decides)
 
+**Moved to [the sandbox step](../ROADMAP.md#6d-the-sandbox)** (the owner, 2026-12-06): what is spawned
+waits for the world's words (entity, body, kind). The table below is kept as it was proposed.
+
 The owner: `spawn` and `despawn`, wanted. `despawn BODY` is built (M318). `spawn` is an ability's line
 too (it changes the world on every machine, as a physics event), but it has questions to settle first.
 
