@@ -396,9 +396,12 @@ Every line says whom it acts on.
 | `despawn BODY` | gone (its joints with it; a field naming it is emptied) | none |
 | `follow PATH over T` | carried along a `Path3D` of the scene | the same |
 
-A BODY is a loose body (a prop, an item lying about; not a player, not a ragdoll): a field's, a set's
+A BODY is a loose body (a prop, an item lying about, a ragdoll's part; not a player): a field's, a set's
 (each), or what a `for each` found (a frozen one too). Every machine changes it on the same tick (a
-physics event). `BODY.static` and `BODY.scale` read back in an ability (`if aimed_at.static`; 0 for
+physics event). A ragdoll is one entity of eleven bodies: `first body along aim` finds the part it
+meets (a forearm: held, frozen, welded by itself, the rest hanging from it), `first entity along aim`
+the ragdoll; `despawn` of a part removes the ragdoll whole, `unjoin` keeps the joints between its
+parts, and a part keeps its size. `BODY.static` and `BODY.scale` read back in an ability (`if aimed_at.static`; 0 for
 none), as the tick found them: a line that changes one is read changed the next tick.
 
 A joint's B is a field's body, or `aim, within D`: what the player's aim meets now, a loose body or
@@ -1041,3 +1044,4 @@ Choices made in writing this, any of which can go another way:
 | M315 | a loose body's authority: `BODY.static` (for `freeze`, `unfreeze`), `BODY.scale`, `move`, `turn … to`, `turn … around` |
 | M316 | joints: `weld`, `rope`, `spring`, `hinge`, `pivot`, `nocollide`, `unjoin`; a pick keeps where its line met the body |
 | M318 | `despawn BODY`; `despawn item` for `remove item` |
+| M320 | a ragdoll's part is a BODY (the ragdoll the entity) |

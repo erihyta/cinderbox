@@ -32,7 +32,7 @@ and every machine runs the same physics. Its look and names are Cinderbox's own.
 with a `CbEntity`); `CbBreakable` becomes a setting of an entity, `CbStatic` a static `CbBody`. The maps
 are converted by a script. A character's ragdoll is its bodies and joints, so any skeleton can have one.
 
-## 3. Driving an entity (proposed 2026-12-06, the owner decides)
+## 3. Driving an entity (decided 2026-12-06)
 
 Who drives and what is driven are already apart (M220): a player is a slot (its keys, its name, its
 camera), and the body keeps its fields, items and character when the player leaves; a mod drives one
@@ -58,7 +58,8 @@ from what it is made of.** No setting says it.
 | | |
 |---|---|
 | M319 | **Packages**: `.cbpackage`, the word "package" for "cooked item" and "workshop item", the tools and classes renamed, every package republished |
-| M320 | **Entity and body** in the simulation: a body is an entity and a part; a corpse's parts held, frozen, welded, sized; `Prop` becomes any spawned entity's owner and lifetime |
+| M320 | **A ragdoll's parts are bodies**: each its own id (the NetIds after the ragdoll's), found, held, frozen, welded, let go of; the ragdoll the entity, despawned whole |
+| M320.1 | **The words in the sheets** (§5): `character`, `player`, `is body`; "prop" gone (`Prop` becomes any spawned entity's owner and lifetime) |
 | M321 | **Authoring**: `CbEntity`, `CbBody`, `CbJoint`; the old nodes converted, the maps baked again |
 | M322 | **Characters and items as kinds**: `CbCharacter` and `CbItem` kinds of `CbEntity`; a map places a character with a `CbEntity`; driving as §3 says |
 | M323 | **Spawn**: `spawn KIND at PLACE`, a copy of an entity; owner, caps, lifetime; the tool gun's duplicator |
@@ -66,7 +67,13 @@ from what it is made of.** No setting says it.
 | M325 | **Sheets on entities** ([proposal 4](../ROADMAP.md#postponed-kept-open)): a thruster, a wheel, a balloon, a button; driving by a sheet |
 | Later | the spawn menu and a properties menu (screens: the owner's OK first), saves and dupes, prop protection as a server rule, colour and material |
 
-## 5. Open
+## 5. A sheet's words for what it finds (decided 2026-12-06)
 
-- A sheet's `player` means any character today (an NPC too): `character` for it, `player` for one a
-  person drives? And `is prop`, once there are no props. Settled in M320.
+| Word | Means | Was |
+|---|---|---|
+| `character` | any living character: a player's, an NPC's, one nobody drives | `player` |
+| `player` | a character a person drives (GMod's `IsPlayer`): bots too, NPCs not | (none) |
+| `body` | a loose body: a crate, an item lying about, a ragdoll's part | `prop` (in `is prop`) |
+| `entity` | any of them: a ragdoll whole | the same |
+
+The shipped sheets say `character` where they mean any (a gun hits an NPC too).

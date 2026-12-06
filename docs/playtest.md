@@ -79,6 +79,7 @@ shook against the wall".
 | 2b.8 | A: hold the left button at B, at the floor | nothing is grabbed (players and the level cannot be) |
 | 2b.9 | A: the left button, the right button, R and R twice, each at the sky | no sound; holding the left button, the wheel still zooms |
 | 2b.10 | A: R at a crate that is not frozen | nothing happens, no sound |
+| 2b.11 | B dies (its ragdoll lies there); A: hold the left button at its arm, then the right button | the arm comes up, the body hanging from it, on both screens; frozen, it stays in the air; R lets it fall |
 
 ## 2c. The tool gun
 
@@ -95,6 +96,7 @@ shook against the wall".
 | 2c.7 | A, inflator: [LMB] at a crate, [RMB] at it | a quarter bigger, then smaller; it is drawn as big as it is (B sees it too), and stands on the floor as big |
 | 2c.8 | A: [R] at a joined crate | its joints let go; [RMB] after a first click forgets it (a sound) |
 | 2c.9 | A, remover: at a crate welded to another | it is gone on both screens; the other falls free |
+| 2c.10 | A, rope: a dead B's hand, then the ceiling; then remover at its leg | the body hangs by its hand; the remover takes the whole body |
 
 ## 3. Another character
 

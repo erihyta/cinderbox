@@ -9319,6 +9319,225 @@ void TestJoints()
 		   sim.BoardValue( p0, 4 ) == 0 && followed );
 }
 
+// A ragdoll is one entity of eleven bodies: each part a body of its own (its id the NetId after the
+// ragdoll's, RagdollPartId), what a line finds, holds, freezes, welds and lets go of; the ragdoll is what
+// a line finds as an entity and what despawn removes whole. Its own joints stay through an unjoin. The
+// follower, given the events, the same throughout.
+void TestRagdollParts()
+{
+	ModSchema schema;
+	const char* const keys[] = { "first", "whole", "lift", "pin", "welds", "loose", "gone" };
+	for ( int k = 0; k < 7; ++k )
+	{
+		schema.actions.push_back( { keys[k], uint8_t( k ), std::string( 1, char( 'A' + k ) ) } );
+	}
+	const std::string sheetText = "cbsheet 2\n"
+								  "player t.moves\n"
+								  "state of owner\n"
+								  "\tone body?\n"
+								  "\ttwo entity?\n"
+								  "inputs\n"
+								  "\tfirst = key A\n"
+								  "\twhole = key B\n"
+								  "\tlift = key C\n"
+								  "\tpin = key D\n"
+								  "\twelds = key E\n"
+								  "\tloose = key F\n"
+								  "\tgone = key G\n"
+								  "define anchor = point 2 m along aim, stopped by level\n"
+								  "ability First\n\tstarts when first pressed\n\tdo\n\t\tone = first body along aim, within 30 m\n"
+								  "ability Whole\n\tstarts when whole pressed\n\tdo\n\t\ttwo = first entity along aim, within 30 m\n"
+								  "ability Lift\n\truns while lift held and one\n\tevery tick\n\t\tsteer one toward anchor, speed 20 m/s, accel 150 m/s²\n"
+								  "ability Pin\n\tstarts when pin pressed\n\tdo\n\t\tif one.static\n\t\t\tone.static = false\n\t\telse\n\t\t\tone.static = true\n"
+								  "ability Weld\n\tstarts when welds pressed\n\tdo\n\t\tweld one to aim, within 30 m\n"
+								  "ability Loose\n\tstarts when loose pressed\n\tdo\n\t\tunjoin one\n"
+								  "ability Gone\n\tstarts when gone pressed\n\tdo\n\t\tdespawn one\n";
+	std::string errors;
+	const std::string text = SheetMotionsText( sheetText, errors );
+	if ( errors.empty() == false )
+	{
+		std::printf( "    %s\n%s\n", errors.c_str(), text.c_str() );
+	}
+	CHECK( errors.empty() );
+	sheet::Strings ignoredErrors;
+	int oneSlot = -1, twoSlot = -1;
+	for ( const sheet::Declaration& d : sheet::ReadDeclarations( sheetText, ignoredErrors ) )
+	{
+		if ( d.kind == sheet::Declaration::Kind::Field )
+		{
+			oneSlot = d.name == "t.one" ? int( schema.fields.size() ) : oneSlot;
+			twoSlot = d.name == "t.two" ? int( schema.fields.size() ) : twoSlot;
+			const BoardScope scope = d.privately ? BoardScope::Private : BoardScope::Entity;
+			schema.fields.push_back( { d.name, d.type == "float" ? BoardType::Float : BoardType::Int, scope, uint16_t( schema.fields.size() ) } );
+		}
+	}
+	CHECK( oneSlot >= 0 && twoSlot >= 0 );
+	schema.motionSets.push_back( { "t", "t.moves", text } );
+	std::string warnings;
+	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
+	if ( motions == nullptr || warnings.empty() == false )
+	{
+		std::printf( "    %s\n%s\n", warnings.c_str(), text.c_str() );
+	}
+	CHECK( motions != nullptr && warnings.empty() );
+	if ( motions == nullptr || oneSlot < 0 || twoSlot < 0 )
+	{
+		return;
+	}
+	Simulation sim( TestConfig(), FlatMap() );
+	Simulation follower( TestConfig(), FlatMap() );
+	sim.SetMotions( motions );
+	follower.SetFollowsPhysics( true );
+	InputFrame f;
+	bool followed = true;
+	auto step = [&]( int n ) {
+		for ( int i = 0; i < n; ++i )
+		{
+			f.tick = sim.Tick();
+			sim.Step( f );
+			InputFrame given = f;
+			given.events.clear();
+			given.inputs = {};
+			given.pushers = sim.PhysicsMade().pushers;
+			given.physics = sim.PhysicsMade().physics;
+			follower.Step( given );
+			followed = followed && follower.PhysicsHash() == sim.PhysicsHash();
+			f.events.clear();
+			f.commands.clear();
+		}
+	};
+	auto press = [&]( int key ) {
+		f.inputs[0].actions = uint16_t( 1u << key );
+		step( 2 );
+		f.inputs[0].actions = 0;
+		step( 2 );
+	};
+	f.events.push_back( { PlayerEventType::Join, 0 } );
+	f.events.push_back( { PlayerEventType::Join, 1 } );
+	step( 2 );
+	const uint32_t p0 = sim.PlayerNetId( 0 );
+	const uint32_t p1 = sim.PlayerNetId( 1 );
+	for ( const auto& [who, z] : { std::pair<uint32_t, float>{ p0, 0.0f }, std::pair<uint32_t, float>{ p1, 2.5f } } )
+	{
+		SimCommand place;
+		place.type = CommandType::Respawn;
+		place.target = who;
+		place.mode = 1;
+		place.a = { 0.0f, 1.0f, z };
+		f.commands.push_back( place );
+	}
+	step( 30 );
+	SimCommand kill;
+	kill.type = CommandType::Kill;
+	kill.target = p1;
+	kill.mode = 1;
+	f.commands.push_back( kill );
+	step( 150 );
+	uint32_t ragdoll = 0;
+	for ( const auto& r : sim.Entities() )
+	{
+		ragdoll = flecs::entity( sim.World(), r.entity ).has<Ragdoll>() ? r.netId : ragdoll;
+	}
+	CHECK( ragdoll != 0 );
+	if ( ragdoll == 0 )
+	{
+		return;
+	}
+	// Its parts' ids are kept for them: no entity has one, each is a part of it.
+	bool parts = true;
+	for ( int i = 0; i < kRagdollParts; ++i )
+	{
+		flecs::entity of;
+		int part = -1;
+		parts = parts && sim.FindEntity( RagdollPartId( ragdoll, i ) ).is_valid() == false && sim.PartOf( RagdollPartId( ragdoll, i ), of, part ) &&
+				of.get<NetId>().value == ragdoll && part == i;
+	}
+	flecs::entity none;
+	int nothing = 0;
+	CHECK( parts && sim.PartOf( ragdoll, none, nothing ) == false && sim.PartOf( RagdollPartId( ragdoll, kRagdollParts ), none, nothing ) == false );
+	const b3Vec3 chest = sim.ViewPivot( sim.FindEntity( p0 ), sim.EntityTransform( p0 )->position );
+	auto aim = [&]( b3Vec3 at ) {
+		const b3Vec3 to = b3Sub( at, chest );
+		const float turn = 65536.0f / ( 2.0f * 3.14159265f );
+		f.inputs[0].cameraYaw = uint16_t( int32_t( std::atan2( to.x, to.z ) * turn ) & 0xFFFF );
+		f.inputs[0].cameraPitch = int16_t( std::atan2( to.y, std::sqrt( to.x * to.x + to.z * to.z ) ) * turn );
+	};
+	const b3BodyId pelvis = sim.PartBody( sim.FindEntity( ragdoll ).get<RagdollBodies>(), 0 );
+	aim( b3Body_GetWorldCenter( pelvis ) );
+	press( 0 );
+	press( 1 );
+	const uint32_t one = uint32_t( sim.BoardValue( p0, uint16_t( oneSlot ) ) );
+	const uint32_t two = uint32_t( sim.BoardValue( p0, uint16_t( twoSlot ) ) );
+	flecs::entity of;
+	int part = -1;
+	const bool isPart = sim.PartOf( one, of, part );
+	std::printf( "    the ragdoll %u; a line found its part %d (%u) as a body, the ragdoll (%u) as an entity\n", ragdoll, part, one, two );
+	CHECK( isPart && of.get<NetId>().value == ragdoll && two == ragdoll );
+	if ( isPart == false )
+	{
+		return;
+	}
+	const b3BodyId held = sim.BodyById( one );
+	auto jointCount = [&]() { return b3Body_GetJointCount( held ); };
+	const int own = jointCount();
+	// Held up two metres along the aim, raised a little: it comes up, the rest hanging from it.
+	const float before = b3Body_GetWorldCenter( held ).y;
+	aim( b3Add( chest, b3Vec3{ 0.0f, 0.8f, 2.0f } ) );
+	f.inputs[0].actions = uint16_t( 1u << 2 );
+	step( 90 );
+	f.inputs[0].actions = 0;
+	const float lifted = b3Body_GetWorldCenter( held ).y;
+	// Frozen in the air: still there a second later, then let go.
+	press( 3 );
+	const b3Vec3 pinned = b3Body_GetWorldCenter( held );
+	step( 60 );
+	const bool stayed = b3Body_GetType( held ) == b3_staticBody && b3Distance( pinned, b3Body_GetWorldCenter( held ) ) < 0.001f;
+	press( 3 );
+	const bool dynamicAgain = b3Body_GetType( held ) == b3_dynamicBody;
+	std::printf( "    held up from %.2f m to %.2f m; frozen there %d, let go %d\n", double( before ), double( lifted ), int( stayed ), int( dynamicAgain ) );
+	CHECK( lifted > before + 0.5f && stayed && dynamicAgain );
+	step( 90 );
+	// Every part frozen, one after another (each end of its joints static in turn), then let go: it
+	// lies still, then falls again; the follower the same.
+	auto choose = [&]( uint32_t id ) {
+		SimCommand set;
+		set.type = CommandType::SetField;
+		set.target = p0;
+		set.index = uint16_t( oneSlot );
+		set.value = int32_t( id );
+		f.commands.push_back( set );
+		step( 2 );
+	};
+	int frozen = 0;
+	for ( int pass = 0; pass < 2; ++pass )
+	{
+		for ( int i = 0; i < kRagdollParts; ++i )
+		{
+			choose( RagdollPartId( ragdoll, i ) );
+			press( 3 );
+			frozen += b3Body_GetType( sim.BodyById( RagdollPartId( ragdoll, i ) ) ) == b3_staticBody ? 1 : 0;
+		}
+		step( 30 );
+	}
+	choose( one );
+	std::printf( "    every part frozen in turn (%d of %d), then let go\n", frozen, kRagdollParts );
+	CHECK( frozen == kRagdollParts && b3Body_GetType( held ) == b3_dynamicBody );
+	// Welded to the floor, then let go of: its own joints kept.
+	aim( { 0.0f, 0.0f, 1.5f } );
+	press( 4 );
+	const int welded = jointCount();
+	press( 5 );
+	const int loosened = jointCount();
+	std::printf( "    its joints: %d of its own, %d welded to the floor, %d after unjoin\n", own, welded, loosened );
+	CHECK( own >= 1 && welded == own + 1 && loosened == own );
+	// Despawned: the ragdoll goes whole, on both machines; the field naming its part is emptied.
+	press( 6 );
+	std::printf( "    despawned: gone %d (the follower's %d), its field %u; the follower the same throughout %d\n", int( sim.FindEntity( ragdoll ).is_valid() == false ),
+				 int( follower.FindEntity( ragdoll ).is_valid() == false ), uint32_t( sim.BoardValue( p0, uint16_t( oneSlot ) ) ), int( followed ) );
+	CHECK( sim.FindEntity( ragdoll ).is_valid() == false && follower.FindEntity( ragdoll ).is_valid() == false && sim.BoardValue( p0, uint16_t( oneSlot ) ) == 0 &&
+		   followed );
+}
+
 // What version 2 asks of the simulation (sheet_v2.h, docs/sheets.md), on the telekinesis as the spec
 // writes it: a set of the player's kept across abilities (held += what is in a sphere, steer held, for
 // each b in held, release held, held is empty), a let's line that holds or misses (if target, else), what
@@ -17458,6 +17677,7 @@ int main( int argc, char** argv )
 		{ "glued_freeze", TestGluedFreeze },
 		{ "field_starts", TestFieldStarts },
 		{ "joints", TestJoints },
+		{ "ragdoll_parts", TestRagdollParts },
 		{ "motions_golden", TestMotionsGolden },
 		{ "rollback_reset", TestRollbackReset },
 		{ "gameplay_sanity", TestGameplaySanity },

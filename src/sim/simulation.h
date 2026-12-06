@@ -147,6 +147,9 @@ static_assert( sizeof( SimGlobals ) == 24 + 4 * ( kMaxPlayers + 1 ) + 8 + kImpac
 struct RayHit
 {
 	uint32_t netId = 0; // 0: the level has no entity for it (never happens today)
+	// The body it met, when a ray found it: a ragdoll's part's own id (RagdollPartId), else `netId`;
+	// 0 when not known (a player's hitbox, a wall's piece).
+	uint32_t body = 0;
 	b3Vec3 point = {};
 	b3Vec3 normal = {};
 	float fraction = 1.0f;
@@ -426,6 +429,8 @@ public:
 
 	// Box3D handles for a PhysicsBody component.
 	b3BodyId BodyOf( const PhysicsBody& pb ) const;
+	// A ragdoll's part's body, live (its stored handle says the physics world as 0).
+	b3BodyId PartBody( const RagdollBodies& parts, int part ) const;
 	b3ShapeId ShapeOf( const PhysicsBody& pb ) const;
 	// The two Box3D worlds (M247): the physics world (the level, props, debris, items lying about,
 	// ragdolls, pushers: a function of its inputs alone) and the characters' (their capsules, a
@@ -646,6 +651,12 @@ public:
 
 	// 0 if not found. Lookup only; never iterate this for simulation order.
 	flecs::entity FindEntity( uint32_t netId ) const;
+	// A ragdoll's part by its id (RagdollPartId): the ragdoll and which part; false for any other id.
+	bool PartOf( uint32_t id, flecs::entity& ragdoll, int& part ) const;
+	// The entity a body is of (a ragdoll's for one of its parts; the body's own entity otherwise).
+	flecs::entity EntityOfBody( uint32_t id ) const;
+	// A body by its id: an entity's (its PhysicsBody) or a ragdoll's part; invalid for neither.
+	b3BodyId BodyById( uint32_t id ) const;
 
 	// Entities in canonical (NetId) order.
 	struct EntityRef
@@ -908,15 +919,20 @@ private:
 	void PushEnd( const MotionEnd& end, Character& c, b3Vec3 change );
 	// The end an entity is (a live player, a dynamic body that is not a ragdoll); None otherwise.
 	MotionEnd EndOf( flecs::entity self, const Transform& t, flecs::entity who ) const;
+	// The end a body is by its id (a field's, a set's): a ragdoll's part too.
+	MotionEnd EndOfBody( flecs::entity self, const Transform& t, uint32_t id ) const;
 	// The body a freeze acts on: a prop's or an item's lying about (not a player's, a ragdoll's,
 	// the level's); false when `who` is none. A frozen one is static, its shapes still a body's.
 	bool FreezableBody( flecs::entity who, b3BodyId& body ) const;
+	// The same by a body's id: a ragdoll's part's too (RagdollPartId).
+	bool FreezableBody( uint32_t id, b3BodyId& body ) const;
 	// A loose body made `scale` times as big as it was made (PhysicsEventType::Scale; Shape::scale).
 	void ScaleBody( flecs::entity e, b3BodyId body, float scale );
 	// A body's welds made again, after its type changed, with a static body first (Box3D's rule).
 	void TurnWelds( b3BodyId body );
 	// What a joint may hold: a loose body, or a piece of the level (static).
 	bool JoinableBody( flecs::entity who, b3BodyId& body ) const;
+	bool JoinableBody( uint32_t id, b3BodyId& body ) const;
 	// Two bodies joined as a Join event says (PhysicsEventType::Join).
 	void MakeJoint( const PhysicsEvent& event, b3BodyId a, b3BodyId b );
 	// A line's change to the loose body `id` (a freeze, an unfreeze, a place, an orient, a scale): a
@@ -1047,6 +1063,8 @@ private:
 	// Rebuilds m_shapeLookup (shape index -> NetId) for every shape in the world.
 	void BuildShapeLookup();
 	uint32_t NetIdOfShape( b3ShapeId shape ) const;
+	// The body a shape is of: a ragdoll's part's id for one of its shapes, else NetIdOfShape.
+	uint32_t BodyIdOfShape( b3ShapeId shape ) const;
 	static float RayCallback( b3ShapeId shapeId, b3Pos point, b3Vec3 normal, float fraction, uint64_t material, int triangle,
 							  int child, void* context );
 

@@ -411,6 +411,46 @@ flecs::entity Simulation::FindEntity( uint32_t netId ) const
 	return flecs::entity( m_world, it->entity );
 }
 
+bool Simulation::PartOf( uint32_t id, flecs::entity& ragdoll, int& part ) const
+{
+	// No entity has a part's id: the one just before it is its ragdoll, if any is.
+	auto it = std::lower_bound( m_entities.begin(), m_entities.end(), id, []( const EntityRef& r, uint32_t want ) { return r.netId < want; } );
+	if ( id == 0 || ( it != m_entities.end() && it->netId == id ) || it == m_entities.begin() )
+	{
+		return false;
+	}
+	const EntityRef& before = *( it - 1 );
+	const uint32_t after = id - before.netId;
+	flecs::entity e( m_world, before.entity );
+	if ( after < 1 || after > uint32_t( kRagdollParts ) || e.has<RagdollBodies>() == false )
+	{
+		return false;
+	}
+	ragdoll = e;
+	part = int( after - 1 );
+	return true;
+}
+
+flecs::entity Simulation::EntityOfBody( uint32_t id ) const
+{
+	flecs::entity ragdoll;
+	int part = 0;
+	return PartOf( id, ragdoll, part ) ? ragdoll : FindEntity( id );
+}
+
+b3BodyId Simulation::BodyById( uint32_t id ) const
+{
+	flecs::entity ragdoll;
+	int part = 0;
+	if ( PartOf( id, ragdoll, part ) )
+	{
+		return PartBody( ragdoll.get<RagdollBodies>(), part );
+	}
+	const flecs::entity e = FindEntity( id );
+	const PhysicsBody* pb = e.is_valid() ? e.try_get<PhysicsBody>() : nullptr;
+	return pb != nullptr ? BodyOf( *pb ) : b3BodyId{};
+}
+
 flecs::entity Simulation::CreateEntity( bool character )
 {
 	// (Following the server's characters, what this simulation makes on their side is its own.)
@@ -1839,6 +1879,13 @@ b3BodyId Simulation::BodyOf( const PhysicsBody& pb ) const
 {
 	b3BodyId id = pb.body;
 	id.world0 = uint16_t( ( pb.body.world0 == 1 ? m_characterWorld : m_physicsWorld ).index1 - 1 );
+	return id;
+}
+
+b3BodyId Simulation::PartBody( const RagdollBodies& parts, int part ) const
+{
+	b3BodyId id = parts.body[part];
+	id.world0 = uint16_t( m_physicsWorld.index1 - 1 );
 	return id;
 }
 
@@ -5230,6 +5277,8 @@ flecs::entity Simulation::CreateRagdoll( const PhysicsEvent& event )
 	}
 
 	flecs::entity e = event.made != 0 ? EntityWithId( event.made ) : CreateEntity();
+	// Its parts' ids, the NetIds after its own (RagdollPartId), kept for them.
+	m_globals.nextNetId = std::max( m_globals.nextNetId, RagdollPartId( e.get<NetId>().value, kRagdollParts ) );
 	Ragdoll r;
 	r.owner = event.netId;
 	r.slot = event.slot;
@@ -5330,6 +5379,23 @@ uint32_t Simulation::NetIdOfShape( b3ShapeId shape ) const
 	uint32_t index = uint32_t( shape.index1 ) | ( shape.world0 == uint16_t( m_characterWorld.index1 - 1 ) ? kCharacterShapeBit : 0u );
 	auto it = std::lower_bound( m_shapeLookup.begin(), m_shapeLookup.end(), std::make_pair( index, uint32_t( 0 ) ) );
 	return ( it != m_shapeLookup.end() && it->first == index ) ? it->second : 0;
+}
+
+uint32_t Simulation::BodyIdOfShape( b3ShapeId shape ) const
+{
+	const uint32_t netId = NetIdOfShape( shape );
+	const flecs::entity e = netId != 0 ? FindEntity( netId ) : flecs::entity();
+	if ( const RagdollBodies* rb = e.is_valid() ? e.try_get<RagdollBodies>() : nullptr )
+	{
+		for ( int i = 0; i < kRagdollParts; ++i )
+		{
+			if ( rb->shape[i].index1 == shape.index1 && rb->shape[i].generation == shape.generation ) // (both the physics world's)
+			{
+				return RagdollPartId( netId, i );
+			}
+		}
+	}
+	return netId;
 }
 
 const Character* Simulation::PlayerCharacter( PlayerSlot slot ) const
@@ -5588,6 +5654,18 @@ bool Simulation::IsFrozen( b3BodyId body ) const
 	return b3Body_GetShapes( body, shapes, 1 ) == 1 && ( b3Shape_GetFilter( shapes[0] ).categoryBits & CatStatic ) == 0;
 }
 
+bool Simulation::FreezableBody( uint32_t id, b3BodyId& body ) const
+{
+	flecs::entity ragdoll;
+	int part = 0;
+	if ( PartOf( id, ragdoll, part ) )
+	{
+		body = PartBody( ragdoll.get<RagdollBodies>(), part );
+		return b3Body_IsValid( body ) && ( b3Body_GetType( body ) == b3_dynamicBody || IsFrozen( body ) );
+	}
+	return id != 0 && FreezableBody( FindEntity( id ), body );
+}
+
 bool Simulation::FreezableBody( flecs::entity who, b3BodyId& body ) const
 {
 	const PhysicsBody* pb = who.is_valid() && who.has<Character>() == false && who.has<RagdollBodies>() == false && who.has<StaticGeometry>() == false
@@ -5605,7 +5683,7 @@ void Simulation::ChangeBody( flecs::entity e, const Character& c, const Transfor
 							 const AnimGraphInputs& values, uint32_t id, const Blackboard& board )
 {
 	b3BodyId body;
-	if ( id == 0 || FreezableBody( FindEntity( id ), body ) == false )
+	if ( id == 0 || FreezableBody( id, body ) == false )
 	{
 		return;
 	}
@@ -5710,17 +5788,17 @@ void Simulation::ChangeBody( flecs::entity e, const Character& c, const Transfor
 			if ( effect.toAim )
 			{
 				RayHit hit;
-				if ( AimHit( e, t, in, effect.range, false, hit ) == false || JoinableBody( FindEntity( hit.netId ), with ) == false )
+				if ( AimHit( e, t, in, effect.range, false, hit ) == false || JoinableBody( hit.body != 0 ? hit.body : hit.netId, with ) == false )
 				{
 					return;
 				}
-				other = hit.netId;
+				other = hit.body != 0 ? hit.body : hit.netId; // (a ragdoll's part: the one it met)
 				otherAt = b3Body_GetLocalPoint( with, hit.point );
 			}
 			else
 			{
 				other = effect.other.known && effect.other.slot < board.values.size() ? uint32_t( board.values[effect.other.slot] ) : 0u;
-				if ( other == 0 || JoinableBody( FindEntity( other ), with ) == false )
+				if ( other == 0 || JoinableBody( other, with ) == false )
 				{
 					return;
 				}
@@ -5746,7 +5824,10 @@ void Simulation::ChangeBody( flecs::entity e, const Character& c, const Transfor
 			event.type = PhysicsEventType::Unjoin;
 			break;
 		case MotionEffect::Kind::Despawn:
-			event.type = PhysicsEventType::Remove; // (its joints go with its body; a field naming it is emptied)
+			// The entity it is of goes (a ragdoll whole, for one of its parts), its joints with its bodies;
+			// a field naming it is emptied.
+			event.type = PhysicsEventType::Remove;
+			event.netId = EntityOfBody( id ).get<NetId>().value;
 			break;
 		default:
 			return;
@@ -5758,9 +5839,8 @@ float Simulation::BodyValue( const void* user, uint8_t kind, uint32_t netId )
 {
 	// Its size (times as made) and whether it is frozen; 0 for no loose body (none, a player).
 	const Simulation& sim = *static_cast<const Simulation*>( user );
-	flecs::entity e = netId != 0 ? sim.FindEntity( netId ) : flecs::entity();
 	b3BodyId body;
-	if ( sim.FreezableBody( e, body ) == false )
+	if ( netId == 0 || sim.FreezableBody( netId, body ) == false )
 	{
 		return 0.0f;
 	}
@@ -5768,7 +5848,8 @@ float Simulation::BodyValue( const void* user, uint8_t kind, uint32_t netId )
 	{
 		return sim.IsFrozen( body ) ? 1.0f : 0.0f;
 	}
-	const Shape* shape = e.try_get<Shape>();
+	const flecs::entity e = sim.FindEntity( netId ); // (a ragdoll's part: none, as made)
+	const Shape* shape = e.is_valid() ? e.try_get<Shape>() : nullptr;
 	return shape != nullptr ? shape->scale : 1.0f;
 }
 
@@ -5814,7 +5895,8 @@ uint32_t Simulation::PickAlong( flecs::entity e, const Transform& t, const Playe
 	{
 		*met = hit.point;
 	}
-	return hit.netId;
+	// A body: the one it met (a ragdoll's part); else the entity (a ragdoll whole).
+	return holds == kProbeHoldsBodies && hit.body != 0 ? hit.body : hit.netId;
 }
 
 void Simulation::HoldOn( MotionHold& hold, const RayHit& hit ) const
@@ -5906,7 +5988,8 @@ struct Simulation::MotionEnd
 		Body,	// a dynamic body
 	};
 	Kind kind = Kind::None;
-	flecs::entity entity;
+	flecs::entity entity; // (a ragdoll's, for one of its parts)
+	uint32_t id = 0;	   // the body's own (a ragdoll's part's), the player's NetId
 	b3BodyId body = {};
 	b3Vec3 point = {}; // where it is (a player's chest, the point on a body)
 	float mass = 0.0f; // 0: it does not move
@@ -5951,7 +6034,7 @@ Simulation::MotionEnd Simulation::ResolveEnd( flecs::entity self, const Transfor
 		case MotionTarget::Kind::Field:
 			if ( target.known )
 			{
-				entity( FindEntity( uint32_t( board.values[target.slot] ) ), nullptr );
+				end = EndOfBody( self, t, uint32_t( board.values[target.slot] ) );
 			}
 			break;
 	}
@@ -5968,6 +6051,7 @@ Simulation::MotionEnd Simulation::EndOf( flecs::entity self, const Transform& t,
 	auto player = [&]( MotionEnd::Kind kind ) {
 		end.kind = kind;
 		end.entity = who;
+		end.id = who.get<NetId>().value;
 		end.point = kind == MotionEnd::Kind::Self ? ViewPivot( self, t.position ) : ViewPivot( who, who.get<Transform>().position );
 		end.mass = MoveOf( who )[MoveParam::Mass];
 	};
@@ -5990,10 +6074,33 @@ Simulation::MotionEnd Simulation::EndOf( flecs::entity self, const Transform& t,
 			// (A frozen one weighs nothing here: what pushes it moves it not, what it ties to holds.)
 			end.kind = MotionEnd::Kind::Body;
 			end.entity = who;
+			end.id = who.get<NetId>().value;
 			end.body = body;
 			end.point = b3Body_GetWorldCenter( body );
 			end.mass = b3Body_GetMass( body );
 		}
+	}
+	return end;
+}
+
+Simulation::MotionEnd Simulation::EndOfBody( flecs::entity self, const Transform& t, uint32_t id ) const
+{
+	flecs::entity ragdoll;
+	int part = 0;
+	if ( PartOf( id, ragdoll, part ) == false )
+	{
+		return EndOf( self, t, id != 0 ? FindEntity( id ) : flecs::entity() );
+	}
+	MotionEnd end;
+	const b3BodyId body = PartBody( ragdoll.get<RagdollBodies>(), part );
+	if ( b3Body_IsValid( body ) && ( b3Body_GetType( body ) == b3_dynamicBody || IsFrozen( body ) ) )
+	{
+		end.kind = MotionEnd::Kind::Body;
+		end.entity = ragdoll;
+		end.id = id;
+		end.body = body;
+		end.point = b3Body_GetWorldCenter( body );
+		end.mass = b3Body_GetMass( body );
 	}
 	return end;
 }
@@ -6519,7 +6626,7 @@ void Simulation::FindAll( flecs::entity e, const Transform& t, const MotionFind&
 		{
 			continue;
 		}
-		MotionEnd end = EndOf( e, t, FindEntity( netId ) );
+		MotionEnd end = EndOfBody( e, t, netId );
 		if ( const PastCapsule* seen = SeenCapsule( netId ); seen != nullptr && end.kind == MotionEnd::Kind::Player )
 		{
 			// Where the player saw it: how far, and which way away, are as it saw them (its effects
@@ -6677,7 +6784,7 @@ void Simulation::ActOnFound( flecs::entity e, Character& c, const Transform& t, 
 		ImpulseEnd( effect, MotionStrength( m, effect, values, effect.momentum ? kMotionMomentumLimit : kMotionImpulseLimit ), on, c, direction );
 		if ( effect.markEvent >= 0 && on.kind == MotionEnd::Kind::Body && sayer == selfId )
 		{
-			MarkThrown( e, on.entity.get<NetId>().value, effect );
+			MarkThrown( e, on.id, effect );
 		}
 	}
 	// A player it found moves as it is given, for its seconds.
@@ -6810,7 +6917,7 @@ void Simulation::RunFind( flecs::entity e, Character& c, const Transform& t, con
 			const uint32_t netId = field < own.values.size() ? uint32_t( own.values[field] ) : 0u;
 			Found f;
 			f.netId = netId;
-			f.end = netId != 0 ? EndOf( e, t, FindEntity( netId ) ) : MotionEnd{};
+			f.end = netId != 0 ? EndOfBody( e, t, netId ) : MotionEnd{};
 			const bool player = f.end.kind == MotionEnd::Kind::Player;
 			if ( ( player == false && f.end.kind != MotionEnd::Kind::Body ) || ( player && ( find.who & kProbeHoldsPlayers ) == 0 ) ||
 				 ( player == false && ( find.who & kProbeHoldsBodies ) == 0 ) )
@@ -6877,7 +6984,7 @@ void Simulation::RunGrab( flecs::entity e, Character& c, const Transform& t, con
 	uint8_t kept = 0;
 	for ( uint8_t k = 0; k < grab.count; ++k )
 	{
-		const MotionEnd end = EndOf( e, t, FindEntity( grab.held[k] ) );
+		const MotionEnd end = EndOfBody( e, t, grab.held[k] );
 		if ( end.kind == MotionEnd::Kind::None || end.kind == MotionEnd::Kind::World || b3Distance( end.point, middle ) > letGo || threw( grab.held[k] ) )
 		{
 			continue;
@@ -6911,7 +7018,7 @@ void Simulation::RunGrab( flecs::entity e, Character& c, const Transform& t, con
 	{
 		Found target;
 		target.netId = grab.held[k];
-		target.end = EndOf( e, t, FindEntity( grab.held[k] ) );
+		target.end = EndOfBody( e, t, grab.held[k] );
 		target.distance = b3Distance( target.end.point, where.place );
 		AnimGraphInputs values = motionValues;
 		TargetValues read;
@@ -7034,7 +7141,7 @@ bool Simulation::ForgetGone( Blackboard& board ) const
 	bool any = false;
 	for ( uint16_t slot : m_motions ? m_motions->entitySlots : std::vector<uint16_t>() )
 	{
-		if ( slot < board.values.size() && board.values[slot] != 0 && FindEntity( uint32_t( board.values[slot] ) ).is_valid() == false )
+		if ( slot < board.values.size() && board.values[slot] != 0 && EntityOfBody( uint32_t( board.values[slot] ) ).is_valid() == false )
 		{
 			board.values[slot] = 0;
 			any = true;
@@ -7244,7 +7351,7 @@ void Simulation::PushEnd( const MotionEnd& end, Character& c, b3Vec3 change )
 			const b3Vec3 impulse = b3MulSV( end.mass, change );
 			PhysicsEvent push;
 			push.type = PhysicsEventType::Push;
-			push.netId = end.entity.get<NetId>().value;
+			push.netId = end.id;
 			push.at = { end.point.x, end.point.y, end.point.z };
 			push.vector = { impulse.x, impulse.y, impulse.z };
 			m_physicsQueue.push_back( std::move( push ) );
@@ -7605,7 +7712,7 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 						setField( effect.target.slot, picked );
 						// Where the line met it, in its own frame (where a joint holds it); none: nowhere.
 						b3BodyId at;
-						const b3Vec3 local = picked != 0 && JoinableBody( FindEntity( picked ), at ) ? b3Body_GetLocalPoint( at, met ) : b3Vec3{};
+						const b3Vec3 local = picked != 0 && JoinableBody( picked, at ) ? b3Body_GetLocalPoint( at, met ) : b3Vec3{};
 						const float axes[] = { local.x, local.y, local.z };
 						for ( int k = 0; k < 3; ++k )
 						{
@@ -7684,7 +7791,7 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 				for ( uint16_t field : effect.target.known && effect.target.slot < m.sets.size() ? m.sets[effect.target.slot] : std::vector<uint16_t>() )
 				{
 					const uint32_t netId = field < board.values.size() ? uint32_t( board.values[field] ) : 0u;
-					const MotionEnd member = netId != 0 ? EndOf( e, t, FindEntity( netId ) ) : MotionEnd{};
+					const MotionEnd member = netId != 0 ? EndOfBody( e, t, netId ) : MotionEnd{};
 					if ( member.kind == MotionEnd::Kind::Player || member.kind == MotionEnd::Kind::Body )
 					{
 						ends.push_back( member );
@@ -7744,7 +7851,7 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 				spin = fast > most && fast > 0.0f ? b3MulSV( most / fast, spin ) : spin;
 				PhysicsEvent turn;
 				turn.type = PhysicsEventType::Spin;
-				turn.netId = target.entity.get<NetId>().value;
+				turn.netId = target.id;
 				turn.vector = { spin.x, spin.y, spin.z };
 				m_physicsQueue.push_back( std::move( turn ) );
 				continue;
@@ -7811,7 +7918,7 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 				ImpulseEnd( effect, MotionStrength( m, effect, values, effect.momentum ? kMotionMomentumLimit : kMotionImpulseLimit ), target, c, direction );
 				if ( effect.markEvent >= 0 && target.kind == MotionEnd::Kind::Body )
 				{
-					MarkThrown( e, target.entity.get<NetId>().value, effect );
+					MarkThrown( e, target.id, effect );
 				}
 			}
 			else if ( effect.kind == MotionEffect::Kind::Force )
@@ -8034,6 +8141,7 @@ float Simulation::RayCallback( b3ShapeId shapeId, b3Pos point, b3Vec3 normal, fl
 	if ( ctx->found == false || fraction < ctx->hit->fraction )
 	{
 		ctx->hit->netId = netId;
+		ctx->hit->body = ctx->sim->BodyIdOfShape( shapeId );
 		ctx->hit->point = point;
 		ctx->hit->normal = normal;
 		ctx->hit->fraction = fraction;
