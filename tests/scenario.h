@@ -107,7 +107,7 @@ inline std::vector<InputFrame> MakeScenario( const ScenarioOptions& opt )
 			if ( ( c % 25 ) == 0 && deadSince[i] == 0 )
 			{
 				SimCommand spawn;
-				spawn.type = CommandType::SpawnProp;
+				spawn.type = CommandType::Spawn;
 				spawn.mode = uint8_t( ( c >> 8 ) & 1 );
 				spawn.index = uint16_t( c >> 16 );
 				spawn.target = SlotTarget( PlayerSlot( i ) );

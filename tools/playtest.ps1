@@ -41,6 +41,7 @@ param(
 	[double]$Autoplay = 0,        # seconds the games play by themselves (0: by hand)
 	[switch]$Headless,            # with -Autoplay: no windows, nothing drawn (crashes, desyncs and errors still show)
 	[string[]]$Extra = @(),       # more for each game, after "--" (--spam-use=1)
+	[string[]]$ServerExtra = @(), # more for the server, its words with commas (--spawn-lifetime,0: what players make lasts for ever)
 	[string]$Out = "",            # where the recordings and logs go
 	[string]$Godot = ""
 )
@@ -85,6 +86,7 @@ if ($Character) { $serverArgs += @("--character", $Character) }
 if ($NetModel) { $serverArgs += @("--net-model", $NetModel) }
 foreach ($o in $Option) { $serverArgs += @("--mod-option", $o) }
 foreach ($m in ($Move -join ",") -split ",") { if ($m) { $serverArgs += @("--move", $m) } }
+foreach ($x in ($ServerExtra -join ",") -split ",") { if ($x) { $serverArgs += $x } }
 
 Write-Host "== server on $port$(if ($Mods) { " (mods: $Mods)" }), simulator on $relay (+$Latency ms each way, $Loss% lost each way)"
 Write-Host "   recordings and logs: $Out"

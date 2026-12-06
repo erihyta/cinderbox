@@ -88,7 +88,7 @@ shook against the wall".
 
 | # | Do | Expect |
 |---|---|---|
-| 2c.1 | A: the gun out, [E] a few times | the HUD names each tool: weld, rope, elastic, axis, ball socket, no-collide, inflator, remover, then weld again |
+| 2c.1 | A: the gun out, [E] a few times | the HUD names each tool: weld, rope, elastic, axis, ball socket, no-collide, inflator, remover, duplicator, then weld again |
 | 2c.2 | A, weld: click a crate, then another | the second click joins them; push one (the physics gun): the other comes with it, as they were, on both screens |
 | 2c.3 | A, rope: click a crate, then the ceiling or a wall high up | the crate hangs from where you clicked, by the point you clicked it at; pull it away: the rope holds it |
 | 2c.4 | A, elastic: a crate to another | pulled apart, they spring back |
@@ -98,6 +98,7 @@ shook against the wall".
 | 2c.8 | A: [R] at a joined crate | its joints let go; [RMB] after a first click forgets it (a sound) |
 | 2c.9 | A, remover: at a crate welded to another | it is gone on both screens; the other falls free |
 | 2c.10 | A, rope: a dead B's hand, then the ceiling; then remover at its leg | the body hangs by its hand; the remover takes the whole body |
+| 2c.11 | A: a crate made bigger (the inflator) and frozen (the physics gun: held, its [RMB]); duplicator: [RMB] at it, then [LMB] at the floor, a wall, the top of another crate | a copy each time, a round trip after the click, on both screens: as big, frozen, resting on what you looked at (not in it); the ten oldest kept (`--spawns-per-player`), each gone after the server's lifetime, 20 s (`-ServerExtra --spawn-lifetime,0`: for ever) |
 
 ## 3. Another character
 

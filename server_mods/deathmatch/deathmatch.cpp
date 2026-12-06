@@ -256,7 +256,7 @@ private:
 	void StartRound( Context& ctx )
 	{
 		// A clean arena: what players threw and what fell stays with the old round.
-		for ( uint32_t id : ctx.SpawnedProps() )
+		for ( uint32_t id : ctx.SpawnedByPlayers() )
 		{
 			ctx.Destroy( id );
 		}

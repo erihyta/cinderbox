@@ -38,7 +38,7 @@ uint64_t BuildFingerprint()
 			if ( t % 10 == 5 )
 			{
 				SimCommand spawn;
-				spawn.type = CommandType::SpawnProp;
+				spawn.type = CommandType::Spawn;
 				spawn.mode = uint8_t( ( t / 10 ) % 2 );
 				spawn.target = SlotTarget( PlayerSlot( ( t / 10 ) % 4 ) );
 				spawn.other = 300;

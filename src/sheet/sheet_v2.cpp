@@ -79,7 +79,7 @@ const std::set<std::string>& NameWords()
 		"starts", "runs", "as", "blocked", "cancels", "cooldown", "group", "charges", "refill", "lasts", "ends", "do", "every", "tick", "start", "stop",
 		"end", "wait", "until", "if", "else", "for", "each", "let", "emit", "push", "force", "steer", "movement", "launch", "throw", "break", "link",
 		"give", "status", "remove", "release", "follow", "freeze", "unfreeze", "turn", "move", "captures", "mouse", "wheel", "weld", "rope",
-		"spring", "hinge", "pivot", "nocollide", "unjoin", "despawn",
+		"spring", "hinge", "pivot", "nocollide", "unjoin", "despawn", "spawn",
 		// reactions and huds
 		"at", "beam", "after", "chance", "sound", "effect", "play", "set", "call", "shake", "flash", "predict", "seen", "server", "show", "text", "bind",
 		// small words
@@ -3973,6 +3973,66 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		{
 			Emit( depth, "despawn " + target, at );
 		}
+		return;
+	}
+	if ( verb == "spawn" )
+	{
+		// spawn KIND at aim, within D [, lives T]: one of a kind (a word: the map's, crate; MOD.KIND: a
+		// mod's item, melee.bat) where the aim meets something within D, resting on it (else D along the
+		// aim); spawn copy of BODY at aim, within D [, lives T]: a copy of a field's body (its kind, its
+		// size, frozen if it is). On every machine, from the server (its spawner's too, a round trip
+		// later); the owner's, against the server's caps; gone after T (unsaid: the server's lifetime).
+		const std::string usage = "spawn KIND at aim, within D[, lives T], or spawn copy of BODY at aim, within D[, lives T]";
+		const Strings parts = CommaParts( code );
+		const std::vector<Word> p = WordsOf( parts[0] );
+		const bool copy = p.size() == 6 && p[1].text == "copy" && p[2].text == "of";
+		if ( ( copy == false && p.size() != 4 ) || p[p.size() - 2].text != "at" || p.back().text != "aim" )
+		{
+			Fail( at, usage );
+			return;
+		}
+		std::string what;
+		if ( copy )
+		{
+			const FieldDecl* field = EntityFieldOf( p[3].text );
+			if ( field == nullptr || field->holds == "player" || field->holds == "character" )
+			{
+				Fail( at, "\"" + p[3].text + "\": spawn copy of a field's body (state of owner: NAME body?)" );
+				return;
+			}
+			what = "copy @" + field->whole;
+		}
+		else
+		{
+			const std::string& kind = p[1].text;
+			if ( IsDotted( kind ) == false || IsWord( kind ) )
+			{
+				Fail( at, "\"" + kind + "\": spawn names a kind: a word for the map's (crate), MOD.KIND for a mod's item (melee.bat)" );
+				return;
+			}
+			what = kind;
+		}
+		std::string within, lives;
+		for ( size_t k = 1; k < parts.size(); ++k )
+		{
+			const std::vector<Word> o = WordsOf( parts[k] );
+			const std::string& word = First( o );
+			if ( o.size() < 2 || ( word != "within" && word != "lives" ) )
+			{
+				Fail( at, "\"" + parts[k] + "\" is not something spawn takes: within D, lives T" );
+				return;
+			}
+			if ( Amount( From( parts[k], o, 1 ), word == "within" ? Q::Distance : Q::Time, ctx, at, word == "within" ? within : lives ) == false )
+			{
+				return;
+			}
+		}
+		if ( within.empty() )
+		{
+			Fail( at, "spawn ... at aim, within D: how far the aim reaches" );
+			return;
+		}
+		Emit( depth, "spawn " + what + " aim " + within + ( lives.empty() ? std::string() : " seconds " + bracketed( lives ) ), at );
 		return;
 	}
 	if ( verb == "follow" )

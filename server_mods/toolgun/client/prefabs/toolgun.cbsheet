@@ -17,6 +17,9 @@ item toolgun.gun
 #   6 no-collide    they pass through each other
 #   7 inflator      a quarter bigger; [RMB] smaller
 #   8 remover       gone, on every machine (its joints with it)
+#   9 duplicator    [RMB] copies what is under the crosshair; [LMB] a copy of it where you look,
+#                   resting on what is there (its kind, its size; frozen if it is). Yours: the
+#                   server's caps and lifetime for what players make
 #
 # Not yet: what a sandbox's tool gun has that the sheets cannot say yet (docs/step6c-plan.md).
 #   Behaviour on a body in the world (it acts after the click, when its owner is away, until it goes):
@@ -35,13 +38,13 @@ item toolgun.gun
 #     colour        BODY.colour = ... (planned: drawn on every screen)
 #     material      BODY.material = ... (planned)
 #     physical properties  BODY.mass, BODY.gravity, BODY.friction
-#     duplicator, stacker  a copy of a body, of what is joined to it (spawn: proposed, the owner's to
-#                   decide: docs/step6c-plan.md)
+#     stacker, a duplicator of what is joined   copies of a body in a row; a body and what is
+#                   joined to it, its joints too
 #     whose         a remover that takes only what its player spawned (prop protection: a server's
 #                   rule, its C++; a sheet reading b.owner would let a tool keep to its own)
 
 tuning
-	reach 60 m   elastic 3   grow 1.25   shrink 0.8   tools 8
+	reach 60 m   elastic 3   grow 1.25   shrink 0.8   tools 9
 
 state of owner
 	mode     int = 1     # the tool
@@ -50,6 +53,7 @@ state of owner
 	factor   float       # how much bigger it makes it
 	loose    body?       # what R found
 	marked   body?       # what the remover found
+	copied   body?       # what the duplicator copies
 
 inputs
 	next_tool = key E
@@ -135,6 +139,19 @@ ability Remove
 	do
 		despawn marked
 		marked = none
+		emit used
+
+# The duplicator: [RMB] what is under the crosshair kept; [LMB] a copy of it where the aim meets.
+ability Copy
+	starts when alternate pressed and mode == 9
+	do
+		copied = first body along aim, within reach
+		emit switched
+
+ability Paste
+	starts when use pressed and mode == 9 and copied
+	do
+		spawn copy of copied at aim, within reach
 		emit used
 
 # R: every joint of what is under the crosshair let go.

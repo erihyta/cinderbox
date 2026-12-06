@@ -224,7 +224,8 @@ void Simulation::LeavePhysics( flecs::entity e, b3BodyId physicsBody )
 	m_physicsQueue.push_back( std::move( event ) );
 }
 
-void Simulation::QueueIntoWorld( flecs::entity item, b3Vec3 grip, b3Quat rotation, b3Vec3 velocity, uint32_t propOwner, uint32_t lifetimeTicks )
+void Simulation::QueueIntoWorld( flecs::entity item, b3Vec3 grip, b3Quat rotation, b3Vec3 velocity, uint32_t owner, uint32_t lifetimeTicks,
+								 b3Vec3 rest )
 {
 	if ( item.is_valid() == false || item.has<HeldItem>() == false )
 	{
@@ -256,8 +257,9 @@ void Simulation::QueueIntoWorld( flecs::entity item, b3Vec3 grip, b3Quat rotatio
 	event.turn[2] = rotation.v.z;
 	event.turn[3] = rotation.s;
 	event.vector = { velocity.x, velocity.y, velocity.z };
-	event.owner = propOwner;
+	event.owner = owner;
 	event.ticks = lifetimeTicks;
+	event.hitVector = { rest.x, rest.y, rest.z };
 	m_physicsQueue.push_back( std::move( event ) );
 }
 
@@ -431,9 +433,10 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 			}
 			const b3Quat turn = { { event.turn[0], event.turn[1], event.turn[2] }, event.turn[3] };
 			PutItemInWorld( item, at, turn, vector );
+			RestOn( item, BodyOf( item.get<PhysicsBody>() ), at, b3Vec3{ event.hitVector.x, event.hitVector.y, event.hitVector.z } ); // (a spawned one's)
 			if ( event.owner != 0 )
 			{
-				item.set<Prop>( { event.owner, m_globals.tick, event.ticks > 0 ? m_globals.tick + event.ticks : 0u } );
+				item.set<Spawned>( { event.owner, m_globals.tick, event.ticks > 0 ? m_globals.tick + event.ticks : 0u } );
 			}
 			IndexesStale();
 			break;
@@ -475,7 +478,7 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 					// (An item picked up: nothing of the world's left on it.)
 					e.remove<Shape>();
 					e.remove<Velocity>();
-					e.remove<Prop>();
+					e.remove<Spawned>();
 				}
 			}
 			IndexesStale();
@@ -513,14 +516,14 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 			DropController( e ); // (self-contained: a follower ran no command that let it go)
 			if ( event.mode == 1 )
 			{
-				Prop prop = e.has<Prop>() ? e.get<Prop>() : Prop{ 0, m_globals.tick, 0 };
+				Spawned prop = e.has<Spawned>() ? e.get<Spawned>() : Spawned{ 0, m_globals.tick, 0 };
 				prop.owner = event.owner;
 				prop.despawnTick = event.ticks;
-				e.set<Prop>( prop );
+				e.set<Spawned>( prop );
 			}
 			else
 			{
-				e.remove<Prop>();
+				e.remove<Spawned>();
 			}
 			IndexesStale();
 			break;
@@ -546,7 +549,14 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 			break;
 		}
 		case PhysicsEventType::Spawn:
-			SpawnProp( event.command );
+			if ( event.mode == 0 )
+			{
+				SpawnFromCommand( event.command );
+			}
+			else
+			{
+				SpawnFromEvent( event );
+			}
 			break;
 		case PhysicsEventType::Ragdoll:
 		{

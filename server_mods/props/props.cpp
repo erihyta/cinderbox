@@ -49,17 +49,17 @@ public:
 			b3Vec3 forward = detmath::YawForward( c->facingYaw );
 			b3Vec3 position = b3Add( t->position, b3Add( b3MulSV( 1.2f, forward ), b3Vec3{ 0.0f, 0.6f, 0.0f } ) );
 			b3Vec3 velocity = b3Add( c->velocity, b3Add( b3MulSV( 3.0f, forward ), b3Vec3{ 0.0f, 2.0f, 0.0f } ) );
-			uint32_t lifetime = ctx.Config().PropLifetimeTicks();
+			uint32_t lifetime = ctx.Config().SpawnLifetimeTicks();
 
 			if ( ctx.Map().spawnTemplate != kNoTemplate )
 			{
-				ctx.SpawnTemplate( ctx.Map().spawnTemplate, position, c->facingYaw, velocity, SlotTarget( slot ), lifetime );
+				ctx.SpawnKind( ctx.Map().spawnTemplate, position, c->facingYaw, velocity, SlotTarget( slot ), lifetime );
 				continue;
 			}
 			bool sphere = ( ctx.Random() & 1 ) != 0;
 			float size = ctx.RandomRange( 0.2f, 0.45f );
 			b3Vec3 half = sphere ? b3Vec3{ size, 0.0f, 0.0f } : b3Vec3{ size, size, size };
-			ctx.SpawnProp( sphere ? ShapeKind::Sphere : ShapeKind::Box, half, position, c->facingYaw, velocity, SlotTarget( slot ),
+			ctx.SpawnShape( sphere ? ShapeKind::Sphere : ShapeKind::Box, half, position, c->facingYaw, velocity, SlotTarget( slot ),
 						   lifetime );
 		}
 	}

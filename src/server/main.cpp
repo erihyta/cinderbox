@@ -1,7 +1,7 @@
 // Headless dedicated server.
 //
 //   cb_server [--port N] [--tick-rate HZ] [--seed N] [--substeps N]
-//             [--prop-lifetime SEC] [--props-per-player N] [--props-global N]
+//             [--spawn-lifetime SEC] [--spawns-per-player N] [--spawns-global N]
 //             [--map FILE.cbmap | --map NAME] [--record FILE] [--record-view FILE [--view-rate HZ] [--view-compact]] [--mods A,B | --mods none] [--list-mods]
 //             [--dump-names FILE] [--exit-when-empty SEC] [--packages DIR] [--mod-option NAME=VALUE]... [--move NAME=VALUE]...
 //             [--character NAME [--workshop DIR]] [--quiet]
@@ -85,7 +85,7 @@ namespace
 void Usage()
 {
 	std::printf( "usage: cb_server [--port N] [--tick-rate HZ] [--seed N] [--substeps N]\n"
-				 "                 [--prop-lifetime SEC] [--props-per-player N] [--props-global N]\n"
+				 "                 [--spawn-lifetime SEC] [--spawns-per-player N] [--spawns-global N]\n"
 				 "                 [--map FILE.cbmap | --map NAME] [--record FILE] [--record-view FILE [--view-rate HZ] [--view-compact]] [--mods A,B | --mods none] [--list-mods]\n"
 				 "                 [--dump-names FILE] [--exit-when-empty SEC] [--packages DIR] [--mod-option NAME=VALUE]... [--move NAME=VALUE]...\n"
 				 "                 [--physics-threads N] [--net-model hybrid|inputs] [--every-character] [--state-budget N] [--client-budget KBITS] [--state-threads N] [--lag-compensation MS]\n"
@@ -545,12 +545,12 @@ bool ParseArgs( int argc, char** argv, cb::ServerOptions& o, std::vector<std::st
 			o.config.seed = v;
 		else if ( arg == "--substeps" )
 			o.config.subSteps = uint32_t( v );
-		else if ( arg == "--prop-lifetime" )
-			o.config.propLifetimeSeconds = uint32_t( v );
-		else if ( arg == "--props-per-player" )
-			o.config.propsPerPlayer = uint32_t( v );
-		else if ( arg == "--props-global" )
-			o.config.propsGlobal = uint32_t( v );
+		else if ( arg == "--spawn-lifetime" )
+			o.config.spawnLifetimeSeconds = uint32_t( v );
+		else if ( arg == "--spawns-per-player" )
+			o.config.spawnsPerPlayer = uint32_t( v );
+		else if ( arg == "--spawns-global" )
+			o.config.spawnsGlobal = uint32_t( v );
 		else
 		{
 			std::printf( "unknown option %s\n", arg.c_str() );

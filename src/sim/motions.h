@@ -167,6 +167,11 @@ struct MotionEffect
 		Unjoin = 15,
 		// Once, when its step starts: a loose body gone (its joints with it; a field naming it emptied).
 		Despawn = 16,
+		// Once, when its step starts, on the server: an entity made where the player's aim meets
+		// something within `range` (resting on it), else that far along the aim: one of a kind (the
+		// map's, `mapKind`; a mod's item, `itemKind`), or a copy of the target's body (`copy`). The
+		// player's (the server's caps); gone after `seconds` (`lives`; else the server's lifetime).
+		Spawn = 17,
 	};
 	enum class Replace : uint8_t
 	{
@@ -262,6 +267,11 @@ struct MotionEffect
 	MotionTarget other;
 	bool toAim = false;
 	float range = 0.0f;
+	// Spawn: a kind of the map by its name (Fnv32; 0: none), or a copy of `target`; how long it
+	// lasts said (`seconds`), or the server's.
+	uint32_t mapKind = 0;
+	bool copy = false;
+	bool lives = false;
 };
 
 // A direction turned as an effect says (MotionEffect::turned).

@@ -976,7 +976,7 @@ void TestMapSurfaces()
 	std::vector<uint32_t> balls;
 	for ( const Simulation::EntityRef& r : sim.Entities() )
 	{
-		if ( flecs::entity( sim.World(), r.entity ).has<Prop>() )
+		if ( flecs::entity( sim.World(), r.entity ).has<Spawned>() )
 		{
 			balls.push_back( r.netId );
 		}
@@ -1112,7 +1112,7 @@ void TestRolling()
 	std::vector<uint32_t> balls;
 	for ( const Simulation::EntityRef& r : sim.Entities() )
 	{
-		if ( flecs::entity( sim.World(), r.entity ).has<Prop>() )
+		if ( flecs::entity( sim.World(), r.entity ).has<Spawned>() )
 		{
 			balls.push_back( r.netId );
 		}
@@ -1269,7 +1269,7 @@ void TestBreakable()
 
 	// A slab of rubble 30 cm high in its way: it walks up onto it, stands on it, and does not shove it.
 	SimCommand slab;
-	slab.type = CommandType::SpawnProp;
+	slab.type = CommandType::Spawn;
 	slab.value = 2;
 	slab.a = { player().x, 0.2f, player().z - 2.5f };
 	f.commands.push_back( slab );
@@ -2676,7 +2676,7 @@ void TestTemplates()
 			CHECK( shape.halfExtents.x == 0.75f );
 			CHECK( shape.halfExtents.y == 0.25f );
 			CHECK( shape.halfExtents.z == 1.0f );
-			CHECK( e.has<Prop>() );
+			CHECK( e.has<Spawned>() );
 			CHECK( e.has<StaticGeometry>() == false );
 		}
 		if ( ref->index == 1 )
@@ -2684,13 +2684,13 @@ void TestTemplates()
 			sawPillar = true;
 			// A static body is level geometry, and must not be swept up by the kill plane.
 			CHECK( e.has<StaticGeometry>() );
-			CHECK( e.has<Prop>() == false );
+			CHECK( e.has<Spawned>() == false );
 		}
 	}
 	CHECK( sawCrate );
 	CHECK( sawPillar );
 
-	// A SpawnProp command that names a template makes that template (the props mod sends the
+	// A Spawn command that names a kind makes one of it (the props mod sends the
 	// map's spawn template this way).
 	InputFrame frame;
 	frame.events.push_back( { PlayerEventType::Join, 0 } );
@@ -2706,7 +2706,7 @@ void TestTemplates()
 		if ( t % 4 == 0 )
 		{
 			SimCommand spawn;
-			spawn.type = CommandType::SpawnProp;
+			spawn.type = CommandType::Spawn;
 			spawn.target = SlotTarget( 0 );
 			spawn.value = 0;
 			spawn.a = { 0.0f, 3.0f, 2.0f + float( t ) * 0.1f };
@@ -2877,7 +2877,7 @@ void TestRepeatability()
 	size_t props = 0;
 	for ( const auto& r : a.Entities() )
 	{
-		props += flecs::entity( a.World(), r.entity ).has<Prop>() ? 1 : 0;
+		props += flecs::entity( a.World(), r.entity ).has<Spawned>() ? 1 : 0;
 	}
 	std::printf( "    %zu entities, %zu props, %zu KB physics at end\n", a.Entities().size(), props, a.PhysicsBytesInUse() / 1024 );
 	CHECK( props > 0 );
@@ -3682,7 +3682,7 @@ void TestStress()
 	size_t props = 0;
 	for ( const auto& r : sim.Entities() )
 	{
-		props += flecs::entity( sim.World(), r.entity ).has<Prop>() ? 1 : 0;
+		props += flecs::entity( sim.World(), r.entity ).has<Spawned>() ? 1 : 0;
 	}
 	double n = double( frames.size() );
 	std::printf( "    64 players, %zu props: step avg %.3f ms (max %.3f), save %.3f ms, load %.3f ms, snapshot %zu KB\n", props,
@@ -3772,9 +3772,9 @@ void TestGameplaySanity()
 	for ( int i = 0; i < 15; ++i )
 	{
 		SimCommand spawn;
-		spawn.type = CommandType::SpawnProp;
+		spawn.type = CommandType::Spawn;
 		spawn.target = SlotTarget( 0 );
-		spawn.other = sim.Config().PropLifetimeTicks();
+		spawn.other = sim.Config().SpawnLifetimeTicks();
 		spawn.value = -1;
 		spawn.a = { float( i ) * 0.6f - 4.0f, 2.0f, 4.0f };
 		spawn.c = { 0.25f, 0.25f, 0.25f };
@@ -3786,18 +3786,18 @@ void TestGameplaySanity()
 	uint32_t owned = 0;
 	for ( const auto& r : sim.Entities() )
 	{
-		const Prop* p = flecs::entity( sim.World(), r.entity ).try_get<Prop>();
+		const Spawned* p = flecs::entity( sim.World(), r.entity ).try_get<Spawned>();
 		owned += ( p != nullptr && p->owner == sim.Globals().playerNetIds[0] ) ? 1 : 0;
 	}
 	std::printf( "    props owned after 15 spawns: %u\n", owned );
 	CHECK( owned == 10 );
 
 	// Props expire after their lifetime.
-	step( int( sim.Config().PropLifetimeTicks() ) + 1 );
+	step( int( sim.Config().SpawnLifetimeTicks() ) + 1 );
 	owned = 0;
 	for ( const auto& r : sim.Entities() )
 	{
-		const Prop* p = flecs::entity( sim.World(), r.entity ).try_get<Prop>();
+		const Spawned* p = flecs::entity( sim.World(), r.entity ).try_get<Spawned>();
 		owned += ( p != nullptr && p->owner != 0 ) ? 1 : 0;
 	}
 	CHECK( owned == 0 );
@@ -3976,14 +3976,14 @@ void TestCommands()
 	// A prop, then its destruction. Players cannot be destroyed by command.
 	uint32_t nextId = sim.Globals().nextNetId;
 	{
-		SimCommand* c = command( CommandType::SpawnProp, SlotTarget( 0 ) );
+		SimCommand* c = command( CommandType::Spawn, SlotTarget( 0 ) );
 		c->value = -1;
 		c->a = { 3.0f, 2.0f, 3.0f };
 		c->c = { 0.3f, 0.3f, 0.3f };
 	}
 	step( 1 );
 	CHECK( sim.FindEntity( nextId ).is_valid() );
-	CHECK( sim.FindEntity( nextId ).get<Prop>().owner == p0 );
+	CHECK( sim.FindEntity( nextId ).get<Spawned>().owner == p0 );
 	command( CommandType::Destroy, nextId );
 	command( CommandType::Destroy, SlotTarget( 1 ) );
 	step( 1 );
@@ -3993,7 +3993,7 @@ void TestCommands()
 	// Non-finite values never reach Box3D.
 	nextId = sim.Globals().nextNetId;
 	{
-		SimCommand* c = command( CommandType::SpawnProp, 0 );
+		SimCommand* c = command( CommandType::Spawn, 0 );
 		c->value = -1;
 		c->a = { 0.0f, std::numeric_limits<float>::quiet_NaN(), 0.0f };
 	}
@@ -4353,7 +4353,7 @@ void TestMoveParams()
 	uint32_t propId = sim.Globals().nextNetId;
 	{
 		SimCommand c;
-		c.type = CommandType::SpawnProp;
+		c.type = CommandType::Spawn;
 		c.value = -1;
 		c.a = { 6.0f, 2.0f, 6.0f };
 		c.c = { 0.3f, 0.3f, 0.3f };
@@ -7195,7 +7195,7 @@ void TestPossessProp()
 	auto crate = [&]( b3Vec3 at, b3Vec3 half ) {
 		const uint32_t id = sim.Globals().nextNetId;
 		SimCommand c;
-		c.type = CommandType::SpawnProp;
+		c.type = CommandType::Spawn;
 		c.value = -1;
 		c.mode = uint8_t( ShapeKind::Box );
 		c.a = { at.x, at.y, at.z };
@@ -7359,7 +7359,7 @@ void TestModDriven()
 	// A crate, driven.
 	const uint32_t crate = sim.Globals().nextNetId;
 	SimCommand box;
-	box.type = CommandType::SpawnProp;
+	box.type = CommandType::Spawn;
 	box.value = -1;
 	box.mode = uint8_t( ShapeKind::Box );
 	box.a = { -4.0f, 0.4f, -6.0f };
@@ -7445,7 +7445,7 @@ void TestPhysicsWithoutCharacters()
 				f.commands.push_back( c );
 				break;
 			case 10:
-				c.type = CommandType::SpawnProp;
+				c.type = CommandType::Spawn;
 				c.value = -1;
 				c.mode = uint8_t( ShapeKind::Box );
 				c.a = { -3.0f, 0.5f, 3.0f };
@@ -7586,7 +7586,7 @@ void TestPhysicsWithoutCharacters()
 void TestDrivenBodyKept()
 {
 	SimConfig config = TestConfig();
-	config.propsGlobal = 2;
+	config.spawnsGlobal = 2;
 	Simulation sim( config, FlatMap() );
 	InputFrame f;
 	auto step = [&]( int n ) {
@@ -7601,7 +7601,7 @@ void TestDrivenBodyKept()
 	auto crate = [&]( float x ) {
 		const uint32_t id = sim.Globals().nextNetId;
 		SimCommand c;
-		c.type = CommandType::SpawnProp;
+		c.type = CommandType::Spawn;
 		c.target = SlotTarget( 0 ); // the player's own: it counts against its cap
 		c.value = -1;
 		c.mode = uint8_t( ShapeKind::Box );
@@ -7656,7 +7656,7 @@ void TestDrivenBodyKept()
 	stepWorld( 10 );
 	const uint32_t box = world.Globals().nextNetId;
 	SimCommand spawnBox;
-	spawnBox.type = CommandType::SpawnProp;
+	spawnBox.type = CommandType::Spawn;
 	spawnBox.value = -1;
 	spawnBox.mode = uint8_t( ShapeKind::Box );
 	spawnBox.a = { 0.0f, 0.4f, 3.0f };
@@ -7706,7 +7706,7 @@ void TestPropWalls()
 	step( 10 );
 	const uint32_t crate = sim.Globals().nextNetId;
 	SimCommand c;
-	c.type = CommandType::SpawnProp;
+	c.type = CommandType::Spawn;
 	c.value = -1;
 	c.mode = uint8_t( ShapeKind::Box );
 	c.a = { 0.0f, 0.6f, 2.0f };
@@ -7807,7 +7807,7 @@ void TestPropLeavesWalls()
 	step( 10 );
 	const uint32_t crate = sim.Globals().nextNetId;
 	SimCommand c;
-	c.type = CommandType::SpawnProp;
+	c.type = CommandType::Spawn;
 	c.value = -1;
 	c.mode = uint8_t( ShapeKind::Box );
 	c.a = { 0.0f, 0.6f, 2.0f };
@@ -7926,7 +7926,7 @@ void TestMotionFinds()
 	};
 	auto crate = [&]( b3Vec3 at ) {
 		SimCommand c;
-		c.type = CommandType::SpawnProp;
+		c.type = CommandType::Spawn;
 		c.mode = uint8_t( ShapeKind::Box );
 		c.value = -1;
 		c.a = { at.x, at.y, at.z };
@@ -7946,7 +7946,7 @@ void TestMotionFinds()
 	for ( const auto& r : sim.Entities() )
 	{
 		flecs::entity e( sim.World(), r.entity );
-		if ( e.has<Prop>() )
+		if ( e.has<Spawned>() )
 		{
 			crates.push_back( r.netId );
 		}
@@ -8148,7 +8148,7 @@ void TestMotionBlastCover()
 	};
 	auto crate = [&]( b3Vec3 at, float half ) {
 		SimCommand c;
-		c.type = CommandType::SpawnProp;
+		c.type = CommandType::Spawn;
 		c.mode = uint8_t( ShapeKind::Box );
 		c.value = -1;
 		c.a = { at.x, at.y, at.z };
@@ -8170,7 +8170,7 @@ void TestMotionBlastCover()
 	std::vector<uint32_t> crates;
 	for ( const auto& r : sim.Entities() )
 	{
-		if ( flecs::entity( sim.World(), r.entity ).has<Prop>() )
+		if ( flecs::entity( sim.World(), r.entity ).has<Spawned>() )
 		{
 			crates.push_back( r.netId );
 		}
@@ -8309,7 +8309,7 @@ void TestMotionTelekinesis()
 	};
 	auto crate = [&]( b3Vec3 at ) {
 		SimCommand c;
-		c.type = CommandType::SpawnProp;
+		c.type = CommandType::Spawn;
 		c.mode = uint8_t( ShapeKind::Box );
 		c.value = -1;
 		c.a = { at.x, at.y, at.z };
@@ -8346,7 +8346,7 @@ void TestMotionTelekinesis()
 	std::vector<uint32_t> crates;
 	for ( const auto& r : sim.Entities() )
 	{
-		if ( flecs::entity( sim.World(), r.entity ).has<Prop>() )
+		if ( flecs::entity( sim.World(), r.entity ).has<Spawned>() )
 		{
 			crates.push_back( r.netId );
 		}
@@ -8384,7 +8384,7 @@ void TestMotionTelekinesis()
 	crates.clear();
 	for ( const auto& r : sim.Entities() )
 	{
-		if ( flecs::entity( sim.World(), r.entity ).has<Prop>() )
+		if ( flecs::entity( sim.World(), r.entity ).has<Spawned>() )
 		{
 			crates.push_back( r.netId );
 		}
@@ -8589,7 +8589,7 @@ void TestPhysicsGun()
 	place.a = { 0.0f, 1.0f, 0.0f };
 	f.commands.push_back( place );
 	SimCommand crate;
-	crate.type = CommandType::SpawnProp;
+	crate.type = CommandType::Spawn;
 	crate.mode = uint8_t( ShapeKind::Box );
 	crate.value = -1;
 	crate.a = { 0.0f, 0.3f, 3.0f };
@@ -8599,7 +8599,7 @@ void TestPhysicsGun()
 	uint32_t box = 0;
 	for ( const auto& r : sim.Entities() )
 	{
-		box = flecs::entity( sim.World(), r.entity ).has<Prop>() ? r.netId : box;
+		box = flecs::entity( sim.World(), r.entity ).has<Spawned>() ? r.netId : box;
 	}
 	CHECK( box != 0 );
 	if ( box == 0 )
@@ -8823,7 +8823,7 @@ void TestBodyAuthority()
 	place.a = { 0.0f, 1.0f, 0.0f };
 	f.commands.push_back( place );
 	SimCommand crate;
-	crate.type = CommandType::SpawnProp;
+	crate.type = CommandType::Spawn;
 	crate.mode = uint8_t( ShapeKind::Box );
 	crate.value = -1;
 	crate.a = { 0.0f, 0.3f, 3.0f };
@@ -8833,7 +8833,7 @@ void TestBodyAuthority()
 	uint32_t box = 0;
 	for ( const auto& r : sim.Entities() )
 	{
-		box = flecs::entity( sim.World(), r.entity ).has<Prop>() ? r.netId : box;
+		box = flecs::entity( sim.World(), r.entity ).has<Spawned>() ? r.netId : box;
 	}
 	CHECK( box != 0 );
 	if ( box == 0 )
@@ -9212,7 +9212,7 @@ void TestJoints()
 	for ( float x : { 0.0f, 1.5f } )
 	{
 		SimCommand crate;
-		crate.type = CommandType::SpawnProp;
+		crate.type = CommandType::Spawn;
 		crate.mode = uint8_t( ShapeKind::Box );
 		crate.value = -1;
 		crate.a = { x, 0.3f, 3.0f };
@@ -9223,7 +9223,7 @@ void TestJoints()
 	std::vector<uint32_t> crates;
 	for ( const auto& r : sim.Entities() )
 	{
-		if ( flecs::entity( sim.World(), r.entity ).has<Prop>() )
+		if ( flecs::entity( sim.World(), r.entity ).has<Spawned>() )
 		{
 			crates.push_back( r.netId );
 		}
@@ -9317,6 +9317,212 @@ void TestJoints()
 				 int( follower.FindEntity( crates[1] ).is_valid() == false ), joints( crates[0] ).c_str(), uint32_t( sim.BoardValue( p0, 4 ) ) );
 	CHECK( sim.FindEntity( crates[1] ).is_valid() == false && follower.FindEntity( crates[1] ).is_valid() == false && joints( crates[0] ).empty() &&
 		   sim.BoardValue( p0, 4 ) == 0 && followed );
+}
+
+// A sheet's spawn: one of the map's kinds where the aim meets the floor, resting on it, the player's
+// (its caps; the server's lifetime, or its own); a copy of a body, as big as it is and frozen if it is.
+// Made by the server's events: a follower given them has the same, the same throughout.
+void TestSpawnLines()
+{
+	ModSchema schema;
+	schema.itemKinds = { "t.ball" };
+	const char* const keys[] = { "make", "pick", "grow", "pin", "dupe", "brief", "ball" };
+	for ( int k = 0; k < 7; ++k )
+	{
+		schema.actions.push_back( { keys[k], uint8_t( k ), std::string( 1, char( 'A' + k ) ) } );
+	}
+	const std::string sheetText = "cbsheet 2\n"
+								  "player t.moves\n"
+								  "state of owner\n"
+								  "\tone body?\n"
+								  "inputs\n"
+								  "\tmake = key A\n"
+								  "\tpick = key B\n"
+								  "\tgrow = key C\n"
+								  "\tpin = key D\n"
+								  "\tdupe = key E\n"
+								  "\tbrief = key F\n"
+								  "\tball = key G\n"
+								  "ability Make\n\tstarts when make pressed\n\tdo\n\t\tspawn crate at aim, within 20 m\n"
+								  "ability Pick\n\tstarts when pick pressed\n\tdo\n\t\tone = first body along aim, within 30 m\n"
+								  "ability Grow\n\tstarts when grow pressed\n\tdo\n\t\tone.scale = 2\n"
+								  "ability Pin\n\tstarts when pin pressed\n\tdo\n\t\tone.static = true\n"
+								  "ability Dupe\n\tstarts when dupe pressed\n\tdo\n\t\tspawn copy of one at aim, within 20 m\n"
+								  "ability Brief\n\tstarts when brief pressed\n\tdo\n\t\tspawn crate at aim, within 20 m, lives 1 s\n"
+								  "ability Ball\n\tstarts when ball pressed\n\tdo\n\t\tspawn t.ball at aim, within 20 m\n";
+	std::string errors;
+	const std::string text = SheetMotionsText( sheetText, errors );
+	if ( errors.empty() == false )
+	{
+		std::printf( "    %s\n%s\n", errors.c_str(), text.c_str() );
+	}
+	CHECK( errors.empty() );
+	auto has = [&]( const char* line ) { return text.find( line ) != std::string::npos; };
+	CHECK( has( "spawn\tcrate\taim\t20\n" ) && has( "spawn\tcopy\t@t.one\taim\t20\n" ) && has( "spawn\tcrate\taim\t20\tseconds\t1\n" ) );
+	sheet::Strings ignoredErrors;
+	for ( const sheet::Declaration& d : sheet::ReadDeclarations( sheetText, ignoredErrors ) )
+	{
+		if ( d.kind == sheet::Declaration::Kind::Field )
+		{
+			schema.fields.push_back( { d.name, d.type == "float" ? BoardType::Float : BoardType::Int, BoardScope::Entity, uint16_t( schema.fields.size() ) } );
+		}
+	}
+	schema.motionSets.push_back( { "t", "t.moves", text } );
+	std::string warnings;
+	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
+	CHECK( motions != nullptr && warnings.empty() );
+	if ( motions == nullptr )
+	{
+		std::printf( "    %s\n", warnings.c_str() );
+		return;
+	}
+	// The map's crate: a box 0.6 by 0.4 by 0.8.
+	LevelLayout map = FlatMap();
+	EntityTemplate crate;
+	crate.name = "crate";
+	crate.components.push_back( MakeIntComponent( "Shape", { { "kind", int32_t( ShapeKind::Box ) } } ) );
+	AuthoredField size;
+	size.id = Fnv32( "size" );
+	size.raw[0] = MapQuantize( 0.6f, kMapPositionScale );
+	size.raw[1] = MapQuantize( 0.4f, kMapPositionScale );
+	size.raw[2] = MapQuantize( 0.8f, kMapPositionScale );
+	crate.components[0].fields.push_back( size );
+	map.templates.push_back( crate );
+	QuantizeLayout( map );
+	SimConfig config = TestConfig();
+	config.spawnLifetimeSeconds = 0; // (for ever)
+	config.spawnsPerPlayer = 3;
+	Simulation sim( config, map );
+	Simulation follower( config, map );
+	ItemShape ball;
+	ball.kind = 1;
+	ball.half = { 0.1f, 0.1f, 0.1f };
+	sim.SetItemShapes( { ball } );
+	follower.SetItemShapes( { ball } );
+	sim.SetMotions( motions );
+	follower.SetFollowsPhysics( true );
+	InputFrame f;
+	bool followed = true;
+	auto step = [&]( int n ) {
+		for ( int i = 0; i < n; ++i )
+		{
+			f.tick = sim.Tick();
+			sim.Step( f );
+			InputFrame given = f;
+			given.events.clear();
+			given.inputs = {};
+			given.pushers = sim.PhysicsMade().pushers;
+			given.physics = sim.PhysicsMade().physics;
+			follower.Step( given );
+			followed = followed && follower.PhysicsHash() == sim.PhysicsHash();
+			f.events.clear();
+			f.commands.clear();
+		}
+	};
+	auto press = [&]( int key ) {
+		f.inputs[0].actions = uint16_t( 1u << key );
+		step( 2 );
+		f.inputs[0].actions = 0;
+		step( 2 );
+	};
+	f.events.push_back( { PlayerEventType::Join, 0 } );
+	step( 2 );
+	const uint32_t p0 = sim.PlayerNetId( 0 );
+	SimCommand place;
+	place.type = CommandType::Respawn;
+	place.target = p0;
+	place.mode = 1;
+	place.a = { 0.0f, 1.0f, 0.0f };
+	f.commands.push_back( place );
+	step( 30 );
+	const b3Vec3 chest = sim.ViewPivot( sim.FindEntity( p0 ), sim.EntityTransform( p0 )->position );
+	auto aim = [&]( b3Vec3 at ) {
+		const b3Vec3 to = b3Sub( at, chest );
+		const float turn = 65536.0f / ( 2.0f * 3.14159265f );
+		f.inputs[0].cameraYaw = uint16_t( int32_t( std::atan2( to.x, to.z ) * turn ) & 0xFFFF );
+		f.inputs[0].cameraPitch = int16_t( std::atan2( to.y, std::sqrt( to.x * to.x + to.z * to.z ) ) * turn );
+	};
+	// What the player made, oldest first.
+	auto made = [&]() {
+		std::vector<uint32_t> out;
+		for ( const auto& r : sim.Entities() )
+		{
+			const Spawned* s = flecs::entity( sim.World(), r.entity ).try_get<Spawned>();
+			if ( s != nullptr && s->owner == p0 )
+			{
+				out.push_back( r.netId );
+			}
+		}
+		return out;
+	};
+	auto body = [&]( uint32_t id ) { return sim.BodyOf( sim.FindEntity( id ).get<PhysicsBody>() ); };
+	auto bottom = [&]( uint32_t id ) { return b3Body_ComputeAABB( body( id ) ).lowerBound.y; };
+	// A crate where the aim meets the floor, on it: the player's, for ever (the server's lifetime).
+	aim( { 0.0f, 0.0f, 4.0f } );
+	press( 0 );
+	std::vector<uint32_t> mine = made();
+	const flecs::entity first = mine.size() == 1 ? sim.FindEntity( mine[0] ) : flecs::entity{};
+	CHECK( first.is_valid() && first.has<TemplateRef>() && first.get<TemplateRef>().index == 0 );
+	if ( first.is_valid() == false )
+	{
+		return;
+	}
+	const uint32_t firstId = mine[0];
+	const b3Vec3 at = b3Body_GetWorldCenter( body( mine[0] ) );
+	std::printf( "    a crate where the aim met the floor: at %.2f %.2f %.2f, its bottom %.3f m up, lasting %u; the follower's %d\n", double( at.x ),
+				 double( at.y ), double( at.z ), double( bottom( mine[0] ) ), first.get<Spawned>().despawnTick,
+				 int( follower.FindEntity( mine[0] ).is_valid() ) );
+	CHECK( std::fabs( at.x ) < 0.05f && std::fabs( at.z - 4.0f ) < 0.05f && bottom( mine[0] ) > -0.03f && bottom( mine[0] ) < 0.03f &&
+		   first.get<Spawned>().despawnTick == 0 && follower.FindEntity( mine[0] ).is_valid() );
+	// One that lives a second: gone after it, on both.
+	aim( { 2.0f, 0.0f, 4.0f } );
+	press( 5 );
+	mine = made();
+	const uint32_t brief = mine.size() == 2 ? mine[1] : 0u;
+	const flecs::entity briefly = brief != 0 ? sim.FindEntity( brief ) : flecs::entity{};
+	std::printf( "    one that lives a second: made %d, lasting to %u\n", int( briefly.is_valid() ), briefly.is_valid() ? briefly.get<Spawned>().despawnTick : 0u );
+	CHECK( briefly.is_valid() && briefly.get<Spawned>().despawnTick != 0 );
+	step( 70 );
+	CHECK( made().size() == 1 && sim.FindEntity( brief ).is_valid() == false && follower.FindEntity( brief ).is_valid() == false );
+	// The crate chosen, twice as big, frozen; its copy on the floor further off: as big, frozen.
+	aim( at );
+	press( 1 );
+	CHECK( uint32_t( sim.BoardValue( p0, 0 ) ) == mine[0] );
+	press( 2 );
+	press( 3 );
+	aim( { -2.0f, 0.0f, 5.0f } );
+	press( 4 );
+	mine = made();
+	const flecs::entity copy = mine.size() == 2 ? sim.FindEntity( mine[1] ) : flecs::entity{};
+	CHECK( copy.is_valid() );
+	if ( copy.is_valid() == false )
+	{
+		return;
+	}
+	std::printf( "    its copy: of kind %u, %.1f times as big, %s, its bottom %.3f m up\n", copy.get<TemplateRef>().index, double( copy.get<Shape>().scale ),
+				 b3Body_GetType( body( mine[1] ) ) == b3_staticBody ? "frozen" : "loose", double( bottom( mine[1] ) ) );
+	CHECK( copy.get<TemplateRef>().index == 0 && copy.get<Shape>().scale == 2.0f && b3Body_GetType( body( mine[1] ) ) == b3_staticBody &&
+		   bottom( mine[1] ) > -0.03f && bottom( mine[1] ) < 0.03f );
+	// A mod's item: lying there, on the floor, the player's (it counts against the cap).
+	aim( { 1.0f, 0.0f, 2.0f } );
+	press( 6 );
+	mine = made();
+	const flecs::entity item = mine.size() == 3 ? sim.FindEntity( mine[2] ) : flecs::entity{};
+	CHECK( item.is_valid() && item.has<HeldItem>() && item.get<HeldItem>().holder == 0 && follower.FindEntity( mine[2] ).is_valid() );
+	if ( item.is_valid() == false || item.has<PhysicsBody>() == false )
+	{
+		return;
+	}
+	std::printf( "    an item where the aim met the floor: its bottom %.3f m up\n", double( bottom( mine[2] ) ) );
+	CHECK( bottom( mine[2] ) > -0.03f && bottom( mine[2] ) < 0.03f );
+	// Past its cap (three), the oldest goes.
+	aim( { 4.0f, 0.0f, 6.0f } );
+	press( 0 );
+	step( 2 );
+	mine = made();
+	std::printf( "    five made, the cap three: %zu kept, the first gone %d; the follower the same throughout %d\n", mine.size(),
+				 int( sim.FindEntity( firstId ).is_valid() == false ), int( followed ) );
+	CHECK( mine.size() == 3 && std::find( mine.begin(), mine.end(), firstId ) == mine.end() && followed );
 }
 
 // A ragdoll is one entity of eleven bodies: each part a body of its own (its id the NetId after the
@@ -9981,7 +10187,7 @@ void TestMotionVersion2()
 	};
 	auto crate = [&]( b3Vec3 at ) {
 		SimCommand c;
-		c.type = CommandType::SpawnProp;
+		c.type = CommandType::Spawn;
 		c.mode = uint8_t( ShapeKind::Box );
 		c.value = -1;
 		c.a = { at.x, at.y, at.z };
@@ -10037,7 +10243,7 @@ void TestMotionVersion2()
 	std::vector<uint32_t> crates;
 	for ( const auto& r : sim.Entities() )
 	{
-		if ( flecs::entity( sim.World(), r.entity ).has<Prop>() )
+		if ( flecs::entity( sim.World(), r.entity ).has<Spawned>() )
 		{
 			crates.push_back( r.netId );
 		}
@@ -10394,7 +10600,7 @@ void TestMotionCasts()
 	// A post 3 m tall standing beside the line, 5 m ahead: its near side 0.5 m from it.
 	auto post = [&]( b3Vec3 at ) {
 		SimCommand c;
-		c.type = CommandType::SpawnProp;
+		c.type = CommandType::Spawn;
 		c.mode = uint8_t( ShapeKind::Box );
 		c.value = -1;
 		c.a = { at.x, at.y, at.z };
@@ -10414,7 +10620,7 @@ void TestMotionCasts()
 	uint32_t postId = 0;
 	for ( const auto& r : sim.Entities() )
 	{
-		postId = flecs::entity( sim.World(), r.entity ).has<Prop>() ? r.netId : postId;
+		postId = flecs::entity( sim.World(), r.entity ).has<Spawned>() ? r.netId : postId;
 	}
 	CHECK( postId != 0 );
 
@@ -10441,7 +10647,7 @@ void TestMotionCasts()
 	step( 30 );
 	for ( const auto& r : sim.Entities() )
 	{
-		postId = flecs::entity( sim.World(), r.entity ).has<Prop>() ? r.netId : postId;
+		postId = flecs::entity( sim.World(), r.entity ).has<Spawned>() ? r.netId : postId;
 	}
 	f.inputs[0].actions = 4;
 	step( 1 );
@@ -10461,7 +10667,7 @@ void TestMotionCasts()
 	step( 30 );
 	for ( const auto& r : sim.Entities() )
 	{
-		postId = flecs::entity( sim.World(), r.entity ).has<Prop>() ? r.netId : postId;
+		postId = flecs::entity( sim.World(), r.entity ).has<Spawned>() ? r.netId : postId;
 	}
 	press( 16 );
 	CHECK( hooked() == 2 );
@@ -10547,7 +10753,7 @@ void TestMotionCurves()
 	for ( float x : { 1.5f, 4.5f } )
 	{
 		SimCommand c;
-		c.type = CommandType::SpawnProp;
+		c.type = CommandType::Spawn;
 		c.mode = uint8_t( ShapeKind::Box );
 		c.value = -1;
 		c.a = { x, 0.4f, 0.0f };
@@ -10558,7 +10764,7 @@ void TestMotionCurves()
 	std::vector<uint32_t> crates;
 	for ( const auto& r : sim.Entities() )
 	{
-		if ( flecs::entity( sim.World(), r.entity ).has<Prop>() )
+		if ( flecs::entity( sim.World(), r.entity ).has<Spawned>() )
 		{
 			crates.push_back( r.netId );
 		}
@@ -10857,7 +11063,7 @@ void TestItemBlast()
 	for ( float z : { 3.2f, 6.7f } )
 	{
 		SimCommand c;
-		c.type = CommandType::SpawnProp;
+		c.type = CommandType::Spawn;
 		c.mode = uint8_t( ShapeKind::Box );
 		c.value = -1;
 		c.a = { 0.0f, 0.3f, z };
@@ -10868,7 +11074,7 @@ void TestItemBlast()
 	std::vector<uint32_t> crates;
 	for ( const auto& r : sim.Entities() )
 	{
-		if ( flecs::entity( sim.World(), r.entity ).has<Prop>() )
+		if ( flecs::entity( sim.World(), r.entity ).has<Spawned>() )
 		{
 			crates.push_back( r.netId );
 		}
@@ -11022,7 +11228,7 @@ void TestMotionRepeats()
 	for ( float x : { 2.0f, -2.0f } )
 	{
 		SimCommand c;
-		c.type = CommandType::SpawnProp;
+		c.type = CommandType::Spawn;
 		c.mode = uint8_t( ShapeKind::Box );
 		c.value = -1;
 		c.a = { x, 0.6f, 0.0f };
@@ -11033,7 +11239,7 @@ void TestMotionRepeats()
 	std::vector<uint32_t> crates;
 	for ( const auto& r : sim.Entities() )
 	{
-		if ( flecs::entity( sim.World(), r.entity ).has<Prop>() )
+		if ( flecs::entity( sim.World(), r.entity ).has<Spawned>() )
 		{
 			crates.push_back( r.netId );
 		}
@@ -11408,7 +11614,7 @@ void TestProbeHolds()
 	b3Vec3 here = position();
 	{
 		SimCommand c;
-		c.type = CommandType::SpawnProp;
+		c.type = CommandType::Spawn;
 		c.value = -1;
 		c.a = { here.x, here.y + 0.3f, here.z + 6.0f };
 		c.c = { 0.4f, 0.4f, 0.4f };
@@ -11497,7 +11703,7 @@ void TestRopeAlone()
 	b3Vec3 here = position();
 	{
 		SimCommand c;
-		c.type = CommandType::SpawnProp;
+		c.type = CommandType::Spawn;
 		c.value = -1;
 		c.a = { here.x, here.y + 0.3f, here.z + 8.0f };
 		c.c = { 0.4f, 0.4f, 0.4f };
@@ -11683,7 +11889,7 @@ void TestLinks()
 	b3Vec3 here = position();
 	{
 		SimCommand c;
-		c.type = CommandType::SpawnProp;
+		c.type = CommandType::Spawn;
 		c.value = -1;
 		c.a = { here.x, here.y + 0.3f, here.z + 6.0f };
 		c.c = { 0.4f, 0.4f, 0.4f };
@@ -11729,7 +11935,7 @@ void TestLinks()
 		b3Vec3 inTheWay = b3MulAdd( out->origin, 8.0f, along );
 		uint32_t blocker = sim.Globals().nextNetId;
 		SimCommand c;
-		c.type = CommandType::SpawnProp;
+		c.type = CommandType::Spawn;
 		c.value = -1;
 		c.a = { inTheWay.x, inTheWay.y, inTheWay.z };
 		c.c = { 0.4f, 0.4f, 0.4f };
@@ -11890,7 +12096,7 @@ void TestLinks()
 			}
 			b3Vec3 stood = sim.EntityTransform( sim.PlayerNetId( 0 ) )->position;
 			SimCommand spawn;
-			spawn.type = CommandType::SpawnProp;
+			spawn.type = CommandType::Spawn;
 			spawn.mode = uint8_t( kind );
 			spawn.value = -1;
 			spawn.a = { stood.x, stood.y + 0.1f, stood.z + 2.5f };
@@ -14048,7 +14254,7 @@ void TestContainers()
 	// The chest, 1.5 m ahead (the player looks down +Z), at the height of its eyes' line.
 	uint32_t box = sim.Globals().nextNetId;
 	SimCommand spawn;
-	spawn.type = CommandType::SpawnProp;
+	spawn.type = CommandType::Spawn;
 	spawn.value = 0;
 	spawn.a = { at.x, at.y + 0.6f, at.z + 1.5f };
 	f.commands.push_back( spawn );
@@ -14179,7 +14385,7 @@ void TestFastLaunch()
 		if ( panel )
 		{
 			SimCommand c;
-			c.type = CommandType::SpawnProp;
+			c.type = CommandType::Spawn;
 			c.value = -1;
 			c.a = { at.x, at.y + 1.2f, at.z + 10.0f };
 			c.c = { 1.5f, 1.5f, 0.025f };
@@ -14230,7 +14436,7 @@ void TestFastLaunch()
 		for ( int i = 0; i < 12; ++i )
 		{
 			SimCommand c;
-			c.type = CommandType::SpawnProp;
+			c.type = CommandType::Spawn;
 			c.value = -1;
 			c.a = { -6.0f + float( i ), 0.2f + drop, 6.0f };
 			c.c = { 0.2f, 0.2f, 0.2f };
@@ -16830,7 +17036,7 @@ void AppendSlotsReference( std::vector<uint64_t>& hashes )
 			for ( int i = 0; i < 3; ++i )
 			{
 				SimCommand c;
-				c.type = CommandType::SpawnProp;
+				c.type = CommandType::Spawn;
 				c.value = 0;
 				c.a = { -2.0f + 2.0f * float( i ), 0.5f, 3.0f };
 				f.commands.push_back( c );
@@ -17894,6 +18100,7 @@ int main( int argc, char** argv )
 		{ "glued_freeze", TestGluedFreeze },
 		{ "field_starts", TestFieldStarts },
 		{ "joints", TestJoints },
+		{ "spawn_lines", TestSpawnLines },
 		{ "ragdoll_parts", TestRagdollParts },
 		{ "players_and_characters", TestPlayersAndCharacters },
 		{ "map_joints", TestMapJoints },

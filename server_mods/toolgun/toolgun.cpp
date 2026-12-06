@@ -1,7 +1,8 @@
 // The tool gun: one gun, many tools, a physics sandbox's. [E] the next tool; [LMB] uses it on what
 // is under the crosshair (weld, rope, elastic, axis, ball socket and no-collide take two clicks: the
 // first thing, then the second or the level); [RMB] forgets the first click; [R] lets go of every
-// joint of what is under the crosshair; the inflator makes it bigger ([RMB] smaller).
+// joint of what is under the crosshair; the inflator makes it bigger ([RMB] smaller); the
+// duplicator copies it ([RMB]) and makes a copy where you look ([LMB]).
 //
 // The gun is not in this file. It is an item (client/prefabs/toolgun.tscn) whose sheet
 // (toolgun.cbsheet) is all of it: every simulation runs it from the player's input, and what it does

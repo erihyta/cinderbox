@@ -419,7 +419,7 @@ near, and flings the bodies it killed.
 | Its look | its own scene, wherever it is; what going off looks like is a reaction on the mod's event (`frag.blast`, `grenade.blast`: a burst, a bang, a shake) |
 | Fast and small | the level's walls stop anything: Box3D moves bodies with continuous collision against the level. Against what moves too (a crate, a door) only a **bullet** does: a kind whose `CbItem` says `bullet`. Measured (`fast_launch`): at 120 m/s a 6 cm dart stops at a 5 cm wall, passes a 5 cm loose panel; a bullet stops at the panel |
 | Every hit | the simulation keeps the hardest 8 impacts a tick, but an item's own first, all of them (up to the ring's 16): a grenade's hit is never crowded out by crates landing that tick (`fast_launch`: a dart dropped among a dozen crates; without that, its hit was lost). Softer than 1.5 m/s is not an impact at all |
-| How many | a launched item counts against the server's caps on what a player may leave in the world (`--props-per-player`, `--props-global`: the oldest go first), and the motion's `cooldown` or `uses` say how often |
+| How many | a launched item counts against the server's caps on what a player may leave in the world (`--spawns-per-player`, `--spawns-global`: the oldest go first), and the motion's `cooldown` or `uses` say how often |
 
 - **It is an item like any other**: it can be picked up and carried, unless its kind says no (the grenade's `pickup.never` property, which the pickup mod asks).
 - **Other players' throws** are seen when their press arrives, like their dash: a moment into the flight, at the place the simulation has it by then.

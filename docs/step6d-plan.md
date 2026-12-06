@@ -65,7 +65,8 @@ from what it is made of.** No setting says it.
 | M321 | **Authoring**: `CbEntity` and `CbBody`; the old nodes converted, the maps baked again |
 | M321.1 | **`CbJoint`**: weld, rope, spring, hinge, pivot, no-collide between a map's bodies (the format's joints; split from M321: nothing ships with one yet) |
 | M322 | **Characters and items as kinds**: `CbItem` a kind of `CbEntity` (its body a `CbBody` child); a map places a character with a `CbEntity`; driving as §3 says |
-| M323 | **Spawn**: `spawn KIND at PLACE`, a copy of an entity; owner, caps, lifetime (the C++'s `Prop` becomes any spawned entity's owner and lifetime: moved here from M320.1, where it would have been a rename alone); the tool gun's duplicator |
+| M323 | **Spawn**: `spawn KIND at aim`, `spawn copy of BODY at aim`; owner, caps, lifetime (the C++'s `Prop` is `Spawned`, the options `--spawn-*`); the tool gun's duplicator |
+| M323.1 (proposed) | **A mod's own kinds**: a `CbEntity` scene in a mod (a crate any map can spawn), cooked in its package as an item's look is, its body baked for the server; `spawn MOD.KIND` makes one. Until then a sheet spawns the map's kinds and a mod's items |
 | M324 | **Undo and cleanup**: what each player made, newest first; Z undoes |
 | M325 | **Sheets on entities** ([proposal 4](../ROADMAP.md#postponed-kept-open)): a thruster, a wheel, a balloon, a button; driving by a sheet |
 | Later | the spawn menu and a properties menu (screens: the owner's OK first), saves and dupes, prop protection as a server rule, colour and material |

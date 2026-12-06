@@ -836,7 +836,7 @@ void TestModsSession()
 	uint32_t owned = 0;
 	for ( const auto& r : server.Entities() )
 	{
-		const Prop* p = flecs::entity( server.World(), r.entity ).try_get<Prop>();
+		const Spawned* p = flecs::entity( server.World(), r.entity ).try_get<Spawned>();
 		owned += p != nullptr && p->owner == targetId ? 1 : 0;
 	}
 	std::printf( "    target owns %u props\n", owned );
@@ -2957,7 +2957,7 @@ void TestProtocol()
 		}
 		f.inputs[kMaxPlayers - 1].moveForward = 90;
 		SimCommand c;
-		c.type = CommandType::SpawnProp;
+		c.type = CommandType::Spawn;
 		c.target = SlotTarget( PlayerSlot( kMaxPlayers - 1 ) );
 		f.commands.push_back( c );
 		FrameCodec full, back;
@@ -3157,7 +3157,7 @@ void TestProtocol()
 			f.tick = 500 + i;
 			f.inputs[2].moveForward = 50; // (not sent: decoded as the base's)
 			SimCommand c;
-			c.type = CommandType::SpawnProp;
+			c.type = CommandType::Spawn;
 			c.a = { 1.0f, 2.0f, 3.0f };
 			f.commands.push_back( c );
 			for ( uint8_t type = 0; type <= uint8_t( PhysicsEventType::Spawn ); ++type )
@@ -3217,7 +3217,7 @@ void TestProtocol()
 		{
 			CHECK( got[i].physics == sent[i].physics );
 			CHECK( got[i].pushers == sent[i].pushers );
-			CHECK( got[i].commands.size() == 1 && got[i].commands[0].type == CommandType::SpawnProp );
+			CHECK( got[i].commands.size() == 1 && got[i].commands[0].type == CommandType::Spawn );
 			CHECK( got[i].inputs[2].moveForward == 0 );
 			CHECK( gotSums[i] == sums[i] );
 		}
@@ -4091,7 +4091,7 @@ void TestGrenade()
 		for ( const Simulation::EntityRef& r : server.Entities() )
 		{
 			flecs::entity e = server.FindEntity( r.netId );
-			const Prop* prop = e.try_get<Prop>();
+			const Spawned* prop = e.try_get<Spawned>();
 			if ( prop == nullptr || prop->owner == 0 || e.has<HeldItem>() || e.has<Velocity>() == false )
 			{
 				continue;
@@ -5465,10 +5465,10 @@ void TestPossessProp()
 	const uint32_t now = server.PlayerNetId( client.Slot() );
 	const flecs::entity first = server.FindEntity( firstTaken );
 	std::printf( "    first it drove %u (%s), now %u (%s); desyncs %u, checksums %u\n", firstTaken,
-				 first.is_valid() && first.has<DrivenProp>() == false && first.has<Prop>() ? "a prop again" : "?", now,
+				 first.is_valid() && first.has<DrivenProp>() == false && first.has<Spawned>() ? "a prop again" : "?", now,
 				 server.FindEntity( now ).has<DrivenProp>() ? "a prop" : "a character's body", unsigned( client.GetStats().desyncs ),
 				 unsigned( client.GetStats().checksumsVerified ) );
-	CHECK( first.is_valid() && first.has<Prop>() && first.has<DrivenProp>() == false && now != firstTaken );
+	CHECK( first.is_valid() && first.has<Spawned>() && first.has<DrivenProp>() == false && now != firstTaken );
 	CHECK( client.Session() != nullptr && client.Session()->Sim().PlayerNetId( client.Slot() ) == now );
 	CHECK( client.GetStats().desyncs == 0 && client.GetStats().checksumsVerified > 0 );
 }
@@ -5910,7 +5910,7 @@ void RunChaos( bool hybrid )
 			const flecs::entity e = sim.FindEntity( r.netId );
 			npcs += e.has<ModDriven>() ? 1 : 0;
 			ragdolls += e.has<Ragdoll>() ? 1 : 0;
-			props += e.has<Prop>() && e.get<Prop>().owner != 0 ? 1 : 0;
+			props += e.has<Spawned>() && e.get<Spawned>().owner != 0 ? 1 : 0;
 		}
 		mostNpcs = std::max( mostNpcs, npcs );
 		mostRagdolls = std::max( mostRagdolls, ragdolls );
@@ -7384,7 +7384,7 @@ void TestStateCodec()
 		if ( t % 25 == 5 )
 		{
 			SimCommand spawn;
-			spawn.type = CommandType::SpawnProp;
+			spawn.type = CommandType::Spawn;
 			spawn.a = { float( t % 7 ) - 3.0f, 3.0f, 2.0f };
 			frame.commands.push_back( spawn );
 		}
@@ -7779,7 +7779,7 @@ void TestHybridSession()
 	uint32_t owned = 0;
 	for ( const auto& r : server.Entities() )
 	{
-		const Prop* p = flecs::entity( server.World(), r.entity ).try_get<Prop>();
+		const Spawned* p = flecs::entity( server.World(), r.entity ).try_get<Spawned>();
 		owned += p != nullptr && p->owner == targetId ? 1 : 0;
 	}
 	CHECK( owned > 0 );
@@ -8903,7 +8903,7 @@ public:
 		{
 			const float half = 0.25f;
 			const b3Vec3 at = { me->position.x + 3.0f * aim.x / level, me->position.y + half - 0.9f, me->position.z + 3.0f * aim.z / level };
-			ctx.SpawnProp( ShapeKind::Box, { half, half, half }, at, 0.0f, {}, 0, 0 );
+			ctx.SpawnShape( ShapeKind::Box, { half, half, half }, at, 0.0f, {}, 0, 0 );
 			m_done = true;
 		}
 	}
