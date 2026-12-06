@@ -26,10 +26,11 @@ and every machine runs the same physics. Its look and names are Cinderbox's own.
 | `CbEntity` | the root of a kind's scene; in a map, an entity defined in place, or a kind placed by name |
 | `CbBody` | one rigid body: mass, friction, bounce, `static`; its `CollisionShape3D` children are its shapes, its meshes its look |
 | `CbJoint` | weld, rope, spring, hinge, pivot or no-collide between two of a map's bodies: the sheet's words (M321.1) |
-| `CbCharacter`, `CbItem` | kinds of `CbEntity` |
+| `CbItem` | a kind of `CbEntity` (M322): its body its `CbBody` child |
+| `CbCharacter` | a kind a `CbEntity` places by name (M322); not a C++ `CbEntity` (animation packs share its class) |
 
 `CbProp`, `CbTemplate`, `CbComponent` and `CbCharacterBody` are folded in (a map places the critter
-with a `CbEntity`); `CbBreakable` becomes a setting of an entity, `CbStatic` a static `CbBody`. The maps
+with a `CbEntity`, M322); `CbBreakable` becomes a setting of an entity, `CbStatic` a static `CbBody`. The maps
 are converted by a script. A character's ragdoll is its bodies and joints, so any skeleton can have one.
 
 ## 3. Driving an entity (decided 2026-12-06)
@@ -48,6 +49,7 @@ from what it is made of.** No setting says it.
 - Locomotion is a character's alone: an entity made to walk is one with a character. Nobody driving
   it, it stands in its rest pose, as a body nobody drives does today.
 - Several bodies and no character or sheet (a corpse, a contraption): not driven (which body would walk?).
+- An item lying about: not driven (it is picked up).
 - **Whether** a player may drive one is a mod's rule (`CanPossess`, the `possess` mod), as now; the
   engine says only how.
 - A death leaves a corpse, an entity of its own (the character's bodies and joints); the slot gets a
@@ -62,7 +64,7 @@ from what it is made of.** No setting says it.
 | M320.1 | **The words in the sheets** (§5): `character`, `player`, `is body`, `characters first`; the shipped sheets on them |
 | M321 | **Authoring**: `CbEntity` and `CbBody`; the old nodes converted, the maps baked again |
 | M321.1 | **`CbJoint`**: weld, rope, spring, hinge, pivot, no-collide between a map's bodies (the format's joints; split from M321: nothing ships with one yet) |
-| M322 | **Characters and items as kinds**: `CbCharacter` and `CbItem` kinds of `CbEntity`; a map places a character with a `CbEntity`; driving as §3 says |
+| M322 | **Characters and items as kinds**: `CbItem` a kind of `CbEntity` (its body a `CbBody` child); a map places a character with a `CbEntity`; driving as §3 says |
 | M323 | **Spawn**: `spawn KIND at PLACE`, a copy of an entity; owner, caps, lifetime (the C++'s `Prop` becomes any spawned entity's owner and lifetime: moved here from M320.1, where it would have been a rename alone); the tool gun's duplicator |
 | M324 | **Undo and cleanup**: what each player made, newest first; Z undoes |
 | M325 | **Sheets on entities** ([proposal 4](../ROADMAP.md#postponed-kept-open)): a thruster, a wheel, a balloon, a button; driving by a sheet |

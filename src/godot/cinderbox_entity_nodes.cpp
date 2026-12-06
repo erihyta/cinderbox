@@ -3,8 +3,10 @@
 #include "cinderbox_body.h"
 #include "reflect.h"
 
+#include <godot_cpp/classes/capsule_mesh.hpp>
 #include <godot_cpp/classes/collision_shape3d.hpp>
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/standard_material3d.hpp>
 #include <godot_cpp/core/class_db.hpp>
 
 using namespace godot;
@@ -79,7 +81,8 @@ PackedStringArray CbEntity::_get_configuration_warnings() const
 	}
 	else if ( bodies == 0 && m_kind.is_empty() )
 	{
-		warnings.push_back( "Give it a CbBody child (its body, its shapes under it), or name a kind defined elsewhere in the map." );
+		warnings.push_back( "Give it a CbBody child (its body, its shapes under it), or name a kind: one defined elsewhere in the map, or a "
+							"character's (critter)." );
 	}
 	else if ( bodies > 1 )
 	{
@@ -94,6 +97,62 @@ void CbEntity::_notification( int what )
 	{
 		update_configuration_warnings();
 	}
+	if ( what == NOTIFICATION_ENTER_TREE || what == NOTIFICATION_READY || what == NOTIFICATION_CHILD_ORDER_CHANGED )
+	{
+		UpdatePreview();
+	}
+}
+
+void CbEntity::UpdatePreview()
+{
+	if ( Engine::get_singleton()->is_editor_hint() == false || is_inside_tree() == false || get_class() != String( "CbEntity" ) )
+	{
+		return;
+	}
+	// Placing a kind the scene does not define (no body of its own): a character's, standing here.
+	bool body = false;
+	for ( int i = 0; i < get_child_count(); ++i )
+	{
+		body = body || Object::cast_to<CbBody>( get_child( i ) ) != nullptr;
+	}
+	bool defined = false;
+	Node* scene = get_owner() != nullptr ? get_owner() : this;
+	if ( body == false && m_kind.is_empty() == false )
+	{
+		TypedArray<Node> found = scene->find_children( "*", "CbEntity", true, false );
+		for ( int64_t i = 0; i < found.size() && defined == false; ++i )
+		{
+			const auto* other = Object::cast_to<CbEntity>( found[i] );
+			defined = other != nullptr && other != this && other->get_kind() == m_kind;
+		}
+	}
+	const bool show = body == false && m_kind.is_empty() == false && defined == false;
+	if ( show == false )
+	{
+		if ( m_preview != nullptr )
+		{
+			m_preview->set_visible( false );
+		}
+		return;
+	}
+	if ( m_preview == nullptr )
+	{
+		m_preview = memnew( MeshInstance3D );
+		add_child( m_preview, false, Node::INTERNAL_MODE_BACK ); // (never saved, never baked)
+	}
+	Ref<StandardMaterial3D> material;
+	material.instantiate();
+	material->set_albedo( Color( 1.0f, 0.7f, 0.3f, 0.35f ) );
+	material->set_transparency( BaseMaterial3D::TRANSPARENCY_ALPHA );
+	material->set_shading_mode( BaseMaterial3D::SHADING_MODE_UNSHADED );
+	Ref<CapsuleMesh> mesh;
+	mesh.instantiate();
+	mesh->set_radius( 0.3f );
+	mesh->set_height( 1.6f );
+	mesh->set_material( material );
+	m_preview->set_mesh( mesh );
+	m_preview->set_position( Vector3( 0.0f, 0.8f, 0.0f ) );
+	m_preview->set_visible( true );
 }
 
 } // namespace cb::gd

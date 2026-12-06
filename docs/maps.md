@@ -16,7 +16,6 @@ for what is solid: an **entity** (`CbEntity`: what is made, owned and removed to
 | `CbEntity` with a `CbBody` under it | An entity the level starts with, its body that body: a [body](#a-body) like any other (`mass`, `density`, `friction`, `bounce`), drawn by its own meshes. Solid to characters unless the body is `pushed_by_characters` ([who pushes what](#who-pushes-what)); a `static` body stands where it is (a pedestal). See [entities and kinds](#entities-and-kinds) |
 | `CbEntity`, `breakable` on | A [wall that breaks](#walls-that-break): static and whole until a mod breaks it, then the `CbBody` pieces under it. |
 | `CbSpawn` | Where players appear. One per map without a `tag`. With a `tag` (M277), a place a server mod names instead: the teams mod spawns team 1 within the radius of the one tagged `team1`, team 2 at `team2` (`Context::Place`; map version 13) |
-| `CbCharacterBody` | A character's body standing where it is, facing where it faces, nobody driving it (a player may take it over, a mod may drive it). `character`: a character package's name (`critter`): the server loads it from its package and players download it. Spawned when the game starts. |
 
 1. Make a scene in `godot/maps/`, for example `arena.tscn` (copy `example_arena.tscn` to start).
    `test_ground.tscn` is the arena opened onto bumpy terrain with a building-sized block on it, for
@@ -257,7 +256,7 @@ An entity (`CbEntity`) is what is made, owned and removed together; its body is 
 
 | On the entity | Means |
 |---|---|
-| `kind` | with a body: the kind's name, so other entities place the same by naming it; without a body of its own: the kind it places, defined elsewhere in the map |
+| `kind` | with a body: the kind's name, so other entities place the same by naming it; without a body of its own: the kind it places, defined elsewhere in the map, or else a **character**'s (a character package's name, `critter`): its body standing where the entity is, facing where it faces, nobody driving it (a player may take it over, a mod may drive it); the server loads it from its package and players download it, spawned when the game starts. The editor draws a stand-in capsule there |
 | `placed` | off: the kind is defined, not placed (what the spawn button makes, below) |
 | `spawnable` | the one kind the spawn button (F) creates. Anything a player spawns still expires and counts against the prop caps |
 | `lifetime` | seconds until it goes once made (0: for ever) |
@@ -265,6 +264,9 @@ An entity (`CbEntity`) is what is made, owned and removed together; its body is 
 | `breakable`, `held_at`, `glue` | a [wall that breaks](#walls-that-break) |
 
 - An entity with a body and no `kind` defines a kind just for itself; identical ones are shared.
+- An item's scene (`CbItem`) is a kind of entity too ([items](items.md#making-an-item)); one placed in a
+  map is not yet (a mod puts items in the world). A character's scene (`CbCharacter`) is a kind a map
+  places by its name.
 - A static body under an entity: it never falls and the kill plane ignores it (a pedestal).
 - The bake writes kinds as the simulation's templates and components (`src/sim/reflect.h`): a body's
   `Material` and `Body`, a loose body's `Prop` (its owner, its lifetime), a breakable's pieces.

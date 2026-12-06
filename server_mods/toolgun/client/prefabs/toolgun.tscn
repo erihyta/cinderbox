@@ -62,9 +62,11 @@ hud = "res://ui/toolgun_hud.tscn"
 slot = 8
 carry_grip = NodePath("Carry")
 view_offset = Vector3(0, 0.05, 0.03)
+
+[node name="Body" type="CbBody" parent="."]
 mass = 1.5
 
-[node name="Body" type="CollisionShape3D" parent="." unique_id=1818113002]
+[node name="Shape" type="CollisionShape3D" parent="Body" unique_id=1818113002]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, -0.08)
 shape = SubResource("Body")
 

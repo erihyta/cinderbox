@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<class name="CbItem" inherits="Node3D" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<class name="CbItem" inherits="CbEntity" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 	<brief_description>
-		Makes a scene an item: the root of the item's own scene says which kind it is, what it is called and what it weighs.
+		Makes a scene an item, a kind of entity: the root of the item's own scene says which kind it is and what it is called.
 	</brief_description>
 	<description>
 		One scene is one item. Its root is a [CbItem]; everything under it is the item:
-		- a [CollisionShape3D] with a [BoxShape3D] or a [SphereShape3D]: its body when it lies in the world, placed where the shape's centre is. It may be turned any way, but not scaled.
+		- a [CbBody]: its body when it lies in the world (what it weighs, how it grips), its [CollisionShape3D] children its shape, placed where the shapes are. They may be turned any way, but not scaled.
 		- two markers ([Marker3D]) that [member carry_grip] and [member other_grip] name: where the hands hold it.
 		- meshes, lights, particles: how it looks in the hand, put away and on the floor.
 		- [CbReaction] nodes: what it shows when its holder does something (a muzzle flash).
+		Its [member CbEntity.kind] is the kind this scene is, in one word: the name a server mod declares ([code]melee.bat[/code]); the baked file is named after it, and a project has one scene per kind.
 		The scene is the item's frame: the grip at the origin, pointing along -Z. The root's own transform is not used.
 		Saving the scene bakes [code]res://items/&lt;kind&gt;.cfg[/code] (the Bake button and publishing the mod do too). The server reads the body, the grip and its sheet's params and item fields (param gun.damage 25, field gun.rounds int on item = 12: docs/sheets.md) from that file in the mod's package; the game finds the scene, the [member display_name] and the first-person settings (the [code]view_[/code] members) by it. A server mod declares the kind ([code]declare.ItemKind( "melee.bat" )[/code]) and says what it does.
 		In the game the node does nothing: the simulation owns the item.
@@ -45,14 +46,8 @@
 		<member name="holster" type="String" setter="set_holster" getter="get_holster" default="&quot;&quot;">
 			The socket the item hangs in while it is put away ([code]Hip[/code], [code]Back[/code]); empty: out of sight. Read by a server mod that takes its items from its look.
 		</member>
-		<member name="kind" type="String" setter="set_kind" getter="get_kind" default="&quot;&quot;">
-			The kind this scene is, in one word: the name a server mod declares ([code]melee.bat[/code]). The baked file is named after it, and a project has one scene per kind.
-		</member>
 		<member name="display_name" type="String" setter="set_display_name" getter="get_display_name" default="&quot;&quot;">
 			What prompts and lists call it ([code]Bat[/code]): [code]{look:field}[/code] and an item's [code]{name}[/code] in a format. Empty: its kind.
-		</member>
-		<member name="mass" type="float" setter="set_mass" getter="get_mass" default="1.0">
-			What it weighs when it lies in the world, in kilograms.
 		</member>
 		<member name="use" type="int" setter="set_use" getter="get_use" enum="CbItem.Use" default="0">
 			How long a use of it lasts, on a server with slots. Any copy is used from the hand (its slot's key takes it out, the left mouse button uses it), or by its own [member use_key] wherever it is carried. [b]While the button is down[/b]: a tool, a weapon. [b]Once a press[/b]: an ability, a consumable (the grenade, the dash boots, the grappling hook). [b]A press, and while held[/b]: in use as long as the button or key is down (a jetpack). Whichever way, its server mod is told the same thing ([code]ctx.Used[/code], [code]ctx.Using[/code], [code]ctx.UsedItem[/code]: which copy), conditions read [code]using.&lt;kind&gt;[/code], and the simulation records the event [code]&lt;kind&gt;.used[/code] on the press (declared for an item of a mod that takes its items from its look), so a [CbMotion] or a [CbReaction] on it starts at once on the player's own screen.

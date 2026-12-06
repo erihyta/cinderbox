@@ -94,7 +94,9 @@ func _initialize() -> void:
 
 	var item := CbItem.new()
 	item.kind = "test.lump"
-	_shape(item, plane.create_trimesh_shape())
+	var item_body := CbBody.new()
+	item.add_child(item_body)
+	_shape(item_body, plane.create_trimesh_shape())
 	var baked: Dictionary = item.bake()
 	_check("an item of a concave polygon does not bake, said", baked["text"] == "" and String(baked["error"]).contains("level geometry only"), baked["error"])
 	item.free()

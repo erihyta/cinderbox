@@ -175,7 +175,7 @@ bool GameServer::Start( const ServerOptions& options )
 	}
 	std::shared_ptr<const CharacterAsset> character = options.character ? options.character : BuiltInCharacter();
 	m_schema.characters.front().name = character->name;
-	// The characters the map places bodies of (CbCharacterBody): on the list like a mod's, each from
+	// The characters the map places bodies of (a CbEntity naming a character): on the list like a mod's, each from
 	// its own item (a character package: its name is its mod's), and that item announced to players.
 	if ( options.mapPath.empty() == false )
 	{

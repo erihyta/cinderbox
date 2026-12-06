@@ -22,11 +22,15 @@ func _check(what: String, ok: bool, detail = "") -> void:
 func _item(shapes: Array) -> CbItem:
 	var item := CbItem.new()
 	item.kind = "test.thing"
+	var body := CbBody.new()
+	body.name = "Body"
+	body.mass = 1.0
+	item.add_child(body)
 	for spec in shapes:
 		var node := CollisionShape3D.new()
 		node.shape = spec[0]
 		node.transform = spec[1]
-		item.add_child(node)
+		body.add_child(node)
 	return item
 
 
@@ -72,7 +76,7 @@ func _initialize() -> void:
 		[_box(Vector3(0.24, 0.1, 0.1)), Transform3D(Basis(), Vector3(0, 0, -0.62))],
 		[capsule, Transform3D(Basis(Vector3(1, 0, 0), PI / 2), Vector3(0, 0, -0.3))],
 		[cylinder, Transform3D(Basis(), Vector3(0.2, 0, -0.62))]])
-	hammer.mass = 2.0
+	hammer.get_node("Body").mass = 2.0
 	baked = hammer.bake()
 	_check("the hammer bakes", baked["error"] == "", baked["error"])
 	parts = _lines(baked["text"], "part ")

@@ -35,9 +35,11 @@ slot = 1
 carry_grip = NodePath("Carry")
 other_hand = 3
 view_offset = Vector3(0, 0.05, 0.03)
+
+[node name="Body" type="CbBody" parent="."]
 mass = 0.9
 
-[node name="Body" type="CollisionShape3D" parent="." unique_id=1346467814]
+[node name="Shape" type="CollisionShape3D" parent="Body" unique_id=1346467814]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.07)
 shape = SubResource("Body")
 

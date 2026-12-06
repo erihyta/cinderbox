@@ -153,9 +153,11 @@ func _run() -> void:
 	# A region under an item is not part of the item's body.
 	var holder := CbItem.new()
 	holder.kind = "test.wand"
+	var settings := CbBody.new()
+	holder.add_child(settings)
 	var body := CollisionShape3D.new()
 	body.shape = BoxShape3D.new()
-	holder.add_child(body)
+	settings.add_child(body)
 	var zone := Area3D.new()
 	var zone_shape := CollisionShape3D.new()
 	zone_shape.shape = SphereShape3D.new()

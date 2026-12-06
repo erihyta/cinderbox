@@ -145,6 +145,8 @@ other_hand = 3
 view_offset = Vector3(-0.16, 0.31, 0.77)
 view_rotation = Vector3(40, 30, 0)
 view_left_hand = false
+
+[node name="Body" type="CbBody" parent="."]
 mass = 1.1
 
 [node name="Model" type="Node3D" parent="." unique_id=341136325]
@@ -184,7 +186,7 @@ explosiveness = 0.9
 process_material = SubResource("ParticleProcessMaterial_at8pt")
 draw_pass_1 = SubResource("QuadMesh_hofwm")
 
-[node name="Body" type="CollisionShape3D" parent="." unique_id=858476657]
+[node name="Shape" type="CollisionShape3D" parent="Body" unique_id=858476657]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.31)
 shape = SubResource("Body")
 

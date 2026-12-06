@@ -36,6 +36,7 @@ public:
 	{
 		m_kind = name;
 		update_configuration_warnings();
+		UpdatePreview();
 	}
 	godot::String get_kind() const
 	{
@@ -108,6 +109,10 @@ protected:
 	bool _set( const godot::StringName& name, const godot::Variant& value );
 
 private:
+	// In the editor: a stand-in where it places a kind the scene does not define (a character's).
+	void UpdatePreview();
+	godot::MeshInstance3D* m_preview = nullptr;
+
 	godot::String m_kind;
 	// Prefab clients draw for it: res://prefabs/<visual>.tscn. Empty: its own meshes, or its shape's.
 	godot::String m_visual;

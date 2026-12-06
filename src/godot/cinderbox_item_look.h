@@ -2,10 +2,11 @@
 
 // What makes a scene an item, and what a link looks like.
 //
-//   CbItem      the root of an item's own scene: its kind, its name, its weight, its first-person
-//               view, where the hands hold it, and what else the server should know. Its body is
-//               the CollisionShape3D under it, its grips are two markers it names, its look is
-//               everything else in the scene. Baked to items/<kind>.cfg, which the server reads and the game finds the
+//   CbItem      the root of an item's own scene, an entity's kind (CbEntity): its kind, its name, its
+//               first-person view, where the hands hold it, and what else the server should know. Its
+//               body is its CbBody child (what it weighs, its CollisionShape3D under it: its shape lying
+//               in the world), its grips are two markers it names, its look is everything else in
+//               the scene. Baked to items/<kind>.cfg, which the server reads and the game finds the
 //               scene by.
 //   CbLinkLook  what the line of a motion's probe is drawn as
 
@@ -14,6 +15,7 @@
 #include <godot_cpp/classes/marker3d.hpp>
 #include <godot_cpp/classes/texture2d.hpp>
 #include "cinderbox_body.h"
+#include "cinderbox_entity_nodes.h"
 
 #include <memory>
 #include <string>
@@ -38,25 +40,13 @@ namespace cb::gd
 
 class CinderboxSkeleton;
 
-class CbItem : public CbBody
+class CbItem : public CbEntity
 {
-	GDCLASS( CbItem, CbBody )
+	GDCLASS( CbItem, CbEntity )
 
 public:
-	// (An item weighs what it says: a kilogram unless it says otherwise.)
-	CbItem()
-	{
-		m_mass = 1.0;
-	}
-	void set_kind( const godot::String& v )
-	{
-		m_kind = v;
-		update_configuration_warnings();
-	}
-	godot::String get_kind() const
-	{
-		return m_kind;
-	}
+	// Its body's settings: its CbBody child's (null: it has none).
+	const CbBody* BodySettings() const;
 	void set_display_name( const godot::String& v )
 	{
 		m_displayName = v;
@@ -434,7 +424,6 @@ protected:
 	static void _bind_methods();
 
 private:
-	godot::String m_kind; // "melee.bat": the kind a server mod declares
 	godot::String m_displayName; // what prompts and lists call it ("Bat")
 	godot::String m_animationPack;
 	godot::String m_holster;

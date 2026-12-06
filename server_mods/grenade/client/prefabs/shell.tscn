@@ -48,11 +48,13 @@ animation_pack = "grenade.throw_arm"
 use = 1
 slot = 7
 use_key = "J"
+
+[node name="Body" type="CbBody" parent="."]
 mass = 0.4
 friction = 0.8
 bounce = 0.35
 
-[node name="Body" type="CollisionShape3D" parent="."]
+[node name="Shape" type="CollisionShape3D" parent="Body"]
 shape = SubResource("Body")
 
 [node name="Ball" type="MeshInstance3D" parent="."]

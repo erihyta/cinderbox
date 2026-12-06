@@ -22,13 +22,18 @@ func _item(carry: Variant, other: Variant, carry_turn := Basis(), body_turn := B
 	var root := CbItem.new()
 	root.name = "Item"
 	root.kind = "test.item"
+	var settings := CbBody.new()
+	settings.name = "Body"
+	settings.mass = 1.0
+	root.add_child(settings)
+	settings.owner = root
 	var body := CollisionShape3D.new()
-	body.name = "Body"
+	body.name = "Shape"
 	var box := BoxShape3D.new()
 	box.size = Vector3(0.04, 0.1, 0.3)
 	body.shape = box
 	body.transform = Transform3D(body_turn, Vector3(0, 0, -0.2))
-	root.add_child(body)
+	settings.add_child(body)
 	body.owner = root
 	for spec in [[carry, "Carry", carry_turn], [other, "Other", Basis()]]:
 		if spec[0] != null:
@@ -134,7 +139,7 @@ func _initialize() -> void:
 	# The item itself: what the game reads, and what an item cannot do without.
 	made = _item(null, null)
 	made[0].display_name = "Test Item"
-	made[0].mass = 2.5
+	made[0].get_node("Body").mass = 2.5
 	made[0].view_offset = Vector3(0, 0.05, 0.03)
 	made[0].scene_file_path = "res://prefabs/test_item.tscn"
 	# Its numbers and its own fields are its sheet's (M286).

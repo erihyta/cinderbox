@@ -357,7 +357,7 @@ so it falls, tumbles, gets shot across the floor, and does so identically on eve
 
 | Mod API | Does |
 |---|---|
-| the `CollisionShape3D` nodes under the item's `CbItem` | its body in the world, placed from the grip (the bat: a 0.82 m box whose centre is 0.31 m in front of it), with the item's `mass`. One box or ball, or several shapes of any kind a map's body can have (box, sphere, capsule, cylinder, convex polygon; turned and scaled any way) making one body: a hammer's head and handle. Authored with Godot's shape gizmo, baked to `items/<kind>.cfg` |
+| the item's `CbBody` and its `CollisionShape3D` nodes | its body in the world, placed from the grip (the bat: a 0.82 m box whose centre is 0.31 m in front of it), with the item's `mass`. One box or ball, or several shapes of any kind a map's body can have (box, sphere, capsule, cylinder, convex polygon; turned and scaled any way) making one body: a hammer's head and handle. Authored with Godot's shape gizmo, baked to `items/<kind>.cfg` |
 | `declare.ItemKind( "x", BoxItem( half, center, mass ) )` | the same from code, for a mod without a look (`SphereItem` too); a baked body replaces it |
 | `ctx.SpawnWorldItem( kind, grip, rotation, velocity )` | one on the floor |
 | `ctx.DropItem( item, grip, rotation, velocity )` | out of the hand; thrown if it has a velocity |
@@ -367,12 +367,14 @@ so it falls, tumbles, gets shot across the floor, and does so identically on eve
 
 ### Making an item
 
-One scene is one item, and its root says so:
+One scene is one item, and its root says so: a `CbItem`, a kind of entity (`CbEntity`, [maps](maps.md#entities-and-kinds)),
+its body its `CbBody` child as any entity's is:
 
 ```
-Bat          CbItem             kind "melee.bat"  display_name "Bat"  mass 1.1        (prefabs/bat.tscn)
+Bat          CbItem             kind "melee.bat"  display_name "Bat"               (prefabs/bat.tscn)
 │                               its sheet (bat.cbsheet) says: param pickup.hold_seconds 0.5 s
-├── Body     CollisionShape3D   a BoxShape3D: its body when it lies in the world
+├── Body     CbBody             mass 1.1: its body when it lies in the world
+│   └── Shape  CollisionShape3D   a BoxShape3D: its shape
 ├── Carry    Marker3D           where the carrying hand holds it: the item's carry_grip
 ├── Other    Marker3D           for the other hand: the item's other_grip
 ├── Handle…  MeshInstance3D     how it looks
@@ -383,7 +385,6 @@ Bat          CbItem             kind "melee.bat"  display_name "Bat"  mass 1.1  
 |---|---|
 | `kind` | the kind a server mod declares (`declare.ItemKind( "melee.bat" )`). One scene per kind; the baked file is named after it |
 | `display_name` | what prompts and lists call it (`{look:field}`, an item's `{name}`) |
-| `mass`, `density`, `friction`, `bounce` | its [body](maps.md#a-body) when it lies in the world, as any body says it: what it weighs (1 kg unless it says otherwise), how it grips, how it bounces |
 | its sheet's `param` lines | named numbers any server mod may read (`param pickup.hold_seconds 0.5 s`). They replace what the item's mod declared in code for the same name. (Before M286, the `CbItem`'s `properties`.) |
 | `carry_grip`, `other_hand`, `other_grip` | [where the hands hold it](#both-hands-on-an-item) |
 | `use`, `slot` | [how it is used](#using-an-item), and the slot it goes to (1 is the first; 0: the first free one) |
@@ -397,7 +398,8 @@ Bat          CbItem             kind "melee.bat"  display_name "Bat"  mass 1.1  
 
 | Under it | Meaning |
 |---|---|
-| `CollisionShape3D` nodes | the body: one or several shapes (box, sphere, capsule, cylinder, convex polygon), each where it is; up to 16, a hull up to 256 points. One unscaled box or ball bakes as items always have (`shape`, `half`, `center`, `turn`), so such an item's file and hash do not change; anything else bakes as `part` lines |
+| a `CbBody` | its [body](maps.md#a-body) when it lies in the world, as any body says it: what it weighs (`mass`), how it grips, how it bounces, rolls and slows. Its `CollisionShape3D` children are its shapes |
+| `CollisionShape3D` nodes (under the `CbBody`) | the body's shape: one or several shapes (box, sphere, capsule, cylinder, convex polygon), each where it is; up to 16, a hull up to 256 points. One unscaled box or ball bakes as items always have (`shape`, `half`, `center`, `turn`), so such an item's file and hash do not change; anything else bakes as `part` lines |
 | two `Marker3D`s | [where the hands hold it](#both-hands-on-an-item): the item's `carry_grip` and `other_grip` name them |
 | anything else | its look: meshes, lights, particles; its sheet (`CbRules`) for what it shows (`as holder`: whoever holds it); `CbPrediction` nodes for what its own use looks like on the click, which speak only for the copy in the viewer's hand ([Predictions](looks.md#predictions)) |
 

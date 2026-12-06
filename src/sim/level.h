@@ -47,7 +47,7 @@ struct LevelHeightField
 	std::vector<uint8_t> holes;	 // (countX - 1) * (countZ - 1), or empty: none
 };
 
-// A character's body the map places, nobody driving it (CbCharacterBody): the server spawns it when
+// A character's body the map places, nobody driving it (a CbEntity naming a character): the server spawns it when
 // the game starts, of that character (a character package's name: the server loads it and announces it).
 struct LevelBody
 {
