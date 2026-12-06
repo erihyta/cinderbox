@@ -225,7 +225,8 @@ public:
 	double get_camera_distance( const godot::Vector3& target, const godot::Vector3& direction, double max_distance, double radius ) const;
 	// Where a joint of an entity's character is ("RightHand"), or its node's position.
 	godot::Vector3 get_bone_position( int64_t net_id, const godot::String& bone ) const;
-	// "player", "prop", "static", "ragdoll", or "" if the entity has no visual.
+	// "player" (a character a person drives), "character", "body", "static", "ragdoll", "item", or "" if the
+	// entity has no visual.
 	godot::String get_kind( int64_t net_id ) const;
 	godot::String get_entity_template_name( int64_t net_id ) const;
 	godot::Node3D* get_entity_node( int64_t net_id ) const;

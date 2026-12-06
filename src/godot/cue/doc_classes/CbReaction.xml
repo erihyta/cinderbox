@@ -45,7 +45,7 @@ Looks only: it never changes the game itself, and no path leaves the director. T
 			Whose state plain condition names read, and who the cue must name. Empty is [code]^[/code] (my entity). [code]^^[/code]: my holder. [code]$at[/code] / [code]$other[/code]: whoever any cue of this name names (world reactions).
 		</member>
 		<member name="subject_kind" type="String" setter="set_subject_kind" getter="get_subject_kind" default="&quot;&quot;">
-			Only when the subject is this kind of entity: [code]player[/code], [code]prop[/code], [code]static[/code], [code]ragdoll[/code], [code]item[/code]. Empty or [code]any[/code]: all.
+			Only when the subject is this kind of entity: [code]character[/code] (anyone's), [code]player[/code] (one a person drives), [code]body[/code], [code]static[/code], [code]ragdoll[/code], [code]item[/code]. Empty or [code]any[/code]: all.
 		</member>
 		<member name="subject_template" type="String" setter="set_subject_template" getter="get_subject_template" default="&quot;&quot;">
 			Only when the subject comes from this template (a map template's name; an item's kind: [code]melee.bat[/code]).

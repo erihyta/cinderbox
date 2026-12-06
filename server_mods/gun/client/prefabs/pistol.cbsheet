@@ -41,8 +41,8 @@ reactions
 	predict item.use2 when use2 pressed and not reloading and not dead, cooldown mark.seconds
 	on item.use_failed                                    at Muzzle: dry_sound
 	on item.reload                                        at Muzzle: reload_sound
-	# What it hit: a player or not (until version 2: by the damage, so a player hit for 0 looked
-	# like a wall).
-	on item.hit if target is not player                   at point: hit_surface
-	on item.hit if target is player                       at point: hit_player
-	on item.hit if target is player, seen by holder only  at holder/Head: hit_marker
+	# What it hit: a character (a player, an NPC) or not (until version 2: by the damage, so one
+	# hit for 0 looked like a wall).
+	on item.hit if target is not character                at point: hit_surface
+	on item.hit if target is character                    at point: hit_player
+	on item.hit if target is character, seen by holder only  at holder/Head: hit_marker

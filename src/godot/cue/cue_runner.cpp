@@ -185,7 +185,9 @@ bool Reaction::Holds( const cue::Context& context, Node* subject, String* why ) 
 	// Kind and template: what the director was told about the subject's entity.
 	Node* entity = cue::EntityOf( subject, context.director );
 	String kind = entity != nullptr ? String( entity->get_meta( cue::kKindMeta, "" ) ) : String();
-	if ( m_subjectKind.is_empty() == false && m_subjectKind != "any" && kind != m_subjectKind )
+	// (A player is a character too: one a person drives.)
+	const bool kindHolds = kind == m_subjectKind || ( m_subjectKind == "character" && kind == "player" );
+	if ( m_subjectKind.is_empty() == false && m_subjectKind != "any" && kindHolds == false )
 	{
 		return no( "the subject is " + ( kind.is_empty() ? String( "no entity" ) : "a " + kind ) + ", not a " + m_subjectKind );
 	}

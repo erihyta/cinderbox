@@ -824,7 +824,7 @@ void CinderboxClient::HandleEvents()
 				// (Another player's item out of sight has no node: one is made when it comes into sight;
 				// one that only looks is drawn without one, M260.)
 				Node3D* node = ItemOutOfSight( v ) || DrawsWithoutNode( v ) ? nullptr : CreateNode( e.visual, v );
-				emit_signal( "visual_spawned", int64_t( e.visual ), int64_t( e.netId ), String( KindName( e.kind ) ), node, position,
+				emit_signal( "visual_spawned", int64_t( e.visual ), int64_t( e.netId ), String( KindName( e.kind, v.slot ) ), node, position,
 							 e.withEffect, TemplateName( v.templateIndex ) );
 				break;
 			}
@@ -848,7 +848,8 @@ void CinderboxClient::HandleEvents()
 					ItemsChanged( ve.get<present::Visual>().holder );
 				}
 				uint32_t templateIndex = ve.is_alive() ? ve.get<present::Visual>().templateIndex : kNoTemplate;
-				emit_signal( "visual_destroying", int64_t( e.visual ), int64_t( e.netId ), String( KindName( e.kind ) ), position,
+				const PlayerSlot slot = ve.is_alive() ? ve.get<present::Visual>().slot : kNoPlayer;
+				emit_signal( "visual_destroying", int64_t( e.visual ), int64_t( e.netId ), String( KindName( e.kind, slot ) ), position,
 							 TemplateName( templateIndex ) );
 				break;
 			}
@@ -895,7 +896,8 @@ void CinderboxClient::HandleEvents()
 			{
 				flecs::entity ve( visuals, e.visual );
 				uint32_t templateIndex = ve.is_alive() ? ve.get<present::Visual>().templateIndex : kNoTemplate;
-				emit_signal( "impact", int64_t( e.netId ), position, e.strength, String( KindName( e.kind ) ),
+				const PlayerSlot slot = ve.is_alive() ? ve.get<present::Visual>().slot : kNoPlayer;
+				emit_signal( "impact", int64_t( e.netId ), position, e.strength, String( KindName( e.kind, slot ) ),
 							 TemplateName( templateIndex ) );
 				break;
 			}

@@ -161,7 +161,7 @@ rule CbReaction line 23 head 46
   when: int 0
   event: text "item.hit"
   conditions: texts
-    - "not $other:is_player"
+    - "not $other:is_character"
   subject: text "^^"
   place: int 1
   sound: text "res://assets/sfx/ricochet.wav"
@@ -172,7 +172,7 @@ rule CbReaction line 23 head 46
   when: int 0
   event: text "item.hit"
   conditions: texts
-    - "not $other:is_player"
+    - "not $other:is_character"
   subject: text "^^"
   place: int 1
   scene: text "res://vfx/bullet_spark.tscn"
@@ -181,7 +181,7 @@ rule CbReaction line 24 head 47
   when: int 0
   event: text "item.hit"
   conditions: texts
-    - "$other:is_player"
+    - "$other:is_character"
   subject: text "^^"
   place: int 1
   sound: text "res://assets/sfx/body_hit.wav"
@@ -192,7 +192,7 @@ rule CbReaction line 24 head 47
   when: int 0
   event: text "item.hit"
   conditions: texts
-    - "$other:is_player"
+    - "$other:is_character"
   subject: text "^^"
   place: int 1
   scene: text "res://vfx/hit_puff.tscn"
@@ -201,7 +201,7 @@ rule CbReaction line 25 head 48
   when: int 0
   event: text "item.hit"
   conditions: texts
-    - "$other:is_player and is_local"
+    - "$other:is_character and is_local"
   subject: text "^^"
   place: int 4
   place_node: text "^^/Head"

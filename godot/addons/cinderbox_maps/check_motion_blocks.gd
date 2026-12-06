@@ -180,7 +180,7 @@ func _run() -> void:
 		cast_text.contains("motion\tGrab\nwhen\tpress\tgrab\nif\t( not linked )\nuntil\t( pressed.grab )\nemit\ttest.thrown\n" +
 		"probe\t10\t30\nholds\tbodies\tplayers\nhold_emit\ttest.took\nlink\thit\t2\t0\n"), cast_text)
 	_check("one at once, a ball 0.5 m round, or none: what it does to what it met",
-		cast_text.contains("motion\tSwipe\nwhen\tpress\tswipe\nprobe\t3\t0\nprobe_optional\nholds\tbodies\tplayers\nprobe_shape\t0.5\t0\t0\t0\n" +
+		cast_text.contains("motion\tSwipe\nwhen\tpress\tswipe\nprobe\t3\t0\nprobe_optional\nholds\tbodies\tcharacters\nprobe_shape\t0.5\t0\t0\t0\n" +
 		"hold_emit\ttest.swiped\nimpulse\thit\t6\tlook\tnone\n"), cast_text)
 	casts.free()
 	_refused("a let in a later step", "inputs\n\ta = key Q\nability A\n\tstarts when a pressed\n\tdo\n\t\twait 1 s\n" +

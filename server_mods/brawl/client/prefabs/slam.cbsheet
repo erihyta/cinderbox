@@ -16,7 +16,7 @@ ability Slam
 		push owner down to 25 m/s, vertical
 		wait until grounded
 		emit slam.landed
-		for each p in players in Shockwave
+		for each p in characters in Shockwave
 			push p away by 9 m/s
 			push p up by 4.5 m/s
 			emit slam.hit(p)

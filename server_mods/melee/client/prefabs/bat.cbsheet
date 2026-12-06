@@ -13,9 +13,9 @@ state
 	hot_left  timer shared
 
 # Where a swing hits: a box where the player looks, pitch and all: 1.9 m ahead, 1.4 m across, 1.4 m
-# from low to high, turned about the chest with the aim. The two nearest things in it, players first
-# (a player is never missed for a ball lying nearer).
-define arc = entities in box across 1.4 m up 1.4 m ahead 1.9 m, at up 1 m ahead 1.05 m, turned to aim, players first, max 2
+# from low to high, turned about the chest with the aim. The two nearest things in it, characters
+# first (a player or an NPC is never missed for a ball lying nearer).
+define arc = entities in box across 1.4 m up 1.4 m ahead 1.9 m, at up 1 m ahead 1.05 m, turned to aim, characters first, max 2
 
 # A swing, on the left mouse button: the pack plays it (swing), and at the clip's strike marker the
 # arc: a player hurt by the server, nudged here, and the bat hot; a loose body knocked away. The next
@@ -29,7 +29,7 @@ ability Swing
 		wait until strike or 0.6 s
 		for each p in arc
 			emit hit(p)
-			if p is player
+			if p is character
 				hot_left = 2 s
 				push p along facing by 2 m/s
 			else

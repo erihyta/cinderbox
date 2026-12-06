@@ -9,7 +9,7 @@ blocked	guard	pulled
 entities	brawl.tk.held.1	brawl.tk.held.2	brawl.tk.held.3	brawl.tk.held.4	brawl.tk.held.5	brawl.tk.held.6	brawl.tk.held.7	brawl.tk.held.8
 probe	18	0
 probe_optional
-holds	players
+holds	characters
 probe_shape	0.4	0	0	0
 hold_emit	brawl.tk.pulled
 hold_apply	pulled	0.6

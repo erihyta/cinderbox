@@ -173,7 +173,7 @@ func update_screen_effects(delta: float) -> void:
 
 func on_visual_spawned(_visual_id: int, net_id: int, kind: String, node: Node3D, _position: Vector3,
 		_with_effect: bool, _template_name: String) -> void:
-	if kind == "prop" and node != null and node.has_meta("tint_by_net_id"):
+	if kind == "body" and node != null and node.has_meta("tint_by_net_id"):
 		_tint(node, net_id)
 
 

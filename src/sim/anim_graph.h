@@ -145,7 +145,8 @@ struct AnimExpr
 		Time,
 		Distance,
 		Reach,
-		// Inside a find's (or a grab's) lines: what it found is a player (M290). Elsewhere 0.
+		// Inside a find's (or a grab's) lines: what it found is a player: a character a person drives
+		// (M290). Elsewhere 0.
 		Player,
 		// A motion's: its line holds something (a sheet's "if target" after "let target = first ...": its
 		// else is "not holding"). Elsewhere 0.
@@ -155,6 +156,9 @@ struct AnimExpr
 		MouseX,
 		MouseY,
 		Wheel,
+		// Inside a find's lines: what it found is a character (a player's, an NPC's); `player` above is
+		// one a person drives. Elsewhere 0.
+		Character,
 		BuiltinCount,
 	};
 	struct Step

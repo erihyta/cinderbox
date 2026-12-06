@@ -76,21 +76,23 @@ inline Quaternion ToGodot( b3Quat q )
 	return Quaternion( q.v.x, q.v.y, q.v.z, q.s );
 }
 
-inline const char* KindName( present::VisualKind kind )
+// A visual's kind, in a sheet's words: a character a person drives (its slot) is a player, any other a
+// character; a loose body a body.
+inline const char* KindName( present::VisualKind kind, PlayerSlot slot )
 {
 	switch ( kind )
 	{
 		case present::VisualKind::Static:
 			return "static";
 		case present::VisualKind::Player:
-			return "player";
+			return slot != kNoPlayer ? "player" : "character";
 		case present::VisualKind::Ragdoll:
 			return "ragdoll";
 		case present::VisualKind::Item:
 			return "item";
 		case present::VisualKind::Prop:
 		default:
-			return "prop";
+			return "body";
 	}
 }
 

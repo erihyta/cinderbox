@@ -12,18 +12,18 @@ state of owner
 events
 	fist.strike                          # the punch clip's markers: where the fist lands,
 	fist.ready                           # and when the next punch may start
-	jab.hit(target: player)
-	finisher.hit(target: player)
+	jab.hit(target: character)
+	finisher.hit(target: character)
 	guard.up
 	slam.started
 	slam.landed
-	slam.hit(target: player)
+	slam.hit(target: character)
 	dash_strike.started
 	dash_strike.hit(target: entity)
 	uppercut.started
 	uppercut.hit(target: entity)
-	tk.pulled(target: player)
-	tk.struck(target: player)
+	tk.pulled(target: character)
+	tk.struck(target: character)
 
 tags      attack, punch, guard
 statuses  pulled

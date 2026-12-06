@@ -959,7 +959,10 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 					text += "probe_frame\tfacing\n"; // level along the body's facing, not the camera's look
 				}
 				const Strings holds = statement.Get( "holds", Strings() ).AsStrings();
-				if ( holds.empty() == false && holds.size() < 3 )
+				const bool everything = std::find( holds.begin(), holds.end(), "level" ) != holds.end() &&
+										std::find( holds.begin(), holds.end(), "bodies" ) != holds.end() &&
+										std::find( holds.begin(), holds.end(), "characters" ) != holds.end();
+				if ( holds.empty() == false && everything == false )
 				{
 					text += "holds";
 					for ( const std::string& hold : holds )

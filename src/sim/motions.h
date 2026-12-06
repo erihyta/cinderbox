@@ -268,11 +268,13 @@ struct MotionEffect
 b3Vec3 MotionTurn( const MotionEffect& effect, b3Vec3 direction );
 
 // What a probe may hold on to: the level (anything static: map pieces, a static entity, a wall that
-// breaks), bodies (props, items lying about, rubble, ragdolls), players.
+// breaks), bodies (props, items lying about, rubble, ragdolls), characters (a player's, an NPC's), and
+// of those the players' alone (a character a person drives: GMod's IsPlayer; bots too).
 inline constexpr uint8_t kProbeHoldsLevel = 1;
 inline constexpr uint8_t kProbeHoldsBodies = 2;
-inline constexpr uint8_t kProbeHoldsPlayers = 4;
-inline constexpr uint8_t kProbeHoldsAll = 7;
+inline constexpr uint8_t kProbeHoldsCharacters = 4;
+inline constexpr uint8_t kProbeHoldsPlayers = 8;
+inline constexpr uint8_t kProbeHoldsAll = 15;
 
 // A motion slot's untilTick for one that lasts until something ends it.
 inline constexpr uint32_t kForever = 0xFFFFFFFFu;
@@ -303,7 +305,7 @@ struct MotionFind
 	};
 	std::vector<Piece> pieces;
 	MotionFrame frame = MotionFrame::Facing; // Facing, Look (with the pitch) or World (not turned)
-	uint8_t who = kProbeHoldsPlayers | kProbeHoldsBodies; // players, bodies (kProbeHolds bits)
+	uint8_t who = kProbeHoldsCharacters | kProbeHoldsBodies; // characters (or players alone), bodies (kProbeHolds bits)
 	bool self = false;								   // the player itself may be found
 	uint8_t most = 16;								   // at most this many, the nearest
 	int8_t guard = -1;
@@ -314,7 +316,7 @@ struct MotionFind
 	// starts; a held body lets go once it is further from the shape's middle than the shape's own
 	// size, and the shape takes others in while it holds fewer than it may.
 	MotionPoint at;
-	bool playersFirst = false;
+	bool charactersFirst = false;
 	bool grab = false;
 	// (M292) Only what the level does not hide from its place: a line from a little above the place
 	// to each thing (its middle) that nothing static stops (a blast behind a wall does nothing).

@@ -11,7 +11,7 @@ emit	brawl.uppercut.started
 probe	3	0
 probe_optional
 probe_frame	facing
-holds	bodies	players
+holds	bodies	characters
 hold_emit	brawl.uppercut.hit
 impulse	hit	12	up	vertical
 impulse	self	6	up	vertical

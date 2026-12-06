@@ -1569,14 +1569,14 @@ private:
 		}
 	}
 
-	// find SHAPE [players] [bodies] [self] [max N] [turned facing|look|none] [at POINT] [players first] [in sight];
+	// find SHAPE [characters|players] [bodies] [self] [max N] [turned facing|look|none] [at POINT] [characters first] [in sight];
 	// grab, the same, what it finds held while its step lasts.
 	bool Find( const std::vector<Token>& w, int number, Dict& statement )
 	{
 		const std::string verb = w[0].text;
-		const char* usage = verb == "find" ? "find SHAPE [players] [bodies] [self] [max N] [turned facing|look|none] [at POINT] [players first] [in sight], SHAPE a node's path, "
+		const char* usage = verb == "find" ? "find SHAPE [characters|players] [bodies] [self] [max N] [turned facing|look|none] [at POINT] [characters first] [in sight], SHAPE a node's path, "
 											 "sphere R, box (X,Y,Z) or capsule R H; POINT (x, y, z), a marker, look D or hit"
-										   : "grab SHAPE [players] [bodies] [max N] [turned facing|look|none] [at POINT] [players first], SHAPE a node's path, "
+										   : "grab SHAPE [characters|players] [bodies] [max N] [turned facing|look|none] [at POINT] [characters first], SHAPE a node's path, "
 											 "sphere R, box (X,Y,Z) or capsule R H; POINT (x, y, z), a marker, look D or hit";
 		size_t i = 1;
 		Dict shape;
@@ -1623,7 +1623,7 @@ private:
 			Fail( number, usage );
 			return false;
 		}
-		bool players = false, bodies = false, ok = true;
+		bool characters = false, players = false, bodies = false, ok = true;
 		for ( ; i < w.size() && ok; )
 		{
 			const std::string word = w[i].text;
@@ -1632,14 +1632,14 @@ private:
 				statement["sight"] = true; // (M292: what the level does not hide from its place)
 				i += 2;
 			}
-			else if ( word == "players" && i + 1 < w.size() && w[i + 1].text == "first" )
+			else if ( word == "characters" && i + 1 < w.size() && w[i + 1].text == "first" )
 			{
-				statement["first"] = true; // (M290: players before bodies, whatever is nearer)
+				statement["first"] = true; // (M290: characters before bodies, whatever is nearer)
 				i += 2;
 			}
-			else if ( word == "players" || word == "bodies" )
+			else if ( word == "characters" || word == "players" || word == "bodies" )
 			{
-				( word == "players" ? players : bodies ) = true;
+				( word == "characters" ? characters : word == "players" ? players : bodies ) = true;
 				i += 1;
 			}
 			else if ( word == "self" )
@@ -1703,16 +1703,21 @@ private:
 			statement["most"] = 8;
 		}
 		statement["shape"] = shape;
-		statement["who"] = players == bodies ? "all" : players ? "players" : "bodies";
+		// (A character is anyone's; a player, one a person drives.)
+		statement["who"] = characters && bodies ? "all"
+						 : characters			? "characters"
+						 : players				? "players"
+						 : bodies				? "bodies"
+												: "all";
 		statement["statements"] = List();
 		return true;
 	}
 
-	// cast SHAPE range R [speed V] [holds level|bodies|players ...] [along look|facing]; SHAPE: ray, sphere
+	// cast SHAPE range R [speed V] [holds level|bodies|characters|players ...] [along look|facing]; SHAPE: ray, sphere
 	// R, or a node's path (one convex shape, around its origin)
 	bool Cast( const std::vector<Token>& w, int number, Dict& statement )
 	{
-		const char* usage = "cast SHAPE range R [speed V] [holds level bodies players] [along look|facing], SHAPE ray, sphere R, or a node's path";
+		const char* usage = "cast SHAPE range R [speed V] [holds level bodies characters players] [along look|facing], SHAPE ray, sphere R, or a node's path";
 		size_t i = 1;
 		Dict shape;
 		double a = 0.0;
@@ -1761,7 +1766,7 @@ private:
 			else if ( word == "holds" )
 			{
 				i += 1;
-				for ( ; i < w.size() && ( w[i].text == "level" || w[i].text == "bodies" || w[i].text == "players" ); ++i )
+				for ( ; i < w.size() && ( w[i].text == "level" || w[i].text == "bodies" || w[i].text == "characters" || w[i].text == "players" ); ++i )
 				{
 					holds.push_back( w[i].text );
 				}
@@ -2337,7 +2342,8 @@ private:
 		}
 		for ( const Is& one : m_is )
 		{
-			const bool kind = one.what == "any" || one.what == "player" || one.what == "prop" || one.what == "static" || one.what == "ragdoll" || one.what == "item";
+			const bool kind = one.what == "any" || one.what == "character" || one.what == "player" || one.what == "body" || one.what == "static" ||
+							  one.what == "ragdoll" || one.what == "item";
 			current[kind ? "subject_kind" : "subject_template"] = one.what;
 		}
 		std::string unused;

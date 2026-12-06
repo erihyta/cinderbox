@@ -1,7 +1,7 @@
 rule CbReaction line 9 head 7
   when: int 0
   event: text "spawned"
-  subject_kind: text "prop"
+  subject_kind: text "body"
   cooldown: float 0.05
   subject: text "$at"
   place: int 1
@@ -12,7 +12,7 @@ rule CbReaction line 9 head 7
 rule CbReaction line 10 head 7
   when: int 0
   event: text "spawned"
-  subject_kind: text "prop"
+  subject_kind: text "body"
   cooldown: float 0.05
   subject: text "$at"
   place: int 1
@@ -21,7 +21,7 @@ rule CbReaction line 10 head 7
 rule CbReaction line 13 head 11
   when: int 0
   event: text "destroying"
-  subject_kind: text "prop"
+  subject_kind: text "body"
   cooldown: float 0.08
   subject: text "$at"
   place: int 1
@@ -32,7 +32,7 @@ rule CbReaction line 13 head 11
 rule CbReaction line 14 head 11
   when: int 0
   event: text "destroying"
-  subject_kind: text "prop"
+  subject_kind: text "body"
   cooldown: float 0.08
   subject: text "$at"
   place: int 1
@@ -41,7 +41,7 @@ rule CbReaction line 14 head 11
 rule CbReaction line 17 head 15
   when: int 0
   event: text "jumped"
-  subject_kind: text "player"
+  subject_kind: text "character"
   subject: text "$at"
   place: int 1
   sound: text "res://assets/sfx/jump.wav"
@@ -51,7 +51,7 @@ rule CbReaction line 17 head 15
 rule CbReaction line 18 head 15
   when: int 0
   event: text "jumped"
-  subject_kind: text "player"
+  subject_kind: text "character"
   subject: text "$at"
   place: int 1
   scene: text "res://vfx/jump.tscn"
@@ -59,7 +59,7 @@ rule CbReaction line 18 head 15
 rule CbReaction line 21 head 19
   when: int 0
   event: text "landed"
-  subject_kind: text "player"
+  subject_kind: text "character"
   subject: text "$at"
   place: int 1
   sound: text "res://assets/sfx/land.wav"
@@ -69,7 +69,7 @@ rule CbReaction line 21 head 19
 rule CbReaction line 22 head 19
   when: int 0
   event: text "landed"
-  subject_kind: text "player"
+  subject_kind: text "character"
   subject: text "$at"
   place: int 1
   scene: text "res://vfx/land.tscn"
@@ -86,7 +86,7 @@ rule CbReaction line 23 head 23
 rule CbReaction line 24 head 24
   when: int 0
   event: text "footstep"
-  subject_kind: text "player"
+  subject_kind: text "character"
   subject: text "$at"
   place: int 1
   sound: text "res://assets/sfx/footstep.wav"

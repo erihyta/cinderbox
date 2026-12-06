@@ -104,7 +104,7 @@ const std::set<std::string>& AllWords()
 		for ( const char* one : {
 				"along", "aim", "facing", "camera", "ground", "toward", "away", "up", "down", "ahead", "across", "between", "speed",
 				"accel", "ramp", "lift", "lives", "sphere", "box", "capsule", "within", "first", "line", "holds", "level", "bodies",
-				"body", "players", "player", "entities", "entity", "max", "turned", "sight", "attached", "end_point", "point", "pitch",
+				"body", "characters", "character", "players", "player", "entities", "entity", "max", "turned", "sight", "attached", "end_point", "point", "pitch",
 				"jitter", "range", "bus", "volume", "blend", "momentum", "horizontal", "vertical", "alone", "reel", "length", "marking",
 				"gone", "new", "carried", "empty", "full", "everyone", "shared", "private", "int", "float", "bool", "timer", "active", "ready",
 				"cooldown", "only", "walk", "sprint", "jump", "air", "friction", "gravity", "per", "second", "fall", "rgba", "carrier",
@@ -501,7 +501,7 @@ struct FieldDecl
 	std::string name, whole, type, where, start;
 	bool shared = false, privately = false;
 	int line = 0;
-	// An entity (player?, body?, entity?: one, or none), or a set of them (players, bodies, entities,
+	// An entity (character?, player?, body?, entity?: one, or none), or a set of them (characters, players, bodies, entities,
 	// max N: its fields WHOLE.1 to WHOLE.N), each a whole number holding a NetId.
 	std::string holds; // player, body, entity; "": a value
 	int count = 0;	   // a set's most; 0: one, or none
@@ -1037,21 +1037,25 @@ void Reader::Section( const File& file, const Node& node )
 			one.name = First( f );
 			bool ok = f.size() >= 2 && IsDotted( one.name );
 			const std::string type = f.size() >= 2 ? f[1].text : std::string();
-			if ( ok && ( type == "player" || type == "body" || type == "entity" ) )
+			if ( ok && ( type == "character" || type == "player" || type == "body" || type == "entity" ) )
 			{
 				Fail( one.line, "one entity, or none, is " + type + "? (it starts none: nothing can be in it then)" );
 				continue;
 			}
-			if ( ok && ( EndsWith( type, "?" ) || type == "players" || type == "bodies" || type == "entities" || type == "players," || type == "bodies," ||
-						 type == "entities," ) )
+			if ( ok && ( EndsWith( type, "?" ) || type == "characters" || type == "players" || type == "bodies" || type == "entities" || type == "characters," ||
+						 type == "players," || type == "bodies," || type == "entities," ) )
 			{
-				// NAME player?|body?|entity?, or NAME players|bodies|entities, max N
+				// NAME character?|player?|body?|entity?, or NAME characters|players|bodies|entities, max N
 				const std::string what = EndsWith( type, "," ) ? type.substr( 0, type.size() - 1 ) : type;
-				one.holds = EndsWith( what, "?" ) ? what.substr( 0, what.size() - 1 ) : what == "players" ? "player" : what == "bodies" ? "body" : "entity";
+				one.holds = EndsWith( what, "?" )		 ? what.substr( 0, what.size() - 1 )
+							: what == "characters" ? "character"
+							: what == "players"	   ? "player"
+							: what == "bodies"	   ? "body"
+												   : "entity";
 				one.type = "int";
 				const Strings parts = CommaParts( From( line.line.code, WordsOf( line.line.code ), 1 ) );
 				const bool set = EndsWith( what, "?" ) == false;
-				const bool holdsOk = one.holds == "player" || one.holds == "body" || one.holds == "entity";
+				const bool holdsOk = one.holds == "character" || one.holds == "player" || one.holds == "body" || one.holds == "entity";
 				if ( set && parts.size() == 2 && BeginsWith( parts[1], "max " ) )
 				{
 					const std::string most = Strip( parts[1].substr( 4 ) );
@@ -1061,8 +1065,8 @@ void Reader::Section( const File& file, const Node& node )
 				}
 				if ( holdsOk == false || ( set && ( one.count < 1 || one.count > 16 ) ) || ( set == false && parts.size() != 1 ) )
 				{
-					Fail( one.line, set ? "NAME players|bodies|entities, max N: a set, at most N (1 to 16; a number, or a tuning name)"
-										: "NAME player?|body?|entity?: one, or none" );
+					Fail( one.line, set ? "NAME characters|players|bodies|entities, max N: a set, at most N (1 to 16; a number, or a tuning name)"
+										: "NAME character?|player?|body?|entity?: one, or none" );
 					continue;
 				}
 				if ( where != "player" )
@@ -1205,10 +1209,11 @@ void Reader::Section( const File& file, const Node& node )
 					std::string fkind = colon == std::string::npos ? std::string() : Strip( field.substr( colon + 1 ) );
 					const std::string bare = EndsWith( fkind, "?" ) ? fkind.substr( 0, fkind.size() - 1 ) : fkind;
 					Q q = Q::None;
-					const bool kindOk = bare == "player" || bare == "body" || bare == "entity" || bare == "point" || bare == "number" || UnitOf( bare, q );
+					const bool kindOk = bare == "character" || bare == "player" || bare == "body" || bare == "entity" || bare == "point" || bare == "number" ||
+										UnitOf( bare, q );
 					if ( IsName( fname ) == false || ( IsWord( fname ) && IsRole( fname ) == false ) || kindOk == false )
 					{
-						Fail( one.line, "an event's field: NAME: KIND (player, body, entity, point, or a number's unit: hp), ? when it may be none; never a word of "
+						Fail( one.line, "an event's field: NAME: KIND (character, player, body, entity, point, or a number's unit: hp), ? when it may be none; never a word of "
 										"the language" );
 						ok = false;
 						break;
@@ -1820,8 +1825,15 @@ std::string Reader::Expr( const std::string& text, const Ctx& ctx, int line )
 			}
 			if ( what.empty() )
 			{
-				Fail( line, id + " is KIND: player, prop, a template's name" );
+				Fail( line, id + " is KIND: character, player, body, a template's name" );
 				out += id;
+				continue;
+			}
+			if ( what == "prop" )
+			{
+				Fail( line, id + " is prop: a loose body is a body (" + id + " is body)" );
+				out += "0";
+				i = k;
 				continue;
 			}
 			if ( ( what == "empty" || what == "full" ) && SetOf( id ) != nullptr )
@@ -1840,20 +1852,21 @@ std::string Reader::Expr( const std::string& text, const Ctx& ctx, int line )
 			}
 			if ( ( ctx.in == Ctx::In::Find || ctx.in == Ctx::In::Cast ) && id == ctx.loop )
 			{
-				if ( what != "player" )
+				if ( what != "character" && what != "player" )
 				{
-					Fail( line, id + " is " + what + ": in a for each, whether it is a player (" + id + " is player); other kinds come later" );
+					Fail( line, id + " is " + what + ": in a for each, whether it is a character (" + id + " is character) or a player (one a person " +
+									"drives: " + id + " is player); other kinds come later" );
 				}
-				out += negated ? "not player" : "player";
+				out += std::string( negated ? "not " : "" ) + ( what == "player" ? "player" : "character" );
 			}
 			else if ( ctx.in == Ctx::In::Reaction && id == ctx.subject && negated == false )
 			{
 				out += what == "local" ? std::string( "local" ) : id + " is " + what;
 			}
-			else if ( ctx.in == Ctx::In::Reaction && what == "player" && IsRole( id ) && ( id == ctx.subject || ctx.onEvent ) )
+			else if ( ctx.in == Ctx::In::Reaction && ( what == "player" || what == "character" ) && IsRole( id ) && ( id == ctx.subject || ctx.onEvent ) )
 			{
-				// Another of the event's: whether it is a player (none there: not one).
-				out += std::string( negated ? "not " : "" ) + "is_player" + ( id == ctx.subject ? std::string() : " of " + id );
+				// Another of the event's: whether it is a character, or a player (none there: not one).
+				out += std::string( negated ? "not " : "" ) + "is_" + what + ( id == ctx.subject ? std::string() : " of " + id );
 			}
 			else
 			{
@@ -2444,16 +2457,22 @@ void Reader::Ability( const AbilityRef& a )
 
 // let X = first WHAT along aim|facing[, sphere R], within D: a line thrown at once, the ability happening
 // either way: the lines of the if X right after it are what it does to what the line holds, its else's
-// what it does when it holds nothing. let X = line along aim within D, speed V, holds level|bodies|players:
+// what it does when it holds nothing. let X = line along aim within D, speed V, holds level|bodies|characters|players:
 // a line that flies, the lines of the while X right after it acting while it holds. (A cast.)
+// What a first WHAT along a line may hold, in the rules' words; "" for no such WHAT.
+std::string FirstHolds( const std::string& what )
+{
+	return what == "character" ? "characters" : what == "player" ? "players" : what == "body" ? "bodies" : what == "entity" ? "bodies characters" : "";
+}
+
 void Reader::Let( const std::vector<Node>& nodes, size_t& k, int depth, const Ctx& ctx )
 {
 	const Node& node = nodes[k];
 	const std::string& code = node.line.code;
 	const int at = node.line.number;
 	const std::vector<Word> w = WordsOf( code );
-	const char* usage = "let X = first player|body|entity along aim|facing[, sphere R], within D (then if X), or let X = line along aim within D, speed V, "
-						"holds level|bodies|players (then while X)";
+	const char* usage = "let X = first character|player|body|entity along aim|facing[, sphere R], within D (then if X), or let X = line along aim within D, "
+						"speed V, holds level|bodies|characters|players (then while X)";
 	if ( w.size() < 5 || w[2].text != "=" || IsName( w[1].text ) == false )
 	{
 		Fail( at, usage );
@@ -2484,10 +2503,10 @@ void Reader::Let( const std::vector<Node>& nodes, size_t& k, int depth, const Ct
 	if ( first )
 	{
 		const std::string& what = q[1].text;
-		holds = what == "player" ? "players" : what == "body" ? "bodies" : what == "entity" ? "bodies players" : "";
+		holds = FirstHolds( what );
 		if ( holds.empty() )
 		{
-			Fail( at, "first player, first body or first entity" );
+			Fail( at, "first character, first player, first body or first entity" );
 			return;
 		}
 	}
@@ -2720,7 +2739,7 @@ void Reader::ForEach( const Node& node, int depth, const Ctx& ctx )
 	const std::vector<Word> w = WordsOf( code );
 	if ( w.size() < 5 || w[1].text != "each" || w[3].text != "in" || IsName( w[2].text ) == false )
 	{
-		Fail( at, "for each X in QUERY (players in SHAPE, bodies in Blast, ...)" );
+		Fail( at, "for each X in QUERY (characters in SHAPE, bodies in Blast, ...)" );
 		return;
 	}
 	if ( ctx.in == Ctx::In::Find )
@@ -2756,7 +2775,7 @@ void Reader::ForEach( const Node& node, int depth, const Ctx& ctx )
 	m_part = part;
 }
 
-// A query of what is in a shape (players in sphere 3 m at anchor, ...) as a find's line.
+// A query of what is in a shape (characters in sphere 3 m at anchor, ...) as a find's line.
 bool Reader::QueryFind( std::string query, int at, std::string& find )
 {
 	if ( const Define* d = DefineOf( Strip( query ) ) )
@@ -2765,9 +2784,9 @@ bool Reader::QueryFind( std::string query, int at, std::string& find )
 	}
 	const Strings parts = CommaParts( query );
 	const std::vector<Word> q = WordsOf( parts[0] );
-	const char* usage = "players|bodies|entities in SHAPE [at PLACE], [turned to aim | not turned], [in sight], [max N], [players first]; SHAPE: "
-						"sphere R, box across X up Y ahead Z, capsule R H, or an Area3D of the scene by name";
-	if ( q.size() < 3 || ( q[0].text != "players" && q[0].text != "bodies" && q[0].text != "entities" ) || q[1].text != "in" )
+	const char* usage = "characters|players|bodies|entities in SHAPE [at PLACE], [turned to aim | not turned], [in sight], [max N], [characters first]; "
+						"SHAPE: sphere R, box across X up Y ahead Z, capsule R H, or an Area3D of the scene by name";
+	if ( q.size() < 3 || ( q[0].text != "characters" && q[0].text != "players" && q[0].text != "bodies" && q[0].text != "entities" ) || q[1].text != "in" )
 	{
 		Fail( at, q.size() >= 1 && q[0].text == "first" ? std::string( "a query's first: not yet" ) : std::string( usage ) );
 		return false;
@@ -2862,9 +2881,14 @@ bool Reader::QueryFind( std::string query, int at, std::string& find )
 		{
 			find += " in sight";
 		}
+		else if ( part == "characters first" )
+		{
+			find += " characters first";
+		}
 		else if ( part == "players first" )
 		{
-			find += " players first";
+			Fail( at, "players first: characters first (a character is anyone's: a player's, an NPC's)" );
+			return false;
 		}
 		else if ( o.size() == 2 && o[0].text == "max" && IsValidInt( o[1].text ) )
 		{
@@ -3125,9 +3149,9 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		const FieldDecl* field = EntityFieldOf( w[0].text );
 		const Strings parts = CommaParts( From( code, w, 2 ) );
 		const std::vector<Word> q = WordsOf( parts[0] );
-		const char* usage = "FIELD = first player|body|entity along aim|facing, within D";
+		const char* usage = "FIELD = first character|player|body|entity along aim|facing, within D";
 		const std::string what = q.size() == 4 ? q[1].text : std::string();
-		const std::string holds = what == "player" ? "players" : what == "body" ? "bodies" : what == "entity" ? "bodies players" : "";
+		const std::string holds = FirstHolds( what );
 		if ( q.size() != 4 || holds.empty() || q[2].text != "along" || ( q[3].text != "aim" && q[3].text != "facing" ) || ctx.in == Ctx::In::Find ||
 			 ctx.in == Ctx::In::Cast )
 		{
@@ -3303,7 +3327,7 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		}
 		const bool aim = p[3].text == "aim";
 		const FieldDecl* other = aim ? nullptr : EntityFieldOf( p[3].text );
-		if ( aim == false && ( other == nullptr || other->holds == "player" ) )
+		if ( aim == false && ( other == nullptr || other->holds == "player" || other->holds == "character" ) )
 		{
 			Fail( at, "\"" + p[3].text + "\": " + verb + " joins a body to a field's body (state of owner: NAME body?), or to aim, within D" );
 			return;
@@ -3512,7 +3536,7 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		for ( size_t k = 0; k < args.size(); ++k )
 		{
 			const std::string kind = e != nullptr && k < e->fields.size() ? e->fields[k].second : std::string();
-			const bool entity = BeginsWith( kind, "player" ) || BeginsWith( kind, "body" ) || BeginsWith( kind, "entity" );
+			const bool entity = BeginsWith( kind, "character" ) || BeginsWith( kind, "player" ) || BeginsWith( kind, "body" ) || BeginsWith( kind, "entity" );
 			if ( e != nullptr && k >= e->fields.size() )
 			{
 				Fail( at, name + " has " + Number( int( e->fields.size() ) ) + " fields" );

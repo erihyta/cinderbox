@@ -2079,14 +2079,14 @@ void TestSheetsVersion2()
 	// What a reaction is: its event, its conditions (whose kind, who sees it), its settings, where.
 	sheet::Strings fine;
 	const std::vector<sheet::Rule> shake = sheet::ParseRules(
-		"cbsheet 2\nreactions a\nfrom a: b\n\non b if actor is prop, seen by actor only, cooldown 0.1 s     at point: shake 0.2 for 0.1 s\n", fine );
+		"cbsheet 2\nreactions a\nfrom a: b\n\non b if actor is body, seen by actor only, cooldown 0.1 s     at point: shake 0.2 for 0.1 s\n", fine );
 	std::vector<sheet::Rule> expected( 1 );
 	{
 		sheet::Dict& p = expected[0].properties;
 		p["when"] = 0;
 		p["event"] = "a.b";
 		p["conditions"] = sheet::Strings{ "is_local" };
-		p["subject_kind"] = "prop";
+		p["subject_kind"] = "body";
 		p["cooldown"] = 0.1;
 		p["subject"] = "$at";
 		p["place"] = 1;
@@ -8197,7 +8197,7 @@ void TestMotionBlastCover()
 // find. A pull: a cast that holds a player, says it, makes it "pulled" and draws it to the owner. A
 // hold: a ball 6 m along the look (stopped by the level) that grabs the crates in it and brings them
 // to its middle while the key is held. A throw: what is there thrown along the look, marked: the
-// player it strikes is said (A the thrower, B the one struck). The bat: players first, then bodies, in
+// player it strikes is said (A the thrower, B the one struck). The bat: characters first, then bodies, in
 // one find, each its own push (an if under the find, for each thing found). Copied mid-hold, a
 // simulation goes on the same.
 void TestMotionTelekinesis()
@@ -8226,7 +8226,7 @@ void TestMotionTelekinesis()
 								  "\tstarts when pull pressed\n"
 								  "\tlasts 0.6 s\n"
 								  "\tdo\n"
-								  "\t\tlet target = first player along aim, sphere 0.4 m, within 18 m\n"
+								  "\t\tlet target = first character along aim, sphere 0.4 m, within 18 m\n"
 								  "\t\tif target\n"
 								  "\t\t\temit tk.pulled(target)\n"
 								  "\t\t\tgive target status pulled for 0.6 s\n"
@@ -8243,9 +8243,9 @@ void TestMotionTelekinesis()
 								  "ability Bat\n"
 								  "\tstarts when bat pressed\n"
 								  "\tdo\n"
-								  "\t\tfor each p in entities in box across 1.4 m up 1.4 m ahead 1.9 m, at up -0.8 m ahead 1.05 m, players first, max 2\n"
+								  "\t\tfor each p in entities in box across 1.4 m up 1.4 m ahead 1.9 m, at up -0.8 m ahead 1.05 m, characters first, max 2\n"
 								  "\t\t\temit bat.hit(p)\n"
-								  "\t\t\tif p is player\n"
+								  "\t\t\tif p is character\n"
 								  "\t\t\t\tpush p along facing by 2 m/s\n"
 								  "\t\t\telse\n"
 								  "\t\t\t\tpush p along facing by 7 m/s\n";
@@ -8278,7 +8278,7 @@ void TestMotionTelekinesis()
 	CHECK( grabbed.grab && grabbed.at.kind == MotionPoint::Kind::Look && grabbed.at.distance == 6.0f && grabbed.effects.size() == 1 &&
 		   grabbed.effects[0].frame == MotionFrame::Toward && grabbed.effects[0].toward.kind == MotionPoint::Kind::Look );
 	CHECK( motions->list[2].First().finds.at( 0 ).effects.at( 0 ).markEvent == 1 && motions->list[0].holdApplies.size() == 1 );
-	CHECK( bat.playersFirst && bat.onlys.size() == 2 && bat.effects.size() == 2 && bat.effects[0].only == 0 && bat.effects[1].only == 1 );
+	CHECK( bat.charactersFirst && bat.onlys.size() == 2 && bat.effects.size() == 2 && bat.effects[0].only == 0 && bat.effects[1].only == 1 );
 
 	Simulation sim( TestConfig(), FlatMap() );
 	sim.SetMotions( motions );
@@ -9536,6 +9536,131 @@ void TestRagdollParts()
 				 int( follower.FindEntity( ragdoll ).is_valid() == false ), uint32_t( sim.BoardValue( p0, uint16_t( oneSlot ) ) ), int( followed ) );
 	CHECK( sim.FindEntity( ragdoll ).is_valid() == false && follower.FindEntity( ragdoll ).is_valid() == false && sim.BoardValue( p0, uint16_t( oneSlot ) ) == 0 &&
 		   followed );
+}
+
+// A sheet's words for what it finds: a character is anyone's (a player's, an NPC's), a player one a
+// person drives (GMod's IsPlayer). Around a player: another player and an NPC are two characters, one
+// player; is player says which; a line finds the NPC as a character, and as a player finds nothing.
+void TestPlayersAndCharacters()
+{
+	ModSchema schema;
+	const char* const keys[] = { "count", "aimc", "aimp" };
+	for ( int k = 0; k < 3; ++k )
+	{
+		schema.actions.push_back( { keys[k], uint8_t( k ), std::string( 1, char( 'A' + k ) ) } );
+	}
+	const std::string sheetText = "cbsheet 2\n"
+								  "player t.moves\n"
+								  "state of owner\n"
+								  "\tchars int\n"
+								  "\tpeople int\n"
+								  "\tmarked int\n"
+								  "\tspotted character?\n"
+								  "\tperson player?\n"
+								  "inputs\n"
+								  "\tcount = key A\n"
+								  "\taimc = key B\n"
+								  "\taimp = key C\n"
+								  "ability Count\n\tstarts when count pressed\n\tdo\n"
+								  "\t\tfor each p in characters in sphere 8 m\n\t\t\tchars += 1\n"
+								  "\t\tfor each p in players in sphere 8 m\n\t\t\tpeople += 1\n"
+								  "\t\tfor each p in entities in sphere 8 m\n\t\t\tif p is player\n\t\t\t\tmarked += 1\n"
+								  "ability AimC\n\tstarts when aimc pressed\n\tdo\n\t\tspotted = first character along aim, within 20 m\n"
+								  "ability AimP\n\tstarts when aimp pressed\n\tdo\n\t\tperson = first player along aim, within 20 m\n";
+	std::string errors;
+	const std::string text = SheetMotionsText( sheetText, errors );
+	if ( errors.empty() == false )
+	{
+		std::printf( "    %s\n%s\n", errors.c_str(), text.c_str() );
+	}
+	CHECK( errors.empty() );
+	sheet::Strings ignoredErrors;
+	std::map<std::string, uint16_t> slots;
+	for ( const sheet::Declaration& d : sheet::ReadDeclarations( sheetText, ignoredErrors ) )
+	{
+		if ( d.kind == sheet::Declaration::Kind::Field )
+		{
+			slots[d.name] = uint16_t( schema.fields.size() );
+			schema.fields.push_back( { d.name, d.type == "float" ? BoardType::Float : BoardType::Int, BoardScope::Entity, uint16_t( schema.fields.size() ) } );
+		}
+	}
+	schema.motionSets.push_back( { "t", "t.moves", text } );
+	std::string warnings;
+	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
+	CHECK( motions != nullptr && warnings.empty() );
+	if ( motions == nullptr || slots.size() < 5 )
+	{
+		std::printf( "    %s\n%s\n", warnings.c_str(), text.c_str() );
+		return;
+	}
+	Simulation sim( TestConfig(), FlatMap() );
+	sim.SetMotions( motions );
+	InputFrame f;
+	auto step = [&]( int n ) {
+		for ( int i = 0; i < n; ++i )
+		{
+			f.tick = sim.Tick();
+			sim.Step( f );
+			f.events.clear();
+			f.commands.clear();
+		}
+	};
+	auto press = [&]( int key ) {
+		f.inputs[0].actions = uint16_t( 1u << key );
+		step( 2 );
+		f.inputs[0].actions = 0;
+		step( 2 );
+	};
+	f.events.push_back( { PlayerEventType::Join, 0 } );
+	f.events.push_back( { PlayerEventType::Join, 1 } );
+	step( 2 );
+	const uint32_t p0 = sim.PlayerNetId( 0 );
+	const uint32_t p1 = sim.PlayerNetId( 1 );
+	for ( const auto& [who, x] : { std::pair<uint32_t, float>{ p0, 0.0f }, std::pair<uint32_t, float>{ p1, 3.0f } } )
+	{
+		SimCommand place;
+		place.type = CommandType::Respawn;
+		place.target = who;
+		place.mode = 1;
+		place.a = { x, 1.0f, 0.0f };
+		f.commands.push_back( place );
+	}
+	// An NPC: a body nobody drives, then driven by a mod (standing still).
+	const uint32_t npc = sim.Globals().nextNetId;
+	SimCommand spawn;
+	spawn.type = CommandType::SpawnBody;
+	spawn.a = { 0.0f, 0.0f, 4.0f };
+	f.commands.push_back( spawn );
+	step( 30 );
+	SimCommand drive;
+	drive.type = CommandType::Drive;
+	drive.target = npc;
+	drive.mode = 1;
+	PackInput( PlayerInput{}, drive );
+	f.commands.push_back( drive );
+	step( 30 );
+	CHECK( sim.FindEntity( npc ).has<Character>() && sim.FindEntity( npc ).has<ModDriven>() );
+	press( 0 );
+	const int32_t chars = sim.BoardValue( p0, slots["t.chars"] ), people = sim.BoardValue( p0, slots["t.people"] ),
+				  marked = sim.BoardValue( p0, slots["t.marked"] );
+	const b3Vec3 chest = sim.ViewPivot( sim.FindEntity( p0 ), sim.EntityTransform( p0 )->position );
+	auto aim = [&]( b3Vec3 at ) {
+		const b3Vec3 to = b3Sub( at, chest );
+		const float turn = 65536.0f / ( 2.0f * 3.14159265f );
+		f.inputs[0].cameraYaw = uint16_t( int32_t( std::atan2( to.x, to.z ) * turn ) & 0xFFFF );
+		f.inputs[0].cameraPitch = int16_t( std::atan2( to.y, std::sqrt( to.x * to.x + to.z * to.z ) ) * turn );
+	};
+	aim( sim.ViewPivot( sim.FindEntity( npc ), sim.EntityTransform( npc )->position ) );
+	press( 1 );
+	press( 2 );
+	const uint32_t seenNpc = uint32_t( sim.BoardValue( p0, slots["t.spotted"] ) ), personNpc = uint32_t( sim.BoardValue( p0, slots["t.person"] ) );
+	aim( sim.ViewPivot( sim.FindEntity( p1 ), sim.EntityTransform( p1 )->position ) );
+	press( 2 );
+	const uint32_t personP1 = uint32_t( sim.BoardValue( p0, slots["t.person"] ) );
+	std::printf( "    around the player: %d characters, %d players, %d marked as players; at the NPC a character %u (%u), a player %u; at the other "
+				 "player %u (%u)\n",
+				 chars, people, marked, seenNpc, npc, personNpc, personP1, p1 );
+	CHECK( chars == 2 && people == 1 && marked == 1 && seenNpc == npc && personNpc == 0 && personP1 == p1 );
 }
 
 // What version 2 asks of the simulation (sheet_v2.h, docs/sheets.md), on the telekinesis as the spec
@@ -17678,6 +17803,7 @@ int main( int argc, char** argv )
 		{ "field_starts", TestFieldStarts },
 		{ "joints", TestJoints },
 		{ "ragdoll_parts", TestRagdollParts },
+		{ "players_and_characters", TestPlayersAndCharacters },
 		{ "motions_golden", TestMotionsGolden },
 		{ "rollback_reset", TestRollbackReset },
 		{ "gameplay_sanity", TestGameplaySanity },

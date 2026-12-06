@@ -277,7 +277,7 @@ ability Throw
     lasts 2 s                                          # it holds 2 s at most
     do
         emit fired
-        let hook = line along aim within 40 m, speed 80 m/s, holds level bodies players   # flies at 80 m/s
+        let hook = line along aim within 40 m, speed 80 m/s, holds level bodies characters   # flies at 80 m/s
         while hook                                     # while it holds what it met
             emit hooked                                # said where and when it takes hold
             link with hook, reel 4 m/s, alone          # a rope to it, reeled in; moves the player alone
@@ -296,7 +296,7 @@ compiles to the motion's probe (below: version 1 called it a `cast`).
 |---|---|
 | `range R` | how far the line reaches, in metres (`within D`). A sheet's line is optional (`probe_optional`): the ability happens either way, and its lines under `if X` (or `while X`) only while it holds |
 | `speed V` | the speed it flies at: it takes hold after distance / speed. 0 (or none): at once |
-| `holds level bodies players` | what it may hold on to: the level (anything static: map pieces, a static entity, a wall that breaks), bodies (props, items lying about, rubble, ragdolls), players. All three by default. Anything else in its way **stops it, holding nothing**: one that flies is gone where it hit (as a miss: `link_missed`), one that does not fly is not thrown |
+| `holds level bodies characters` | what it may hold on to: the level (anything static: map pieces, a static entity, a wall that breaks), bodies (crates, items lying about, rubble, ragdolls), characters (anyone's), or players alone (`players`: characters a person drives). The level, bodies and characters by default. Anything else in its way **stops it, holding nothing**: one that flies is gone where it hit (as a miss: `link_missed`), one that does not fly is not thrown |
 
 | Step | What happens |
 |---|---|
@@ -593,7 +593,7 @@ emit	dash.started
 | Line | Fields |
 |---|---|
 | `probe` | range, travel |
-| `holds` | what the probe may hold on to: `level`, `bodies`, `players` (one or more; no line: all) |
+| `holds` | what the probe may hold on to: `level`, `bodies`, `characters`, `players` (characters a person drives) (one or more; no line: the level, bodies and characters) |
 | `impulse` | target, speed, frame, replace, and x y z for a world direction |
 | `force` | target, frame, kind (`accel`, `force`, `velocity`), strength, speed, ramp, react (0 or 1), and x y z |
 | `link` | target, length, reel, and 0 for a rope that acts on the player alone (no number: it reacts) |
@@ -616,7 +616,7 @@ emit	dash.started
 | `follow` | a path's name and seconds: every tick its stretch of the path is the player's velocity, turned as it faces |
 | `curve` | a name, where its domain starts and ends, then its values at even steps over it (2 to 252): what `curve(name, x)` reads in this motion's expressions. Before what reads it |
 | `probe_shape` | a radius, then points (x y z each, around the line's tip, forward +Z): what the probe sweeps instead of a line, turned to the line so that what is level stays level |
-| `find` | who (`players`, `bodies`, `all`), whether the player itself counts (0 or 1), at most how many (1 to 16), how its shape is turned (`facing`, `look`, `world`). Then its `shape` lines, what happens to each thing found (`impulse` on `found`, along `away`; `param` with its seconds, given to a player found; `change`, of the owner's field; `emit`), and `endfind` |
+| `find` | who (`characters`, `players`: characters a person drives, `bodies`, `all`: characters and bodies), whether the player itself counts (0 or 1), at most how many (1 to 16), how its shape is turned (`facing`, `look`, `world`). Then its `shape` lines, what happens to each thing found (`impulse` on `found`, along `away`; `param` with its seconds, given to a player found; `change`, of the owner's field; `emit`), and `endfind` |
 | `shape` | a convex piece of a find's shape: a radius, then its points (x y z each, in the player's frame: its feet, forward +Z) |
 | `probe_optional` | the motion happens whether its probe holds something or not: what acts on `hit` acts when it does, and `holding` in a guard says whether it does (a sheet's `let target = first …`, `if target`, `else`). A probe that does not fly |
 | `entities` | fields of the player that hold entities (NetIds): one whose entity is gone is emptied before the motions run (an entity field, a set's fields) |
@@ -627,7 +627,7 @@ emit	dash.started
 | `findset` | a set's name (its fields NAME.1, NAME.2, ...): what follows happens to each entity the set holds, as the tick found it, in the order of its fields; then `endfind` |
 | `keep`, `drop` | inside a find, a set's name: what it found kept in the set (while it has room; not a body the player threw while its mark lasts), or taken out of it |
 | `takes` | `pointer`, `wheel`: while the motion is on, the player's mouse (wheel) is the motion's, not the camera's: the game sends it in the input (`PlayerInput::pointerX`, `pointerY`, `wheel`), and expressions read `mouse_x`, `mouse_y` (degrees this tick) and `wheel` (notches) |
-| `pick` | a field (`@field`), a range, `look` or `facing`, what it may take (`level`, `bodies`, `players`): what is first along a line from the player, its NetId in the field (0: nothing), when its step starts, before the lines after it read it; and where the line met it, in its frame, in the field's `.at.x`, `.y`, `.z` if a mod declares them (a sheet does, for a field of one body) |
+| `pick` | a field (`@field`), a range, `look` or `facing`, what it may take (`level`, `bodies`, `characters`, `players`): what is first along a line from the player, its NetId in the field (0: nothing), when its step starts, before the lines after it read it; and where the line met it, in its frame, in the field's `.at.x`, `.y`, `.z` if a mod declares them (a sheet does, for a field of one body) |
 | `freeze`, `unfreeze` | a target (`@field`, `@*set`, `hit`, or inside a find `found`): a body made still where it is (static: its shapes still a body's, so a line and a find take it as a body, one that weighs nothing) or let go again, at rest; a physics event (`Freeze`), so every machine does it on the same tick |
 | `place` | a target (as `freeze`'s), then `to` and a point (`owner`: its chest; `look D`; `hit`): its centre put there; or `by`, metres (a number or an expression) and a frame (`look`, `move`, `facing`, `up`, `away`, `world x y z`, or `toward` and a point): moved that far. At once, its speed kept, when its step starts; a physics event (`Place`) |
 | `orient` | a target, then `to look` or `to facing`: turned as the player looks (heading, pitch) or faces; or `by`, degrees and an axis (`up`, `look`, `facing`, `across`: the look's right, level), by the right hand's rule. At once, about its centre; a physics event (`Orient`) |

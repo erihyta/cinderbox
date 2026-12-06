@@ -61,7 +61,7 @@ String CinderboxClient::EntityName( const present::Visual& v ) const
 	{
 		return "Item"; // in its holder's socket
 	}
-	return String( KindName( v.kind ) ) + "_" + String::num_int64( int64_t( v.netId ) );
+	return String( KindName( v.kind, v.slot ) ) + "_" + String::num_int64( int64_t( v.netId ) );
 }
 
 void CinderboxClient::add_world_scene( Node* scene )
@@ -389,7 +389,7 @@ Node3D* CinderboxClient::CreateBody( uint64_t visual, const present::Visual& v )
 	node->set_name( EntityName( v ) );
 	m_nodes[visual] = node->get_instance_id();
 	m_stateHashes.erase( visual );
-	Director()->add_entity( node, String( KindName( v.kind ) ), TemplateName( v.templateIndex ), int64_t( v.netId ) );
+	Director()->add_entity( node, String( KindName( v.kind, v.slot ) ), TemplateName( v.templateIndex ), int64_t( v.netId ) );
 	m_itemHolders[visual] = 0;
 	m_trackPlayers.erase( visual );
 	m_posesApplied.erase( visual );
@@ -546,7 +546,7 @@ Node3D* CinderboxClient::CreateNode( uint64_t visual, const present::Visual& v )
 	String templateName = v.kind == present::VisualKind::Item && v.itemKind < m_frame.schema.itemKinds.size()
 							  ? String::utf8( m_frame.schema.itemKinds[v.itemKind].c_str() )
 							  : TemplateName( v.templateIndex );
-	Director()->add_entity( node, String( KindName( v.kind ) ), templateName, int64_t( v.netId ) );
+	Director()->add_entity( node, String( KindName( v.kind, v.slot ) ), templateName, int64_t( v.netId ) );
 	m_itemHolders[visual] = v.kind == present::VisualKind::Item ? v.holder : 0;
 	return node;
 }

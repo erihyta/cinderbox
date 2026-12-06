@@ -566,7 +566,7 @@ rule motion line 150 head 0
                 - dict
                     line: int 160
                     verb: text "impulse"
-                    only: text "( player )"
+                    only: text "( character )"
                     kind: text "part"
                     part: dict
                       class: text "CbImpulse"
@@ -577,7 +577,7 @@ rule motion line 150 head 0
                 - dict
                     line: int 162
                     verb: text "impulse"
-                    only: text "not ( player )"
+                    only: text "not ( character )"
                     kind: text "part"
                     part: dict
                       class: text "CbImpulse"
@@ -585,8 +585,42 @@ rule motion line 150 head 0
                         speed: float 7
                         frame: int 2
                         target: int 3
+                - dict
+                    line: int 164
+                    verb: text "impulse"
+                    only: text "( player )"
+                    kind: text "part"
+                    part: dict
+                      class: text "CbImpulse"
+                      properties: dict
+                        speed: float 1
+                        frame: int 3
+                        target: int 3
               guard: text ""
               line: int 158
+          - dict
+              verb: text "find"
+              most: int 3
+              kind: text "find"
+              grab: bool false
+              shape: dict
+                kind: text "sphere"
+                radius: float 2
+              who: text "characters"
+              statements: list
+                - dict
+                    line: int 166
+                    verb: text "impulse"
+                    only: text ""
+                    kind: text "part"
+                    part: dict
+                      class: text "CbImpulse"
+                      properties: dict
+                        speed: float 1
+                        frame: int 6
+                        target: int 3
+              guard: text ""
+              line: int 165
           - dict
               verb: text "find"
               sight: bool true
@@ -598,7 +632,7 @@ rule motion line 150 head 0
               who: text "bodies"
               statements: list
                 - dict
-                    line: int 164
+                    line: int 168
                     verb: text "impulse"
                     only: text ""
                     kind: text "part"
@@ -613,7 +647,7 @@ rule motion line 150 head 0
                           2: text "6 * ((distance < 8) * (1 - distance / 8))"
                         target: int 3
               guard: text ""
-              line: int 163
+              line: int 167
           - dict
               verb: text "find"
               frame: text "look"
@@ -627,7 +661,7 @@ rule motion line 150 head 0
               who: text "all"
               statements: list
                 - dict
-                    line: int 166
+                    line: int 170
                     verb: text "throw"
                     only: text ""
                     kind: text "part"
@@ -640,7 +674,7 @@ rule motion line 150 head 0
                         marks_seconds: float 2
                         target: int 3
               guard: text ""
-              line: int 165
+              line: int 169
           - dict
               verb: text "find"
               point: text "look 6"
@@ -652,13 +686,13 @@ rule motion line 150 head 0
               who: text "bodies"
               statements: list
                 - dict
-                    line: int 167
+                    line: int 171
                     verb: text "keep"
                     only: text ""
                     kind: text "keep"
                     text: text "cov.held_ones"
               guard: text ""
-              line: int 167
+              line: int 171
           - dict
               verb: text "steer"
               kind: text "part"
@@ -672,7 +706,7 @@ rule motion line 150 head 0
                   speed: float 12
                   strength: float 40
               guard: text ""
-              line: int 168
+              line: int 172
           - dict
               verb: text "find"
               kind: text "find"
@@ -683,68 +717,68 @@ rule motion line 150 head 0
               who: text "bodies"
               statements: list
                 - dict
-                    line: int 170
+                    line: int 174
                     verb: text "drop"
                     only: text ""
                     kind: text "drop"
                     text: text "cov.held_ones"
               guard: text ""
-              line: int 169
+              line: int 173
           - dict
               verb: text "change"
               kind: text "change"
               text: text "cov.held_ones.1 = 0"
               guard: text ""
-              line: int 171
+              line: int 175
           - dict
               verb: text "change"
               kind: text "change"
               text: text "cov.held_ones.2 = 0"
               guard: text ""
-              line: int 171
+              line: int 175
           - dict
               verb: text "change"
               kind: text "change"
               text: text "cov.held_ones.3 = 0"
               guard: text ""
-              line: int 171
+              line: int 175
           - dict
               verb: text "change"
               kind: text "change"
               text: text "cov.held_ones.4 = 0"
               guard: text ""
-              line: int 171
+              line: int 175
           - dict
               verb: text "change"
               kind: text "change"
               text: text "cov.held_ones.5 = 0"
               guard: text ""
-              line: int 171
+              line: int 175
           - dict
               verb: text "change"
               kind: text "change"
               text: text "cov.held_ones.6 = 0"
               guard: text ""
-              line: int 171
+              line: int 175
           - dict
               verb: text "change"
               kind: text "change"
               text: text "cov.held_ones.7 = 0"
               guard: text ""
-              line: int 171
+              line: int 175
           - dict
               verb: text "change"
               kind: text "change"
               text: text "cov.held_ones.8 = 0"
               guard: text ""
-              line: int 171
+              line: int 175
           - dict
               verb: text "change"
               kind: text "change"
               text: text "cov.grabbed = 0"
               guard: text ""
-              line: int 172
-rule motion line 175 head 0
+              line: int 176
+rule motion line 179 head 0
   name: text "Casting"
   trigger: text "use"
   use: text "pressed"
@@ -773,23 +807,23 @@ rule motion line 175 head 0
                 kind: text "sphere"
                 radius: float 0.4
               holds: texts
-                - "players"
+                - "characters"
               statements: list
                 - dict
-                    line: int 180
+                    line: int 184
                     verb: text "emit"
                     only: text ""
                     kind: text "emit"
                     text: text "cov.hit_one"
                 - dict
-                    line: int 181
+                    line: int 185
                     verb: text "apply"
                     only: text ""
                     kind: text "apply"
                     text: text "stunned"
                     value: text "0.6"
                 - dict
-                    line: int 182
+                    line: int 186
                     verb: text "steer"
                     only: text ""
                     kind: text "part"
@@ -803,14 +837,14 @@ rule motion line 175 head 0
                         seconds: float 0.6
                         target: int 1
               guard: text ""
-              line: int 178
+              line: int 182
           - dict
               verb: text "emit"
               kind: text "emit"
               text: text "cov.said"
               guard: text "( not holding )"
-              line: int 184
-rule motion line 187 head 0
+              line: int 188
+rule motion line 191 head 0
   name: text "Line"
   trigger: text "press"
   action: text "other"
@@ -842,10 +876,10 @@ rule motion line 187 head 0
               holds: texts
                 - "level"
                 - "bodies"
-                - "players"
+                - "characters"
               statements: list
                 - dict
-                    line: int 193
+                    line: int 197
                     verb: text "link"
                     only: text ""
                     kind: text "part"
@@ -855,7 +889,7 @@ rule motion line 187 head 0
                         reel: float 4
                         react: bool false
                 - dict
-                    line: int 194
+                    line: int 198
                     verb: text "force"
                     only: text ""
                     kind: text "part"
@@ -868,7 +902,7 @@ rule motion line 187 head 0
                         target: int 0
                         frame: int 5
                 - dict
-                    line: int 195
+                    line: int 199
                     verb: text "move"
                     only: text ""
                     kind: text "part"
@@ -880,8 +914,8 @@ rule motion line 187 head 0
                           gravity: float 0
                           airborne: float 1
               guard: text ""
-              line: int 191
-rule motion line 200 head 0
+              line: int 195
+rule motion line 204 head 0
   name: text "Physics"
   trigger: text "while"
   expression: text "held.fire"
@@ -906,31 +940,31 @@ rule motion line 200 head 0
               kind: text "pick"
               text: text "@cov.grabbed 6 look bodies"
               guard: text ""
-              line: int 203
+              line: int 207
           - dict
               verb: text "setkeep"
               kind: text "setkeep"
               text: text "cov.held_ones @cov.grabbed"
               guard: text "( (cov.held_ones.1 == 0 or cov.held_ones.2 == 0 or cov.held_ones.3 == 0 or cov.held_ones.4 == 0 or cov.held_ones.5 == 0 or cov.held_ones.6 == 0 or cov.held_ones.7 == 0 or cov.held_ones.8 == 0) )"
-              line: int 205
+              line: int 209
           - dict
               verb: text "spin"
               kind: text "spin"
               text: text "@cov.grabbed 360"
               guard: text ""
-              line: int 208
+              line: int 212
           - dict
               kind: text "every"
               verb: text "every"
               seconds: float 0
-              line: int 206
+              line: int 210
               guard: text ""
           - dict
               verb: text "change"
               kind: text "change"
               text: text "cov.speed = ((speed + wheel * 0.5 + mouse_x * 0.01 + mouse_y * 0.01) + (0 - (speed + wheel * 0.5 + mouse_x * 0.01 + mouse_y * 0.01)) * ((speed + wheel * 0.5 + mouse_x * 0.01 + mouse_y * 0.01) < 0) + ((((1 - (not (linked))) * (9) + (not (linked)) * (4))) - (speed + wheel * 0.5 + mouse_x * 0.01 + mouse_y * 0.01)) * ((speed + wheel * 0.5 + mouse_x * 0.01 + mouse_y * 0.01) > (((1 - (not (linked))) * (9) + (not (linked)) * (4)))))"
               guard: text ""
-              line: int 207
+              line: int 211
     - dict
         statements: list
           - dict
@@ -938,28 +972,28 @@ rule motion line 200 head 0
               kind: text "freeze"
               text: text "@cov.grabbed"
               guard: text ""
-              line: int 210
+              line: int 214
           - dict
               verb: text "setdrop"
               kind: text "setdrop"
               text: text "cov.held_ones @cov.grabbed"
               guard: text ""
-              line: int 211
+              line: int 215
           - dict
               verb: text "unfreeze"
               kind: text "unfreeze"
               text: text "@*cov.held_ones"
               guard: text ""
-              line: int 212
+              line: int 216
           - dict
               verb: text "change"
               kind: text "change"
               text: text "cov.grabbed = 0"
               guard: text ""
-              line: int 213
-        line: int 209
+              line: int 217
+        line: int 213
         atend: bool true
-rule motion line 217 head 0
+rule motion line 221 head 0
   name: text "Authority"
   trigger: text "press"
   action: text "use2"
@@ -983,43 +1017,43 @@ rule motion line 217 head 0
               kind: text "place"
               text: text "@cov.grabbed by 1 up"
               guard: text ""
-              line: int 219
+              line: int 223
           - dict
               verb: text "place"
               kind: text "place"
               text: text "@cov.grabbed by 6 look"
               guard: text ""
-              line: int 220
+              line: int 224
           - dict
               verb: text "place"
               kind: text "place"
               text: text "@cov.grabbed to look 6"
               guard: text ""
-              line: int 221
+              line: int 225
           - dict
               verb: text "orient"
               kind: text "orient"
               text: text "@cov.grabbed by 45 across"
               guard: text ""
-              line: int 222
+              line: int 226
           - dict
               verb: text "orient"
               kind: text "orient"
               text: text "@cov.grabbed to look"
               guard: text ""
-              line: int 223
+              line: int 227
           - dict
               verb: text "scale"
               kind: text "scale"
               text: text "@cov.grabbed (((1 - (not (scale:cov.grabbed < 4))) * (scale:cov.grabbed * 1.5) + (not (scale:cov.grabbed < 4)) * (1)))"
               guard: text ""
-              line: int 224
+              line: int 228
           - dict
               verb: text "scale"
               kind: text "scale"
               text: text "@*cov.held_ones 2"
               guard: text ""
-              line: int 225
+              line: int 229
           - dict
               verb: text "find"
               kind: text "find"
@@ -1030,31 +1064,31 @@ rule motion line 217 head 0
               who: text "bodies"
               statements: list
                 - dict
-                    line: int 228
+                    line: int 232
                     verb: text "unfreeze"
                     only: text "( static:found )"
                     kind: text "unfreeze"
                 - dict
-                    line: int 229
+                    line: int 233
                     verb: text "place"
                     only: text ""
                     kind: text "place"
                     text: text "found by 0.5 toward owner"
                 - dict
-                    line: int 230
+                    line: int 234
                     verb: text "orient"
                     only: text ""
                     kind: text "orient"
                     text: text "found by 90 up"
                 - dict
-                    line: int 231
+                    line: int 235
                     verb: text "scale"
                     only: text ""
                     kind: text "scale"
                     text: text "found (scale:found / 2)"
               guard: text ""
-              line: int 226
-rule motion line 235 head 0
+              line: int 230
+rule motion line 239 head 0
   name: text "Joints"
   trigger: text "press"
   action: text "use2"
@@ -1078,37 +1112,37 @@ rule motion line 235 head 0
               kind: text "join"
               text: text "weld @cov.grabbed aim 6"
               guard: text ""
-              line: int 237
+              line: int 241
           - dict
               verb: text "join"
               kind: text "join"
               text: text "rope @cov.grabbed aim 30 length 2"
               guard: text ""
-              line: int 238
+              line: int 242
           - dict
               verb: text "join"
               kind: text "join"
               text: text "spring @cov.grabbed aim 6 length 1 stiffness 3"
               guard: text ""
-              line: int 239
+              line: int 243
           - dict
               verb: text "join"
               kind: text "join"
               text: text "hinge @cov.grabbed aim 6 around across"
               guard: text ""
-              line: int 240
+              line: int 244
           - dict
               verb: text "join"
               kind: text "join"
               text: text "pivot @cov.grabbed aim 6"
               guard: text ""
-              line: int 241
+              line: int 245
           - dict
               verb: text "join"
               kind: text "join"
               text: text "nocollide @cov.grabbed aim 6"
               guard: text ""
-              line: int 242
+              line: int 246
           - dict
               verb: text "find"
               kind: text "find"
@@ -1119,20 +1153,20 @@ rule motion line 235 head 0
               who: text "bodies"
               statements: list
                 - dict
-                    line: int 244
+                    line: int 248
                     verb: text "join"
                     only: text ""
                     kind: text "join"
                     text: text "weld found @cov.grabbed"
               guard: text ""
-              line: int 243
+              line: int 247
           - dict
               verb: text "unjoin"
               kind: text "unjoin"
               text: text "@*cov.held_ones"
               guard: text ""
-              line: int 245
-rule motion line 249 head 0
+              line: int 249
+rule motion line 253 head 0
   name: text "Gone"
   trigger: text "press"
   action: text "use2"
@@ -1156,13 +1190,13 @@ rule motion line 249 head 0
               kind: text "despawn"
               text: text "@cov.grabbed"
               guard: text ""
-              line: int 251
+              line: int 255
           - dict
               verb: text "despawn"
               kind: text "despawn"
               text: text "@*cov.held_ones"
               guard: text ""
-              line: int 252
+              line: int 256
           - dict
               verb: text "find"
               kind: text "find"
@@ -1173,14 +1207,14 @@ rule motion line 249 head 0
               who: text "bodies"
               statements: list
                 - dict
-                    line: int 254
+                    line: int 258
                     verb: text "despawn"
                     only: text ""
                     kind: text "despawn"
                     text: text "found"
               guard: text ""
-              line: int 253
-rule motion line 257 head 0
+              line: int 257
+rule motion line 261 head 0
   name: text "Item"
   trigger: text "event"
   event: text "expired"
@@ -1203,7 +1237,7 @@ rule motion line 257 head 0
               kind: text "emit"
               text: text "cov.said"
               guard: text ""
-              line: int 260
+              line: int 264
           - dict
               verb: text "break"
               radius: text "2"
@@ -1211,7 +1245,7 @@ rule motion line 257 head 0
               seconds: text "3"
               kind: text "break"
               guard: text ""
-              line: int 261
+              line: int 265
           - dict
               verb: text "find"
               kind: text "find"
@@ -1222,7 +1256,7 @@ rule motion line 257 head 0
               who: text "bodies"
               statements: list
                 - dict
-                    line: int 263
+                    line: int 267
                     verb: text "impulse"
                     only: text ""
                     kind: text "part"
@@ -1233,13 +1267,13 @@ rule motion line 257 head 0
                         frame: int 6
                         target: int 3
               guard: text ""
-              line: int 262
+              line: int 266
           - dict
               verb: text "remove"
               kind: text "remove"
               guard: text ""
-              line: int 264
-rule CbReaction line 17 head 268
+              line: int 268
+rule CbReaction line 17 head 272
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1254,7 +1288,7 @@ rule CbReaction line 17 head 268
   pitch_jitter: float 0.15
   max_distance: float 40
   bus: text "SFX"
-rule CbReaction line 270 head 268
+rule CbReaction line 274 head 272
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1269,7 +1303,7 @@ rule CbReaction line 270 head 268
   pitch_jitter: float 0.15
   max_distance: float 40
   bus: text "SFX"
-rule CbReaction line 271 head 268
+rule CbReaction line 275 head 272
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1280,7 +1314,7 @@ rule CbReaction line 271 head 268
   place: int 1
   scene: text "res://vfx/hit_puff.tscn"
   scene_lifetime: float 1
-rule CbReaction line 272 head 268
+rule CbReaction line 276 head 272
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1291,7 +1325,7 @@ rule CbReaction line 272 head 268
   place: int 2
   scene: text "res://vfx/spark.tscn"
   scene_lifetime: float 1
-rule CbReaction line 273 head 268
+rule CbReaction line 277 head 272
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1302,7 +1336,7 @@ rule CbReaction line 273 head 268
   place: int 3
   place_node: text "Muzzle"
   scene: text "res://vfx/tracer.tscn"
-rule CbReaction line 276 head 268
+rule CbReaction line 280 head 272
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1316,7 +1350,7 @@ rule CbReaction line 276 head 268
   delay: float 0.1
   sound: text "res://assets/sfx/hit_marker.wav"
   volume_db: float -6
-rule CbReaction line 279 head 268
+rule CbReaction line 283 head 272
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1329,7 +1363,7 @@ rule CbReaction line 279 head 268
   chance: float 0.5
   shake: float 0.3
   shake_time: float 0.2
-rule CbReaction line 280 head 268
+rule CbReaction line 284 head 272
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1341,7 +1375,7 @@ rule CbReaction line 280 head 268
   scene_parent: text "Muzzle"
   scene: text "res://vfx/muzzle_flash.tscn"
   scene_lifetime: float 0.3
-rule CbReaction line 281 head 268
+rule CbReaction line 285 head 272
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1352,7 +1386,7 @@ rule CbReaction line 281 head 268
   animation_player: text "AnimationPlayer"
   animation: text "slash"
   animation_off: text "idle"
-rule CbReaction line 282 head 268
+rule CbReaction line 286 head 272
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1363,7 +1397,7 @@ rule CbReaction line 282 head 268
   target: text "Model/Sparks"
   method: text "restart"
   method_args: list
-rule CbReaction line 283 head 268
+rule CbReaction line 287 head 272
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1375,7 +1409,7 @@ rule CbReaction line 283 head 268
   property: text "visible"
   value: bool false
   blend_time: float 0.2
-rule CbReaction line 284 head 268
+rule CbReaction line 288 head 272
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1386,7 +1420,7 @@ rule CbReaction line 284 head 268
   target: text "Model/Light"
   property: text "light_energy"
   value_expression: text "speed * 2"
-rule CbReaction line 285 head 268
+rule CbReaction line 289 head 272
   when: int 0
   event: text "cov.hit_one"
   conditions: texts
@@ -1396,46 +1430,64 @@ rule CbReaction line 285 head 268
   subject: text "^^"
   flash_color: color 1 0 0 0.3
   flash_time: float 0.2
-rule CbReaction line 19 head 286
+rule CbReaction line 19 head 290
   when: int 0
   event: text "item.hit"
   conditions: texts
-    - "not $other:is_player"
+    - "not $other:is_character"
   subject: text "^^"
   place: int 1
   sound: text "res://assets/sfx/body_hit.wav"
   volume_db: float -8
-rule CbReaction line 19 head 286
+rule CbReaction line 19 head 290
   when: int 0
   event: text "item.hit"
   conditions: texts
-    - "not $other:is_player"
+    - "not $other:is_character"
   subject: text "^^"
   place: int 1
   scene: text "res://vfx/hit_puff.tscn"
   scene_lifetime: float 1
-rule CbReaction line 18 head 287
+rule CbReaction line 19 head 291
+  when: int 0
+  event: text "item.hit"
+  conditions: texts
+    - "$other:is_player"
+  subject: text "^^"
+  place: int 1
+  sound: text "res://assets/sfx/body_hit.wav"
+  volume_db: float -8
+rule CbReaction line 19 head 291
+  when: int 0
+  event: text "item.hit"
+  conditions: texts
+    - "$other:is_player"
+  subject: text "^^"
+  place: int 1
+  scene: text "res://vfx/hit_puff.tscn"
+  scene_lifetime: float 1
+rule CbReaction line 18 head 292
   when: int 0
   event: text "cov.said"
   subject: text "^^"
   place: int 1
   scene: text "res://vfx/hit_puff.tscn"
   scene_lifetime: float 1
-rule CbReaction line 289 head 288
+rule CbReaction line 294 head 293
   when: int 1
   conditions: texts
     - "cov.hot_left > 0"
   target: text "Model/Barrel"
   property: text "surface_material_override/0:emission_energy_multiplier"
   value: float 4
-rule CbReaction line 290 head 290
+rule CbReaction line 295 head 295
   when: int 1
   conditions: texts
     - "first_person"
   target: text "Arms"
   property: text "visible"
   value: bool true
-rule CbPrediction line 291 head 0 prediction
+rule CbPrediction line 296 head 0 prediction
   action: text "use2"
   cue: text "item.use2"
   conditions: texts
