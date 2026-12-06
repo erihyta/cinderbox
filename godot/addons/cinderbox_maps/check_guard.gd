@@ -190,7 +190,7 @@ func _run() -> void:
 	var entity := Node3D.new()
 	entity.name = "thing"
 	director.add_child(entity)
-	director.add_entity(entity, "prop", "")
+	director.add_entity(entity, "body", "")
 
 	# A reaction calls a listed method, and does nothing for one that is not.
 	var victim := Node3D.new()

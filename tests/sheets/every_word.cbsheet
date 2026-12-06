@@ -155,11 +155,15 @@ ability Finding
 			push p up by 9 m/s * falloff(p)
 			give p status stunned for 1 s
 			count += 1
-		for each p in entities in box across 1.4 m up 1.4 m ahead 1.9 m, at up 1 m ahead 1.05 m, turned to aim, players first, max 2
-			if p is player
+		for each p in entities in box across 1.4 m up 1.4 m ahead 1.9 m, at up 1 m ahead 1.05 m, turned to aim, characters first, max 2
+			if p is character
 				push p along facing by 2 m/s
 			else
 				push p along facing by 7 m/s
+			if p is player
+				push p up by 1 m/s
+		for each p in characters in sphere 2 m, max 3
+			push p away by 1 m/s
 		for each b in bodies in Blast, in sight
 			push b away by momentum 6 kg * falloff(b), max 30 m/s
 		for each b in box_ahead
@@ -175,7 +179,7 @@ ability Casting
 	starts when use pressed and held_ones is empty
 	lasts 0.6 s
 	do
-		let target = first player along aim, sphere 0.4 m, within 18 m
+		let target = first character along aim, sphere 0.4 m, within 18 m
 		if target
 			emit hit_one(target)
 			give target status stunned for 0.6 s
@@ -188,7 +192,7 @@ ability Line
 	ends when other pressed or jump pressed
 	lasts 2 s
 	do
-		let hook = line along aim within 40 m, speed 80 m/s, holds level bodies players
+		let hook = line along aim within 40 m, speed 80 m/s, holds level bodies characters
 		while hook
 			link with hook, reel 4 m/s, alone
 			force owner toward hook by 160 m/s², max 15 m/s, ramp 0.1 s
@@ -283,7 +287,8 @@ reactions
 		set Model/Light:visible to false blend 0.2 s
 		set Model/Light:light_energy to speed * 2
 		flash rgba(1, 0, 0, 0.3) for 0.2 s
-	on item.hit if target is not player                at point: both
+	on item.hit if target is not character             at point: both
+	on item.hit if target is player                    at point: both
 	on said                                            at point: puff
 	while hot_left > 0
 		set Model/Barrel:surface_material_override/0:emission_energy_multiplier to 4.0

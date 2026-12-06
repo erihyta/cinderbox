@@ -34,7 +34,7 @@ rule CbReaction line 12 head 12
   event: text "spawned"
   conditions: texts
     - "is_local"
-  subject_kind: text "prop"
+  subject_kind: text "body"
   cooldown: float 0.4
   subject: text "$at"
   flash_color: color 1 0.2 0.8 0.12

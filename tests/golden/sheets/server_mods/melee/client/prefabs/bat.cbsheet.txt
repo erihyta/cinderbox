@@ -36,13 +36,13 @@ rule motion line 25 head 0
                 - dict
                     line: int 33
                     verb: text "change"
-                    only: text "( player )"
+                    only: text "( character )"
                     kind: text "change"
                     text: text "item:melee.hot_left = 2"
                 - dict
                     line: int 34
                     verb: text "impulse"
-                    only: text "( player )"
+                    only: text "( character )"
                     kind: text "part"
                     part: dict
                       class: text "CbImpulse"
@@ -53,7 +53,7 @@ rule motion line 25 head 0
                 - dict
                     line: int 36
                     verb: text "impulse"
-                    only: text "not ( player )"
+                    only: text "not ( character )"
                     kind: text "part"
                     part: dict
                       class: text "CbImpulse"

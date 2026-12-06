@@ -32,7 +32,7 @@ What a world reaction adds to the [reaction fields](#reactions):
 
 | Field | Meaning |
 |---|---|
-| `subject_kind`, `subject_template` | only for a player / prop / static / ragdoll / item, or entities from one map template |
+| `subject_kind`, `subject_template` | only for a character (anyone's) / player (a person's) / body / static / ragdoll / item, or entities from one map template |
 | `cooldown` | shortest gap between two firings (twenty props landing at once play one sound) |
 | `place`, `place_node`, `offset` | where its scene and sound go: under its parent, at the cue's **point** or **end**, a **beam** from `place_node` (or the point) to the end, **at** `place_node` (a socket: `$at/RightHand`, `$at/Head`: where the pose has it, node or not), or **following** the subject |
 | `sound`, `volume_db`, `pitch_scale`, `pitch_jitter`, `bus`, `max_distance` | a sound, once per firing |
@@ -441,7 +441,7 @@ World node: a package cannot reach the game's HUD or menus.
 | `event` | On a cue: its name (`melee.hit`, `footstep`: see [Effects](#effects)). Your own press shows at once through a [prediction](#predictions) |
 | `subject` | a path (default `^`): whose state plain condition names read |
 | `event_side` | On a cue: **A**, the cue is at the subject (`melee.hit` is at the attacker); **B**, the subject is the other one (the victim); or **Either**. A subject starting with `$at` / `$other` matches every cue of the name |
-| `subject_kind`, `subject_template` | only for a player / prop / static / ragdoll / item, or one map template (for an item: its kind, `melee.bat`) |
+| `subject_kind`, `subject_template` | only for a character (anyone's) / player (a person's) / body / static / ragdoll / item, or one map template (for an item: its kind, `melee.bat`) |
 | `conditions` | [expressions](#expressions), all of which must hold; also `is_local`, `event.value`, `event.strength`. Plain names read the subject's state, then the world's; a path and a colon read another's: `!^^:combat.dead`, `$other:combat.health < 20`, `$world:deathmatch.round` |
 | `delay`, `chance`, `cooldown` | cue reactions: act N seconds later, only sometimes (0-1), and not more often than every N seconds |
 | `wait_for_server` | cue reactions: do not act on a [predicted](#predictions) press, act when the server's cue comes |

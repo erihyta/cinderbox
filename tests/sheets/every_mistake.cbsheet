@@ -101,6 +101,11 @@ ability Picks
 	do
 		freeze owner
 		count = first body along aim, within 3 m
+		for each p in entities in sphere 2 m, players first
+			push p up by 1 m/s
+		for each p in characters in sphere 2 m
+			if p is prop
+				push p up by 1 m/s
 
 ability Authority
 	starts when use pressed and ok_many.scale > 1
@@ -143,6 +148,7 @@ reactions
 	on fine                          at point: sound x loud
 	while                            sound x
 	on hit if actor is not player    sound x
+	on hit if actor is prop          sound x
 	predict fine
 
 tuning

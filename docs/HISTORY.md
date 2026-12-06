@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M320.1: a sheet's words: `character` (anyone's), `player` (a person's), `body` (was `prop`), `characters first` | done |
 | M320: a ragdoll's parts are bodies (found, held, frozen, welded; the ragdoll despawned whole) | done |
 | M319: packages: a cooked item is a package, `.cbpackage` (step 6d's first) | done |
 | M318: despawn (a loose body gone; `despawn item` for `remove item`); the tool gun's remover; spawn proposed | done |
@@ -771,6 +772,28 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M320.1** (done; [step 6d §5](step6d-plan.md#5-a-sheets-words-for-what-it-finds-decided-2026-12-06)): **a sheet's words for
+what it finds** (the owner: GMod's `IsPlayer`). `player` meant any character, an NPC too.
+- **The words**: `character` is anyone's (a player's, an NPC's); `player` one a person drives (bots too);
+  `body` a loose body (`is prop` is a mistake that says so). In a query (`characters in SHAPE`,
+  `characters first`; `players first` a mistake), a line (`first character along aim`, `holds level
+  bodies characters`), a field (`character?`, `characters, max N`), a test (`p is character`,
+  `target is player`) and a reaction's subject (`actor is body`).
+- **The engine**: a probe, a find and a pick hold characters, or players alone (the character a slot
+  drives); the expression name `character` beside `player`; the client names a visual `character`,
+  `player` or `body` (a reaction for characters takes players too).
+- **The shipped sheets** say `character` where they meant anyone: the guns' hit sounds and markers, the
+  bat, the slam, the telekinesis, the hook, jumps, landings and footsteps (an NPC's too now). The
+  example restyle's landing blip keeps `is player` (seen by the actor only).
+- **Kept for spawn** (M323): the C++'s `Prop` (who made it, when it goes) becomes any spawned entity's
+  there; renamed here it would have been a rename alone.
+- **Tests**: `players_and_characters` (around a player, another player and an NPC are two characters,
+  one player, one marked `is player`; a line finds the NPC as a character and nothing as a player);
+  `every_word`, `every_mistake`; the Godot check `motion_blocks`.
+- **Published**: brawl, melee, gun, grapple. Protocol 109.
+- **Checked**: 129 tests and the reference hashes (unchanged, GCC's too); 86 net tests; the Godot checks
+  (92); the sheet tests; GCC with no new warning; an unattended playtest (0 desyncs, the replay verified).
 
 **M320** (done; [step 6d](step6d-plan.md)): **a ragdoll's parts are bodies**. A corpse was one entity of
 eleven bodies that no sheet could reach: the physics gun could not grab it.

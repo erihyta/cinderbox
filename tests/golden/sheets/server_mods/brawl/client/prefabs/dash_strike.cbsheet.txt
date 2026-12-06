@@ -49,7 +49,7 @@ rule motion line 9 head 0
                 kind: text "ray"
               holds: texts
                 - "bodies"
-                - "players"
+                - "characters"
               statements: list
                 - dict
                     line: int 19

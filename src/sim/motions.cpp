@@ -507,32 +507,35 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 		}
 		if ( key == "find" )
 		{
-			// find <players|bodies|all> <self 0|1> <at most> <facing|look|world>
+			// find <characters|players|bodies|all> <self 0|1> <at most> <facing|look|world>
 			if ( inFind )
 			{
 				return fail( "a find inside a find" );
 			}
 			MotionFind find;
-			find.who = w.size() >= 2 ? ( w[1] == "players" ? kProbeHoldsPlayers : w[1] == "bodies" ? kProbeHoldsBodies : w[1] == "all" ? uint8_t( kProbeHoldsPlayers | kProbeHoldsBodies ) : 0 ) : 0;
+			find.who = w.size() >= 2 ? ( w[1] == "characters" ? kProbeHoldsCharacters : w[1] == "players" ? kProbeHoldsPlayers : w[1] == "bodies" ? kProbeHoldsBodies
+										 : w[1] == "all"	  ? uint8_t( kProbeHoldsCharacters | kProbeHoldsBodies )
+															  : 0 )
+									 : 0;
 			float most = 0.0f;
 			if ( w.size() < 5 || find.who == 0 || ( w[2] != "0" && w[2] != "1" ) || Number( w[3], 1.0f, float( kFindMost ), most ) == false ||
 				 ( w[4] != "facing" && w[4] != "look" && w[4] != "world" ) )
 			{
-				return fail( "find wants who (players, bodies, all), whether the player itself counts (0 or 1), at most how many (1 to " +
+				return fail( "find wants who (characters, players, bodies, all), whether the player itself counts (0 or 1), at most how many (1 to " +
 							 std::to_string( kFindMost ) + ") and how its shape is turned (facing, look, world)" );
 			}
 			find.self = w[2] == "1";
 			find.most = uint8_t( most );
 			find.frame = w[4] == "facing" ? MotionFrame::Facing : w[4] == "look" ? MotionFrame::Look : MotionFrame::World;
 			find.guard = guard;
-			// (M290) first: players before bodies; grab: what it finds is held.
+			// (M290) first: characters before bodies; grab: what it finds is held.
 			for ( size_t k = 5; k < w.size(); ++k )
 			{
 				if ( w[k] != "first" && w[k] != "grab" && w[k] != "sight" )
 				{
-					return fail( "a find's flags are first (players before bodies), grab (held while its step lasts) and sight (what the level does not hide)" );
+					return fail( "a find's flags are first (characters before bodies), grab (held while its step lasts) and sight (what the level does not hide)" );
 				}
-				( w[k] == "first" ? find.playersFirst : w[k] == "grab" ? find.grab : find.inSight ) = true;
+				( w[k] == "first" ? find.charactersFirst : w[k] == "grab" ? find.grab : find.inSight ) = true;
 			}
 			if ( find.grab && ( find.most > kGrabMost || &step != &parent ) )
 			{
@@ -899,7 +902,7 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 		}
 		else if ( key == "pick" )
 		{
-			// pick <@field> <range> <look|facing> <level|bodies|players...>: what is first along a line from
+			// pick <@field> <range> <look|facing> <level|bodies|characters|players...>: what is first along a line from
 			// the player, in the field (0: nothing), once when its step starts
 			MotionEffect e;
 			e.kind = MotionEffect::Kind::Pick;
@@ -907,7 +910,9 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 					  Number( w[2], 0.5f, 500.0f, e.speed ) && ( w[3] == "look" || w[3] == "facing" );
 			for ( size_t k = 4; ok && k < w.size(); ++k )
 			{
-				const uint8_t bit = w[k] == "level" ? kProbeHoldsLevel : w[k] == "bodies" ? kProbeHoldsBodies : w[k] == "players" ? kProbeHoldsPlayers : 0;
+				const uint8_t bit = w[k] == "level" ? kProbeHoldsLevel : w[k] == "bodies" ? kProbeHoldsBodies : w[k] == "characters" ? kProbeHoldsCharacters
+								  : w[k] == "players"													 ? kProbeHoldsPlayers
+																										 : 0;
 				ok = bit != 0;
 				e.holds |= bit;
 			}
@@ -1412,14 +1417,16 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 			{
 				return false;
 			}
-			// holds <level|bodies|players>...
+			// holds <level|bodies|characters|players>...
 			m.probeHolds = 0;
 			for ( size_t k = 1; k < w.size(); ++k )
 			{
-				uint8_t bit = w[k] == "level" ? kProbeHoldsLevel : w[k] == "bodies" ? kProbeHoldsBodies : w[k] == "players" ? kProbeHoldsPlayers : 0;
+				uint8_t bit = w[k] == "level" ? kProbeHoldsLevel : w[k] == "bodies" ? kProbeHoldsBodies : w[k] == "characters" ? kProbeHoldsCharacters
+							: w[k] == "players"																	   ? kProbeHoldsPlayers
+																												   : 0;
 				if ( bit == 0 )
 				{
-					return fail( "holds wants what the probe may hold on to: level, bodies, players" );
+					return fail( "holds wants what the probe may hold on to: level, bodies, characters, players" );
 				}
 				m.probeHolds |= bit;
 			}

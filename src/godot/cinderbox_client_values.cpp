@@ -836,7 +836,7 @@ String CinderboxClient::get_kind( int64_t net_id ) const
 		return String();
 	}
 	flecs::entity ve = m_mirror->VisualOf( uint32_t( net_id ) );
-	return ve.is_valid() ? String( KindName( ve.get<present::Visual>().kind ) ) : String();
+	return ve.is_valid() ? String( KindName( ve.get<present::Visual>().kind, ve.get<present::Visual>().slot ) ) : String();
 }
 
 String CinderboxClient::get_entity_template_name( int64_t net_id ) const

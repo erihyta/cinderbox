@@ -44,7 +44,7 @@ void CbReaction::_bind_methods()
 	CB_REACTION_PROP( Variant::STRING, event, PROPERTY_HINT_PLACEHOLDER_TEXT, "melee.hit, footstep, impact" )
 	CB_REACTION_PROP( Variant::INT, event_side, PROPERTY_HINT_ENUM, "The cue is at the subject (A),The subject is the other one (B),Either" )
 	CB_REACTION_PROP( Variant::NODE_PATH, subject, PROPERTY_HINT_NONE, "" )
-	CB_REACTION_PROP( Variant::STRING, subject_kind, PROPERTY_HINT_ENUM_SUGGESTION, "any,player,prop,static,ragdoll,item" )
+	CB_REACTION_PROP( Variant::STRING, subject_kind, PROPERTY_HINT_ENUM_SUGGESTION, "any,character,player,body,static,ragdoll,item" )
 	CB_REACTION_PROP( Variant::STRING, subject_template, PROPERTY_HINT_NONE, "" )
 	CB_REACTION_PROP( Variant::PACKED_STRING_ARRAY, conditions, PROPERTY_HINT_NONE, "" )
 	ADD_GROUP( "Timing", "" );

@@ -24,7 +24,7 @@ const char* const kBuiltinNames[AnimExpr::BuiltinCount] = {
 	"speed",	  "forward_speed", "vertical_speed", "grounded",	"airborne_time", "jumped",
 	"aiming",	  "backward",	   "state_time",	 "move_forward", "move_right",	"linked",	  "link_distance",
 	"time",		  "distance",	   "reach",			 "player",		 "holding",		"mouse_x",	  "mouse_y",
-	"wheel",
+	"wheel",	  "character",
 };
 
 thread_local const std::vector<AnimCurve>* t_curveNames = nullptr;

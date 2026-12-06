@@ -26,7 +26,7 @@ rule motion line 11 head 0
               holds: texts
                 - "level"
                 - "bodies"
-                - "players"
+                - "characters"
               statements: list
                 - dict
                     line: int 18

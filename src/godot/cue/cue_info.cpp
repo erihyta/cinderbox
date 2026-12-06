@@ -42,7 +42,7 @@ const Info kReactionInfo[] = {
 	  "[b]event_side[/b]: A = the cue happened at the subject (melee.hit is at the attacker). B = the subject is the "
 	  "other one (the victim).\n"
 	  "[b]subject[/b]: ^ (default) my entity · ^^ my holder · $at or $other: any cue of this name.\n"
-	  "[b]subject_kind / subject_template[/b]: only players, props, items... or one template (an item's is its kind: "
+	  "[b]subject_kind / subject_template[/b]: only characters, players, bodies, items... or one template (an item's is its kind: "
 	  "melee.bat).\n"
 	  "[b]conditions[/b]: all must hold. melee.hot · !combat.dead · pistol.ammo > 0 · ^^:combat.health < 30 · is_local "
 	  "· event.value > 0" },

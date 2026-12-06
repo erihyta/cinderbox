@@ -47,7 +47,7 @@ rule motion line 9 head 0
               shape: dict
                 kind: text "node"
                 path: text "Shockwave"
-              who: text "players"
+              who: text "characters"
               statements: list
                 - dict
                     line: int 20

@@ -11,6 +11,6 @@ param	friction	0	0.25
 probe	4	0
 probe_optional
 probe_frame	facing
-holds	bodies	players
+holds	bodies	characters
 hold_emit	brawl.dash_strike.hit
 impulse	hit	10	facing	none

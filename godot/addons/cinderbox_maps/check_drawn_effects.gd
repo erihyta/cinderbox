@@ -73,7 +73,7 @@ func _initialize() -> void:
 	_carrier.name = "carrier"
 	_carrier.position = Vector3(5, 0, 0)
 	_director.add_child(_carrier)
-	_director.add_entity(_carrier, "prop", "", 2)
+	_director.add_entity(_carrier, "body", "", 2)
 	var puff := _reaction("Puff", "t.puff", JUMP, 0.3)
 	puff.place = CbReaction.PLACE_EVENT_POINT
 	var ride := _reaction("Ride", "t.ride", JUMP, 0.0)

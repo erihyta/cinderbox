@@ -52,7 +52,7 @@ ability Fire                                # what a player does with it, every 
         emit item.use                       # the gun mod's C++ hears it and shoots
 
 reactions                                   # what the viewer sees and hears; changes nothing
-    on item.hit if target is player
+    on item.hit if target is character
         at point: body_hit_sound, hit_puff
 ```
 
@@ -62,12 +62,12 @@ reactions                                   # what the viewer sees and hears; ch
 | Where each kind of thing is | one section each: `tuning`, `assets`, `state`, `inputs`, `events`, then `define`s and `routine`s, abilities, `reactions` |
 | How an ability starts | `starts on EVENT`, `starts when CONDITION` (once, the tick it turns true), or `runs while CONDITION`. Nothing else |
 | Time | a step: `wait T`, `wait until C or T`, `every T`, `every tick`, `for T` on a line. Indenting means only "for each", "if", and a block's lines |
-| What a query finds | a name: `let target = first player along aim within 18 m`. A query never decides whether its ability happens; a miss is `if target` being false |
+| What a query finds | a name: `let target = first character along aim within 18 m`. A query never decides whether its ability happens; a miss is `if target` being false |
 | Who a line acts on | named on the line: `push target along facing by 6 m/s`, `steer owner …`. No default subject |
 | Numbers | a unit on every quantity: `m`, `m/s`, `m/s²`, `s`, `kg`, `°`, `°/s`, `dB`, `hp`; rates `per second`. Counts, fractions and multipliers have none |
 | Words | one word, one meaning ([below](#words)): `at` is always a place, `by` adds, `to` sets |
 | Names | a dot means "inside", as in Luau: `combat.hurt` (a mod's), `target.health` (an entity's field), `Hold.active` (an ability's), `shot.hit` (an event's). A bare name is this mod's or imported (`from combat: health, dead`) |
-| Events | declared with named fields: `shot(hit: entity?, hit_point: point)` under `events`; a reaction reads `shot.hit`, `if hit is player` |
+| Events | declared with named fields: `shot(hit: entity?, hit_point: point)` under `events`; a reaction reads `shot.hit`, `if hit is character` |
 | Expressions | numbers, names, `+ - * /`, comparisons, `not`, `and`, `or`; `x if c else y`; `clamp(v, lo, hi)` |
 | A variant | `item gun.rifle extends gun`: its `tuning` and `assets` lines replace the base's by name (a number its base lacks is a misspelling: a mistake); `replace ability Fire` replaces one whole |
 
@@ -123,10 +123,12 @@ and `routine`s, abilities, `reactions`. A `reactions` file has its reactions alo
 - An entity's field: `target.health` (imported or the mod's own), or whole: `target.combat.health`.
   A field that names an entity is one too: `local.pickup.target` (the entity the local player's
   `pickup.target` names). Bare, a field is the file's own: an item's `state` in an item, its owner's
-  `state of owner`. An entity's kind: `target is player`, `target is prop`, `target is bouncy_ball`
-  (a template).
-- What a query finds or an event names: a `player`, a `body` (an entity that is not a player: a prop,
-  an item lying about), an `entity` (either).
+  `state of owner`. An entity's kind: `target is character`, `target is player`, `target is body`,
+  `target is bouncy_ball` (a template).
+- What a query finds or an event names: a `character` (anyone's: a player's, an NPC's, one nobody
+  drives), a `player` (a character a person drives, as GMod's `IsPlayer`: bots too, NPCs not), a `body`
+  (a loose body: a crate, an item lying about, a ragdoll's part), an `entity` (a character or a body:
+  a ragdoll whole). There are no props: what was one is a body (`is prop` is a mistake that says so).
 - Paths, one form for each kind: inside `.` (above), a part of a scene `/` (`holder/Head`,
   `Model/Barrel`), a property `:` (`modulate:r`), a key's label in a text `{key:slot3}`.
 
@@ -188,8 +190,8 @@ Fields, each with a type and a start: `rounds int = capacity`, `reloading bool =
 |---|---|---|
 | `int`, `float`, `bool` | a number, yes or no | `0`, `false`, or `= VALUE` |
 | `timer` | a number that counts down to 0 by itself, a second a second | `0` |
-| `player?`, `body?`, `entity?` | **one, or none** (the C++'s `pickup.target` is one) | `none` |
-| `players`, `bodies`, `entities` `, max N` | **a set**: none or more, at most N (16) | empty |
+| `character?`, `player?`, `body?`, `entity?` | **one, or none** (the C++'s `pickup.target` is one) | `none` |
+| `characters`, `players`, `bodies`, `entities` `, max N` | **a set**: none or more, at most N (16) | empty |
 
 An entity's field becomes `none` (and a set loses it) when the entity goes: a prop broken, a player
 gone. A singular without `?` is a mistake: nothing can be in it at the start. Whose they are:
@@ -217,8 +219,8 @@ end point; its fields name them:
 
 ```
 events
-    pulled(target: player)                              # who was pulled
-    struck(target: player)                              # who the thrown body struck
+    pulled(target: character)                            # who was pulled
+    struck(target: character)                            # who the thrown body struck
     shot(hit: entity?, muzzle: point, hit_point: point) # hit none on a miss
 ```
 
@@ -308,11 +310,11 @@ the `for T` it says.
 
 ### Queries
 
-A query's result has a name, or is used where it is written (`for each p in players in …`).
+A query's result has a name, or is used where it is written (`for each p in characters in …`).
 
 ```
-let target = first player along aim, sphere 0.4 m, within 18 m           # one or none
-let hits   = players in box across 1.2 m up 1.6 m ahead 2.4 m, at up 1 m ahead 1.3 m, turned to aim, max 2
+let target = first character along aim, sphere 0.4 m, within 18 m        # one or none
+let hits   = characters in box across 1.2 m up 1.6 m ahead 2.4 m, at up 1 m ahead 1.3 m, turned to aim, max 2
 let blast  = bodies in Blast, in sight                                     # a scene's Area3D
 let hook   = line along aim within 40 m, speed 80 m/s, holds level         # flies; holds over time
 tk.held += bodies in sphere grab_radius at anchor                          # a set kept
@@ -320,18 +322,18 @@ tk.held += bodies in sphere grab_radius at anchor                          # a s
 
 | Part | Means | Version 1 |
 |---|---|---|
-| `players`, `bodies`, `entities` | what it finds | `players`, `bodies`, (both) |
+| `characters`, `players`, `bodies`, `entities` | what it finds: anyone's characters, players alone, bodies, characters and bodies | `players`, `bodies`, (both) |
 | `in SHAPE [at PLACE] [turned to aim \| not turned]` | a sphere, a box with named axes (`across`, `up`, `ahead`), a capsule (`capsule 0.5 m 2 m`), or a scene's `Area3D` by name; turned as the body faces unless it says | `find SHAPE at (x, y, z) turned look` (axes only in comments) |
 | `first … along aim\|facing, SHAPE, within D` | a line thrown at once: the first it meets | `cast … range D holds …` (speed 0) |
-| `line along aim within D, speed V, holds level\|bodies\|players` | a line that flies; `while hook` lines act while it holds | `cast … speed V` |
+| `line along aim within D, speed V, holds level\|bodies\|characters\|players` | a line that flies; `while hook` lines act while it holds | `cast … speed V` |
 | `in sight` | not behind the level | the same |
-| `max N`, `players first` | how many, nearest first; every player before any body | the same |
+| `max N`, `characters first` | how many, nearest first; every character before any body | the same (`players first`) |
 
 **A query never decides whether its ability happens.** The dash strike is one ability again; a miss
 is the `else` of `if target`. Its cooldown is spent either way. A `let`'s lines are the `if` (or the
 `while`) right after it, in its ability's first step.
 
-**One, or none.** A query's `first` gives a `player?` (or `body?`, `entity?`), like a field of that
+**One, or none.** A query's `first` gives a `character?` (or `player?`, `body?`, `entity?`), like a field of that
 type: `holding = first body along aim, within reach` keeps it. Both are tested the same way:
 `if holding`, `if not holding`; `holding = none` empties it. A line acting on none does nothing, and a
 field read through none is that field's start value: the simulation never stops on it.
@@ -379,7 +381,7 @@ Every line says whom it acts on.
 | `link with hook, reel V [, alone]` | a rope to what the line holds | `link reel V alone` |
 | `give WHO status S for T` | a timed status | `apply S for T on WHO` |
 | `release SET`, `X = none`, `despawn item` | a set emptied; one made none; the item takes itself away (an item's own ability) | `remove self` |
-| `X = first WHAT along aim\|facing, within D` | what is first along a line from the player (`player`, `body`, `entity`), kept in the field `X` (`body?`); none when nothing is. At once, in the order of its lines: the lines after it act on it, the next tick's conditions read it | none |
+| `X = first WHAT along aim\|facing, within D` | what is first along a line from the player (`character`, `player`, `body`, `entity`), kept in the field `X` (`body?`); none when nothing is. At once, in the order of its lines: the lines after it act on it, the next tick's conditions read it | none |
 | `SET += X`, `SET -= X` | the field `X`'s entity kept in the set (while it has room), or taken out (`X` what a for each found: as before) | none |
 | `BODY.static = true\|false` | Box3D's static where it is (nothing moves it, not even gravity), or dynamic again, at rest | none |
 | `BODY.scale = V` | V times as big as it was made (0.1 to 10): its shapes about its origin, its mass, its drawing (`b.scale = 2 * b.scale`) | none |
@@ -436,8 +438,8 @@ reactions
         at Muzzle:            shot_sound
     on item.reach
         beam tracer between Muzzle and end_point
-    on item.hit if target is player         at point: hit_player
-    on item.hit if target is player, seen by holder only      at holder/Head: hit_marker
+    on item.hit if target is character      at point: hit_player
+    on item.hit if target is character, seen by holder only   at holder/Head: hit_marker
     while Hold.active                       at anchor: effect tk_orb
     while hot_left > 0
         set Model/Barrel:surface_material_override/0:emission_energy_multiplier to 4
@@ -589,9 +591,9 @@ reactions
         at Muzzle, attached:  muzzle_flash
         at Muzzle:            shot_sound
     on item.reach                                         beam tracer between Muzzle and end_point
-    on item.hit if target is player                       at point: hit_player
-    on item.hit if target is not player                   at point: hit_prop
-    on item.hit if target is player, seen by holder only  at holder/Head: hit_marker
+    on item.hit if target is character                    at point: hit_player
+    on item.hit if target is not character                at point: hit_prop
+    on item.hit if target is character, seen by holder only  at holder/Head: hit_marker
 ```
 
 The rifle tells a player hit from a surface by what it hit, not by the damage (the review's bug).
@@ -622,8 +624,8 @@ inputs
     hold = use2
 
 events
-    tk.pulled(target: player)
-    tk.struck(target: player)
+    tk.pulled(target: character)
+    tk.struck(target: character)
 
 tags      attack, guard
 statuses  pulled
@@ -636,7 +638,7 @@ ability Pull
     blocked by tag guard, status pulled
     cooldown 4 s
     do
-        let target = first player along aim, sphere 0.4 m, within 18 m
+        let target = first character along aim, sphere 0.4 m, within 18 m
         if target
             emit tk.pulled(target)
             give target status pulled for 0.6 s
@@ -723,10 +725,10 @@ inputs
 events
     fist.strike
     fist.ready
-    jab.hit(target: player)
-    finisher.hit(target: player)
+    jab.hit(target: character)
+    finisher.hit(target: character)
 
-define reach = players in box across 0.8 m up 1.2 m ahead 2.6 m, at up 1 m ahead 1.4 m, turned to aim, max 1
+define reach = characters in box across 0.8 m up 1.2 m ahead 2.6 m, at up 1 m ahead 1.4 m, turned to aim, max 1
 
 ability Jab
     starts when punch pressed and not linked and combo < 2
@@ -1045,3 +1047,4 @@ Choices made in writing this, any of which can go another way:
 | M316 | joints: `weld`, `rope`, `spring`, `hinge`, `pivot`, `nocollide`, `unjoin`; a pick keeps where its line met the body |
 | M318 | `despawn BODY`; `despawn item` for `remove item` |
 | M320 | a ragdoll's part is a BODY (the ragdoll the entity) |
+| M320.1 | `character` (anyone's) and `player` (a person's); `body` for `prop`; `characters first` |

@@ -5629,7 +5629,7 @@ uint8_t Simulation::HoldKind( const RayHit& hit ) const
 	flecs::entity a = FindEntity( hit.netId );
 	if ( a.is_valid() && a.has<Character>() )
 	{
-		return kProbeHoldsPlayers;
+		return kProbeHoldsCharacters | ( a.get<Character>().slot != kNoPlayer ? kProbeHoldsPlayers : 0 );
 	}
 	if ( a.is_valid() && a.has<RagdollBodies>() )
 	{
@@ -6633,8 +6633,9 @@ void Simulation::FindAll( flecs::entity e, const Transform& t, const MotionFind&
 			// are on it as it is).
 			end.point = b3Add( end.point, b3Sub( seen->position, end.entity.get<Transform>().position ) );
 		}
-		bool player = end.kind == MotionEnd::Kind::Player || end.kind == MotionEnd::Kind::Self;
-		if ( end.kind == MotionEnd::Kind::None || ( player && ( find.who & kProbeHoldsPlayers ) == 0 ) ||
+		const bool character = end.kind == MotionEnd::Kind::Player || end.kind == MotionEnd::Kind::Self;
+		const bool person = character && end.entity.get<Character>().slot != kNoPlayer;
+		if ( end.kind == MotionEnd::Kind::None || ( character && ( find.who & kProbeHoldsCharacters ) == 0 && ( person == false || ( find.who & kProbeHoldsPlayers ) == 0 ) ) ||
 			 ( end.kind == MotionEnd::Kind::Body && ( find.who & kProbeHoldsBodies ) == 0 ) )
 		{
 			continue;
@@ -6650,7 +6651,7 @@ void Simulation::FindAll( flecs::entity e, const Transform& t, const MotionFind&
 		f.end = end;
 		out.push_back( f );
 	}
-	const bool first = find.playersFirst;
+	const bool first = find.charactersFirst;
 	std::sort( out.begin(), out.end(), [first]( const Found& a, const Found& b ) {
 		const bool pa = a.end.kind != MotionEnd::Kind::Body, pb = b.end.kind != MotionEnd::Kind::Body;
 		if ( first && pa != pb )
@@ -6677,7 +6678,8 @@ uint16_t Simulation::ReadTarget( const Motion& m, const MotionFind& find, const 
 	float reach = find.extent > 0.0f ? along / find.extent : 0.0f;
 	values.builtins[AnimExpr::Reach] = reach < 1.0f ? reach : 1.0f;
 	const bool player = target.end.kind == MotionEnd::Kind::Player || target.end.kind == MotionEnd::Kind::Self;
-	values.builtins[AnimExpr::Player] = player ? 1.0f : 0.0f;
+	values.builtins[AnimExpr::Character] = player ? 1.0f : 0.0f;
+	values.builtins[AnimExpr::Player] = player && target.end.entity.get<Character>().slot != kNoPlayer ? 1.0f : 0.0f;
 	values.targetBoard = nullptr;
 	values.targetStatuses = nullptr;
 	values.targetNetId = target.netId;
@@ -6918,9 +6920,11 @@ void Simulation::RunFind( flecs::entity e, Character& c, const Transform& t, con
 			Found f;
 			f.netId = netId;
 			f.end = netId != 0 ? EndOfBody( e, t, netId ) : MotionEnd{};
-			const bool player = f.end.kind == MotionEnd::Kind::Player;
-			if ( ( player == false && f.end.kind != MotionEnd::Kind::Body ) || ( player && ( find.who & kProbeHoldsPlayers ) == 0 ) ||
-				 ( player == false && ( find.who & kProbeHoldsBodies ) == 0 ) )
+			const bool character = f.end.kind == MotionEnd::Kind::Player;
+			const bool person = character && f.end.entity.get<Character>().slot != kNoPlayer;
+			if ( ( character == false && f.end.kind != MotionEnd::Kind::Body ) ||
+				 ( character && ( find.who & kProbeHoldsCharacters ) == 0 && ( person == false || ( find.who & kProbeHoldsPlayers ) == 0 ) ) ||
+				 ( character == false && ( find.who & kProbeHoldsBodies ) == 0 ) )
 			{
 				continue;
 			}

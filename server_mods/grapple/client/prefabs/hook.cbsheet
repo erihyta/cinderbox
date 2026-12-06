@@ -13,7 +13,7 @@ ability Throw
 	lasts 2 s
 	do
 		emit fired
-		let hook = line along aim within 40 m, speed 80 m/s, holds level bodies players
+		let hook = line along aim within 40 m, speed 80 m/s, holds level bodies characters
 		while hook
 			emit hooked
 			link with hook, reel 4 m/s, alone

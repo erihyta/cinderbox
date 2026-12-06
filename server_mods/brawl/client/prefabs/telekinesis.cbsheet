@@ -3,7 +3,7 @@ item brawl.telekinesis
 
 # Telekinesis (the owner's weapon, here as a skill of the kit until its look is made). Select it
 # (slot 6), then:
-#   left button       a pull: a ball thrown 18 m along the look holds the first player it meets and
+#   left button       a pull: a ball thrown 18 m along the look holds the first character it meets and
 #                     draws them to you for 0.6 s; meanwhile they cannot attack (pulled). 4 s apart,
 #                     a miss too
 #   right button      held: a ball 6 m along the look (the level stops it short) breaks loose the
@@ -31,7 +31,7 @@ ability Pull
 	blocked by tag guard, status pulled
 	cooldown 4 s
 	do
-		let target = first player along aim, sphere 0.4 m, within 18 m
+		let target = first character along aim, sphere 0.4 m, within 18 m
 		if target
 			emit tk.pulled(target)
 			give target status pulled for 0.6 s
