@@ -10,8 +10,8 @@
 # deleting it. Tests run every compiled mod.
 #
 # A mod with a look has a client/ Godot project next to its code. tools\publish_mod.ps1 packs it into
-# a workshop item and records the item's SHA-256 in <name>/client_item.cfg; the build copies that
-# to bin/items/<name>.item, which cb_server reads to tell clients which item they need.
+# a package and records the package's SHA-256 in <name>/package.cfg; the build copies that
+# to bin/packages/<name>.package, which cb_server reads to tell clients which package they need.
 
 file(GLOB CB_MOD_ENTRIES LIST_DIRECTORIES true RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*")
 list(SORT CB_MOD_ENTRIES)
@@ -22,7 +22,7 @@ file(GLOB CB_MOD_DISABLED CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*/disab
 set(CB_MOD_SOURCES "")
 set(CB_MOD_DECLARATIONS "")
 set(CB_MOD_TABLE "")
-set(CB_MOD_ITEM_COMMANDS "")
+set(CB_MOD_PACKAGE_COMMANDS "")
 foreach(entry ${CB_MOD_ENTRIES})
 	if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${entry}" AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${entry}/${entry}.cpp")
 		file(GLOB mod_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${entry}/*.cpp")
@@ -31,11 +31,11 @@ foreach(entry ${CB_MOD_ENTRIES})
 		set(has_client false)
 		if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${entry}/client")
 			set(has_client true)
-			set(item "${CMAKE_CURRENT_SOURCE_DIR}/${entry}/client_item.cfg")
+			set(item "${CMAKE_CURRENT_SOURCE_DIR}/${entry}/package.cfg")
 			if(EXISTS "${item}")
-				list(APPEND CB_MOD_ITEM_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy_if_different "${item}" "${CMAKE_BINARY_DIR}/bin/items/${entry}.item")
+				list(APPEND CB_MOD_PACKAGE_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy_if_different "${item}" "${CMAKE_BINARY_DIR}/bin/packages/${entry}.package")
 			else()
-				message(WARNING "server mod '${entry}' has client content but no published item: run tools/publish_mod.ps1 -Mod ${entry}")
+				message(WARNING "server mod '${entry}' has client content but no published package: run tools/publish_mod.ps1 -Mod ${entry}")
 			endif()
 		endif()
 		set(on_by_default true)
@@ -46,13 +46,13 @@ foreach(entry ${CB_MOD_ENTRIES})
 	endif()
 endforeach()
 
-# Character items (characters/<name>/client, published with tools\publish_mod.ps1 -Character <name>)
+# Character packages (characters/<name>/client, published with tools\publish_mod.ps1 -Character <name>)
 # are announced the same way when a server runs them with --character <name>.
 file(GLOB CB_CHARACTER_ENTRIES LIST_DIRECTORIES true RELATIVE "${PROJECT_SOURCE_DIR}/characters" CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/characters/*")
 foreach(entry ${CB_CHARACTER_ENTRIES})
-	set(item "${PROJECT_SOURCE_DIR}/characters/${entry}/client_item.cfg")
+	set(item "${PROJECT_SOURCE_DIR}/characters/${entry}/package.cfg")
 	if(EXISTS "${item}")
-		list(APPEND CB_MOD_ITEM_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy_if_different "${item}" "${CMAKE_BINARY_DIR}/bin/items/${entry}.item")
+		list(APPEND CB_MOD_PACKAGE_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy_if_different "${item}" "${CMAKE_BINARY_DIR}/bin/packages/${entry}.package")
 	endif()
 endforeach()
 
@@ -67,8 +67,8 @@ foreach(file ${CB_GAME_CHARACTER_FILES})
 	get_filename_component(character_dir "${file}" DIRECTORY)
 	get_filename_component(character "${character_dir}" NAME)
 	get_filename_component(file_name "${file}" NAME)
-	list(APPEND CB_MOD_ITEM_COMMANDS COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/bin/characters/${character}")
-	list(APPEND CB_MOD_ITEM_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy_if_different "${file}" "${CMAKE_BINARY_DIR}/bin/characters/${character}/${file_name}")
+	list(APPEND CB_MOD_PACKAGE_COMMANDS COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/bin/characters/${character}")
+	list(APPEND CB_MOD_PACKAGE_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy_if_different "${file}" "${CMAKE_BINARY_DIR}/bin/characters/${character}/${file_name}")
 endforeach()
 
 configure_file(registry.cpp.in "${CMAKE_CURRENT_BINARY_DIR}/registry.cpp" @ONLY)
@@ -78,10 +78,10 @@ target_include_directories(cb_server_mods PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(cb_server_mods PUBLIC cb_server_core)
 cb_target_warnings(cb_server_mods)
 
-# Runs on every build, so publishing an item and building is all it takes.
-add_custom_target(cb_server_items ALL
+# Runs on every build, so publishing a package and building is all it takes.
+add_custom_target(cb_server_packages ALL
 	COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/bin/items"
-	${CB_MOD_ITEM_COMMANDS}
-	COMMENT "Copying published workshop item manifests"
+	${CB_MOD_PACKAGE_COMMANDS}
+	COMMENT "Copying published package manifests"
 	VERBATIM
 )

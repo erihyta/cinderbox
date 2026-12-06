@@ -69,19 +69,19 @@ struct ModAction
 	bool operator==( const ModAction& ) const = default;
 };
 
-// A mod's client content, as a workshop item: the look players subscribe to (bindings, HUD,
+// A mod's client content, as a package: the look players subscribe to (bindings, HUD,
 // meshes, sounds). The server never sends it; it only says which item, and clients must have that
 // exact content (the SHA-256 of the item's pack) to join.
-struct ModItem
+struct ModPackage
 {
 	std::string mod;	// "pistol"
 	std::string sha256; // 64 lowercase hex digits
 
-	bool operator==( const ModItem& ) const = default;
+	bool operator==( const ModPackage& ) const = default;
 };
 
 // An animation pack a mod provides: AnimationTree layers a player's own can be swapped for ("FullBody"
-// for a crouch walk). Baked into the mod's workshop item under anim/<name>/; the graph travels here
+// for a crouch walk). Baked into the mod's package under anim/<name>/; the graph travels here
 // so every simulation runs the server's.
 // A character a body may be (Simulation's CharacterKind): a scene authored in the editor (a
 // CbCharacter), baked into the item it ships in. Its state machine and its capsule travel here, so
@@ -92,7 +92,7 @@ inline constexpr float kDefaultCapsuleHalfHeight = 0.5f; // the centre to a sphe
 inline constexpr size_t kMaxCharacters = 64;
 struct CharacterInfo
 {
-	std::string name;  // res://characters/<name>/: the game's own, a character item's, or a mod's
+	std::string name;  // res://characters/<name>/: the game's own, a character package's, or a mod's
 	std::string mod;   // the mod whose item it is in ("": the server's own character)
 	std::string graph; // its state machine (graph.cfg text); "" for the procedural rig
 	float radius = kDefaultCapsuleRadius;
@@ -124,7 +124,7 @@ struct AnimPackInfo
 
 // A set of motions a mod provides (sim/motions.h): what its players can do besides walking and
 // jumping (a dash, a double jump). Compiled by the server from the mod's sheets (and the parts file
-// its workshop item carries as motions/<name>.cfg, M294); the text travels here so every simulation
+// its package carries as motions/<name>.cfg, M294); the text travels here so every simulation
 // runs the server's.
 struct MotionSetInfo
 {
@@ -250,7 +250,7 @@ struct ItemShape
 struct ModSchema
 {
 	std::vector<std::string> mods; // names of the mods the server runs, for display
-	std::vector<ModItem> items;	   // the client items those mods need, and the character's
+	std::vector<ModPackage> packages;	   // the packages those mods need, and the character's
 	// The characters bodies may be: [0] the server's own, every player's unless a mod gives another;
 	// then those mods declare. A workshop character is also in `items`; one that ships with the game
 	// is not. [0]'s name is empty for the procedural rig. Never empty.

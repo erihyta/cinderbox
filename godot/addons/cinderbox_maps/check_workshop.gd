@@ -1,13 +1,13 @@
 extends SceneTree
-## Checks where workshop items come from (workshop.gd, workshop_fetch.gd), in folders of its own:
+## Checks where packages come from (workshop.gd, workshop_fetch.gd), in folders of its own:
 ##
 ##   godot --headless --path godot --script res://addons/cinderbox_maps/check_workshop.gd -- --workshop=<abs> --cache=<abs> --store=<abs>
 ##
 ## (Three empty folders: it writes made-up items into the store and fetches, subscribes and trims
 ## them.) Each item is missing, then in the store, fetched a piece at a time into the cache, kept by
 ## subscribing; a file whose content is not its hash is refused; the cache is trimmed by age and by
-## size, the least recently used first. And a cooked item (M299: the melee mod's project): read by
-## the item reader and used, with no pack (M305); one damaged, or cooked as another mod, or an old
+## size, the least recently used first. And a package (M299: the melee mod's project): read by
+## the package reader and used, with no pack (M305); one damaged, or cooked as another mod, or an old
 ## pack, is refused. Exit code 0 when everything held.
 
 const Workshop := preload("res://workshop.gd")
@@ -66,7 +66,7 @@ func _initialize() -> void:
 	_check("subscribing keeps it", Workshop.subscribe("small", small) == "" and Workshop.status("small", small) == "subscribed")
 	_check("... and takes it out of the cache", not FileAccess.file_exists(Workshop.path_of(Workshop.cache(), "small", small)))
 
-	# A store file whose content is not the item it is named after.
+	# A store file whose content is not the package it is named after.
 	var fake := "f".repeat(64)
 	var lie := Workshop.path_of(Workshop.store_folder(), "lie", fake)
 	DirAccess.make_dir_recursive_absolute(lie.get_base_dir())
@@ -75,7 +75,7 @@ func _initialize() -> void:
 	while not refused.step():
 		pass
 	print("    \"%s\"" % refused.error)
-	_check("a file that is not its hash is refused", refused.error.contains("not the item") and Workshop.status("lie", fake) == "in_store")
+	_check("a file that is not its hash is refused", refused.error.contains("not the package") and Workshop.status("lie", fake) == "in_store")
 
 	# The cache: by age, then by size (the least recently used goes first).
 	var older := _make("older", 2000, 3)
@@ -101,31 +101,31 @@ func _initialize() -> void:
 	quit(0 if _failures == 0 else 1)
 
 
-## A cooked item in the store, as Publish makes one: fetched, read and used, no pack (M305).
+## A package in the store, as Publish makes one: fetched, read and used, no pack (M305).
 func _check_cooked() -> void:
 	var project := ProjectSettings.globalize_path("res://").path_join("../server_mods/melee/client").simplify_path()
-	var cooked := Workshop.cache().path_join("made.cbitem")
-	var problem: String = CbItemFile.cook(project, "melee", cooked)["error"]
+	var cooked := Workshop.cache().path_join("made.cbpackage")
+	var problem: String = CbPackageFile.cook(project, "melee", cooked)["error"]
 	_check("a project cooked", problem == "")
 	var sha := FileAccess.get_sha256(cooked)
 	var stored := Workshop.path_of(Workshop.store_folder(), "melee", sha)
 	DirAccess.make_dir_recursive_absolute(stored.get_base_dir())
 	DirAccess.copy_absolute(cooked, stored)
 	_check("fetched like any item", Workshop.fetch_now("melee", sha) == "" and Workshop.find_item("melee", sha) != "")
-	var item := CbItemFile.new()
-	_check("read by the item reader", item.open(Workshop.find_item("melee", sha)) == "" and item.get_mod() == "melee")
+	var item := CbPackageFile.new()
+	_check("read by the package reader", item.open(Workshop.find_item("melee", sha)) == "" and item.get_mod() == "melee")
 	print("    %s" % item.describe().strip_edges().replace("\n", "\n    "))
 	_check("with what the server reads", item.find_chunk("simcfg", "items/melee.bat.cfg") >= 0
 		and item.find_chunk("sheet", "res://prefabs/bat.cbsheet") >= 0)
 	_check("and no pack (M305)", item.find_chunk("pack", "pack.zip") < 0)
 	_check("used: its looks and files kept for the game", Workshop.use("melee", Workshop.find_item("melee", sha)) == ""
-		and CbItemFile.cooked_files("res://items/").has("res://items/melee.bat.cfg")
-		and CbItemFile.cooked_text("res://items/melee.bat.cfg").contains("scene res://prefabs/bat.tscn"))
+		and CbPackageFile.cooked_files("res://items/").has("res://items/melee.bat.cfg")
+		and CbPackageFile.cooked_text("res://items/melee.bat.cfg").contains("scene res://prefabs/bat.tscn"))
 	_check("cooked as another mod: refused", Workshop.use("sword", Workshop.find_item("melee", sha)).contains("melee"))
 	# A byte changed: the reader says what (the chunk's hash), and nothing of it is used.
 	var bytes := FileAccess.get_file_as_bytes(cooked)
 	bytes[bytes.size() - 30] ^= 1
-	var damaged := Workshop.cache().path_join("damaged.cbitem")
+	var damaged := Workshop.cache().path_join("damaged.cbpackage")
 	FileAccess.open(damaged, FileAccess.WRITE).store_buffer(bytes)
 	var refused := Workshop.use("melee", damaged)
 	print("    \"%s\"" % refused)
@@ -137,4 +137,4 @@ func _check_cooked() -> void:
 	zip.write_file("a pack's file".to_utf8_buffer())
 	zip.close_file()
 	zip.close()
-	_check("an old pack (a zip): refused", Workshop.use("melee", pack).contains("CBIT"))
+	_check("an old pack (a zip): refused", Workshop.use("melee", pack).contains("CBPK"))

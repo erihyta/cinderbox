@@ -24,8 +24,6 @@ namespace cb::gd
 namespace
 {
 
-namespace item = cb::item;
-
 String FromUtf8( const std::string& s )
 {
 	return String::utf8( s.c_str(), int64_t( s.size() ) );
@@ -175,28 +173,28 @@ bool Same( const Variant& a, const Variant& b )
 }
 
 // A property's value as a field of the list: false when its type or range is not the field's.
-bool ToField( const item::FieldSpec& spec, const Variant& v, item::FieldValue& out )
+bool ToField( const package::FieldSpec& spec, const Variant& v, package::FieldValue& out )
 {
-	out = item::FieldValue{};
+	out = package::FieldValue{};
 	out.field = spec.id;
 	switch ( spec.type )
 	{
-		case item::kText:
-		case item::kSheet:
+		case package::kText:
+		case package::kSheet:
 			if ( v.get_type() != Variant::STRING && v.get_type() != Variant::STRING_NAME )
 			{
 				return false;
 			}
 			out.text = Utf8( String( v ) );
 			return true;
-		case item::kPath:
+		case package::kPath:
 			if ( v.get_type() != Variant::NODE_PATH )
 			{
 				return false;
 			}
 			out.text = Utf8( String( NodePath( v ) ) );
 			return true;
-		case item::kTexts:
+		case package::kTexts:
 		{
 			if ( v.get_type() != Variant::PACKED_STRING_ARRAY )
 			{
@@ -209,8 +207,8 @@ bool ToField( const item::FieldSpec& spec, const Variant& v, item::FieldValue& o
 			}
 			return true;
 		}
-		case item::kStyle:
-		case item::kLabelSettings:
+		case package::kStyle:
+		case package::kLabelSettings:
 			return false; // (a resource: the caller's)
 		default:
 			break;
@@ -267,19 +265,19 @@ bool ToField( const item::FieldSpec& spec, const Variant& v, item::FieldValue& o
 }
 
 // A field's value, as the property it sets wants it.
-Variant FromField( const item::FieldSpec& spec, const item::FieldValue& v, Variant::Type type )
+Variant FromField( const package::FieldSpec& spec, const package::FieldValue& v, Variant::Type type )
 {
 	Variant value;
 	switch ( spec.type )
 	{
-		case item::kText:
-		case item::kSheet:
+		case package::kText:
+		case package::kSheet:
 			value = FromUtf8( v.text );
 			break;
-		case item::kPath:
+		case package::kPath:
 			value = NodePath( FromUtf8( v.text ) );
 			break;
-		case item::kTexts:
+		case package::kTexts:
 		{
 			PackedStringArray texts;
 			for ( const std::string& t : v.texts )
@@ -314,7 +312,7 @@ Variant FromField( const item::FieldSpec& spec, const item::FieldValue& v, Varia
 // order. False, and why, when one is not a field of the list (or not the field's type or range).
 // `resource`: a resource field's index (the caller cooks the resource).
 template <typename Resource>
-bool FieldsOf( Object* object, item::FieldKind kind, std::vector<item::FieldValue>& out, String& why, const Resource& resource )
+bool FieldsOf( Object* object, package::FieldKind kind, std::vector<package::FieldValue>& out, String& why, const Resource& resource )
 {
 	Object* plain = DefaultOf( object->get_class() );
 	std::map<String, Variant> set;
@@ -329,22 +327,22 @@ bool FieldsOf( Object* object, item::FieldKind kind, std::vector<item::FieldValu
 		{
 			continue;
 		}
-		if ( item::FieldsNamed( kind, Utf8( p.name ) ).empty() )
+		if ( package::FieldsNamed( kind, Utf8( p.name ) ).empty() )
 		{
 			why = String( "its " ) + p.name + String( " (not a field the list has)" );
 			return false;
 		}
 		set[p.name] = value;
 	}
-	for ( const item::FieldSpec& spec : item::FieldList( kind ) )
+	for ( const package::FieldSpec& spec : package::FieldList( kind ) )
 	{
 		auto found = set.find( String( spec.name ) );
 		if ( found == set.end() )
 		{
 			continue;
 		}
-		item::FieldValue value;
-		if ( spec.type == item::kStyle || spec.type == item::kLabelSettings )
+		package::FieldValue value;
+		if ( spec.type == package::kStyle || spec.type == package::kLabelSettings )
 		{
 			const int index = resource( spec, found->second );
 			if ( index < 0 )
@@ -359,7 +357,7 @@ bool FieldsOf( Object* object, item::FieldKind kind, std::vector<item::FieldValu
 		{
 			// (Another field of the name may be of the value's type: Range's value and CbKey's.)
 			bool other = false;
-			for ( const item::FieldSpec* alike : item::FieldsNamed( kind, spec.name ) )
+			for ( const package::FieldSpec* alike : package::FieldsNamed( kind, spec.name ) )
 			{
 				other = other || ( alike != &spec && ToField( *alike, found->second, value ) );
 			}
@@ -372,7 +370,7 @@ bool FieldsOf( Object* object, item::FieldKind kind, std::vector<item::FieldValu
 		set.erase( found );
 		out.push_back( std::move( value ) );
 	}
-	std::sort( out.begin(), out.end(), []( const item::FieldValue& a, const item::FieldValue& b ) { return a.field < b.field; } );
+	std::sort( out.begin(), out.end(), []( const package::FieldValue& a, const package::FieldValue& b ) { return a.field < b.field; } );
 	return true;
 }
 
@@ -385,10 +383,10 @@ bool IsHudScene( Node* root )
 		return false;
 	}
 	const String cls = root->get_class();
-	return cls != String( "Node" ) && cls != String( "CbRules" ) && item::ControlKindNamed( Utf8( cls ) ) != nullptr;
+	return cls != String( "Node" ) && cls != String( "CbRules" ) && package::ControlKindNamed( Utf8( cls ) ) != nullptr;
 }
 
-bool CookHud( Node* root, const std::string& name, item::Item& cooked, PackedStringArray& leftOut )
+bool CookHud( Node* root, const std::string& name, package::Package& cooked, PackedStringArray& leftOut )
 {
 	// (Each class's default object, made for this HUD and freed after it.)
 	struct Defaults
@@ -398,14 +396,14 @@ bool CookHud( Node* root, const std::string& name, item::Item& cooked, PackedStr
 			ClearHudDefaults();
 		}
 	} defaults;
-	item::Hud hud;
+	package::Hud hud;
 	std::map<uint64_t, int> resources; // (a resource shared by several controls: once)
 	const String scene = FromUtf8( name );
 	String why;
 	// A style box or label settings: its index in the HUD's resources (-1: one the list does not have).
-	auto resource = [&]( const item::FieldSpec& spec, const Variant& value ) -> int {
+	auto resource = [&]( const package::FieldSpec& spec, const Variant& value ) -> int {
 		Object* object = value;
-		const String want = spec.type == item::kStyle ? String( "StyleBoxFlat" ) : String( "LabelSettings" );
+		const String want = spec.type == package::kStyle ? String( "StyleBoxFlat" ) : String( "LabelSettings" );
 		if ( object == nullptr || object->get_class() != want )
 		{
 			return -1;
@@ -415,11 +413,11 @@ bool CookHud( Node* root, const std::string& name, item::Item& cooked, PackedStr
 		{
 			return found->second;
 		}
-		item::HudResource r;
-		r.kind = spec.type == item::kStyle ? item::HudResource::kStyleBoxFlat : item::HudResource::kLabelSettings;
+		package::HudResource r;
+		r.kind = spec.type == package::kStyle ? package::HudResource::kStyleBoxFlat : package::HudResource::kLabelSettings;
 		String inner;
-		auto none = []( const item::FieldSpec&, const Variant& ) { return -1; };
-		if ( FieldsOf( object, spec.type == item::kStyle ? item::FieldKind::StyleBox : item::FieldKind::LabelSettings, r.fields, inner, none ) == false )
+		auto none = []( const package::FieldSpec&, const Variant& ) { return -1; };
+		if ( FieldsOf( object, spec.type == package::kStyle ? package::FieldKind::StyleBox : package::FieldKind::LabelSettings, r.fields, inner, none ) == false )
 		{
 			return -1;
 		}
@@ -443,15 +441,15 @@ bool CookHud( Node* root, const std::string& name, item::Item& cooked, PackedStr
 			order.push_back( { node->get_child( c, false ), int( i ) } );
 		}
 	}
-	if ( order.size() > item::kMaxControls )
+	if ( order.size() > package::kMaxControls )
 	{
-		leftOut.push_back( scene + String( ": more than " ) + String::num_int64( item::kMaxControls ) + String( " nodes" ) );
+		leftOut.push_back( scene + String( ": more than " ) + String::num_int64( package::kMaxControls ) + String( " nodes" ) );
 		return false;
 	}
 	// (Breadth first: a parent before its children, as the chunk wants.)
 	for ( const Walk& w : order )
 	{
-		const item::ControlKind* kind = item::ControlKindNamed( Utf8( w.node->get_class() ) );
+		const package::ControlKind* kind = package::ControlKindNamed( Utf8( w.node->get_class() ) );
 		const String path = w.node == root ? String( "." ) : String( root->get_path_to( w.node ) );
 		if ( kind == nullptr )
 		{
@@ -463,36 +461,36 @@ bool CookHud( Node* root, const std::string& name, item::Item& cooked, PackedStr
 			leftOut.push_back( scene + String( ": " ) + path + String( " has a script" ) );
 			return false;
 		}
-		item::Control control;
+		package::Control control;
 		control.kind = kind->id;
 		control.name = Utf8( w.node->get_name() );
 		control.parent = int16_t( w.parent );
-		if ( FieldsOf( w.node, item::FieldKind::Control, control.fields, why, resource ) == false )
+		if ( FieldsOf( w.node, package::FieldKind::Control, control.fields, why, resource ) == false )
 		{
 			leftOut.push_back( scene + String( ": " ) + path + String( ": " ) + why );
 			return false;
 		}
 		hud.controls.push_back( std::move( control ) );
 	}
-	item::Chunk chunk;
-	chunk.kind = item::ChunkKind::Hud;
+	package::Chunk chunk;
+	chunk.kind = package::ChunkKind::Hud;
 	chunk.name = name;
-	chunk.bytes = item::EncodeHud( hud );
+	chunk.bytes = package::EncodeHud( hud );
 	// Read as the game will (with the item's sheets: a rules control names one): refused, it is said.
-	item::Item one;
+	package::Package one;
 	one.mod = cooked.mod.empty() ? std::string( "hud" ) : cooked.mod;
-	for ( const item::Chunk& c : cooked.chunks )
+	for ( const package::Chunk& c : cooked.chunks )
 	{
-		if ( c.kind == item::ChunkKind::Sheet )
+		if ( c.kind == package::ChunkKind::Sheet )
 		{
 			one.chunks.push_back( c );
 		}
 	}
 	one.chunks.push_back( chunk );
-	const std::vector<uint8_t> bytes = item::Write( one );
-	item::Item back;
+	const std::vector<uint8_t> bytes = package::Write( one );
+	package::Package back;
 	std::string refused;
-	if ( item::Read( bytes.data(), bytes.size(), back, refused ) == false )
+	if ( package::Read( bytes.data(), bytes.size(), back, refused ) == false )
 	{
 		leftOut.push_back( scene + String( ": " ) + FromUtf8( refused ) );
 		return false;
@@ -501,18 +499,18 @@ bool CookHud( Node* root, const std::string& name, item::Item& cooked, PackedStr
 	return true;
 }
 
-Node* BuildHud( const item::Item& cooked, size_t chunk )
+Node* BuildHud( const package::Package& cooked, size_t chunk )
 {
-	const item::Hud* hud = chunk < cooked.chunks.size() ? std::get_if<item::Hud>( &cooked.chunks[chunk].read ) : nullptr;
+	const package::Hud* hud = chunk < cooked.chunks.size() ? std::get_if<package::Hud>( &cooked.chunks[chunk].read ) : nullptr;
 	if ( hud == nullptr || hud->controls.empty() )
 	{
 		return nullptr;
 	}
 	std::vector<Ref<Resource>> resources;
-	for ( const item::HudResource& r : hud->resources )
+	for ( const package::HudResource& r : hud->resources )
 	{
 		Ref<Resource> made;
-		if ( r.kind == item::HudResource::kStyleBoxFlat )
+		if ( r.kind == package::HudResource::kStyleBoxFlat )
 		{
 			made = Ref<StyleBoxFlat>( memnew( StyleBoxFlat ) );
 		}
@@ -520,18 +518,18 @@ Node* BuildHud( const item::Item& cooked, size_t chunk )
 		{
 			made = Ref<LabelSettings>( memnew( LabelSettings ) );
 		}
-		const item::FieldKind kind = r.kind == item::HudResource::kStyleBoxFlat ? item::FieldKind::StyleBox : item::FieldKind::LabelSettings;
-		for ( const item::FieldValue& v : r.fields )
+		const package::FieldKind kind = r.kind == package::HudResource::kStyleBoxFlat ? package::FieldKind::StyleBox : package::FieldKind::LabelSettings;
+		for ( const package::FieldValue& v : r.fields )
 		{
-			const item::FieldSpec* spec = item::FieldOf( kind, v.field );
+			const package::FieldSpec* spec = package::FieldOf( kind, v.field );
 			made->set( spec->name, FromField( *spec, v, TypeOf( made.ptr(), spec->name ) ) );
 		}
 		resources.push_back( made );
 	}
 	std::vector<Node*> nodes;
-	for ( const item::Control& c : hud->controls )
+	for ( const package::Control& c : hud->controls )
 	{
-		Node* node = Object::cast_to<Node>( ClassDBSingleton::get_singleton()->instantiate( item::ControlKindOf( c.kind )->name ) );
+		Node* node = Object::cast_to<Node>( ClassDBSingleton::get_singleton()->instantiate( package::ControlKindOf( c.kind )->name ) );
 		if ( node == nullptr )
 		{
 			for ( Node* made : nodes )
@@ -544,10 +542,10 @@ Node* BuildHud( const item::Item& cooked, size_t chunk )
 			return nullptr;
 		}
 		node->set_name( FromUtf8( c.name ) );
-		for ( const item::FieldValue& v : c.fields )
+		for ( const package::FieldValue& v : c.fields )
 		{
-			const item::FieldSpec* spec = item::FieldOf( item::FieldKind::Control, v.field );
-			if ( spec->type == item::kStyle || spec->type == item::kLabelSettings )
+			const package::FieldSpec* spec = package::FieldOf( package::FieldKind::Control, v.field );
+			if ( spec->type == package::kStyle || spec->type == package::kLabelSettings )
 			{
 				node->set( spec->name, resources[size_t( v.numbers[0] )] );
 				continue;

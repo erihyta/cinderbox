@@ -204,7 +204,7 @@ private:
 };
 
 // A character's body the map places, standing where the node is, facing where it faces: nobody
-// drives it until a player or a mod takes it over. `character` is a character item's name
+// drives it until a player or a mod takes it over. `character` is a character package's name
 // ("critter"): the server loads it and players download it.
 class CbCharacterBody : public godot::Node3D
 {

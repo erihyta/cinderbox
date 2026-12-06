@@ -90,17 +90,17 @@ done
 for project in server_mods/*/client characters/*/client; do
 	if [[ -f "$project/project.godot" ]]; then
 		mod="$(basename "$(dirname "$project")")"
-		run "cook-${project//\//-}" --path "$project" --script "$checks/cook_item.gd" -- "$mod" "$(native "$tmp/$mod.cbitem")"
+		run "cook-${project//\//-}" --path "$project" --script "$checks/cook_package.gd" -- "$mod" "$(native "$tmp/$mod.cbpackage")"
 	fi
 done
 # A player's own mod (M305.1): cooked the same way, then used as the game uses it.
 for project in mods_src/*; do
 	if [[ -f "$project/project.godot" ]]; then
 		mod="$(basename "$project")"
-		run "cook-${project//\//-}" --path "$project" --script "$checks/cook_item.gd" -- "$mod" "$(native "$tmp/$mod.cbitem")"
+		run "cook-${project//\//-}" --path "$project" --script "$checks/cook_package.gd" -- "$mod" "$(native "$tmp/$mod.cbpackage")"
 	fi
 done
-run restyle --path godot --script res://addons/cinderbox_maps/check_restyle.gd -- "$(native "$tmp/example_neon.cbitem")" "$(native "$tmp/restyle")"
+run restyle --path godot --script res://addons/cinderbox_maps/check_restyle.gd -- "$(native "$tmp/example_neon.cbpackage")" "$(native "$tmp/restyle")"
 
 # (Not the SDK's: its starters name MODNAME, which a new mod's name replaces.)
 for project in server_mods/*/client characters/*/client; do

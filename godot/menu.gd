@@ -45,7 +45,7 @@ var _keys := {}		   # action -> key ("V", "MouseRight")
 var _key_info := {}	   # action -> { "key": the default, "label": String, "group": String }
 var _capturing := ""   # the action whose next key press is its new key
 var _apply_in := 0.0
-var _server_items: Array = [] # the server panel's workshop items: [{ mod, sha256 }]
+var _server_packages: Array = [] # the server panel's packages: [{ mod, sha256 }]
 
 
 func _ready() -> void:
@@ -115,7 +115,7 @@ func show_server(address: String) -> void:
 	_set_text("ServerTitle", address)
 	_set_text("ServerInfo", "Asking the server...")
 	_set_text("ServerStatus", "")
-	_server_items = []
+	_server_packages = []
 	_fill_server_rows()
 	var connect := _node("ServerConnect") as BaseButton
 	if connect:
@@ -123,10 +123,10 @@ func show_server(address: String) -> void:
 	_show("Server")
 
 
-## The server's answer (CinderboxPeer.get_query): its map and players, a row per workshop item it
+## The server's answer (CinderboxPeer.get_query): its map and players, a row per package it
 ## needs with where that item stands here, and Connect, which fetches what is missing first.
 func fill_server(info: Dictionary) -> void:
-	_server_items = info.get("items", [])
+	_server_packages = info.get("packages", [])
 	_set_text("ServerInfo", "%s     %d of %d players" % [info.get("map", ""), int(info.get("players", 0)), int(info.get("max_players", 0))])
 	_fill_server_rows()
 	if not bool(info.get("compatible", false)):
@@ -155,7 +155,7 @@ func _fill_server_rows() -> void:
 		child.queue_free()
 	var missing := 0
 	var to_fetch := 0
-	for item in _server_items:
+	for item in _server_packages:
 		var mod := String(item["mod"])
 		var sha := String(item["sha256"])
 		var status := Workshop.status(mod, sha)

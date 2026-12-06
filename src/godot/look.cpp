@@ -1462,7 +1462,7 @@ DrawnItem::DrawnItem( std::shared_ptr<const ItemLook> look, const RID& scenario 
 				rs->instance_geometry_set_lod_bias( d.instance, part.lodBias );
 			}
 		}
-		else if ( ( node.kind == int( cb::item::PartKind::Emitter ) || node.kind == int( cb::item::PartKind::Light ) ) && m_look->Source() != nullptr )
+		else if ( ( node.kind == int( cb::package::PartKind::Emitter ) || node.kind == int( cb::package::PartKind::Light ) ) && m_look->Source() != nullptr )
 		{
 			// Godot's own object holds the emitter's or the light's resource, out of any tree: its
 			// fields are the ones a scene's node would have. Drawn by an instance of ours.
@@ -1487,12 +1487,12 @@ DrawnItem::DrawnItem( std::shared_ptr<const ItemLook> look, const RID& scenario 
 		Apply( i );
 	}
 	// What its players play when the look is shown (their autoplay).
-	const cb::item::Look* cooked =
-		m_look->Source() != nullptr ? std::get_if<cb::item::Look>( &m_look->Source()->chunks[m_look->SourceChunk()].read ) : nullptr;
+	const cb::package::Look* cooked =
+		m_look->Source() != nullptr ? std::get_if<cb::package::Look>( &m_look->Source()->chunks[m_look->SourceChunk()].read ) : nullptr;
 	for ( size_t i = 0; cooked != nullptr && i < tree.size(); ++i )
 	{
-		const cb::item::Part* part = tree[i].cooked < cooked->parts.size() ? &cooked->parts[tree[i].cooked] : nullptr;
-		if ( part != nullptr && part->kind == cb::item::PartKind::Player && part->autoplay >= 0 && size_t( part->autoplay ) < part->animations.size() )
+		const cb::package::Part* part = tree[i].cooked < cooked->parts.size() ? &cooked->parts[tree[i].cooked] : nullptr;
+		if ( part != nullptr && part->kind == cb::package::PartKind::Player && part->autoplay >= 0 && size_t( part->autoplay ) < part->animations.size() )
 		{
 			Play( tree[i].path, String::utf8( part->animations[size_t( part->autoplay )].name.c_str() ) );
 		}
@@ -1554,7 +1554,7 @@ void DrawnItem::Apply( size_t i )
 	}
 	RenderingServer* rs = RS();
 	const ItemLook::TreePart& node = m_look->Tree()[i];
-	const bool light = node.kind == int( cb::item::PartKind::Light );
+	const bool light = node.kind == int( cb::package::PartKind::Light );
 	int castShadows = 0;
 	uint32_t layers = 1;
 	if ( node.mesh >= 0 )
@@ -1749,12 +1749,12 @@ bool DrawnItem::Play( const String& player, const String& animation )
 		return false;
 	}
 	const ItemLook::TreePart& node = m_look->Tree()[size_t( i )];
-	const cb::item::Look* look = std::get_if<cb::item::Look>( &m_look->Source()->chunks[m_look->SourceChunk()].read );
-	if ( look == nullptr || node.kind != int( cb::item::PartKind::Player ) )
+	const cb::package::Look* look = std::get_if<cb::package::Look>( &m_look->Source()->chunks[m_look->SourceChunk()].read );
+	if ( look == nullptr || node.kind != int( cb::package::PartKind::Player ) )
 	{
 		return false;
 	}
-	const cb::item::Part& part = look->parts[node.cooked];
+	const cb::package::Part& part = look->parts[node.cooked];
 	for ( size_t a = 0; a < part.animations.size(); ++a )
 	{
 		if ( String::utf8( part.animations[a].name.c_str() ) == animation )
@@ -1789,12 +1789,12 @@ int DrawnItem::NodeOfCooked( size_t cooked ) const
 
 void DrawnItem::Sample( Running& p, bool first )
 {
-	const cb::item::Animation& a = *p.animation;
+	const cb::package::Animation& a = *p.animation;
 	const String rootPath = p.root >= 0 ? m_look->Tree()[size_t( p.root )].path : String( "." );
 	for ( size_t t = 0; t < a.tracks.size(); ++t )
 	{
-		const cb::item::Track& track = a.tracks[t];
-		const cb::item::TrackProperty* property = cb::item::TrackPropertyOf( track.property );
+		const cb::package::Track& track = a.tracks[t];
+		const cb::package::TrackProperty* property = cb::package::TrackPropertyOf( track.property );
 		if ( property == nullptr || track.times.empty() )
 		{
 			continue;

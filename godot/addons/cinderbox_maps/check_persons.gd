@@ -35,13 +35,13 @@ func _initialize() -> void:
 	rules.name = "Rules"
 	rules.sheet = "res://addons/cinderbox_maps/check_persons.cbsheet"
 	_director.add_child(rules)
-	_a = CbItemFile.person(_director)
+	_a = CbPackageFile.person(_director)
 	_a.name = "player_8"
 	_a.position = Vector3(2, 0, 0)
 	_a.add_socket("RightHand", Transform3D(Basis(), HAND))
 	_a.add_socket("Hip", Transform3D(Basis(), Vector3(0, 0.9, 0)))
 	_director.add_entity(_a, "player", "", 8)
-	_b = CbItemFile.person(_director)
+	_b = CbPackageFile.person(_director)
 	_b.name = "player_9"
 	_b.position = Vector3(-5, 0, 0)
 	_b.add_socket("RightHand", Transform3D(Basis(), HAND))
@@ -145,7 +145,7 @@ func _stand_in_held() -> void:
 	kind_rules.sheet = "res://addons/cinderbox_maps/check_drawn_reactions.cbsheet"
 	host.add_child(kind_rules)
 	_director.add_child(host)
-	_stand_in = CbItemFile.stand_in(_item, _a, "RightHand")
+	_stand_in = CbPackageFile.stand_in(_item, _a, "RightHand")
 	if _stand_in == null or _stand_in.is_inside_tree():
 		_check(false, "the item is drawn, as a stand-in")
 		quit(1)

@@ -2,9 +2,9 @@
 
 #include "anim_graph.h"
 #include "anim_set.h"
-#include "character_item.h"
+#include "character_package.h"
 #include "expr.h"
-#include "item_format.h"
+#include "package_format.h"
 #include "mod_schema.h"
 #include "motions.h"
 #include "ozz_check.h"
@@ -425,12 +425,12 @@ void Ozz( const std::string& bytes )
 
 void LoadPack( const Pack& base, size_t which, const std::string& bytes )
 {
-	item::Item item;
+	package::Package item;
 	for ( size_t f = 0; f < base.files.size(); ++f )
 	{
-		item::Chunk c;
+		package::Chunk c;
 		const std::string& name = base.files[f].first;
-		c.kind = name.size() > 4 && name.compare( name.size() - 4, 4, ".ozz" ) == 0 ? item::ChunkKind::Ozz : item::ChunkKind::SimCfg;
+		c.kind = name.size() > 4 && name.compare( name.size() - 4, 4, ".ozz" ) == 0 ? package::ChunkKind::Ozz : package::ChunkKind::SimCfg;
 		c.name = base.folder + name;
 		const std::string& its = f == which ? bytes : base.files[f].second;
 		c.bytes.assign( its.begin(), its.end() );
@@ -440,12 +440,12 @@ void LoadPack( const Pack& base, size_t which, const std::string& bytes )
 	std::shared_ptr<const anim::AnimSet> set;
 	if ( base.character )
 	{
-		std::shared_ptr<const CharacterAsset> character = LoadCharacterItem( item, base.name, error, warnings );
+		std::shared_ptr<const CharacterAsset> character = LoadCharacterPackage( item, base.name, error, warnings );
 		set = character != nullptr ? character->animations : nullptr;
 	}
 	else
 	{
-		set = LoadAnimPackItem( item, base.name, error, warnings );
+		set = LoadAnimPack( item, base.name, error, warnings );
 	}
 	if ( set == nullptr )
 	{

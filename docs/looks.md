@@ -220,7 +220,7 @@ no Godot loader reading it): `CanvasLayer`, `Control`, `Label`, `Panel`, `PanelC
 `MarginContainer`, `VBoxContainer`, `HBoxContainer`, `GridContainer`, `CenterContainer`,
 `ProgressBar`, `TextureRect`, `ColorRect`, the nodes below, a `CbRules` sheet and `CbPromptLabel`;
 styles as `StyleBoxFlat`, text as `LabelSettings` (no font of its own yet). Their layout, colours,
-sizes and texts are fields of a fixed list (`item_format.cpp`, `kControlFields`): what a scene sets
+sizes and texts are fields of a fixed list (`package_format.cpp`, `kControlFields`): what a scene sets
 outside it (a `Button`, a tooltip, a font, a script) stops the publish, said (since M305 an item
 carries no pack to fall back on). Each cooked HUD is built again at publish and compared with its scene,
 property by property.
@@ -383,7 +383,7 @@ and `combat.max_health`), kills and deaths, the kill feed and the scoreboard are
 (`hud_combat.tscn`). None of it is script, so a client mod can restyle all of it.
 
 `godot/vfx/reactions.tscn` is the game's own set; the pistol's look (predicted shots, tracers, hits,
-reload, the pistol item's look) is `prefabs/pistol.tscn` in the gun mod's workshop item, and being hurt
+reload, the pistol item's look) is `prefabs/pistol.tscn` in the gun mod's package, and being hurt
 or dying looks the same for every weapon (`vfx/reactions_combat.tscn`, the combat mod's item); `mods_src/example_neon/vfx/reactions_neon.tscn` shows a mod adding three more,
 including its own sound. All are edited in the Godot editor, as scenes.
 
@@ -433,7 +433,7 @@ Every node path in a reaction is a Godot `NodePath`; its first name may be an **
 | `^^/RightHand/Item`, `$other/Head` | an anchor, then an ordinary path from it |
 
 A path that finds nothing (an empty hand) makes the reaction do nothing, and no path leaves the
-World node: a workshop item cannot reach the game's HUD or menus.
+World node: a package cannot reach the game's HUD or menus.
 
 | Field | Meaning |
 |---|---|
@@ -590,8 +590,8 @@ The mode can be picked by hand, and **Reload** copies the scene again after edit
 
 ## Client mods
 
-Client mods (restyles) are cooked items (`.cbitem`, M305.1), like workshop items: made with
-`tools\cook_mod.ps1 -Project mods_src\<name>`, read by the game's own item reader and built with its
+Client mods (restyles) are packages too (`.cbpackage`, M305.1), like a server mod's look: made with
+`tools\cook_mod.ps1 -Project mods_src\<name>`, read by the game's own package reader and built with its
 own code. A mod can replace or add:
 - entity visuals in `prefabs/`;
 - effects in `vfx/`, and world reactions as `vfx/reactions_<name>.tscn`;
@@ -602,7 +602,7 @@ own code. A mod can replace or add:
 A player's own mods are used after a server's items and take the place of what they ship, and
 nothing lets a server refuse them yet. A map's scene (`maps/`) is not cooked yet.
 
-Neither a client mod nor a workshop item can hold code: what is cooked is data of fixed lists
+Neither a client mod nor a package can hold code: what is cooked is data of fixed lists
 (meshes, materials' fields, parts, controls, samples, sheets), built by our code. A scene the game
 still loads itself (the base game's own, from its pack) is checked by the scene guard first:
 
@@ -612,7 +612,7 @@ still loads itself (the base game's own, from its pack) is checked by the scene 
 
 1. Create a Godot project under `mods_src/<name>`. Copy `mods_src/example_neon` as a starting point.
 2. Put your files at the same paths the game uses, for example `vfx/prop_spawn.tscn`.
-3. Run `tools\cook_mod.ps1 -Project mods_src\<name>` to create `mods\<name>.cbitem` (what cannot be
+3. Run `tools\cook_mod.ps1 -Project mods_src\<name>` to create `mods\<name>.cbpackage` (what cannot be
    cooked stops it, said).
 
 The game uses mods from these places, in this order:

@@ -202,7 +202,7 @@ Node* Resolve( const NodePath& path, Node* origin, const Context& context )
 		}
 		found = base->get_node_or_null( NodePath( rest ) );
 	}
-	// Nothing outside the world: a workshop item cannot reach the game's HUD or menus.
+	// Nothing outside the world: a package cannot reach the game's HUD or menus.
 	if ( g_self.host != nullptr && found == g_self.host )
 	{
 		found = g_self.self; // (the host's own place: the stand-in's)

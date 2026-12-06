@@ -8,7 +8,7 @@
 // (Simulation::CharacterOf): its skeleton, its state machine, its hitboxes. Only the server does
 // this (mods run there), so nothing here is part of the rolled-back simulation.
 
-#include "character_item.h"
+#include "character_package.h"
 #include "pose.h"
 #include "simulation.h"
 

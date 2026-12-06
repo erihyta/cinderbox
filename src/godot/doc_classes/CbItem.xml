@@ -10,7 +10,7 @@
 		- meshes, lights, particles: how it looks in the hand, put away and on the floor.
 		- [CbReaction] nodes: what it shows when its holder does something (a muzzle flash).
 		The scene is the item's frame: the grip at the origin, pointing along -Z. The root's own transform is not used.
-		Saving the scene bakes [code]res://items/&lt;kind&gt;.cfg[/code] (the Bake button and publishing the mod do too). The server reads the body, the grip and its sheet's params and item fields (param gun.damage 25, field gun.rounds int on item = 12: docs/sheets.md) from that file in the mod's workshop item; the game finds the scene, the [member display_name] and the first-person settings (the [code]view_[/code] members) by it. A server mod declares the kind ([code]declare.ItemKind( "melee.bat" )[/code]) and says what it does.
+		Saving the scene bakes [code]res://items/&lt;kind&gt;.cfg[/code] (the Bake button and publishing the mod do too). The server reads the body, the grip and its sheet's params and item fields (param gun.damage 25, field gun.rounds int on item = 12: docs/sheets.md) from that file in the mod's package; the game finds the scene, the [member display_name] and the first-person settings (the [code]view_[/code] members) by it. A server mod declares the kind ([code]declare.ItemKind( "melee.bat" )[/code]) and says what it does.
 		In the game the node does nothing: the simulation owns the item.
 	</description>
 	<tutorials>

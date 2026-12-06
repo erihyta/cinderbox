@@ -2,7 +2,7 @@
 
 // Authoring a character in the editor, and baking it for the game.
 //
-// A character scene (characters/<name>/character.tscn in a character item's project) has a
+// A character scene (characters/<name>/character.tscn in a character package's project) has a
 // CbCharacter at its root, the imported model under it (Skeleton3D and AnimationPlayer, bones named
 // after Godot's SkeletonProfileHumanoid), a CinderboxSkeleton driving that Skeleton3D, and CbHitbox
 // shapes under BoneAttachment3D nodes.

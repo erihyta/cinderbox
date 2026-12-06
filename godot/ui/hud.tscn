@@ -2,7 +2,7 @@
 
 ; The game's own HUD: engine information only. Stats, Banner and Help are filled by game.gd. (The
 ; player's name and the server are chosen in the menu, res://ui/menu.tscn.)
-; A server mod's HUD comes with its workshop item as res://ui/hud_<mod>.tscn and is laid over this.
+; A server mod's HUD comes with its package as res://ui/hud_<mod>.tscn and is laid over this.
 
 [node name="Hud" type="CanvasLayer"]
 

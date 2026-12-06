@@ -2,7 +2,7 @@
 
 // Wire protocol between server and clients.
 //
-// Channel 0 (reliable, ordered): Hello, Welcome, Reject, Checksum, ResyncRequest, PlayerNames, PrivateFields, Items, Text, Rows,
+// Channel 0 (reliable, ordered): Hello, Welcome, Reject, Checksum, ResyncRequest, PlayerNames, PrivateFields, Packages, Text, Rows,
 // InfoRequest, Info.
 // Channel 1 (unreliable), both directions:
 //   client -> server: Input, repeating the last few ticks and acknowledging received frames;
@@ -23,7 +23,7 @@
 namespace cb::net
 {
 
-inline constexpr uint32_t kProtocolVersion = 107; // each version's change: docs/versions.md (add a row when raising it)
+inline constexpr uint32_t kProtocolVersion = 108; // each version's change: docs/versions.md (add a row when raising it)
 inline constexpr uint16_t kDefaultPort = 7777;
 
 enum Channel : uint8_t
@@ -45,7 +45,7 @@ enum class MsgType : uint8_t
 	FrameBatch = 8,
 	PlayerNames = 9,
 	PrivateFields = 10,
-	Items = 11,
+	Packages = 11,
 	Text = 12,
 	InfoRequest = 13,
 	Info = 14,
@@ -91,13 +91,13 @@ struct MsgPlayerNames
 };
 
 // S -> C, when a mod's look was published again while the server runs, and the new one changes
-// nothing the simulation reads: the workshop items players need now, all of them (the schema's
+// nothing the simulation reads: the packages players need now, all of them (the schema's
 // list, replaced). Presentation only. A client loads the new item over the old and shows it; one
 // that does not have it keeps playing with the look it has.
-inline constexpr size_t kMaxItems = 64;
-struct MsgItems
+inline constexpr size_t kMaxPackages = 64;
+struct MsgPackages
 {
-	std::vector<ModItem> items;
+	std::vector<ModPackage> packages;
 };
 
 // C -> S, instead of a Hello: what is this server? It answers with an Info and nothing else (the
@@ -115,7 +115,7 @@ struct MsgInfo
 	std::string map;
 	uint16_t players = 0; // (two bytes since M252)
 	uint16_t maxPlayers = 0;
-	std::vector<ModItem> items; // the workshop items its mods need (and its character's)
+	std::vector<ModPackage> packages; // the packages its mods need (and its character's)
 	NetModel model = NetModel::Inputs;
 };
 
@@ -243,7 +243,7 @@ void Encode( const MsgResyncRequest& m, std::vector<uint8_t>& out );
 void Encode( const MsgInput& m, std::vector<uint8_t>& out );
 void Encode( const MsgInputLoss& m, std::vector<uint8_t>& out );
 void Encode( const MsgPlayerNames& m, std::vector<uint8_t>& out );
-void Encode( const MsgItems& m, std::vector<uint8_t>& out );
+void Encode( const MsgPackages& m, std::vector<uint8_t>& out );
 void Encode( const MsgPrivateFields& m, std::vector<uint8_t>& out );
 void Encode( const MsgText& m, std::vector<uint8_t>& out );
 void Encode( const MsgRows& m, std::vector<uint8_t>& out );
@@ -258,7 +258,7 @@ bool Decode( ByteReader& r, MsgResyncRequest& m );
 bool Decode( ByteReader& r, MsgInput& m );
 bool Decode( ByteReader& r, MsgInputLoss& m );
 bool Decode( ByteReader& r, MsgPlayerNames& m );
-bool Decode( ByteReader& r, MsgItems& m );
+bool Decode( ByteReader& r, MsgPackages& m );
 bool Decode( ByteReader& r, MsgPrivateFields& m );
 bool Decode( ByteReader& r, MsgText& m );
 bool Decode( ByteReader& r, MsgRows& m );

@@ -5,7 +5,7 @@
 ; freely. A node that is missing is simply not used.
 ;   panels:   %Main  %Server  %Connecting  %Pause  %Settings  %Keys   (one is shown at a time, over %Dim)
 ;   main:     %Message  %Name  %Address  %Join  %Recent (gets one button per server)  %OpenSettings  %Quit
-;   a server: %ServerTitle  %ServerInfo  %ServerMods (gets a row per workshop item)  %ServerStatus  %ServerBack  %ServerConnect
+;   a server: %ServerTitle  %ServerInfo  %ServerMods (gets a row per package)  %ServerStatus  %ServerBack  %ServerConnect
 ;   joining:  %ConnectingText  %Cancel
 ;   in game:  %PauseText  %Resume  %PauseSettings  %Leave  %PauseQuit
 ;   settings: %Sensitivity  %SensitivityValue  %Volume  %VolumeValue  %Fullscreen  %Store  %OpenKeys  %SettingsBack
@@ -374,7 +374,7 @@ autowrap_mode = 3
 
 [node name="ModsLabel" type="Label" parent="Center/Server/Margin/Rows"]
 layout_mode = 2
-text = "Workshop items this server needs"
+text = "Packages this server needs"
 
 [node name="ModsScroll" type="ScrollContainer" parent="Center/Server/Margin/Rows"]
 custom_minimum_size = Vector2(0, 280)

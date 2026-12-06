@@ -11,7 +11,7 @@ people outside the project ([the goal](#the-goal)); the plan names no version nu
 | [docs/hytale-comparison.md](docs/hytale-comparison.md) | what Cinderbox could take from Hytale's mods and plugins ([what was taken](#from-the-hytale-comparison)) |
 
 Rewritten after M261 (M261.6), an outside review's findings added (M261.7), shortened (M261.8); a
-second review, the pack check's hole and the owner's decisions on cooked items added (M261.9);
+second review, the pack check's hole and the owner's decisions on packages added (M261.9);
 the macOS test's run made steady (M261.10); the repository moved out of OneDrive (M261.11); the pack
 check tightened (M262).
 Statements about what exists were checked against the code at `3d67daf` (M261.8's merge); what is
@@ -24,14 +24,14 @@ planned says so. Detail of finished steps is in the history.
 | The simulation | flecs and Box3D, deterministic on six builds (Windows: Clang, GCC, MSVC; Linux: GCC, Clang; macOS arm64: Clang); CI compares snapshots and the pose hash across all of them |
 | Netcode | an authoritative server, two network models (the server's choice). **Hybrid** (the default since 2026-11-01): every client steps the physics from the server's events, never sent as state; other characters are puppets of a few bytes; your own is predicted; lag compensation. **Inputs**: every client simulates everything from everyone's inputs. Replays, view files, bots, a network simulator, a chaos test |
 | Scale | 1023 players a server; 255 fighting in one crowd hold 60 Hz on the server and draw at 47 frames a second; 1023 in one crowd run below 60 Hz ([docs/scaling.md](docs/scaling.md)) |
-| The client | Godot 4.7 with the engine as a GDExtension; draws whatever a source hands it (a server, a replay, a view file) and runs no mod's code; reads a mod only from its cooked item, through our own reader (no Godot loader sees a mod's bytes); every body drawn one way, through the RenderingServer |
+| The client | Godot 4.7 with the engine as a GDExtension; draws whatever a source hands it (a server, a replay, a view file) and runs no mod's code; reads a mod only from its package, through our own reader (no Godot loader sees a mod's bytes); every body drawn one way, through the RenderingServer |
 | Bodies | a character per body, any skeleton, possession of a body or a prop, NPCs a mod drives on the server's navigation mesh |
 | Animation | Godot AnimationTrees baked to a deterministic subset (blend spaces, TimeScale, crossfade curves, OneShot, Add2, nested machines) that the simulation runs; packs and overlays items bring; far bodies posed less often (M259) |
 | Sounds | an item's sounds are WAVs our reader checks and reads; Godot is given their samples, never the file |
 | Rules | 27 server mods in C++, compiled into the server, 18 on by default; server games as presets (`--preset tdm`, M276). What moves bodies is in sheets every simulation runs, so it is predicted: brawl, dash, flight, grapple, frag, grenade, cannon. The bat and the guns are still C++ with hand-written predictions |
 | Looks | reactions, predictions and HUD lines in sheets; an item's looks, HUDs and sounds cooked, read by our reader and built by our code ([6b](#6b-cooked-items)); what is inside an item fuzzed |
 | The world | props, destructible walls, items, containers; maps baked from Godot scenes |
-| Modding | a Godot project per mod, made from the SDK; Test mod (build, publish, play in one step); a look published again is taken up live; workshop items found by hash, never sent over the game connection; the store is a folder; the editor knows a mod's names after a server build |
+| Modding | a Godot project per mod, made from the SDK; Test mod (build, publish, play in one step); a look published again is taken up live; packages found by hash, never sent over the game connection; the store is a folder; the editor knows a mod's names after a server build |
 | Tests | 181 tests in `ctest`, all passing, and 28 Godot checks (`check_*.gd`, 20 of them in CI since M269); the determinism CI after every push (M261.8's merge went red on macOS: `net_brawl_lag_compensation` short of strikes there, made steady in M261.10). Every test in the runners' tables is registered, read from the tables themselves (M263) |
 
 ## The goal
@@ -47,8 +47,8 @@ and publish mods, rules included, without building the engine. Strangers play ea
 |---|---|
 | Strangers play the slice and want another session | [4](#4-the-slice), [4b](#4b-the-alpha) |
 | A mod's look and rules are made, tested and published with the prebuilt SDK, and run on any server without a build | [6b](#6b-cooked-items), [9](#9-cinderbox-studio), [10](#10-server-rules-in-luau) |
-| Anyone's items are safe to load: cooked items read by Cinderbox's own reader, never by Godot's resource loader | [6b](#6b-cooked-items), [before launch](#before-launch) |
-| The formats modders depend on are settled (the sheet, a cooked item, the rules' API), each carrying its version; after launch a change to one is versioned and announced | [6](#6-sheets-improved), [6b](#6b-cooked-items), [10](#10-server-rules-in-luau), [before launch](#before-launch) |
+| Anyone's packages are safe to load: packages read by Cinderbox's own reader, never by Godot's resource loader | [6b](#6b-cooked-items), [before launch](#before-launch) |
+| The formats modders depend on are settled (the sheet, a package, the rules' API), each carrying its version; after launch a change to one is versioned and announced | [6](#6-sheets-improved), [6b](#6b-cooked-items), [10](#10-server-rules-in-luau), [before launch](#before-launch) |
 | Joining a server is safe: any server once every decoder of server data is fuzzed, or only official or listed servers (**open**: [which servers the game joins](#0-decisions)) | [before launch](#before-launch) |
 | Players find servers without typing an address (the alpha needs only one address) | [parked](#parked): how, decided later |
 | A player wears an avatar of their own: uploaded, or chosen from a curated set (**open**: [players' own avatars](#0-decisions)) | [11](#11-avatars) |
@@ -84,7 +84,7 @@ Which steps launch needs: [the road](#the-road).
 | 6.5 | [The sheet compiler, for real](#65-the-sheet-compiler-for-real) | **done** (M293 to M297.6, 2026-11-26 to 29; the owner's playtest 2026-11-29: nothing wrong): from [the step 6 review](docs/step6-review.md); [the plan](docs/step6.5-plan.md), M293 to M297. M293 done: one front end (a sheet read as a tree), version 0 and the converter gone, every rule the same. M294 done: the server compiles every mod's motions from its sheets. M295 done: no limit that shrinks as mods are added (`active` any motion, any number of tags, `every` uncapped). M296 done: one way to say where (`at P attached`), tags declared and checked, `down`, `per second`, `steer`, a field from a param, a HUD reads a motion's cooldown, `item.ruled` derived. M297 built: the shipped sheets on the new words (brawl's `cd_*` fields gone, the bots ask the motions; the guns' numbers once; units; lets); the playtest by hand is the owner's. M297.1 to M297.3: a player's own shot shown at once again; the pistol declares its second use; a sheet a text file again, opened in the script editor (the Sheet tab gone) | yes: 6b makes the sheet compiler the reader for strangers' content |
 | 6b | [Cooked items](#6b-cooked-items) | **its milestones done** (M298 to M306, 2026-11-29 to 2026-12-01: [HISTORY](docs/HISTORY.md), [the plan](docs/step6b-plan.md)): an item is cooked and read by our own reader alone, no Godot loader sees a mod's bytes, what is inside an item is fuzzed; the step closes when the owner says. A HUD list's rows still grow with players (kept as is: a suggested change under [A thousand in one crowd](#a-thousand-in-one-crowd)) | yes: before anyone else's items reach players |
 | 6c | [The sheet language, settled](#6c-the-sheet-language-settled) | **started** (added 2026-12-02): the language the review's chat made up from scratch, as version 2 (decided: D1 to D6), no server section and no lag compensation in a sheet; M309 written, [version 2's spec](docs/sheets.md); M310 done, version 2 read wherever a sheet is; M311 done, what it needs of the simulation (the telekinesis shipped in it); M312 done, every sheet in it, version 1 no longer read; M313 done, the physics gun a mod, played by hand still the owner's; M313.1 done, the owner's second review checked; M314 done, its choices ([§6](docs/step6c-plan.md#6-the-second-review)); M315 done, a body's authority: static or not, moved, turned, sized ([§7](docs/step6c-plan.md#7-a-bodys-authority-proposed-and-decided-2026-12-04-built-in-m315)); M316 done, joints (the tool gun's first piece); M316.1 done, a field's start value set; M317 done, the tool gun ([§8](docs/step6c-plan.md#8-the-tool-gun-the-owners-2026-12-05)); M318 done, despawn, the remover; spawn proposed ([§9](docs/step6c-plan.md#9-spawn-proposed-2026-12-05-the-owner-decides)), then moved to [6d](#6d-the-sandbox) ([the plan](docs/step6c-plan.md)) | yes: before modders copy the shipped sheets |
-| 6d | [The sandbox](#6d-the-sandbox) | **next** (decided 2026-12-06: before 4c, 4b, 7 and 8): a physics sandbox as the default hybrid game; the world's words first (entity, body, kind, package), then spawn, undo, sheets on things in the world ([the plan](docs/step6d-plan.md)) | yes: its words are what step 10's API is made of |
+| 6d | [The sandbox](#6d-the-sandbox) | **next** (decided 2026-12-06: before 4c, 4b, 7 and 8): a physics sandbox as the default hybrid game; the world's words first (entity, body, kind, package), then spawn, undo, sheets on things in the world ([the plan](docs/step6d-plan.md)); M319 done, packages (`.cbpackage`) | yes: its words are what step 10's API is made of |
 | 4c | [The slice, continued](#4c-the-slice-continued) | after 6d: what step 4 left, the owner's weapons on the new sheets | yes |
 | 4b | [The alpha](#4b-the-alpha) | after 4c: strangers on one official server, official items only | yes, before 9 to 11 |
 | 7 | [Timing from the clip](#7-timing-from-the-clip) | after [6d](#6d-the-sandbox), when the slice asks | as far as the slice needs |
@@ -100,7 +100,7 @@ Which steps launch needs: [the road](#the-road).
   tests never ran (registered: M263), a malformed welcome aborted the client (an error since M266),
   and thread safety rested on comments (TSan in CI since M270, which found a race). Every later step
   leans on them.
-- **Cooked items before anyone else's items**: a Godot pack from a stranger can run code today
+- **Packages before anyone else's**: a Godot pack from a stranger can run code today
   (M261.9). Until 6b, the alpha loads official items only.
 - **Steps 5, 6 and 6b before the alpha** (the owner, 2026-11-21): the slice stops after M281 (its
   map, teams, bots and first weapons are there) and goes on in [4c](#4c-the-slice-continued). The
@@ -130,7 +130,7 @@ Which steps launch needs: [the road](#the-road).
 | **Avatars' proportions** (2026-10-27) | **the standard skeleton only**: no body scales | [step 11](#11-avatars) |
 | **One way to draw every character** (2026-11-06) | a look made from the character's scene, drawn through the RenderingServer, the viewer's own included. Built in M260 | DESIGN.md |
 | **Stay on Godot** (2026-11-08; raised again 2026-11-17 after the pack finding, and kept) | the expensive parts are the engine's own C++; Godot is the renderer, the UI, the audio, the platform layer and the modders' free editor. Revisited only if a measured target fails in Godot's renderer and a GPU crowd cannot fix it. The pack hole is not Godot's renderer: it is a check of ours and Godot files from strangers, which [6b](#6b-cooked-items) ends | [routes not taken](#routes-not-taken) |
-| **Every item drawn as data** (2026-11-14) | an item's look made once per kind; its reactions run from the compiled sheet; no node per item. Part of the cooked items since 2026-11-17 | [step 6b](#6b-cooked-items) |
+| **Every item drawn as data** (2026-11-14) | an item's look made once per kind; its reactions run from the compiled sheet; no node per item. Part of the packages since 2026-11-17 | [step 6b](#6b-cooked-items) |
 | **Pushers stay exact** (2026-11-06) | a pusher's place every tick, not every other tick filled in: that would change how they push | [docs/scaling.md](docs/scaling.md#the-plan-for-many-players-step-3b-2026-11-03) |
 | **The goal's scope** (2026-11-17) | as proposed, with avatars in it | [the goal](#the-goal) |
 | **The slice's game** (2026-11-17) | an arena brawler | [step 4](#4-the-slice) |
@@ -141,7 +141,7 @@ Which steps launch needs: [the road](#the-road).
 | **Avatars before launch** (2026-11-17) | yes; the owner brings a few models when the step starts | [step 11](#11-avatars) |
 | **The Hytale comparison's proposals** (2026-11-17) | 1 and 7 before launch; 5 in step 6, 3 with it; 2, 4 and 6 postponed and kept open | [From the Hytale comparison](#from-the-hytale-comparison) |
 | **No version number in the plan** (2026-11-17) | the road ends at launch, and no release is named by a number (agents confused one with the protocol's and the formats' versions) | this file |
-| **Mod content ships as cooked items** (2026-11-17) | one cooker makes each item from what Godot imported; the client reads it with Cinderbox's own reader and draws it through the RenderingServer; no Godot pack and no Godot resource loader for anyone's mod content. The base game stays a Godot pack. Godot's editor and node trees are the modders' authoring tool only | [step 6b](#6b-cooked-items) |
+| **Mod content ships as packages** (2026-11-17) | one cooker makes each item from what Godot imported; the client reads it with Cinderbox's own reader and draws it through the RenderingServer; no Godot pack and no Godot resource loader for anyone's mod content. The base game stays a Godot pack. Godot's editor and node trees are the modders' authoring tool only | [step 6b](#6b-cooked-items) |
 | **Nodes never grow with players** (2026-11-17) | every visual that comes with an entity is drawn through the RenderingServer; nodes are a fixed set (the HUD's frame, menus, the camera) and fixed pools (sound voices); lists make only the rows in view | [step 6b](#6b-cooked-items), DESIGN.md |
 | **Not on Steam** (2026-11-17, the working assumption) | no Steam Workshop: the store is Cinderbox's own | [step 6b](#6b-cooked-items), [parked](#parked) |
 | **The repository out of OneDrive** (2026-11-19) | moved to a plain folder (`C:\Cinderbox_Dev\cinderbox`, a fresh clone of `main`), GitHub the backup; the paid assets copied beside it, still outside git. Every text file is LF in the working copy whatever `core.autocrlf` says (`.gitattributes`): a clone with CRLF published every item under another hash | M261.11 |
@@ -390,7 +390,7 @@ its format's version, and the compiler reads older ones, so words can still be a
 |---|---|
 | **First: the sheet compiler as a plain C++ library**, with no Godot types, like `src/expr`; the first part of the single cooker ([6b](#6b-cooked-items)). Today a sheet is read twice: `ParseRules` (1,198 lines, `cue_rules.cpp`) into Godot Dictionaries in the editor, then `BakeSheetMotion` (`cinderbox_motion.cpp`) writes a second text format that every simulation parses (`CompileMotionSet`, 957 lines, `motions.cpp`) | the server then reads sheets (and their names) itself; sheet tests run headless; the formatter and errors as you type share the one parser. The language's words are kept by hand in step across the parsers: the list of directions is written three times (`motions.cpp:151`, `cinderbox_motion.cpp:116`, `cue_rules.cpp:391`) |
 | **A resource on its node**: `CbSheet`, plain text in a `.cbsheet` file, read and written by the extension's own loader and saver (as `.gd` and `.gdshader` are); a property on the node (`CbItem.sheet`, `CbMotionSet.sheet`, the world reactions root, the HUD root), which says which blocks it allows; may be saved inside the scene. **`CbRules` goes** | `CbRules.file` is a plain string: no UID, a rename breaks it, Godot does not see the dependency |
-| **Not Godot's script slot** | "every script is refused" is the security story (the check, tightened in M262, still lets Godot parse strangers' files; cooked items end that, [6b](#6b-cooked-items)); a script language through GDExtension is a large, fragile API for two features |
+| **Not Godot's script slot** | "every script is refused" is the security story (the check, tightened in M262, still lets Godot parse strangers' files; packages end that, [6b](#6b-cooked-items)); a script language through GDExtension is a large, fragile API for two features |
 | **Where each block runs, marked**: simulated blocks and the viewer's in separate sections (or files); one indentation rule (it counts) | today four languages share a file: `motion` and `use` (simulated, indentation counts), `on` and `while` (reactions), `predict`, and `show` / `text` / `bind` (HUD) |
 | **Names in the sheet**: `field brawl.combo int`, `event brawl.jab.hit`; the server reads them from the pack | the editor waits for a server build |
 | **Parameters**: `param damage 8`, shown in the inspector, read by the server's rules | numbers written twice (the bat) |
@@ -519,7 +519,7 @@ anyone's items, players' own restyles included.
 | Comes with entities | Drawn by |
 |---|---|
 | bodies | the RenderingServer (M260) |
-| held items | the RenderingServer, from the cooked item (decided 2026-11-14 as "every item drawn as data") |
+| held items | the RenderingServer, from the package (decided 2026-11-14 as "every item drawn as data") |
 | particles, lights, decals | RenderingServer instances, started by reactions run from the compiled sheet per entity in the presentation's flecs world (the mirror): `on` rules on cues, `while` rules on state, effects on the look's parts by index. Hand-placed `CbReaction` nodes stay for authoring and the Cue Preview |
 | sounds | a fixed pool of voices |
 | lists (a scoreboard of 1023) | only the rows in view |
@@ -720,7 +720,7 @@ upload their own is **open** ([step 0](#0-decisions)).
   retargeted when it is published.
 - **It never blocks joining**: fetched in the background, the mannequin drawn until it arrives.
 - **Budgets** checked by the cooker and again by the store: triangles, materials, texture sizes.
-- **Loading**: an avatar is a cooked item ([6b](#6b-cooked-items)): fetched by hash, drawn through
+- **Loading**: an avatar is a package ([6b](#6b-cooked-items)): fetched by hash, drawn through
   the RenderingServer, freed when nobody wears it. No pack is mounted (packs cannot be unloaded).
 - **Which avatar a player wears**: a per-player value for looks only, outside the hash, sent as
   names are.
@@ -731,7 +731,7 @@ upload their own is **open** ([step 0](#0-decisions)).
 |---|---|
 | `SpringBoneSimulator3D` | tails, hair, capes (cosmetic): something the look takes and runs on the drawn skeleton |
 | Instance uniforms | a look per entity (heat, a team color, a hit flash) without a material per entity: the bat copies its material to glow |
-| Threaded loading | the base game's scenes while joining (cooked items are read on a thread of ours: [6b](#6b-cooked-items)) |
+| Threaded loading | the base game's scenes while joining (packages are read on a thread of ours: [6b](#6b-cooked-items)) |
 | `MultiMeshInstance3D`, visibility ranges | debris; a GPU crowd of far characters ([later](#a-thousand-in-one-crowd)) |
 | Animation detail by distance | **done (M259)**: drawing only, hit tests unchanged |
 | Translations | a sheet's HUD text is English in the file |
@@ -747,13 +747,13 @@ seven things. **Decided by the owner (2026-11-17):**
 
 | # | Proposal | Decided |
 |---|---|---|
-| 1 | **A server may refuse players' own packs** (they load last and may replace any file of a look: see-through walls with no cheat program; after [6b](#6b-cooked-items), players' own restyles are cooked items, and the policy covers them) | **taken**: [before launch](#before-launch) |
+| 1 | **A server may refuse players' own packs** (they load last and may replace any file of a look: see-through walls with no cheat program; after [6b](#6b-cooked-items), players' own restyles are packages, and the policy covers them) | **taken**: [before launch](#before-launch) |
 | 2 | **The camera as data**: a server's camera rig instead of the game's four views | **postponed**, [kept open](#postponed-kept-open) |
 | 3 | **Text and rows from the server**, the layout still the look's | **taken with [step 6](#6-sheets-improved)** |
 | 4 | **Sheets on things in the world**: doors, buttons, jump pads, trigger regions on map templates | **postponed**, [kept open](#postponed-kept-open) |
 | 5 | **One sheet for many items, and words for how skills meet** | **taken**: [step 6](#6-sheets-improved) |
 | 6 | **A game as one file**: the map, items by hash, options, the network model, the pack policy | **postponed** with how players find servers, [kept open](#postponed-kept-open) |
-| 7 | **What an item was made for; rules from a store only after the Luau sandbox; shaders in packs decided** (the first becomes the cooked item's manifest: [6b](#6b-cooked-items)) | **taken**: [before launch](#before-launch) |
+| 7 | **What an item was made for; rules from a store only after the Luau sandbox; shaders in packs decided** (the first becomes the package's manifest: [6b](#6b-cooked-items)) | **taken**: [before launch](#before-launch) |
 
 **Not taken**: a UI the server pushes change by change, assets sent on join, Hytale's sync of
 predicted chains, a fixed set of keys.
@@ -789,26 +789,26 @@ Test locally would open.
 |---|---|
 | Every setting of a game a named option (`--mod-option NAME=VALUE`, read by `ctx.Option`), not a constant in a mod | a game file is then a list of them |
 | A server's policy on players' packs (proposal 1) a setting like the others | the file carries it |
-| Workshop items named by their hash | any copy of the file gets the same game |
+| Packages named by their hash | any copy of the file gets the same game |
 | Test locally and the game's host start `cb_server` from options | they open the file later instead |
 
 ## Before launch
 
 | What | Why | State |
 |---|---|---|
-| **The cooked-item reader fuzzed, files limited in size** | an item is read by our reader alone, and what is inside it by our compilers and ozz's loader behind them | **done**: the reader fuzzed (M298), a store's limits (M305.2), what is inside an item fuzzed and ozz's archives checked first (M306). Left: longer runs than CI's minutes |
+| **The package reader fuzzed, files limited in size** | a package is read by our reader alone, and what is inside it by our compilers and ozz's loader behind them | **done**: the reader fuzzed (M298), a store's limits (M305.2), what is inside an item fuzzed and ozz's archives checked first (M306). Left: longer runs than CI's minutes |
 | **Everything a client reads from a server fuzzed** | a client loads the server's whole world on join: the simulation's image (the ECS state, and Box3D's own world bytes through `b3DeserializeIntoShell`), the schema, the map, the sheets' text; then states and frames. Every decoder fuzzed, handles checked after loading. Or the game joins only official or listed servers at launch ([step 0](#0-decisions)) | not started (errors instead of aborts for the simulation's image: M266) |
 | **Terms for modders, a licence for mods** | `LICENSE` is "all rights reserved": nothing lets a modder use the SDK or says what becomes of uploads (avatars included) | not started |
 | **Updates** | | needed for [the alpha](#4b-the-alpha), described there |
 | **Cheating, decided** | inputs model: every client holds the whole world. Hybrid: every character is sent, so a client knows where everyone is. Wallhacks are trivial in both; fog of war for characters is possible in the hybrid, not built. Lag compensation trusts how far back a client says it saw, no further than its round trip explains (M265) | open |
-| **A server's policy on players' own packs** (proposal 1; their restyles are cooked items after [6b](#6b-cooked-items)) | the server says none, listed hashes, or any (Counter-Strike's `sv_pure`) in its info (`MsgInfo`); the game loads only what it allows | decided; to do |
-| **What an item was made for** (proposal 7) | baked motions and graphs carry a format version, an item does not: nothing says the engine and Godot versions it was made for or the names it reads | decided; the cooked item's manifest ([6b](#6b-cooked-items)) |
-| **Shaders in items** (proposal 7) | the validator refuses scripts only, and a pack's shaders run on every player's GPU: refused, or a checked subset, decided with the cooked-item reader ([6b](#6b-cooked-items)); a modder's shader source would be read by Godot's shader compiler | decided; to do |
+| **A server's policy on players' own packs** (proposal 1; their restyles are packages after [6b](#6b-cooked-items)) | the server says none, listed hashes, or any (Counter-Strike's `sv_pure`) in its info (`MsgInfo`); the game loads only what it allows | decided; to do |
+| **What an item was made for** (proposal 7) | baked motions and graphs carry a format version, an item does not: nothing says the engine and Godot versions it was made for or the names it reads | decided; the package's manifest ([6b](#6b-cooked-items)) |
+| **Shaders in items** (proposal 7) | the validator refuses scripts only, and a pack's shaders run on every player's GPU: refused, or a checked subset, decided with the package reader ([6b](#6b-cooked-items)); a modder's shader source would be read by Godot's shader compiler | decided; to do |
 | **GDScript out of the shipped game** | the game's own scripts moved into the extension, export templates built without GDScript: no script engine for a pack to reach. Not needed for content once [6b](#6b-cooked-items) ships | postponed (2026-11-17) |
 | **A mod's crash** | takes the server down (mods are compiled in) | [step 10](#10-server-rules-in-luau) |
 | **Rules from a store** (proposal 7) | only once the Luau sandbox holds | [step 10](#10-server-rules-in-luau) |
 | **How players find servers** | join by address only | [parked](#parked); needed for launch |
-| **Compatibility, promised** | what launch keeps (the sheet, a cooked item, the rules' API); a format change after launch is versioned and announced | to write |
+| **Compatibility, promised** | what launch keeps (the sheet, a package, the rules' API); a format change after launch is versioned and announced | to write |
 | **The manual audited** | DESIGN, README, `docs/looks.md`, `mods_src/README.md` and this roadmap were checked against the code (M261.5 to M261.7; M261.8 shortened DESIGN and the roadmap; M261.9 corrected what each says about the pack check, in `sdk/README.md`, `server-mods.md` and `testing.md` too); `docs/characters.md`, `items.md`, `motions.md`, `maps.md`, `testing.md`, `playtest.md`, `server-mods.md` and `sdk/README.md` have not been read whole against it | to do |
 | **Tools on every platform, translations** | the scripts are PowerShell; the extension is built from source | steps [9](#9-cinderbox-studio), [12](#12-godots-own-used) |
 
@@ -926,7 +926,7 @@ Kept as they are for now; the owner wants to try the other way and decide by pla
 | The ozz pose owns the body | hit tests use it, and the game draws exactly it |
 | Physics players react to is shared | ragdolls and falling walls are the same on every screen; cosmetic physics is for what nobody could compare (capes, spring bones, casings) |
 | The UI stays presentation-only | a screen shows fields and sends intents; what it cannot say becomes a widget the engine gives, not a script |
-| Mods' files never cross the game connection | a server names the workshop items it needs by hash; a client finds them in its store |
+| Mods' files never cross the game connection | a server names the packages it needs by hash; a client finds them in its store |
 
 ## Routes not taken
 
@@ -939,7 +939,7 @@ Kept as they are for now; the owner wants to try the other way and decide by pla
 | Godot's physics at runtime | collision is Box3D's on the server and in every prediction; `CollisionShape3D` is only how shapes are authored |
 | Hitboxes as physics bodies | every bone moved every tick, copied in every snapshot, shoving props with its limbs; hitboxes are shapes on the shared pose that hit tests ask |
 | A fork of Godot | merging every release by hand. The extension's editor hooks cover [step 9](#9-cinderbox-studio). (An editor of our own, also listed here before, was raised again on 2026-11-17 and is open: [step 0](#0-decisions)) |
-| Leaving Godot over the pack hole (asked 2026-11-17) | the hole is a check of ours and Godot files from strangers, not Godot's renderer; any engine that loads a rich object format from strangers has it (Unreal's packs can carry Blueprint code), and a renderer, UI, audio, platform layer and import of our own would cost a year. Cooked items end it instead ([6b](#6b-cooked-items)) |
+| Leaving Godot over the pack hole (asked 2026-11-17) | the hole is a check of ours and Godot files from strangers, not Godot's renderer; any engine that loads a rich object format from strangers has it (Unreal's packs can carry Blueprint code), and a renderer, UI, audio, platform layer and import of our own would cost a year. Packages end it instead ([6b](#6b-cooked-items)) |
 | The Steam Workshop (2026-11-17) | not on Steam: the store is our own ([6b](#6b-cooked-items)) |
 | Another engine (2026-11-08) | the simulation, netcode, animation and presentation logic are our own C++; Godot's part (renderer, UI, the modders' editor) is what a switch would lose. The scene tree's cost at scale was removed instead (M260) |
 | Sheets in Godot's script slot | "every script is refused" is the security story; a script language through GDExtension is large and fragile for two features |

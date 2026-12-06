@@ -44,7 +44,7 @@ from the server, and whether a player's own packs may override a server's look.
 | Keys | a fixed set (Primary, Secondary, Ability1-3, Use, Dodge) | mods declare actions with suggested keys (64 at most), rebindable | Cinderbox |
 | Camera | the server sends settings: distance, top-down, side view, cursor, smoothing | the game's own: four views (`ViewMode`), the player's choice | Hytale |
 | Text and lists | the server can put any text or rows on screen | fields are numbers (Int, Float, Bool); a mod can say lines of text on a channel (`ctx.Say`, shown by a `CbTextLog`); lists are of players, items, slots, a container's slots, events | Hytale |
-| Getting content | the server sends its assets when you join; a mod browser since Update 6 | workshop items by SHA-256, never over the game connection; the store is a folder (to be Cinderbox's own, with cooked items: 2026-11-17) | Cinderbox in design, Hytale in what exists |
+| Getting content | the server sends its assets when you join; a mod browser since Update 6 | packages by SHA-256, never over the game connection; the store is a folder (to be Cinderbox's own, with packages: 2026-11-17) | Cinderbox in design, Hytale in what exists |
 | A player's own packs | none: "one community, one client" | load last and may replace any file of a look: maps, characters, effects, HUDs | open (point 1) |
 | Trust | plugins are unrestricted Java; the client runs no mod code | looks are checked for scripts (bypassed until M262 by an escaped name, M261.9; shaders pass: point 7); rules to be sandboxed Luau | the server: Cinderbox, in design. The client: Hytale, today |
 
@@ -133,13 +133,13 @@ sheet, and no sync protocol per ability.
   and every plugin needed a rebuild. In Cinderbox baked motions and graphs carry a format version
   that is checked when read (`cinderbox_motions 3`, `cinderbox_graph 1`), but the item itself is a
   name and a hash: nothing says which engine or Godot version it was exported for, or which mods'
-  names it reads. (2026-11-17: the cooked item's manifest carries them, [ROADMAP.md](../ROADMAP.md#6b-cooked-items).)
+  names it reads. (2026-11-17: the package's manifest carries them, [ROADMAP.md](../ROADMAP.md#6b-cooked-items).)
 - **Rules from a store.** Hytale has to warn that "a world can carry mods that run code on your
   computer". Rules should not travel through a store before the Luau sandbox holds.
 - **Shaders.** A pack may carry them: the validator scans resources for script types only
   (`_check_resource` in `godot/boot.gd`). Hytale's community Q&A notes say it refuses custom
   shaders until it can sandbox them. A decision for the list that has "the pack loaders fuzzed"
-  (since 2026-11-17: decided with the cooked-item reader).
+  (since 2026-11-17: decided with the cooked-package reader).
 
 ## What not to take
 
@@ -173,7 +173,7 @@ server names a resource pack (JSON, PNG, OGG in a zip) by a URL, with an optiona
 - Hytale's assets are safe because they are data its own code reads, and its client runs no mod
   code; how they travel has nothing to do with it. A Cinderbox pack is Godot objects that Godot's
   loader builds, scripts included: M261.9's hole.
-- **Taken (2026-11-17)**: mod content as cooked items that our own reader reads, never Godot's
+- **Taken (2026-11-17)**: mod content as packages that our own reader reads, never Godot's
   loader ([ROADMAP.md](../ROADMAP.md#6b-cooked-items)); sizes declared before any byte, with a cap
   per file.
 - **Still not taken**: assets sent on join. A store by hash already spares players Hytale's wait.

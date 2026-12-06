@@ -49,8 +49,6 @@ using namespace godot;
 namespace cb::gd
 {
 
-namespace item = cb::item;
-
 namespace
 {
 
@@ -150,7 +148,7 @@ Variant ValueOf( const Variant& like, const std::array<float, 4>& n, size_t chan
 
 // The object a field of a list is a property of, and the property's name: an emitter's "process:"
 // fields are its ParticleProcessMaterial's (M302).
-Object* FieldOwner( Object* holder, const item::FieldSpec& spec, String& property )
+Object* FieldOwner( Object* holder, const package::FieldSpec& spec, String& property )
 {
 	property = String( spec.name );
 	if ( holder != nullptr && property.begins_with( "process:" ) )
@@ -163,7 +161,7 @@ Object* FieldOwner( Object* holder, const item::FieldSpec& spec, String& propert
 	return holder;
 }
 
-Variant FieldGet( Object* holder, const item::FieldSpec& spec )
+Variant FieldGet( Object* holder, const package::FieldSpec& spec )
 {
 	String property;
 	Object* owner = FieldOwner( holder, spec, property );
@@ -172,11 +170,11 @@ Variant FieldGet( Object* holder, const item::FieldSpec& spec )
 
 // The list's fields `holder` has otherwise than `fresh` (the same class, as nobody set it); a value
 // past the list's range is clamped and said. `mapped` gets the properties the list covers.
-std::vector<item::FieldValue> CookFields( item::FieldKind kind, Object* holder, Object* fresh, std::set<String>& mapped, const String& where,
+std::vector<package::FieldValue> CookFields( package::FieldKind kind, Object* holder, Object* fresh, std::set<String>& mapped, const String& where,
 										  PackedStringArray& left )
 {
-	std::vector<item::FieldValue> out;
-	for ( const item::FieldSpec& spec : item::FieldList( kind ) )
+	std::vector<package::FieldValue> out;
+	for ( const package::FieldSpec& spec : package::FieldList( kind ) )
 	{
 		String property;
 		FieldOwner( holder, spec, property );
@@ -190,7 +188,7 @@ std::vector<item::FieldValue> CookFields( item::FieldKind kind, Object* holder, 
 		{
 			continue;
 		}
-		item::FieldValue cooked;
+		package::FieldValue cooked;
 		cooked.field = spec.id;
 		if ( NumbersOf( value, cooked.numbers ) == false )
 		{
@@ -212,11 +210,11 @@ std::vector<item::FieldValue> CookFields( item::FieldKind kind, Object* holder, 
 	return out;
 }
 
-void SetFields( item::FieldKind kind, Object* holder, const std::vector<item::FieldValue>& values )
+void SetFields( package::FieldKind kind, Object* holder, const std::vector<package::FieldValue>& values )
 {
-	for ( const item::FieldValue& value : values )
+	for ( const package::FieldValue& value : values )
 	{
-		const item::FieldSpec* spec = item::FieldOf( kind, value.field );
+		const package::FieldSpec* spec = package::FieldOf( kind, value.field );
 		String property;
 		Object* owner = spec != nullptr ? FieldOwner( holder, *spec, property ) : nullptr;
 		if ( owner != nullptr )
@@ -227,9 +225,9 @@ void SetFields( item::FieldKind kind, Object* holder, const std::vector<item::Fi
 }
 
 // What of a list's fields two objects have otherwise (the scene's, and one built from cooked data).
-void CompareFieldList( item::FieldKind kind, Object* want, Object* have, const String& which, PackedStringArray& out )
+void CompareFieldList( package::FieldKind kind, Object* want, Object* have, const String& which, PackedStringArray& out )
 {
-	for ( const item::FieldSpec& spec : item::FieldList( kind ) )
+	for ( const package::FieldSpec& spec : package::FieldList( kind ) )
 	{
 		if ( spec.channels == 0 )
 		{
@@ -323,7 +321,7 @@ const Ref<StandardMaterial3D>& Fresh()
 
 namespace
 {
-void CookPlayer( AnimationPlayer* player, item::Part& part, const String& path, PackedStringArray& left );
+void CookPlayer( AnimationPlayer* player, package::Part& part, const String& path, PackedStringArray& left );
 }
 
 bool RulesDoSomething( const String& text )
@@ -345,13 +343,13 @@ uint16_t LookCooker::MeshChunk( const Ref<Mesh>& mesh, const std::string& base, 
 {
 	if ( mesh.is_null() )
 	{
-		return item::kNoChunk;
+		return package::kNoChunk;
 	}
 	if ( auto found = m_meshes.find( int64_t( mesh->get_instance_id() ) ); found != m_meshes.end() )
 	{
 		return found->second;
 	}
-	item::Mesh cooked;
+	package::Mesh cooked;
 	RenderingServer* rs = RenderingServer::get_singleton();
 	for ( int32_t s = 0; s < mesh->get_surface_count(); ++s )
 	{
@@ -359,17 +357,17 @@ uint16_t LookCooker::MeshChunk( const Ref<Mesh>& mesh, const std::string& base, 
 		if ( int64_t( surface.get( "primitive", int64_t( Mesh::PRIMITIVE_TRIANGLES ) ) ) != int64_t( Mesh::PRIMITIVE_TRIANGLES ) )
 		{
 			leftOut.push_back( where + String( ": its mesh is not of triangles" ) );
-			return item::kNoChunk;
+			return package::kNoChunk;
 		}
 		const Array arrays = mesh->surface_get_arrays( s );
 		const PackedVector3Array positions = arrays[Mesh::ARRAY_VERTEX];
 		const int64_t n = positions.size();
-		if ( n == 0 || n > int64_t( item::kMaxSurfaceVertices ) )
+		if ( n == 0 || n > int64_t( package::kMaxSurfaceVertices ) )
 		{
 			leftOut.push_back( where + String( ": a surface of " ) + String::num_int64( n ) + String( " vertices" ) );
-			return item::kNoChunk;
+			return package::kNoChunk;
 		}
-		item::Surface out;
+		package::Surface out;
 		out.vertexCount = uint32_t( n );
 		for ( const Vector3& p : positions )
 		{
@@ -380,7 +378,7 @@ uint16_t LookCooker::MeshChunk( const Ref<Mesh>& mesh, const std::string& base, 
 			const PackedVector3Array normals = arrays[Mesh::ARRAY_NORMAL];
 			if ( normals.size() == n )
 			{
-				out.format |= item::kHasNormals;
+				out.format |= package::kHasNormals;
 				for ( const Vector3& v : normals )
 				{
 					out.normals.insert( out.normals.end(), { float( v.x ), float( v.y ), float( v.z ) } );
@@ -392,7 +390,7 @@ uint16_t LookCooker::MeshChunk( const Ref<Mesh>& mesh, const std::string& base, 
 			const PackedFloat32Array tangents = arrays[Mesh::ARRAY_TANGENT];
 			if ( tangents.size() == 4 * n )
 			{
-				out.format |= item::kHasTangents;
+				out.format |= package::kHasTangents;
 				out.tangents.assign( tangents.ptr(), tangents.ptr() + tangents.size() );
 			}
 		}
@@ -404,7 +402,7 @@ uint16_t LookCooker::MeshChunk( const Ref<Mesh>& mesh, const std::string& base, 
 				if ( uv.size() == n )
 				{
 					std::vector<float>& to = which == Mesh::ARRAY_TEX_UV ? out.uv : out.uv2;
-					out.format |= which == Mesh::ARRAY_TEX_UV ? item::kHasUv : item::kHasUv2;
+					out.format |= which == Mesh::ARRAY_TEX_UV ? package::kHasUv : package::kHasUv2;
 					for ( const Vector2& v : uv )
 					{
 						to.insert( to.end(), { float( v.x ), float( v.y ) } );
@@ -417,7 +415,7 @@ uint16_t LookCooker::MeshChunk( const Ref<Mesh>& mesh, const std::string& base, 
 			const PackedColorArray colors = arrays[Mesh::ARRAY_COLOR];
 			if ( colors.size() == n )
 			{
-				out.format |= item::kHasColors;
+				out.format |= package::kHasColors;
 				for ( const Color& c : colors )
 				{
 					out.colors.insert( out.colors.end(), { float( c.r ), float( c.g ), float( c.b ), float( c.a ) } );
@@ -437,11 +435,11 @@ uint16_t LookCooker::MeshChunk( const Ref<Mesh>& mesh, const std::string& base, 
 		}
 		else if ( bones.size() > 0 )
 		{
-			out.format |= item::kHasSkin;
+			out.format |= package::kHasSkin;
 			for ( int32_t b : bones )
 			{
-				out.bones.push_back( uint16_t( std::clamp( b, 0, int32_t( item::kMaxBones ) - 1 ) ) );
-				cooked.boneCount = std::max<uint16_t>( cooked.boneCount, uint16_t( std::clamp( b + 1, 0, int32_t( item::kMaxBones ) ) ) );
+				out.bones.push_back( uint16_t( std::clamp( b, 0, int32_t( package::kMaxBones ) - 1 ) ) );
+				cooked.boneCount = std::max<uint16_t>( cooked.boneCount, uint16_t( std::clamp( b + 1, 0, int32_t( package::kMaxBones ) ) ) );
 			}
 			out.weights.assign( weights.ptr(), weights.ptr() + weights.size() );
 		}
@@ -464,7 +462,7 @@ uint16_t LookCooker::MeshChunk( const Ref<Mesh>& mesh, const std::string& base, 
 		if ( out.indices.empty() && n % 3 != 0 )
 		{
 			leftOut.push_back( where + String( ": a surface whose vertices are not triangles" ) );
-			return item::kNoChunk;
+			return package::kNoChunk;
 		}
 		float lo[3] = { INFINITY, INFINITY, INFINITY }, hi[3] = { -INFINITY, -INFINITY, -INFINITY };
 		for ( int64_t v = 0; v < n; ++v )
@@ -477,7 +475,7 @@ uint16_t LookCooker::MeshChunk( const Ref<Mesh>& mesh, const std::string& base, 
 		}
 		out.aabb = { lo[0], lo[1], lo[2], hi[0], hi[1], hi[2] };
 		cooked.surfaces.push_back( std::move( out ) );
-		if ( cooked.surfaces.size() >= item::kMaxSurfaces )
+		if ( cooked.surfaces.size() >= package::kMaxSurfaces )
 		{
 			break;
 		}
@@ -485,16 +483,16 @@ uint16_t LookCooker::MeshChunk( const Ref<Mesh>& mesh, const std::string& base, 
 	if ( cooked.surfaces.empty() )
 	{
 		leftOut.push_back( where + String( ": its mesh has no surface" ) );
-		return item::kNoChunk;
+		return package::kNoChunk;
 	}
 	if ( mesh->surface_get_blend_shape_arrays( 0 ).size() > 0 )
 	{
 		leftOut.push_back( where + String( ": its mesh has blend shapes" ) );
 	}
-	item::Chunk chunk;
-	chunk.kind = item::ChunkKind::Mesh;
+	package::Chunk chunk;
+	chunk.kind = package::ChunkKind::Mesh;
 	chunk.name = base + "/mesh" + std::to_string( m_count++ );
-	chunk.bytes = item::EncodeMesh( cooked );
+	chunk.bytes = package::EncodeMesh( cooked );
 	const uint16_t index = uint16_t( m_item.chunks.size() );
 	m_item.chunks.push_back( std::move( chunk ) );
 	m_meshes[int64_t( mesh->get_instance_id() )] = index;
@@ -505,7 +503,7 @@ uint16_t LookCooker::MaterialChunk( const Ref<Material>& material, const std::st
 {
 	if ( material.is_null() )
 	{
-		return item::kNoChunk;
+		return package::kNoChunk;
 	}
 	if ( auto found = m_materials.find( int64_t( material->get_instance_id() ) ); found != m_materials.end() )
 	{
@@ -515,21 +513,21 @@ uint16_t LookCooker::MaterialChunk( const Ref<Material>& material, const std::st
 	if ( standard == nullptr || material->get_class() != String( "StandardMaterial3D" ) )
 	{
 		leftOut.push_back( where + String( ": a " ) + material->get_class() + String( " (a look's materials are StandardMaterial3D's)" ) );
-		m_materials[int64_t( material->get_instance_id() )] = item::kNoChunk;
-		return item::kNoChunk;
+		m_materials[int64_t( material->get_instance_id() )] = package::kNoChunk;
+		return package::kNoChunk;
 	}
-	item::Material cooked;
+	package::Material cooked;
 	std::set<String> mapped;
-	for ( const item::FieldValue& v : CookFields( item::FieldKind::Material, standard, Fresh().ptr(), mapped, where + String( "'s material" ), leftOut ) )
+	for ( const package::FieldValue& v : CookFields( package::FieldKind::Material, standard, Fresh().ptr(), mapped, where + String( "'s material" ), leftOut ) )
 	{
-		cooked.fields.push_back( { item::MaterialField( v.field ), v.numbers } );
+		cooked.fields.push_back( { package::MaterialField( v.field ), v.numbers } );
 	}
 	// Every other property as a fresh material has it, or it is not drawn as the scene has it.
 	OtherProperties( standard, Fresh().ptr(), mapped, where + String( "'s material" ), leftOut );
-	item::Chunk chunk;
-	chunk.kind = item::ChunkKind::Material;
+	package::Chunk chunk;
+	chunk.kind = package::ChunkKind::Material;
 	chunk.name = base + "/material" + std::to_string( m_count++ );
-	chunk.bytes = item::EncodeMaterial( cooked );
+	chunk.bytes = package::EncodeMaterial( cooked );
 	const uint16_t index = uint16_t( m_item.chunks.size() );
 	m_item.chunks.push_back( std::move( chunk ) );
 	m_materials[int64_t( material->get_instance_id() )] = index;
@@ -538,7 +536,7 @@ uint16_t LookCooker::MaterialChunk( const Ref<Material>& material, const std::st
 
 void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& leftOut )
 {
-	item::Look look;
+	package::Look look;
 	look.carried = ToArray( CbItem::CarryFrameUnder( root ) );
 	PackedStringArray left;
 	bool moves = false; // (something in it reacts, emits, lights or plays: not still)
@@ -558,7 +556,7 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 		{
 			return; // (the simulation's)
 		}
-		item::Part part;
+		package::Part part;
 		part.name = Utf8( n->get_name() );
 		part.parent = int16_t( parent );
 		if ( auto* rules = Object::cast_to<CbRules>( n ) )
@@ -574,7 +572,7 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 				left.push_back( path + String( ": rules with nodes under them, or at the scene's root" ) );
 				return;
 			}
-			part.kind = item::PartKind::Rules;
+			part.kind = package::PartKind::Rules;
 			part.sheet = Utf8( sheet );
 			moves = moves || RulesDoSomething( rules->SheetText() );
 		}
@@ -587,7 +585,7 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 				left.push_back( path + String( ": a link look with nodes under it, or at the scene's root" ) );
 				return;
 			}
-			part.kind = item::PartKind::Link;
+			part.kind = package::PartKind::Link;
 			part.linkMotion = Utf8( link->get_motion().strip_edges() );
 			part.linkScene = Utf8( link->get_scene() );
 			part.linkFrom = Utf8( link->get_from().strip_edges() );
@@ -602,14 +600,14 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 			Ref<Mesh> mesh = mi->get_mesh();
 			const std::string base = name;
 			const uint16_t meshChunk = MeshChunk( mesh, base, path, left );
-			if ( meshChunk != item::kNoChunk )
+			if ( meshChunk != package::kNoChunk )
 			{
-				part.kind = item::PartKind::Mesh;
+				part.kind = package::PartKind::Mesh;
 				part.mesh = meshChunk;
 				part.castShadow = uint8_t( std::clamp<int64_t>( int64_t( mi->get_cast_shadows_setting() ), 0, 3 ) );
 				part.layers = std::max<uint32_t>( 1u, mi->get_layer_mask() & 0xFFFFFu );
 				const Ref<Material> all = mi->get_material_override();
-				const int32_t surfaces = std::min<int32_t>( mesh->get_surface_count(), int32_t( item::kMaxSurfaces ) );
+				const int32_t surfaces = std::min<int32_t>( mesh->get_surface_count(), int32_t( package::kMaxSurfaces ) );
 				for ( int32_t s = 0; s < surfaces; ++s )
 				{
 					Ref<Material> material = all.is_valid() ? all : mi->get_surface_override_material( s );
@@ -620,7 +618,7 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 					part.ownMaterials = part.ownMaterials || ( material.is_valid() && material->is_local_to_scene() );
 				}
 				// (Trailing defaults are the mesh's own: the same.)
-				while ( part.materials.empty() == false && part.materials.back() == item::kNoChunk )
+				while ( part.materials.empty() == false && part.materials.back() == package::kNoChunk )
 				{
 					part.materials.pop_back();
 				}
@@ -636,7 +634,7 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 		}
 		else if ( auto* bone = Object::cast_to<BoneAttachment3D>( n ) )
 		{
-			part.kind = item::PartKind::Bone;
+			part.kind = package::PartKind::Bone;
 			part.bone = Utf8( bone->get_bone_name() );
 		}
 		else if ( auto* particles = Object::cast_to<GPUParticles3D>( n ) )
@@ -646,17 +644,17 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 		}
 		else if ( Object::cast_to<OmniLight3D>( n ) != nullptr || Object::cast_to<SpotLight3D>( n ) != nullptr )
 		{
-			part.kind = item::PartKind::Light;
+			part.kind = package::PartKind::Light;
 			part.lightKind = Object::cast_to<SpotLight3D>( n ) != nullptr ? 1 : 0;
 			Object* fresh = part.lightKind == 1 ? static_cast<Object*>( Freshest().spot ) : static_cast<Object*>( Freshest().omni );
 			std::set<String> mapped;
-			part.fields = CookFields( item::FieldKind::Light, n, fresh, mapped, path, left );
+			part.fields = CookFields( package::FieldKind::Light, n, fresh, mapped, path, left );
 			OtherProperties( n, fresh, mapped, path, left );
 			moves = true;
 		}
 		else if ( auto* player = Object::cast_to<AnimationPlayer>( n ) )
 		{
-			part.kind = item::PartKind::Player;
+			part.kind = package::PartKind::Player;
 			CookPlayer( player, part, path, left );
 			players.emplace_back( look.parts.size(), player );
 			moves = true;
@@ -706,10 +704,10 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 		}
 		return;
 	}
-	item::Chunk chunk;
-	chunk.kind = item::ChunkKind::Look;
+	package::Chunk chunk;
+	chunk.kind = package::ChunkKind::Look;
 	chunk.name = name;
-	chunk.bytes = item::EncodeLook( look );
+	chunk.bytes = package::EncodeLook( look );
 	m_item.chunks.push_back( std::move( chunk ) );
 	for ( const String& line : left )
 	{
@@ -724,7 +722,7 @@ namespace
 // become _, and the look says so).
 std::string PartNameOf( const String& name, PackedStringArray& left, const String& path )
 {
-	std::string out = Utf8( name ).substr( 0, item::kMaxName );
+	std::string out = Utf8( name ).substr( 0, package::kMaxName );
 	bool changed = out.empty();
 	for ( char& c : out )
 	{
@@ -781,9 +779,9 @@ CinderboxSkeleton* FindDriver( Node* n )
 
 void LookCooker::CookCharacter( Node* root, const std::string& name, const CharacterLook& scene, PackedStringArray& leftOut )
 {
-	item::Look look;
+	package::Look look;
 	look.character = true;
-	item::Character& body = look.body;
+	package::Character& body = look.body;
 	PackedStringArray left;
 	// What is not cooked yet: its effects, and its animations' tracks into them and into its items.
 	for ( const CharacterLook::Effect& effect : scene.Effects() )
@@ -799,23 +797,23 @@ void LookCooker::CookCharacter( Node* root, const std::string& name, const Chara
 	if ( driver != nullptr )
 	{
 		body.poseInRoot = ToArray( InFrameOf( root, driver ) );
-		body.driver = uint8_t( ( driver->get_retarget() ? item::Character::kRetarget : 0 ) | ( driver->get_use_slot_color() ? item::Character::kSlotColor : 0 ) );
+		body.driver = uint8_t( ( driver->get_retarget() ? package::Character::kRetarget : 0 ) | ( driver->get_use_slot_color() ? package::Character::kSlotColor : 0 ) );
 		const Color c = driver->get_body_color();
 		body.bodyColor = { std::clamp( float( c.r ), 0.0f, 1.0f ), std::clamp( float( c.g ), 0.0f, 1.0f ), std::clamp( float( c.b ), 0.0f, 1.0f ),
 						   std::clamp( float( c.a ), 0.0f, 1.0f ) };
 		target = driver->get_skeleton_path().is_empty() ? nullptr : Object::cast_to<Skeleton3D>( driver->get_node_or_null( driver->get_skeleton_path() ) );
 		if ( target == nullptr && driver->get_draw_bone_boxes() )
 		{
-			body.driver |= item::Character::kBoneBoxes;
+			body.driver |= package::Character::kBoneBoxes;
 		}
 	}
 	if ( target != nullptr )
 	{
-		const int count = std::min( target->get_bone_count(), int( item::kMaxBones ) );
+		const int count = std::min( target->get_bone_count(), int( package::kMaxBones ) );
 		for ( int b = 0; b < count; ++b )
 		{
-			item::Bone bone;
-			bone.name = Utf8( target->get_bone_name( b ) ).substr( 0, item::kMaxName );
+			package::Bone bone;
+			bone.name = Utf8( target->get_bone_name( b ) ).substr( 0, package::kMaxName );
 			bone.parent = int16_t( target->get_bone_parent( b ) );
 			bone.rest = ToArray( target->get_bone_rest( b ) );
 			bone.pose = ToArray( Transform3D( Basis( target->get_bone_pose_rotation( b ) ) * Basis::from_scale( target->get_bone_pose_scale( b ) ),
@@ -834,7 +832,7 @@ void LookCooker::CookCharacter( Node* root, const std::string& name, const Chara
 		{
 			return; // (the simulation's, baked; or an effect, said above)
 		}
-		item::Part part;
+		package::Part part;
 		part.name = PartNameOf( n->get_name(), left, path );
 		part.parent = int16_t( parent );
 		part.transform = ToArray( n == root ? Transform3D() : InFrameOf( parentNode, n ) );
@@ -846,8 +844,8 @@ void LookCooker::CookCharacter( Node* root, const std::string& name, const Chara
 		if ( socket != nullptr )
 		{
 			// (What sits in a socket in the editor is a preview: not cooked.)
-			part.kind = item::PartKind::Socket;
-			part.bone = Utf8( socket->get_bone() ).substr( 0, item::kMaxName );
+			part.kind = package::PartKind::Socket;
+			part.bone = Utf8( socket->get_bone() ).substr( 0, package::kMaxName );
 			look.parts.push_back( std::move( part ) );
 			return;
 		}
@@ -857,20 +855,20 @@ void LookCooker::CookCharacter( Node* root, const std::string& name, const Chara
 			Node* skinnedTo = mi->get_skeleton_path().is_empty() ? nullptr : mi->get_node_or_null( mi->get_skeleton_path() );
 			const bool skinned = target != nullptr && skinnedTo == target;
 			const uint16_t meshChunk = MeshChunk( mesh, base, path, left, skinned );
-			if ( meshChunk != item::kNoChunk )
+			if ( meshChunk != package::kNoChunk )
 			{
-				part.kind = item::PartKind::Mesh;
+				part.kind = package::PartKind::Mesh;
 				part.mesh = meshChunk;
 				part.castShadow = uint8_t( std::clamp<int64_t>( int64_t( mi->get_cast_shadows_setting() ), 0, 3 ) );
 				part.layers = std::max<uint32_t>( 1u, mi->get_layer_mask() & 0xFFFFFu );
 				const Ref<Material> all = mi->get_material_override();
-				for ( int32_t s = 0; s < std::min<int32_t>( mesh->get_surface_count(), int32_t( item::kMaxSurfaces ) ); ++s )
+				for ( int32_t s = 0; s < std::min<int32_t>( mesh->get_surface_count(), int32_t( package::kMaxSurfaces ) ); ++s )
 				{
 					Ref<Material> material = all.is_valid() ? all : mi->get_surface_override_material( s );
 					material = material.is_valid() ? material : mesh->surface_get_material( s );
 					part.materials.push_back( MaterialChunk( material, base, path, left ) );
 				}
-				while ( part.materials.empty() == false && part.materials.back() == item::kNoChunk )
+				while ( part.materials.empty() == false && part.materials.back() == package::kNoChunk )
 				{
 					part.materials.pop_back();
 				}
@@ -913,8 +911,8 @@ void LookCooker::CookCharacter( Node* root, const std::string& name, const Chara
 		}
 		else if ( auto* attachment = Object::cast_to<BoneAttachment3D>( n ) )
 		{
-			part.kind = item::PartKind::Bone;
-			part.bone = Utf8( attachment->get_bone_name() ).substr( 0, item::kMaxName );
+			part.kind = package::PartKind::Bone;
+			part.bone = Utf8( attachment->get_bone_name() ).substr( 0, package::kMaxName );
 		}
 		const int index = int( look.parts.size() );
 		if ( n == target )
@@ -922,17 +920,17 @@ void LookCooker::CookCharacter( Node* root, const std::string& name, const Chara
 			body.skeletonPart = uint16_t( index );
 		}
 		look.parts.push_back( std::move( part ) );
-		for ( int i = 0; i < n->get_child_count() && look.parts.size() < item::kMaxParts; ++i )
+		for ( int i = 0; i < n->get_child_count() && look.parts.size() < package::kMaxParts; ++i )
 		{
 			walk( n->get_child( i ), index, n );
 		}
 	};
 	walk( root, -1, nullptr );
 	look.complete = left.is_empty();
-	item::Chunk chunk;
-	chunk.kind = item::ChunkKind::Look;
+	package::Chunk chunk;
+	chunk.kind = package::ChunkKind::Look;
 	chunk.name = name;
-	chunk.bytes = item::EncodeLook( look );
+	chunk.bytes = package::EncodeLook( look );
 	m_item.chunks.push_back( std::move( chunk ) );
 	for ( const String& line : left )
 	{
@@ -940,15 +938,15 @@ void LookCooker::CookCharacter( Node* root, const std::string& name, const Chara
 	}
 }
 
-std::unique_ptr<anim::AnimSet> AnimSetOfItem( const item::Item& item, const std::string& name, std::string& error )
+std::unique_ptr<anim::AnimSet> AnimSetOfItem( const package::Package& item, const std::string& name, std::string& error )
 {
 	const std::string folder = "characters/" + name + "/";
 	std::string warnings;
 	return anim::AnimSet::Load(
 		[&]( const std::string& file, std::string& out ) {
-			for ( const item::Chunk& chunk : item.chunks )
+			for ( const package::Chunk& chunk : item.chunks )
 			{
-				if ( ( chunk.kind == item::ChunkKind::SimCfg || chunk.kind == item::ChunkKind::Ozz ) && chunk.name == folder + file )
+				if ( ( chunk.kind == package::ChunkKind::SimCfg || chunk.kind == package::ChunkKind::Ozz ) && chunk.name == folder + file )
 				{
 					out.assign( chunk.bytes.begin(), chunk.bytes.end() );
 					return true;
@@ -961,11 +959,11 @@ std::unique_ptr<anim::AnimSet> AnimSetOfItem( const item::Item& item, const std:
 
 // --- Building -------------------------------------------------------------------------------------
 
-Ref<ArrayMesh> BuildMesh( const item::Mesh& mesh )
+Ref<ArrayMesh> BuildMesh( const package::Mesh& mesh )
 {
 	Ref<ArrayMesh> out;
 	out.instantiate();
-	for ( const item::Surface& s : mesh.surfaces )
+	for ( const package::Surface& s : mesh.surfaces )
 	{
 		Array arrays;
 		arrays.resize( Mesh::ARRAY_MAX );
@@ -977,7 +975,7 @@ Ref<ArrayMesh> BuildMesh( const item::Mesh& mesh )
 			positions.set( v, Vector3( s.positions[size_t( 3 * v )], s.positions[size_t( 3 * v + 1 )], s.positions[size_t( 3 * v + 2 )] ) );
 		}
 		arrays[Mesh::ARRAY_VERTEX] = positions;
-		if ( s.format & item::kHasNormals )
+		if ( s.format & package::kHasNormals )
 		{
 			PackedVector3Array normals;
 			normals.resize( n );
@@ -987,7 +985,7 @@ Ref<ArrayMesh> BuildMesh( const item::Mesh& mesh )
 			}
 			arrays[Mesh::ARRAY_NORMAL] = normals;
 		}
-		if ( s.format & item::kHasTangents )
+		if ( s.format & package::kHasTangents )
 		{
 			PackedFloat32Array tangents;
 			tangents.resize( int64_t( s.tangents.size() ) );
@@ -997,7 +995,7 @@ Ref<ArrayMesh> BuildMesh( const item::Mesh& mesh )
 		for ( int which : { int( Mesh::ARRAY_TEX_UV ), int( Mesh::ARRAY_TEX_UV2 ) } )
 		{
 			const std::vector<float>& from = which == Mesh::ARRAY_TEX_UV ? s.uv : s.uv2;
-			if ( s.format & ( which == Mesh::ARRAY_TEX_UV ? item::kHasUv : item::kHasUv2 ) )
+			if ( s.format & ( which == Mesh::ARRAY_TEX_UV ? package::kHasUv : package::kHasUv2 ) )
 			{
 				PackedVector2Array uv;
 				uv.resize( n );
@@ -1008,7 +1006,7 @@ Ref<ArrayMesh> BuildMesh( const item::Mesh& mesh )
 				arrays[which] = uv;
 			}
 		}
-		if ( s.format & item::kHasColors )
+		if ( s.format & package::kHasColors )
 		{
 			PackedColorArray colors;
 			colors.resize( n );
@@ -1018,7 +1016,7 @@ Ref<ArrayMesh> BuildMesh( const item::Mesh& mesh )
 			}
 			arrays[Mesh::ARRAY_COLOR] = colors;
 		}
-		if ( s.format & item::kHasSkin )
+		if ( s.format & package::kHasSkin )
 		{
 			PackedInt32Array bones;
 			bones.resize( int64_t( s.bones.size() ) );
@@ -1047,20 +1045,20 @@ Ref<ArrayMesh> BuildMesh( const item::Mesh& mesh )
 	return out;
 }
 
-Ref<StandardMaterial3D> BuildMaterial( const item::Material& material )
+Ref<StandardMaterial3D> BuildMaterial( const package::Material& material )
 {
 	Ref<StandardMaterial3D> out;
 	out.instantiate();
-	std::vector<item::FieldValue> fields;
-	for ( const item::MaterialValue& value : material.fields )
+	std::vector<package::FieldValue> fields;
+	for ( const package::MaterialValue& value : material.fields )
 	{
 		fields.push_back( { uint16_t( value.field ), value.numbers } );
 	}
-	SetFields( item::FieldKind::Material, out.ptr(), fields );
+	SetFields( package::FieldKind::Material, out.ptr(), fields );
 	return out;
 }
 
-std::shared_ptr<ItemLook> ItemLook::FromCooked( std::shared_ptr<const item::Item> source, size_t lookChunk, std::shared_ptr<CookedResources> resources )
+std::shared_ptr<ItemLook> ItemLook::FromCooked( std::shared_ptr<const package::Package> source, size_t lookChunk, std::shared_ptr<CookedResources> resources )
 {
 	if ( source == nullptr || resources == nullptr )
 	{
@@ -1076,9 +1074,9 @@ std::shared_ptr<ItemLook> ItemLook::FromCooked( std::shared_ptr<const item::Item
 	return look;
 }
 
-std::shared_ptr<ItemLook> ItemLook::FromCooked( const item::Item& cooked, size_t lookChunk, CookedResources& resources )
+std::shared_ptr<ItemLook> ItemLook::FromCooked( const package::Package& cooked, size_t lookChunk, CookedResources& resources )
 {
-	const item::Look* source = lookChunk < cooked.chunks.size() ? std::get_if<item::Look>( &cooked.chunks[lookChunk].read ) : nullptr;
+	const package::Look* source = lookChunk < cooked.chunks.size() ? std::get_if<package::Look>( &cooked.chunks[lookChunk].read ) : nullptr;
 	if ( source == nullptr )
 	{
 		return nullptr;
@@ -1094,7 +1092,7 @@ std::shared_ptr<ItemLook> ItemLook::FromCooked( const item::Item& cooked, size_t
 	std::vector<String> paths( source->parts.size() );
 	for ( size_t i = 0; i < source->parts.size(); ++i )
 	{
-		const item::Part& part = source->parts[i];
+		const package::Part& part = source->parts[i];
 		const bool top = part.parent < 0;
 		places[i] = ( top ? Transform3D() : places[size_t( part.parent )] ) * ( i == 0 ? Transform3D() : FromArray( part.transform ) );
 		shown[i] = part.visible && ( top || shown[size_t( part.parent )] );
@@ -1109,7 +1107,7 @@ std::shared_ptr<ItemLook> ItemLook::FromCooked( const item::Item& cooked, size_t
 		node.cooked = i;
 		node.sheet = String::utf8( part.sheet.c_str() );
 		look->m_tree.push_back( node );
-		if ( part.kind != item::PartKind::Mesh || shown[i] == false )
+		if ( part.kind != package::PartKind::Mesh || shown[i] == false )
 		{
 			continue; // (a hidden mesh is no part to draw: M300; its node stays, hidden)
 		}
@@ -1117,7 +1115,7 @@ std::shared_ptr<ItemLook> ItemLook::FromCooked( const item::Item& cooked, size_t
 		Ref<ArrayMesh>& mesh = resources.meshes[part.mesh];
 		if ( mesh.is_null() )
 		{
-			const item::Mesh* arrays = part.mesh < cooked.chunks.size() ? std::get_if<item::Mesh>( &cooked.chunks[part.mesh].read ) : nullptr;
+			const package::Mesh* arrays = part.mesh < cooked.chunks.size() ? std::get_if<package::Mesh>( &cooked.chunks[part.mesh].read ) : nullptr;
 			if ( arrays == nullptr )
 			{
 				continue;
@@ -1132,14 +1130,14 @@ std::shared_ptr<ItemLook> ItemLook::FromCooked( const item::Item& cooked, size_t
 		drawn.castShadows = part.castShadow;
 		for ( int32_t s = 0; s < mesh->get_surface_count(); ++s )
 		{
-			const uint16_t m = size_t( s ) < part.materials.size() ? part.materials[size_t( s )] : item::kNoChunk;
+			const uint16_t m = size_t( s ) < part.materials.size() ? part.materials[size_t( s )] : package::kNoChunk;
 			Ref<StandardMaterial3D> material;
-			if ( m != item::kNoChunk )
+			if ( m != package::kNoChunk )
 			{
 				Ref<StandardMaterial3D>& made = resources.materials[m];
 				if ( made.is_null() )
 				{
-					if ( const item::Material* fields = std::get_if<item::Material>( &cooked.chunks[m].read ) )
+					if ( const package::Material* fields = std::get_if<package::Material>( &cooked.chunks[m].read ) )
 					{
 						made = BuildMaterial( *fields );
 					}
@@ -1160,15 +1158,15 @@ std::shared_ptr<ItemLook> ItemLook::FromScene( Node* root )
 		return nullptr;
 	}
 	// Cooked in memory as Publish cooks it, and drawn from that: one way to draw an item.
-	item::Item cooked;
+	package::Package cooked;
 	cooked.mod = "scene";
 	LookCooker cooker( cooked );
 	PackedStringArray leftOut;
 	cooker.Cook( root, "res://scene.tscn", leftOut );
-	std::vector<uint8_t> bytes = item::Write( cooked );
-	item::Item read;
+	std::vector<uint8_t> bytes = package::Write( cooked );
+	package::Package read;
 	std::string why;
-	if ( item::Read( bytes.data(), bytes.size(), read, why ) == false )
+	if ( package::Read( bytes.data(), bytes.size(), read, why ) == false )
 	{
 		UtilityFunctions::push_warning( "Cinderbox: ", root->get_name(), "'s look could not be cooked: ", String::utf8( why.c_str() ) );
 		return nullptr;
@@ -1308,7 +1306,7 @@ PackedStringArray CompareLook( Node* root, const ItemLook& look, bool complete )
 				}
 				continue;
 			}
-			CompareFieldList( item::FieldKind::Material, standard, drawn.is_valid() ? drawn.ptr() : Fresh().ptr(), which + String( "its material: " ), out );
+			CompareFieldList( package::FieldKind::Material, standard, drawn.is_valid() ? drawn.ptr() : Fresh().ptr(), which + String( "its material: " ), out );
 		}
 	}
 	if ( complete )
@@ -1335,30 +1333,30 @@ PackedStringArray CompareLook( Node* root, const ItemLook& look, bool complete )
 
 // --- Characters, drawn and compared (M301) --------------------------------------------------------
 
-std::shared_ptr<CharacterLook> CharacterLook::FromCooked( const item::Item& cooked, size_t lookChunk, CookedResources& resources,
+std::shared_ptr<CharacterLook> CharacterLook::FromCooked( const package::Package& cooked, size_t lookChunk, CookedResources& resources,
 														  const anim::AnimSet& set )
 {
-	const item::Look* source = lookChunk < cooked.chunks.size() ? std::get_if<item::Look>( &cooked.chunks[lookChunk].read ) : nullptr;
+	const package::Look* source = lookChunk < cooked.chunks.size() ? std::get_if<package::Look>( &cooked.chunks[lookChunk].read ) : nullptr;
 	if ( source == nullptr || source->character == false )
 	{
 		return nullptr;
 	}
-	const item::Character& body = source->body;
+	const package::Character& body = source->body;
 	auto look = std::make_shared<CharacterLook>();
 	const size_t count = source->parts.size();
 	std::vector<Transform3D> places( count );
 	std::vector<bool> shown( count );
 	for ( size_t i = 0; i < count; ++i )
 	{
-		const item::Part& part = source->parts[i];
+		const package::Part& part = source->parts[i];
 		const bool top = part.parent < 0;
 		places[i] = ( top ? Transform3D() : places[size_t( part.parent )] ) * ( i == 0 ? Transform3D() : FromArray( part.transform ) );
 		shown[i] = part.visible && ( top || shown[size_t( part.parent )] );
 	}
 	look->m_poseInRoot = FromArray( body.poseInRoot );
-	look->m_useSlotColor = ( body.driver & item::Character::kSlotColor ) != 0;
+	look->m_useSlotColor = ( body.driver & package::Character::kSlotColor ) != 0;
 	look->m_bodyColor = Color( body.bodyColor[0], body.bodyColor[1], body.bodyColor[2], body.bodyColor[3] );
-	look->m_retarget = ( body.driver & item::Character::kRetarget ) != 0;
+	look->m_retarget = ( body.driver & package::Character::kRetarget ) != 0;
 	const bool skeleton = body.skeletonPart < count;
 	if ( skeleton )
 	{
@@ -1393,20 +1391,20 @@ std::shared_ptr<CharacterLook> CharacterLook::FromCooked( const item::Item& cook
 		}
 		look->BindBones( set );
 	}
-	else if ( body.driver & item::Character::kBoneBoxes )
+	else if ( body.driver & package::Character::kBoneBoxes )
 	{
 		look->AddBoxes( set );
 	}
 	for ( size_t i = 0; i < count; ++i )
 	{
-		const item::Part& part = source->parts[i];
-		if ( part.kind == item::PartKind::Socket )
+		const package::Part& part = source->parts[i];
+		if ( part.kind == package::PartKind::Socket )
 		{
 			Socket s;
 			s.name = String::utf8( part.name.c_str() );
 			s.bone = String::utf8( part.bone.c_str() );
-			const item::Part* parent = part.parent >= 0 ? &source->parts[size_t( part.parent )] : nullptr;
-			if ( parent != nullptr && parent->kind == item::PartKind::Bone )
+			const package::Part* parent = part.parent >= 0 ? &source->parts[size_t( part.parent )] : nullptr;
+			if ( parent != nullptr && parent->kind == package::PartKind::Bone )
 			{
 				s.bone = s.bone.is_empty() ? String::utf8( parent->bone.c_str() ) : s.bone;
 				s.local = FromArray( part.transform );
@@ -1414,14 +1412,14 @@ std::shared_ptr<CharacterLook> CharacterLook::FromCooked( const item::Item& cook
 			look->m_sockets.push_back( s );
 			continue;
 		}
-		if ( part.kind != item::PartKind::Mesh || shown[i] == false )
+		if ( part.kind != package::PartKind::Mesh || shown[i] == false )
 		{
 			continue;
 		}
 		Ref<ArrayMesh>& mesh = resources.meshes[part.mesh];
 		if ( mesh.is_null() )
 		{
-			if ( const item::Mesh* arrays = part.mesh < cooked.chunks.size() ? std::get_if<item::Mesh>( &cooked.chunks[part.mesh].read ) : nullptr )
+			if ( const package::Mesh* arrays = part.mesh < cooked.chunks.size() ? std::get_if<package::Mesh>( &cooked.chunks[part.mesh].read ) : nullptr )
 			{
 				mesh = BuildMesh( *arrays );
 			}
@@ -1450,7 +1448,7 @@ std::shared_ptr<CharacterLook> CharacterLook::FromCooked( const item::Item& cook
 			int on = -1;
 			for ( int p = part.parent; p > 0; p = source->parts[size_t( p )].parent )
 			{
-				if ( source->parts[size_t( p )].kind == item::PartKind::Bone )
+				if ( source->parts[size_t( p )].kind == package::PartKind::Bone )
 				{
 					on = p;
 					break;
@@ -1464,14 +1462,14 @@ std::shared_ptr<CharacterLook> CharacterLook::FromCooked( const item::Item& cook
 		}
 		for ( int32_t s = 0; s < mesh->get_surface_count(); ++s )
 		{
-			const uint16_t chunk = size_t( s ) < part.materials.size() ? part.materials[size_t( s )] : item::kNoChunk;
+			const uint16_t chunk = size_t( s ) < part.materials.size() ? part.materials[size_t( s )] : package::kNoChunk;
 			Ref<StandardMaterial3D> material;
-			if ( chunk != item::kNoChunk )
+			if ( chunk != package::kNoChunk )
 			{
 				Ref<StandardMaterial3D>& made = resources.materials[chunk];
 				if ( made.is_null() )
 				{
-					if ( const item::Material* fields = std::get_if<item::Material>( &cooked.chunks[chunk].read ) )
+					if ( const package::Material* fields = std::get_if<package::Material>( &cooked.chunks[chunk].read ) )
 					{
 						made = BuildMaterial( *fields );
 					}
@@ -1555,7 +1553,7 @@ void CompareFields( const Ref<Material>& want, const Ref<Material>& have, const 
 {
 	Object* a = want.is_valid() ? static_cast<Object*>( want.ptr() ) : Fresh().ptr();
 	Object* b = have.is_valid() ? static_cast<Object*>( have.ptr() ) : Fresh().ptr();
-	CompareFieldList( item::FieldKind::Material, a, b, which + String( "its material: " ), out );
+	CompareFieldList( package::FieldKind::Material, a, b, which + String( "its material: " ), out );
 }
 
 } // namespace
@@ -1658,15 +1656,15 @@ Dictionary CookedCharacterAgainstScene( Node* root, const anim::AnimSet& set )
 	std::shared_ptr<CharacterLook> scene = CharacterLook::FromSceneNodes( root, set );
 	if ( scene != nullptr )
 	{
-		item::Item cooked;
+		package::Package cooked;
 		cooked.mod = "scene";
 		LookCooker cooker( cooked );
 		cooker.CookCharacter( root, "res://character.tscn", *scene, leftOut );
-		std::vector<uint8_t> bytes = item::Write( cooked );
-		item::Item read;
+		std::vector<uint8_t> bytes = package::Write( cooked );
+		package::Package read;
 		std::string why;
 		CookedResources resources;
-		if ( item::Read( bytes.data(), bytes.size(), read, why ) == false )
+		if ( package::Read( bytes.data(), bytes.size(), read, why ) == false )
 		{
 			differences.push_back( String( "the reader refuses it: " ) + String::utf8( why.c_str() ) );
 		}
@@ -1688,17 +1686,17 @@ std::shared_ptr<CharacterLook> CharacterLook::FromScene( Node* root, const anim:
 	{
 		return nullptr;
 	}
-	// Cooked in memory as Publish cooks a character item, and drawn from that when nothing of it is
+	// Cooked in memory as Publish cooks a character package, and drawn from that when nothing of it is
 	// left out (else from its nodes, until its effects and tracks are cooked: M302).
-	item::Item cooked;
+	package::Package cooked;
 	cooked.mod = "scene";
 	LookCooker cooker( cooked );
 	PackedStringArray leftOut;
 	cooker.CookCharacter( root, "res://character.tscn", *scene, leftOut );
-	std::vector<uint8_t> bytes = item::Write( cooked );
-	item::Item read;
+	std::vector<uint8_t> bytes = package::Write( cooked );
+	package::Package read;
 	std::string why;
-	if ( leftOut.is_empty() == false || item::Read( bytes.data(), bytes.size(), read, why ) == false )
+	if ( leftOut.is_empty() == false || package::Read( bytes.data(), bytes.size(), read, why ) == false )
 	{
 		return scene;
 	}
@@ -1727,7 +1725,7 @@ bool TrackTarget( const String& target )
 	for ( const String& piece : target.split( "/" ) )
 	{
 		const std::string name = Utf8( piece );
-		if ( name.empty() || name.size() > item::kMaxName ||
+		if ( name.empty() || name.size() > package::kMaxName ||
 			 std::any_of( name.begin(), name.end(), []( char c ) {
 				 return ( ( c >= 'a' && c <= 'z' ) || ( c >= 'A' && c <= 'Z' ) || ( c >= '0' && c <= '9' ) || c == '_' || c == '-' || c == ' ' ) == false;
 			 } ) )
@@ -1738,7 +1736,7 @@ bool TrackTarget( const String& target )
 	return true;
 }
 
-void CookPlayer( AnimationPlayer* player, item::Part& part, const String& path, PackedStringArray& left )
+void CookPlayer( AnimationPlayer* player, package::Part& part, const String& path, PackedStringArray& left )
 {
 	if ( player->get_speed_scale() != 1.0 )
 	{
@@ -1748,12 +1746,12 @@ void CookPlayer( AnimationPlayer* player, item::Part& part, const String& path, 
 	for ( const String& name : names )
 	{
 		Ref<Animation> animation = player->get_animation( name );
-		if ( animation.is_null() || name.contains( "/" ) || name.length() > int64_t( item::kMaxName ) )
+		if ( animation.is_null() || name.contains( "/" ) || name.length() > int64_t( package::kMaxName ) )
 		{
 			left.push_back( path + String( ": the animation " ) + name + String( " (one of another library, or its name)" ) );
 			continue;
 		}
-		item::Animation out;
+		package::Animation out;
 		out.name = Utf8( name );
 		out.length = float( animation->get_length() );
 		out.loop = uint8_t( std::clamp<int64_t>( int64_t( animation->get_loop_mode() ), 0, 2 ) );
@@ -1764,14 +1762,14 @@ void CookPlayer( AnimationPlayer* player, item::Part& part, const String& path, 
 			const int colon = trackPath.find( ":" );
 			const String target = colon >= 0 ? trackPath.substr( 0, colon ) : trackPath;
 			const String property = colon >= 0 ? trackPath.substr( colon + 1 ) : String();
-			const item::TrackProperty* known = item::TrackPropertyNamed( Utf8( property ) );
+			const package::TrackProperty* known = package::TrackPropertyNamed( Utf8( property ) );
 			if ( animation->track_get_type( t ) != Animation::TYPE_VALUE || known == nullptr || TrackTarget( target ) == false ||
 				 animation->track_is_enabled( t ) == false || animation->track_get_interpolation_loop_wrap( t ) == false )
 			{
 				left.push_back( which + String( "a track of values of the list (visible, emitting, position, rotation, scale, light_energy, light_color) only" ) );
 				continue;
 			}
-			item::Track track;
+			package::Track track;
 			track.target = Utf8( target );
 			track.property = known->id;
 			track.interpolation = uint8_t( std::clamp<int64_t>( int64_t( animation->track_get_interpolation_type( t ) ), 0, 4 ) );
@@ -1809,7 +1807,7 @@ void CookPlayer( AnimationPlayer* player, item::Part& part, const String& path, 
 	}
 }
 
-Variant TrackValue( const item::TrackProperty& property, const float* n )
+Variant TrackValue( const package::TrackProperty& property, const float* n )
 {
 	if ( property.integral )
 	{
@@ -1822,19 +1820,19 @@ Variant TrackValue( const item::TrackProperty& property, const float* n )
 	return double( n[0] );
 }
 
-Ref<AnimationLibrary> BuildLibrary( const item::Part& part )
+Ref<AnimationLibrary> BuildLibrary( const package::Part& part )
 {
 	Ref<AnimationLibrary> library;
 	library.instantiate();
-	for ( const item::Animation& a : part.animations )
+	for ( const package::Animation& a : part.animations )
 	{
 		Ref<Animation> animation;
 		animation.instantiate();
 		animation->set_length( a.length );
 		animation->set_loop_mode( Animation::LoopMode( a.loop ) );
-		for ( const item::Track& track : a.tracks )
+		for ( const package::Track& track : a.tracks )
 		{
-			const item::TrackProperty* property = item::TrackPropertyOf( track.property );
+			const package::TrackProperty* property = package::TrackPropertyOf( track.property );
 			if ( property == nullptr )
 			{
 				continue;
@@ -1854,12 +1852,12 @@ Ref<AnimationLibrary> BuildLibrary( const item::Part& part )
 }
 
 // The part paths of a look ("." its root), as its parts name them.
-std::vector<String> PartPaths( const item::Look& look )
+std::vector<String> PartPaths( const package::Look& look )
 {
 	std::vector<String> paths( look.parts.size() );
 	for ( size_t i = 0; i < look.parts.size(); ++i )
 	{
-		const item::Part& part = look.parts[i];
+		const package::Part& part = look.parts[i];
 		const String name = String::utf8( part.name.c_str() );
 		paths[i] = part.parent < 0 ? String( "." ) : part.parent == 0 ? name : paths[size_t( part.parent )] + String( "/" ) + name;
 	}
@@ -1868,9 +1866,9 @@ std::vector<String> PartPaths( const item::Look& look )
 
 } // namespace
 
-void LookCooker::CookEmitter( GPUParticles3D* particles, item::Part& part, const std::string& base, const String& path, PackedStringArray& left )
+void LookCooker::CookEmitter( GPUParticles3D* particles, package::Part& part, const std::string& base, const String& path, PackedStringArray& left )
 {
-	part.kind = item::PartKind::Emitter;
+	part.kind = package::PartKind::Emitter;
 	part.castShadow = uint8_t( std::clamp<int64_t>( int64_t( particles->get_cast_shadows_setting() ), 0, 3 ) );
 	Fresher& fresh = Freshest();
 	auto* process = Object::cast_to<ParticleProcessMaterial>( particles->get_process_material().ptr() );
@@ -1880,7 +1878,7 @@ void LookCooker::CookEmitter( GPUParticles3D* particles, item::Part& part, const
 		return;
 	}
 	std::set<String> mapped = { "process_material", "draw_passes", "draw_pass_1", "cast_shadow" };
-	part.fields = CookFields( item::FieldKind::Emitter, particles, fresh.particles, mapped, path, left );
+	part.fields = CookFields( package::FieldKind::Emitter, particles, fresh.particles, mapped, path, left );
 	OtherProperties( particles, fresh.particles, mapped, path, left );
 	mapped.insert( "color_ramp" );
 	mapped.insert( "scale_curve" );
@@ -1934,7 +1932,7 @@ void LookCooker::CookEmitter( GPUParticles3D* particles, item::Part& part, const
 	if ( Ref<Mesh> mesh = particles->get_draw_pass_mesh( 0 ); mesh.is_valid() )
 	{
 		part.drawMesh = MeshChunk( mesh, base, path + String( "'s draw pass" ), left );
-		part.drawMaterial = mesh->get_surface_count() > 0 ? MaterialChunk( mesh->surface_get_material( 0 ), base, path + String( "'s draw pass" ), left ) : item::kNoChunk;
+		part.drawMaterial = mesh->get_surface_count() > 0 ? MaterialChunk( mesh->surface_get_material( 0 ), base, path + String( "'s draw pass" ), left ) : package::kNoChunk;
 		if ( mesh->get_surface_count() > 1 )
 		{
 			left.push_back( path + String( ": its draw pass has more than one surface" ) );
@@ -1942,20 +1940,20 @@ void LookCooker::CookEmitter( GPUParticles3D* particles, item::Part& part, const
 	}
 }
 
-Node* BuildPart( const item::Item& cooked, size_t lookChunk, size_t index, CookedResources& resources )
+Node* BuildPart( const package::Package& cooked, size_t lookChunk, size_t index, CookedResources& resources )
 {
-	const item::Look* look = lookChunk < cooked.chunks.size() ? std::get_if<item::Look>( &cooked.chunks[lookChunk].read ) : nullptr;
+	const package::Look* look = lookChunk < cooked.chunks.size() ? std::get_if<package::Look>( &cooked.chunks[lookChunk].read ) : nullptr;
 	if ( look == nullptr || index >= look->parts.size() )
 	{
 		return nullptr;
 	}
-	const item::Part& part = look->parts[index];
+	const package::Part& part = look->parts[index];
 	const size_t i = index;
 	auto meshOf = [&]( uint16_t chunk ) -> Ref<ArrayMesh> {
 		Ref<ArrayMesh>& mesh = resources.meshes[chunk];
 		if ( mesh.is_null() )
 		{
-			if ( const item::Mesh* arrays = chunk < cooked.chunks.size() ? std::get_if<item::Mesh>( &cooked.chunks[chunk].read ) : nullptr )
+			if ( const package::Mesh* arrays = chunk < cooked.chunks.size() ? std::get_if<package::Mesh>( &cooked.chunks[chunk].read ) : nullptr )
 			{
 				mesh = BuildMesh( *arrays );
 			}
@@ -1963,14 +1961,14 @@ Node* BuildPart( const item::Item& cooked, size_t lookChunk, size_t index, Cooke
 		return mesh;
 	};
 	auto materialOf = [&]( uint16_t chunk ) -> Ref<StandardMaterial3D> {
-		if ( chunk == item::kNoChunk )
+		if ( chunk == package::kNoChunk )
 		{
 			return Ref<StandardMaterial3D>();
 		}
 		Ref<StandardMaterial3D>& material = resources.materials[chunk];
 		if ( material.is_null() )
 		{
-			if ( const item::Material* fields = chunk < cooked.chunks.size() ? std::get_if<item::Material>( &cooked.chunks[chunk].read ) : nullptr )
+			if ( const package::Material* fields = chunk < cooked.chunks.size() ? std::get_if<package::Material>( &cooked.chunks[chunk].read ) : nullptr )
 			{
 				material = BuildMaterial( *fields );
 			}
@@ -1980,7 +1978,7 @@ Node* BuildPart( const item::Item& cooked, size_t lookChunk, size_t index, Cooke
 	Node* n = nullptr;
 	switch ( part.kind )
 	{
-		case item::PartKind::Mesh:
+		case package::PartKind::Mesh:
 		{
 			auto* mi = memnew( MeshInstance3D );
 			Ref<ArrayMesh> mesh = meshOf( part.mesh );
@@ -1999,14 +1997,14 @@ Node* BuildPart( const item::Item& cooked, size_t lookChunk, size_t index, Cooke
 			n = mi;
 			break;
 		}
-		case item::PartKind::Bone:
+		case package::PartKind::Bone:
 		{
 			auto* attachment = memnew( BoneAttachment3D );
 			attachment->set_bone_name( String::utf8( part.bone.c_str() ) );
 			n = attachment;
 			break;
 		}
-		case item::PartKind::Emitter:
+		case package::PartKind::Emitter:
 		{
 			auto* particles = memnew( GPUParticles3D );
 			const uint32_t key = uint32_t( lookChunk ) << 16 | uint32_t( i );
@@ -2021,7 +2019,7 @@ Node* BuildPart( const item::Item& cooked, size_t lookChunk, size_t index, Cooke
 					gradient.instantiate();
 					PackedFloat32Array offsets;
 					PackedColorArray colors;
-					for ( const item::ColorPoint& point : part.ramp )
+					for ( const package::ColorPoint& point : part.ramp )
 					{
 						offsets.push_back( point.offset );
 						colors.push_back( Color( point.color[0], point.color[1], point.color[2], point.color[3] ) );
@@ -2040,7 +2038,7 @@ Node* BuildPart( const item::Item& cooked, size_t lookChunk, size_t index, Cooke
 					curve.instantiate();
 					curve->set_min_value( part.curveMin );
 					curve->set_max_value( part.curveMax );
-					for ( const item::CurvePoint& point : part.curve )
+					for ( const package::CurvePoint& point : part.curve )
 					{
 						curve->add_point( Vector2( point.x, point.y ), point.left, point.right, Curve::TangentMode( point.leftMode ),
 										  Curve::TangentMode( point.rightMode ) );
@@ -2052,14 +2050,14 @@ Node* BuildPart( const item::Item& cooked, size_t lookChunk, size_t index, Cooke
 				}
 			}
 			particles->set_process_material( process );
-			SetFields( item::FieldKind::Emitter, particles, part.fields );
-			if ( part.drawMesh != item::kNoChunk )
+			SetFields( package::FieldKind::Emitter, particles, part.fields );
+			if ( part.drawMesh != package::kNoChunk )
 			{
 				Ref<ArrayMesh>& draw = resources.drawMeshes[uint32_t( part.drawMesh ) << 16 | part.drawMaterial];
 				if ( draw.is_null() )
 				{
 					// (Its own copy of the mesh: a draw pass's material is its mesh's.)
-					if ( const item::Mesh* arrays = std::get_if<item::Mesh>( &cooked.chunks[part.drawMesh].read ) )
+					if ( const package::Mesh* arrays = std::get_if<package::Mesh>( &cooked.chunks[part.drawMesh].read ) )
 					{
 						draw = BuildMesh( *arrays );
 						if ( draw->get_surface_count() > 0 )
@@ -2075,21 +2073,21 @@ Node* BuildPart( const item::Item& cooked, size_t lookChunk, size_t index, Cooke
 			n = particles;
 			break;
 		}
-		case item::PartKind::Light:
+		case package::PartKind::Light:
 		{
 			Light3D* light = part.lightKind == 1 ? static_cast<Light3D*>( memnew( SpotLight3D ) ) : static_cast<Light3D*>( memnew( OmniLight3D ) );
-			SetFields( item::FieldKind::Light, light, part.fields );
+			SetFields( package::FieldKind::Light, light, part.fields );
 			n = light;
 			break;
 		}
-		case item::PartKind::Rules:
+		case package::PartKind::Rules:
 		{
 			auto* rules = memnew( CbRules );
 			rules->set_sheet( String::utf8( part.sheet.c_str() ) );
 			n = rules;
 			break;
 		}
-		case item::PartKind::Link:
+		case package::PartKind::Link:
 		{
 			auto* link = memnew( CbLinkLook );
 			link->set_motion( String::utf8( part.linkMotion.c_str() ) );
@@ -2098,7 +2096,7 @@ Node* BuildPart( const item::Item& cooked, size_t lookChunk, size_t index, Cooke
 			n = link;
 			break;
 		}
-		case item::PartKind::Player:
+		case package::PartKind::Player:
 		{
 			auto* player = memnew( AnimationPlayer );
 			Ref<AnimationLibrary>& library = resources.libraries[uint32_t( lookChunk ) << 16 | uint32_t( i )];
@@ -2121,9 +2119,9 @@ Node* BuildPart( const item::Item& cooked, size_t lookChunk, size_t index, Cooke
 	return n;
 }
 
-Node* BuildScene( const item::Item& cooked, size_t lookChunk, CookedResources& resources )
+Node* BuildScene( const package::Package& cooked, size_t lookChunk, CookedResources& resources )
 {
-	const item::Look* look = lookChunk < cooked.chunks.size() ? std::get_if<item::Look>( &cooked.chunks[lookChunk].read ) : nullptr;
+	const package::Look* look = lookChunk < cooked.chunks.size() ? std::get_if<package::Look>( &cooked.chunks[lookChunk].read ) : nullptr;
 	if ( look == nullptr || look->parts.empty() )
 	{
 		return nullptr;
@@ -2131,7 +2129,7 @@ Node* BuildScene( const item::Item& cooked, size_t lookChunk, CookedResources& r
 	std::vector<Node*> nodes( look->parts.size(), nullptr );
 	for ( size_t i = 0; i < look->parts.size(); ++i )
 	{
-		const item::Part& part = look->parts[i];
+		const package::Part& part = look->parts[i];
 		Node* n = BuildPart( cooked, lookChunk, i, resources );
 		n->set_name( String::utf8( part.name.c_str() ) );
 		if ( auto* spatial = Object::cast_to<Node3D>( n ) )
@@ -2147,8 +2145,8 @@ Node* BuildScene( const item::Item& cooked, size_t lookChunk, CookedResources& r
 	}
 	for ( size_t i = 0; i < look->parts.size(); ++i )
 	{
-		const item::Part& part = look->parts[i];
-		if ( part.kind == item::PartKind::Player && part.playerRoot >= 0 )
+		const package::Part& part = look->parts[i];
+		if ( part.kind == package::PartKind::Player && part.playerRoot >= 0 )
 		{
 			auto* player = Object::cast_to<AnimationPlayer>( nodes[i] );
 			player->set_root_node( player->get_path_to( nodes[size_t( part.playerRoot )] ) );
@@ -2157,13 +2155,13 @@ Node* BuildScene( const item::Item& cooked, size_t lookChunk, CookedResources& r
 	return nodes[0];
 }
 
-PackedStringArray CompareScene( Node* scene, Node* built, const item::Look& look )
+PackedStringArray CompareScene( Node* scene, Node* built, const package::Look& look )
 {
 	PackedStringArray out;
 	const std::vector<String> paths = PartPaths( look );
 	for ( size_t i = 0; i < look.parts.size(); ++i )
 	{
-		const item::Part& part = look.parts[i];
+		const package::Part& part = look.parts[i];
 		const String& path = paths[i];
 		Node* x = path == String( "." ) ? scene : scene->get_node_or_null( NodePath( path ) );
 		Node* y = path == String( "." ) ? built : built->get_node_or_null( NodePath( path ) );
@@ -2181,7 +2179,7 @@ PackedStringArray CompareScene( Node* scene, Node* built, const item::Look& look
 		}
 		switch ( part.kind )
 		{
-			case item::PartKind::Mesh:
+			case package::PartKind::Mesh:
 			{
 				auto* m = Object::cast_to<MeshInstance3D>( x );
 				auto* n = Object::cast_to<MeshInstance3D>( y );
@@ -2208,7 +2206,7 @@ PackedStringArray CompareScene( Node* scene, Node* built, const item::Look& look
 				}
 				break;
 			}
-			case item::PartKind::Emitter:
+			case package::PartKind::Emitter:
 			{
 				auto* m = Object::cast_to<GPUParticles3D>( x );
 				auto* n = Object::cast_to<GPUParticles3D>( y );
@@ -2217,7 +2215,7 @@ PackedStringArray CompareScene( Node* scene, Node* built, const item::Look& look
 					out.push_back( which + String( "not an emitter in both" ) );
 					break;
 				}
-				CompareFieldList( item::FieldKind::Emitter, m, n, which, out );
+				CompareFieldList( package::FieldKind::Emitter, m, n, which, out );
 				if ( m->get_cast_shadows_setting() != n->get_cast_shadows_setting() )
 				{
 					out.push_back( which + String( "its shadow" ) );
@@ -2264,14 +2262,14 @@ PackedStringArray CompareScene( Node* scene, Node* built, const item::Look& look
 				}
 				break;
 			}
-			case item::PartKind::Light:
-				CompareFieldList( item::FieldKind::Light, x, y, which, out );
+			case package::PartKind::Light:
+				CompareFieldList( package::FieldKind::Light, x, y, which, out );
 				if ( x->get_class() != y->get_class() )
 				{
 					out.push_back( which + String( "its kind of light" ) );
 				}
 				break;
-			case item::PartKind::Rules:
+			case package::PartKind::Rules:
 			{
 				auto* m = Object::cast_to<CbRules>( x );
 				auto* n = Object::cast_to<CbRules>( y );
@@ -2281,7 +2279,7 @@ PackedStringArray CompareScene( Node* scene, Node* built, const item::Look& look
 				}
 				break;
 			}
-			case item::PartKind::Link:
+			case package::PartKind::Link:
 			{
 				auto* m = Object::cast_to<CbLinkLook>( x );
 				auto* n = Object::cast_to<CbLinkLook>( y );
@@ -2292,7 +2290,7 @@ PackedStringArray CompareScene( Node* scene, Node* built, const item::Look& look
 				}
 				break;
 			}
-			case item::PartKind::Player:
+			case package::PartKind::Player:
 			{
 				auto* m = Object::cast_to<AnimationPlayer>( x );
 				auto* n = Object::cast_to<AnimationPlayer>( y );
@@ -2337,9 +2335,9 @@ PackedStringArray CompareScene( Node* scene, Node* built, const item::Look& look
 
 // --- The game's cooked looks ----------------------------------------------------------------------
 
-Ref<AudioStreamWAV> StreamOfSound( const item::Item& cooked, size_t chunk )
+Ref<AudioStreamWAV> StreamOfSound( const package::Package& cooked, size_t chunk )
 {
-	const item::Sound* sound = chunk < cooked.chunks.size() ? std::get_if<item::Sound>( &cooked.chunks[chunk].read ) : nullptr;
+	const package::Sound* sound = chunk < cooked.chunks.size() ? std::get_if<package::Sound>( &cooked.chunks[chunk].read ) : nullptr;
 	if ( sound == nullptr )
 	{
 		return Ref<AudioStreamWAV>();
@@ -2406,7 +2404,7 @@ namespace
 {
 struct Entry
 {
-	std::shared_ptr<const item::Item> item;
+	std::shared_ptr<const package::Package> item;
 	size_t chunk = 0;
 	std::shared_ptr<CookedResources> resources; // the item's, shared by its looks
 	std::shared_ptr<const ItemLook> look;		// made when first asked for
@@ -2419,7 +2417,7 @@ std::map<String, Entry>& Looks()
 // The items' sounds (M302): made into streams the first time one plays.
 struct SoundEntry
 {
-	std::shared_ptr<const item::Item> item;
+	std::shared_ptr<const package::Package> item;
 	size_t chunk = 0;
 	Ref<AudioStream> stream;
 };
@@ -2429,16 +2427,16 @@ std::map<String, SoundEntry>& Sounds()
 	return sounds;
 }
 // The items' HUDs (M304): built by our code each time one is shown.
-std::map<String, std::pair<std::shared_ptr<const item::Item>, size_t>>& Huds()
+std::map<String, std::pair<std::shared_ptr<const package::Package>, size_t>>& Huds()
 {
-	static std::map<String, std::pair<std::shared_ptr<const item::Item>, size_t>> huds;
+	static std::map<String, std::pair<std::shared_ptr<const package::Package>, size_t>> huds;
 	return huds;
 }
 // The items' simulation files and ozz archives (M305: a character's and an animation pack's, which the
 // game read from the mounted pack), by their res:// paths.
-std::map<String, std::pair<std::shared_ptr<const item::Item>, size_t>>& Files()
+std::map<String, std::pair<std::shared_ptr<const package::Package>, size_t>>& Files()
 {
-	static std::map<String, std::pair<std::shared_ptr<const item::Item>, size_t>> files;
+	static std::map<String, std::pair<std::shared_ptr<const package::Package>, size_t>> files;
 	return files;
 }
 // The items' sheets' text, by path (what the server compiles too).
@@ -2458,36 +2456,36 @@ std::map<String, String>& ModSheetTexts()
 }
 } // namespace
 
-void Add( std::shared_ptr<const item::Item> cooked, const PackedStringArray& skip )
+void Add( std::shared_ptr<const package::Package> cooked, const PackedStringArray& skip )
 {
 	auto resources = std::make_shared<CookedResources>();
 	for ( size_t i = 0; i < cooked->chunks.size(); ++i )
 	{
-		const item::Chunk& chunk = cooked->chunks[i];
+		const package::Chunk& chunk = cooked->chunks[i];
 		const String scene = String::utf8( chunk.name.c_str() );
-		if ( chunk.kind == item::ChunkKind::Sound && skip.has( scene ) == false )
+		if ( chunk.kind == package::ChunkKind::Sound && skip.has( scene ) == false )
 		{
 			Sounds()[scene] = { cooked, i, Ref<AudioStream>() };
 			continue;
 		}
-		if ( chunk.kind == item::ChunkKind::Sheet )
+		if ( chunk.kind == package::ChunkKind::Sheet )
 		{
 			const String text = String::utf8( reinterpret_cast<const char*>( chunk.bytes.data() ), int64_t( chunk.bytes.size() ) );
 			SheetTexts()[scene] = text;
 			ModSheetTexts()[scene + String( "@" ) + String::utf8( cooked->mod.c_str() )] = text;
 			continue;
 		}
-		if ( chunk.kind == item::ChunkKind::Hud && skip.has( scene ) == false )
+		if ( chunk.kind == package::ChunkKind::Hud && skip.has( scene ) == false )
 		{
 			Huds()[scene] = { cooked, i };
 			continue;
 		}
-		if ( chunk.kind == item::ChunkKind::SimCfg || chunk.kind == item::ChunkKind::Ozz )
+		if ( chunk.kind == package::ChunkKind::SimCfg || chunk.kind == package::ChunkKind::Ozz )
 		{
 			Files()[String( "res://" ) + scene] = { cooked, i };
 			continue;
 		}
-		if ( chunk.kind != item::ChunkKind::Look || skip.has( scene ) )
+		if ( chunk.kind != package::ChunkKind::Look || skip.has( scene ) )
 		{
 			continue;
 		}
@@ -2499,7 +2497,7 @@ void Add( std::shared_ptr<const item::Item> cooked, const PackedStringArray& ski
 	}
 }
 
-bool FindChunk( const String& scene, std::shared_ptr<const item::Item>& cooked, size_t& chunk, std::shared_ptr<CookedResources>& resources )
+bool FindChunk( const String& scene, std::shared_ptr<const package::Package>& cooked, size_t& chunk, std::shared_ptr<CookedResources>& resources )
 {
 	auto found = Looks().find( scene );
 	if ( found == Looks().end() )
@@ -2556,7 +2554,7 @@ PackedStringArray SheetPaths()
 
 Node* Build( const String& scene )
 {
-	std::shared_ptr<const item::Item> cooked;
+	std::shared_ptr<const package::Package> cooked;
 	size_t chunk = 0;
 	std::shared_ptr<CookedResources> resources;
 	if ( FindChunk( scene, cooked, chunk, resources ) == false )
@@ -2574,7 +2572,7 @@ Node* Build( const String& scene )
 		}
 		return BuildHud( *hud->second.first, hud->second.second );
 	}
-	const item::Look* look = std::get_if<item::Look>( &cooked->chunks[chunk].read );
+	const package::Look* look = std::get_if<package::Look>( &cooked->chunks[chunk].read );
 	if ( look == nullptr || look->complete == false || look->character )
 	{
 		return nullptr;

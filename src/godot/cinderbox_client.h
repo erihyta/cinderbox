@@ -250,7 +250,7 @@ public:
 	// "{name}: {combat.kills}" for one entity: {name} is what it is called (get_entity_name), the
 	// rest board fields.
 	godot::String format_fields( int64_t net_id, const godot::String& format ) const;
-	// The workshop items this server's mods need: [{ mod, sha256 }].
+	// The packages this server's mods need: [{ mod, sha256 }].
 	godot::Array get_required_items() const;
 	// The server's own character, every player's when it joins ("" for the built-in rig).
 	godot::String get_character() const;

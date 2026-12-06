@@ -4,7 +4,7 @@
 //
 // Everything here is written against names the server's mods declared ("combat.health",
 // "combat.killed"), never against what a pistol is, and carries no code: a client mod or a mod's
-// workshop item can build a whole HUD out of ordinary Godot controls and these.
+// package can build a whole HUD out of ordinary Godot controls and these.
 //
 //   CbFieldLabel    a Label: "AMMO {pistol.ammo}", shown while its conditions hold; or one of the
 //                   texts written on it (choices), picked by a number the server sets

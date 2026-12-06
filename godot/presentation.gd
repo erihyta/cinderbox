@@ -30,7 +30,7 @@ func _init(owner: Node) -> void:
 func load_reactions() -> void:
 	# The items' (M305: their cooked looks, built by our code) and the game's own (its pack's).
 	var names := []
-	for path in CbItemFile.cooked_scenes("res://vfx/reactions"):
+	for path in CbPackageFile.cooked_scenes("res://vfx/reactions"):
 		names.append(String(path).get_file())
 	for file in DirAccess.get_files_at("res://vfx"):
 		# Exported games list resources under their remapped names.
@@ -39,7 +39,7 @@ func load_reactions() -> void:
 			names.append(clean)
 	names.sort()
 	for file in names:
-		var reactions: Node = CbItemFile.build_scene("res://vfx/%s" % file)
+		var reactions: Node = CbPackageFile.build_scene("res://vfx/%s" % file)
 		if reactions == null:
 			var scene := ResourceLoader.load("res://vfx/%s" % file, "PackedScene", ResourceLoader.CACHE_MODE_REPLACE) as PackedScene
 			if scene == null:
@@ -53,17 +53,17 @@ func load_reactions() -> void:
 
 
 ## Items: every items/<kind>.cfg of the items (baked from a scene whose root is a CbItem; M305: read
-## from the cooked items, not a pack) says which scene that kind is drawn as, what it is called and how
+## from the packages, not a pack) says which scene that kind is drawn as, what it is called and how
 ## it sits in first person.
 func load_item_kinds() -> void:
 	var kinds := []
 	_kind_huds.clear()
-	for path in CbItemFile.cooked_files("res://items/"):
+	for path in CbPackageFile.cooked_files("res://items/"):
 		var file := String(path).get_file()
 		if not file.ends_with(".cfg"):
 			continue
 		var kind: String = file.trim_suffix(".cfg")
-		var config := CbItemFile.cooked_text(path)
+		var config := CbPackageFile.cooked_text(path)
 		game.client.add_item(kind, config)
 		kinds.append(kind)
 		# Its own HUD ("hud <scene>", "hudshows hand|carried"): shown by update_kind_huds.
@@ -93,7 +93,7 @@ func reload() -> void:
 	item_huds.clear()
 	# The items' HUDs (M305: their cooked HUDs) and any of the game's own.
 	var names := []
-	for path in CbItemFile.cooked_scenes("res://ui/hud_"):
+	for path in CbPackageFile.cooked_scenes("res://ui/hud_"):
 		names.append(String(path).get_file())
 	for file in DirAccess.get_files_at("res://ui"):
 		var clean: String = file.trim_suffix(".remap")
@@ -111,7 +111,7 @@ func reload() -> void:
 ## A HUD's nodes: built by our code from its item's cooked HUD (M304); else its scene, from the pack,
 ## checked first.
 func _hud(path: String) -> Node:
-	var built: Node = CbItemFile.build_scene(path)
+	var built: Node = CbPackageFile.build_scene(path)
 	if built != null:
 		hud_sources["cooked"] += 1
 		return built

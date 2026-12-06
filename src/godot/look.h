@@ -41,9 +41,9 @@ namespace cb::anim
 {
 class AnimSet;
 }
-namespace cb::item
+namespace cb::package
 {
-struct Item;
+struct Package;
 struct Animation;
 }
 namespace cb::gd
@@ -122,7 +122,7 @@ public:
 	// From the scene's nodes alone (effects and tracks too): what a cooked look is compared with.
 	static std::shared_ptr<CharacterLook> FromSceneNodes( godot::Node* root, const anim::AnimSet& set );
 	// From an item's cooked look chunk (a character's: its skeleton, meshes, sockets), for `set`'s pose.
-	static std::shared_ptr<CharacterLook> FromCooked( const cb::item::Item& item, size_t lookChunk, CookedResources& resources,
+	static std::shared_ptr<CharacterLook> FromCooked( const cb::package::Package& item, size_t lookChunk, CookedResources& resources,
 													  const anim::AnimSet& set );
 	// What differs between two looks of a character (the cooked one against its scene's): bones,
 	// meshes (their arrays, binds, places, materials), sockets, how the pose drives them.
@@ -355,7 +355,7 @@ public:
 	// index in the cooked look.
 	struct TreePart
 	{
-		int kind = 1; // cb::item::PartKind
+		int kind = 1; // cb::package::PartKind
 		int parent = -1;
 		godot::String path; // from the scene's root ("." the root)
 		godot::Transform3D local;
@@ -367,14 +367,14 @@ public:
 	// From an item's look chunk (its meshes' and materials' Godot resources made in `resources`,
 	// the item's, the first time a look of it needs them). With the item kept (`source`), its
 	// emitters, lights and animations are drawn and played too (M303).
-	static std::shared_ptr<ItemLook> FromCooked( const cb::item::Item& item, size_t lookChunk, CookedResources& resources );
-	static std::shared_ptr<ItemLook> FromCooked( std::shared_ptr<const cb::item::Item> source, size_t lookChunk,
+	static std::shared_ptr<ItemLook> FromCooked( const cb::package::Package& item, size_t lookChunk, CookedResources& resources );
+	static std::shared_ptr<ItemLook> FromCooked( std::shared_ptr<const cb::package::Package> source, size_t lookChunk,
 												 std::shared_ptr<CookedResources> resources );
 	const std::vector<TreePart>& Tree() const
 	{
 		return m_tree;
 	}
-	const std::shared_ptr<const cb::item::Item>& Source() const
+	const std::shared_ptr<const cb::package::Package>& Source() const
 	{
 		return m_source;
 	}
@@ -416,7 +416,7 @@ public:
 private:
 	std::vector<Part> m_parts;
 	std::vector<TreePart> m_tree;
-	std::shared_ptr<const cb::item::Item> m_source;
+	std::shared_ptr<const cb::package::Package> m_source;
 	size_t m_sourceChunk = 0;
 	std::shared_ptr<CookedResources> m_resources;
 	godot::Transform3D m_inCarriedFrame;
@@ -495,7 +495,7 @@ private:
 	{
 		int node = -1;
 		int root = -1; // where its tracks' paths start
-		const cb::item::Animation* animation = nullptr;
+		const cb::package::Animation* animation = nullptr;
 		double time = 0.0;
 		std::vector<int> applied; // a discrete track's last key
 	};

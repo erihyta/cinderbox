@@ -5,7 +5,7 @@
 #include "cinderbox_drawn_item.h"
 #include "cue_cooked.h"
 #include "cue_guard.h"
-#include "item_format.h"
+#include "package_format.h"
 #include "look.h"
 #include "look_cook.h"
 
@@ -116,7 +116,7 @@ public:
 		// One-shot particles start over, so the burst plays where it is.
 		for ( const ItemLook::TreePart& p : look->Tree() )
 		{
-			if ( p.kind == int( cb::item::PartKind::Emitter ) )
+			if ( p.kind == int( cb::package::PartKind::Emitter ) )
 			{
 				effect.drawn->CallPart( p.path, "restart" );
 			}

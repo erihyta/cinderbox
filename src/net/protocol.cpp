@@ -265,35 +265,35 @@ void Encode( const MsgPlayerNames& m, std::vector<uint8_t>& out )
 	}
 }
 
-void Encode( const MsgItems& m, std::vector<uint8_t>& out )
+void Encode( const MsgPackages& m, std::vector<uint8_t>& out )
 {
-	Begin( out, MsgType::Items );
+	Begin( out, MsgType::Packages );
 	ByteWriter w( out );
-	size_t n = std::min<size_t>( m.items.size(), kMaxItems );
+	size_t n = std::min<size_t>( m.packages.size(), kMaxPackages );
 	w.Write( uint8_t( n ) );
 	for ( size_t i = 0; i < n; ++i )
 	{
-		WriteShortString( w, m.items[i].mod, 64 );
-		WriteShortString( w, m.items[i].sha256, 64 );
+		WriteShortString( w, m.packages[i].mod, 64 );
+		WriteShortString( w, m.packages[i].sha256, 64 );
 	}
 }
 
-bool Decode( ByteReader& r, MsgItems& m )
+bool Decode( ByteReader& r, MsgPackages& m )
 {
 	uint8_t n = r.Read<uint8_t>();
-	if ( r.Ok() == false || n > kMaxItems )
+	if ( r.Ok() == false || n > kMaxPackages )
 	{
 		return false;
 	}
-	m.items.clear();
+	m.packages.clear();
 	for ( uint8_t i = 0; i < n; ++i )
 	{
-		ModItem item;
+		ModPackage item;
 		if ( ReadShortString( r, item.mod, 64 ) == false || ReadShortString( r, item.sha256, 64 ) == false || IsSha256( item.sha256 ) == false )
 		{
 			return false;
 		}
-		m.items.push_back( item );
+		m.packages.push_back( item );
 	}
 	return r.Ok();
 }
@@ -456,12 +456,12 @@ void Encode( const MsgInfo& m, std::vector<uint8_t>& out )
 	WriteShortString( w, m.map, 64 );
 	w.Write( m.players );
 	w.Write( m.maxPlayers );
-	size_t n = std::min<size_t>( m.items.size(), kMaxItems );
+	size_t n = std::min<size_t>( m.packages.size(), kMaxPackages );
 	w.Write( uint8_t( n ) );
 	for ( size_t i = 0; i < n; ++i )
 	{
-		WriteShortString( w, m.items[i].mod, 64 );
-		WriteShortString( w, m.items[i].sha256, 64 );
+		WriteShortString( w, m.packages[i].mod, 64 );
+		WriteShortString( w, m.packages[i].sha256, 64 );
 	}
 	w.Write( uint8_t( m.model ) );
 }
@@ -486,19 +486,19 @@ bool Decode( ByteReader& r, MsgInfo& m )
 	m.players = r.Read<uint16_t>();
 	m.maxPlayers = r.Read<uint16_t>();
 	uint8_t n = r.Read<uint8_t>();
-	if ( r.Ok() == false || n > kMaxItems )
+	if ( r.Ok() == false || n > kMaxPackages )
 	{
 		return false;
 	}
-	m.items.clear();
+	m.packages.clear();
 	for ( uint8_t i = 0; i < n; ++i )
 	{
-		ModItem item;
+		ModPackage item;
 		if ( ReadShortString( r, item.mod, 64 ) == false || ReadShortString( r, item.sha256, 64 ) == false || IsSha256( item.sha256 ) == false )
 		{
 			return false;
 		}
-		m.items.push_back( item );
+		m.packages.push_back( item );
 	}
 	const uint8_t model = r.Read<uint8_t>();
 	m.model = NetModel( model );

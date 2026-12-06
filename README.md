@@ -9,7 +9,7 @@ ozz-animation, with a Godot 4 client (rendering, VFX, UI and mods).
 | Netcode | an authoritative server, client prediction and rollback, recordings that replay |
 | Rules | C++ server mods that change the world only through commands: `inventory`, `combat`, `gun`, `melee`, `brawl`, `pickup`, `deathmatch`, `waves`, ... |
 | The rules language | what moves on screen (an item's use, a dash, a hook, a skill) is a sheet the simulation runs, so it is predicted: [docs/sheets.md](docs/sheets.md) |
-| Looks | Godot scenes with no scripts (reactions, predictions, HUD nodes), shipped as workshop items. Checked for scripts before they load; Godot's parsers are not safe against malformed files, so install only packs you trust ([ROADMAP.md](ROADMAP.md#6b-cooked-items)) |
+| Looks | Godot scenes with no scripts (reactions, predictions, HUD nodes), shipped as packages. Checked for scripts before they load; Godot's parsers are not safe against malformed files, so install only packs you trust ([ROADMAP.md](ROADMAP.md#6b-cooked-items)) |
 | Bodies | a player drives a body: its own character, another character's, or a loose prop; a mod drives bodies too (NPCs), which walk the server's navigation mesh |
 | The world | physics props, destructible walls broken into authored pieces, items in the world, containers |
 | Authoring | maps, characters, their animation trees, items and motions are made in the Godot editor and baked for the server |
@@ -21,7 +21,7 @@ ozz-animation, with a Godot 4 client (rendering, VFX, UI and mods).
 | Read | For |
 |---|---|
 | this page | building, playing, the controls |
-| [docs/server-mods.md](docs/server-mods.md) | writing a mod's rules, the shipped mods, private fields, hit tests, workshop items, the SDK |
+| [docs/server-mods.md](docs/server-mods.md) | writing a mod's rules, the shipped mods, private fields, hit tests, packages, the SDK |
 | [docs/looks.md](docs/looks.md) | reactions, predictions, the expression language, HUD nodes, the Cue Preview, client mods |
 | [docs/characters.md](docs/characters.md) | characters, what an animation tree bakes to, layers and stances, aiming, animation packs, bodies and possession, NPCs |
 | [docs/items.md](docs/items.md) | held items, sockets, the inventory, grips, items in the world |
@@ -113,7 +113,7 @@ A join that fails comes back to the menu and says why:
 | The host name does not exist | The address could not be found |
 | Nobody answers within 10 s | No answer: check the address and port, that the server runs, that its UDP port is open |
 | The server refuses (full, another build) | The server's reason |
-| A workshop item is missing or refused | Which one |
+| A package is missing or refused | Which one |
 
 - Name, settings and recent servers are saved in `user://player.cfg` (`--config=FILE` for another file).
 - The menu has no script, so a client mod can restyle it: `menu.gd` finds its nodes by unique name (listed at the top of `menu.tscn`).
@@ -167,7 +167,7 @@ simulation fingerprint differs from its own.
 ### Watching a recording
 
 `--replay=FILE` plays a server's recording in the game instead of joining. It looks like the session
-did: the recording names the workshop items it needs, and the player it follows is the local one,
+did: the recording names the packages it needs, and the player it follows is the local one,
 so its HUD, its hit markers and its camera target are what that player had.
 
 | Key | Does |
@@ -192,7 +192,7 @@ Open `godot/` in the Godot editor to edit scenes, then press Play. Godot client 
 - `--replay=FILE`, `--view=FILE`: watch a recording or a view file instead (see above).
 - `--name=NAME`: your name (otherwise the one typed in the menu).
 - `--config=FILE`: where name, settings and recent servers are kept (default `user://player.cfg`).
-- `--workshop=DIR`: where subscribed workshop items are (default `user://workshop`).
+- `--workshop=DIR`: where subscribed packages are (default `user://workshop`).
 - `--rollback=N`: fixes the prediction window.
 - `--mods=DIR`: an extra mod folder.
 - `--autoplay=SECONDS`, `--screenshot=FILE`: an unattended smoke test, on a server or a recording. The exit code is non-zero on a desync.

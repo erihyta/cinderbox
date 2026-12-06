@@ -11,7 +11,7 @@
 #include "anim_graph.h"
 #include "bot_brain.h"
 #include "crowd_bench.h"
-#include "character_item.h"
+#include "character_package.h"
 #include "hit_test.h"
 #include "navigation.h"
 #include "map.h"
@@ -89,8 +89,8 @@ struct ServerOptions
 	// ones (present/view_codec.h): a much smaller file.
 	uint32_t recordViewRate = 0;
 	bool recordViewCompact = false;
-	// The workshop items clients need for the mods this server runs (announced, never sent).
-	std::vector<ModItem> items;
+	// The packages clients need for the mods this server runs (announced, never sent).
+	std::vector<ModPackage> packages;
 	// The character everyone plays as (null: the built-in rig). Its item must be in `items`.
 	std::shared_ptr<const CharacterAsset> character;
 	// Reads a character a mod declared (the baked files under characters/<name>/ in its workshop
@@ -98,25 +98,25 @@ struct ServerOptions
 	std::function<std::shared_ptr<const CharacterAsset>( const std::string& mod, const std::string& name, std::string& error,
 														 std::string& warnings )>
 		loadCharacter;
-	// A character item's manifest by its name (a map's CbCharacterBody names one): announced to
+	// A character package's manifest by its name (a map's CbCharacterBody names one): announced to
 	// players like a mod's item. Unset or false: not announced.
-	std::function<bool( const std::string& name, ModItem& item )> characterItem;
-	// Reads a mod's animation pack (the baked files under anim/<pack>/ in its workshop item). Unset
+	std::function<bool( const std::string& name, ModPackage& item )> characterPackage;
+	// Reads a mod's animation pack (the baked files under anim/<pack>/ in its package). Unset
 	// or failing: the pack's swaps do nothing.
 	std::function<std::shared_ptr<const anim::AnimSet>( const std::string& mod, const std::string& pack, std::string& error,
 														std::string& warnings )>
 		loadAnimPack;
-	// Reads a mod's motion set's parts file (motions/<set>.cfg in its workshop item, M294) into `text`;
+	// Reads a mod's motion set's parts file (motions/<set>.cfg in its package, M294) into `text`;
 	// the server compiles the motions from it and the mod's sheets (lookSheets). Unset or false: the
 	// set does nothing.
 	std::function<bool( const std::string& mod, const std::string& set, std::string& text, std::string& error )> loadMotions;
-	// Every item of a mod's look (items/*.cfg of its workshop item): for a mod that takes its
+	// Every item of a mod's look (items/*.cfg of its package): for a mod that takes its
 	// items from its scenes (Declarations::ItemsOfLook). Without it such a mod has none.
 	std::function<std::vector<LookItem>( const std::string& mod )> lookItems;
-	// Every sheet of a mod's look (*.cbsheet of its workshop item, M286): the fields, events and
+	// Every sheet of a mod's look (*.cbsheet of its package, M286): the fields, events and
 	// actions they declare are the mod's, declared after its C++. Unset: only what the C++ declares.
 	std::function<std::vector<std::pair<std::string, std::string>>( const std::string& mod )> lookSheets; // (path, text)
-	// Reads an item kind's body from a mod's workshop item (items/<kind>.cfg, baked from its scene).
+	// Reads an item kind's body from a mod's package (items/<kind>.cfg, baked from its scene).
 	// Unset or false: the kind keeps the body its mod declared, or a small box.
 	std::function<bool( const std::string& mod, const std::string& kind, ItemShape& shape, std::string& error,
 						std::map<std::string, float>& properties )>
@@ -159,7 +159,7 @@ public:
 	// A mod's look was published again and changes nothing the simulation reads: the item players
 	// need for it from now on. Everyone connected is told (they load it over the old one), and
 	// whoever joins later is told in the schema. False: no item of that mod is announced.
-	bool ReplaceItem( const ModItem& item );
+	bool ReplaceItem( const ModPackage& item );
 	const ModSchema& Schema() const
 	{
 		return m_schema;

@@ -28,10 +28,10 @@
 #include "ozz/animation/runtime/sampling_job.h"
 #include "rollback.h"
 #include "hybrid_session.h"
-#include "item_format.h"
-#include "item_cook.h"
-#include "item_sample.h"
-#include "item_store.h"
+#include "package_format.h"
+#include "package_cook.h"
+#include "package_sample.h"
+#include "package_store.h"
 #include "inside.h"
 #include "ozz_check.h"
 #include "sha256.h"
@@ -5178,24 +5178,24 @@ void TestPredictedEventsHeard()
 	CHECK( aboutNobody == false && aboutNobody2 == false );
 }
 
-// M298: a cooked item, made, written, read. The sample (one chunk of every kind, and a real ozz clip)
+// M298: a package, made, written, read. The sample (one chunk of every kind, and a real ozz clip)
 // reads back to what it was made of, byte for byte; each kind of mistake, hand-made, is refused with
 // why; and many thousands of items damaged at random (as bytes, and as chunks whose hashes are made
 // right) are each read or refused, never more (the fuzzer's job in CI, a short run here everywhere).
-std::vector<uint8_t> ItemOzz()
+std::vector<uint8_t> PackageOzz()
 {
 	std::ifstream in( std::string( CB_SOURCE_DIR ) + "/characters/critter/client/characters/critter/clip_0.ozz", std::ios::binary );
 	return std::vector<uint8_t>( std::istreambuf_iterator<char>( in ), std::istreambuf_iterator<char>() );
 }
 
-void TestItemFormat()
+void TestPackageFormat()
 {
-	using namespace cb::item;
-	const std::vector<uint8_t> ozz = ItemOzz();
+	using namespace cb::package;
+	const std::vector<uint8_t> ozz = PackageOzz();
 	CHECK( ozz.size() > 16 );
-	const Item made = SampleItem( ozz );
+	const Package made = SamplePackage( ozz );
 	const std::vector<uint8_t> bytes = Write( made );
-	Item read;
+	Package read;
 	std::string why;
 	CHECK( Read( bytes.data(), bytes.size(), read, why ) );
 	if ( why.empty() == false )
@@ -5208,7 +5208,7 @@ void TestItemFormat()
 	{
 		// The effect's player bursts when it is shown (its autoplay, engine version 2); an item cooked
 		// for version 1, before players said so, is read as it was: nothing plays by itself.
-		Item old = read;
+		Package old = read;
 		old.engineVersion = 1;
 		bool found = false;
 		for ( Chunk& c : old.chunks )
@@ -5221,7 +5221,7 @@ void TestItemFormat()
 			}
 		}
 		const std::vector<uint8_t> oldBytes = Write( old );
-		Item back;
+		Package back;
 		std::string oldWhy;
 		CHECK( found && Read( oldBytes.data(), oldBytes.size(), back, oldWhy ) && back.engineVersion == 1 );
 		for ( const Chunk& c : back.chunks )
@@ -5266,7 +5266,7 @@ void TestItemFormat()
 
 	// Mistakes, one each: what is changed (in the item, then written; or in its bytes), and what the
 	// refusal says.
-	auto chunkOf = [&]( Item& item, ChunkKind kind ) -> Chunk& {
+	auto chunkOf = [&]( Package& item, ChunkKind kind ) -> Chunk& {
 		for ( Chunk& c : item.chunks )
 		{
 			if ( c.kind == kind )
@@ -5276,22 +5276,22 @@ void TestItemFormat()
 		}
 		return item.chunks[0];
 	};
-	auto meshOf = [&]( Item& item, const std::function<void( Mesh& )>& change ) {
+	auto meshOf = [&]( Package& item, const std::function<void( Mesh& )>& change ) {
 		Chunk& c = chunkOf( item, ChunkKind::Mesh );
 		Mesh m;
 		std::string ignored;
-		Item one;
+		Package one;
 		one.mod = "x";
 		one.chunks.push_back( c );
 		const std::vector<uint8_t> b = Write( one );
-		Item back;
+		Package back;
 		Read( b.data(), b.size(), back, ignored );
 		m = std::get<Mesh>( back.chunks[0].read );
 		change( m );
 		c.bytes = EncodeMesh( m );
 	};
-	auto lookOf = [&]( Item& item, const std::function<void( Look& )>& change ) {
-		Item back;
+	auto lookOf = [&]( Package& item, const std::function<void( Look& )>& change ) {
+		Package back;
 		std::string ignored;
 		const std::vector<uint8_t> b = Write( item );
 		Read( b.data(), b.size(), back, ignored );
@@ -5301,8 +5301,8 @@ void TestItemFormat()
 		c.bytes = EncodeLook( l );
 	};
 	// (The effect: the sample's look of an emitter, a light, rules and a player, M302.)
-	auto effectOf = [&]( Item& item, const std::function<void( Look& )>& change ) {
-		Item back;
+	auto effectOf = [&]( Package& item, const std::function<void( Look& )>& change ) {
+		Package back;
 		std::string ignored;
 		const std::vector<uint8_t> b = Write( item );
 		Read( b.data(), b.size(), back, ignored );
@@ -5317,8 +5317,8 @@ void TestItemFormat()
 		}
 	};
 	// (The figure: the sample's character look, M301.)
-	auto figureOf = [&]( Item& item, const std::function<void( Look& )>& change ) {
-		Item back;
+	auto figureOf = [&]( Package& item, const std::function<void( Look& )>& change ) {
+		Package back;
 		std::string ignored;
 		const std::vector<uint8_t> b = Write( item );
 		Read( b.data(), b.size(), back, ignored );
@@ -5333,8 +5333,8 @@ void TestItemFormat()
 		}
 	};
 	// (The HUD: the sample's, M304.)
-	auto hudOf = [&]( Item& item, const std::function<void( Hud& )>& change ) {
-		Item back;
+	auto hudOf = [&]( Package& item, const std::function<void( Hud& )>& change ) {
+		Package back;
 		std::string ignored;
 		const std::vector<uint8_t> b = Write( item );
 		Read( b.data(), b.size(), back, ignored );
@@ -5343,7 +5343,7 @@ void TestItemFormat()
 		change( h );
 		c.bytes = EncodeHud( h );
 	};
-	auto materialOf = [&]( Item& item, const std::function<void( Material& )>& change ) {
+	auto materialOf = [&]( Package& item, const std::function<void( Material& )>& change ) {
 		Chunk& c = chunkOf( item, ChunkKind::Material );
 		Material m;
 		m.fields.push_back( { MaterialField::Metallic, { 0.5f } } );
@@ -5353,7 +5353,7 @@ void TestItemFormat()
 	struct Mistake
 	{
 		const char* what;
-		std::function<void( Item& )> item;
+		std::function<void( Package& )> item;
 		std::function<void( std::vector<uint8_t>& )> bytes;
 		const char* says;
 	};
@@ -5364,79 +5364,79 @@ void TestItemFormat()
 		}
 	};
 	const std::vector<Mistake> mistakes = {
-		{ "not an item", {}, []( std::vector<uint8_t>& b ) { b[0] = 'X'; }, "no CBIT" },
+		{ "not a package", {}, []( std::vector<uint8_t>& b ) { b[0] = 'X'; }, "no CBPK" },
 		{ "a newer format", {}, [&]( std::vector<uint8_t>& b ) { put32( b, 4, 2 ); }, "format 2" },
 		{ "a byte short", {}, []( std::vector<uint8_t>& b ) { b.pop_back(); }, "chunks' sizes" },
 		{ "a byte more", {}, []( std::vector<uint8_t>& b ) { b.push_back( 0 ); }, "chunks' sizes" },
 		{ "a chunk's byte changed", {}, []( std::vector<uint8_t>& b ) { b[b.size() - 10] ^= 1; }, "hash names" },
 		{ "a manifest past the end", {}, [&]( std::vector<uint8_t>& b ) { put32( b, 8, uint32_t( b.size() ) ); }, "manifest's size" },
-		{ "cooked for a newer game", []( Item& i ) { i.engineVersion = kEngineVersion + 1; }, {}, "newer game" },
-		{ "a mod's name in capitals", []( Item& i ) { i.mod = "Sample"; }, {}, "mod's name" },
-		{ "two chunks of one name", [&]( Item& i ) { i.chunks.push_back( i.chunks[0] ); }, {}, "two simcfg chunks" },
-		{ "a sheet not of the project", [&]( Item& i ) { chunkOf( i, ChunkKind::Sheet ).name = "prefabs/box.cbsheet"; }, {}, "its name" },
-		{ "a file that climbs", [&]( Item& i ) { chunkOf( i, ChunkKind::SimCfg ).name = "items/../../x.cfg"; }, {}, "its name" },
-		{ "text that is not UTF-8", [&]( Item& i ) { chunkOf( i, ChunkKind::SimCfg ).bytes.push_back( 0xC3 ); }, {}, "UTF-8" },
-		{ "text with a NUL", [&]( Item& i ) { chunkOf( i, ChunkKind::Sheet ).bytes.push_back( 0 ); }, {}, "UTF-8" },
-		{ "an index past the vertices", [&]( Item& i ) { meshOf( i, []( Mesh& m ) { m.surfaces[0].indices[5] = 24; } ); }, {}, "index past" },
-		{ "a position not a number", [&]( Item& i ) { meshOf( i, []( Mesh& m ) { m.surfaces[0].positions[4] = std::nanf( "" ); } ); }, {}, "position" },
-		{ "a bone the mesh lacks", [&]( Item& i ) { meshOf( i, []( Mesh& m ) { m.surfaces[0].bones[0] = 2; } ); }, {}, "bone the mesh" },
-		{ "a box too small", [&]( Item& i ) { meshOf( i, []( Mesh& m ) { m.surfaces[0].aabb[3] = 0.0f; } ); }, {}, "box does not hold" },
-		{ "indices not in threes", [&]( Item& i ) { meshOf( i, []( Mesh& m ) { m.surfaces[0].indices.pop_back(); } ); }, {}, "in threes" },
-		{ "a weight past 1", [&]( Item& i ) { meshOf( i, []( Mesh& m ) { m.surfaces[0].weights[0] = 2.0f; } ); }, {}, "weight" },
-		{ "a mesh's bytes cut", [&]( Item& i ) { chunkOf( i, ChunkKind::Mesh ).bytes.resize( 40 ); }, {}, "ends" },
-		{ "a field the list lacks", [&]( Item& i ) { materialOf( i, []( Material& m ) { m.fields.push_back( { MaterialField( 99 ), {} } ); } ); }, {}, "does not have" },
-		{ "a field twice", [&]( Item& i ) { materialOf( i, []( Material& m ) { m.fields.push_back( { MaterialField::Metallic, { 0.1f } } ); } ); }, {}, "twice" },
-		{ "metallic 2", [&]( Item& i ) { materialOf( i, []( Material& m ) { m.fields[0].numbers[0] = 2.0f; } ); }, {}, "out of its range" },
-		{ "an enum between its values", [&]( Item& i ) { materialOf( i, []( Material& m ) { m.fields.push_back( { MaterialField::CullMode, { 0.5f } } ); } ); }, {}, "out of its range" },
-		{ "a texture (not yet)", [&]( Item& i ) { materialOf( i, []( Material& m ) { m.fields.push_back( { MaterialField::AlbedoTexture, { 0.0f } } ); } ); }, {}, "textures" },
-		{ "a parent after its child", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.parts[1].parent = 3; } ); }, {}, "parent comes after" },
-		{ "two parts of one name", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.parts[2].name = "Model"; } ); }, {}, "name its parent has twice" },
-		{ "a name with a slash", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.parts[1].name = "Model/A"; } ); }, {}, "a name of letters" },
-		{ "a mesh part naming a material", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.parts[1].mesh = 3; } ); }, {}, "no mesh chunk" },
-		{ "a material that is a sound", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.parts[1].materials = { 6 }; } ); }, {}, "no material chunk" },
-		{ "more materials than surfaces", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.parts[1].materials = { 3, 4 }; } ); }, {}, "more materials" },
-		{ "a transform not a number", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.parts[0].transform[0] = std::numeric_limits<float>::infinity(); } ); }, {}, "transform" },
-		{ "a grip far away", [&]( Item& i ) { lookOf( i, []( Look& l ) { l.carried[9] = 1e9f; } ); }, {}, "carrying grip" },
-		{ "a bone below itself", [&]( Item& i ) { figureOf( i, []( Look& l ) { l.body.bones[0].parent = 1; } ); }, {}, "below itself" },
-		{ "a bone that is its own parent", [&]( Item& i ) { figureOf( i, []( Look& l ) { l.body.bones[1].parent = 1; } ); }, {}, "its name, parent" },
-		{ "a bone name with a slash", [&]( Item& i ) { figureOf( i, []( Look& l ) { l.body.bones[1].name = "Right/Hand"; } ); }, {}, "its name, parent" },
-		{ "a bind to no bone", [&]( Item& i ) { figureOf( i, []( Look& l ) { l.parts[2].bindBones[1] = 2; } ); }, {}, "a bind to a bone" },
-		{ "fewer binds than the mesh's bones", [&]( Item& i ) { figureOf( i, []( Look& l ) {
+		{ "cooked for a newer game", []( Package& i ) { i.engineVersion = kEngineVersion + 1; }, {}, "newer game" },
+		{ "a mod's name in capitals", []( Package& i ) { i.mod = "Sample"; }, {}, "mod's name" },
+		{ "two chunks of one name", [&]( Package& i ) { i.chunks.push_back( i.chunks[0] ); }, {}, "two simcfg chunks" },
+		{ "a sheet not of the project", [&]( Package& i ) { chunkOf( i, ChunkKind::Sheet ).name = "prefabs/box.cbsheet"; }, {}, "its name" },
+		{ "a file that climbs", [&]( Package& i ) { chunkOf( i, ChunkKind::SimCfg ).name = "items/../../x.cfg"; }, {}, "its name" },
+		{ "text that is not UTF-8", [&]( Package& i ) { chunkOf( i, ChunkKind::SimCfg ).bytes.push_back( 0xC3 ); }, {}, "UTF-8" },
+		{ "text with a NUL", [&]( Package& i ) { chunkOf( i, ChunkKind::Sheet ).bytes.push_back( 0 ); }, {}, "UTF-8" },
+		{ "an index past the vertices", [&]( Package& i ) { meshOf( i, []( Mesh& m ) { m.surfaces[0].indices[5] = 24; } ); }, {}, "index past" },
+		{ "a position not a number", [&]( Package& i ) { meshOf( i, []( Mesh& m ) { m.surfaces[0].positions[4] = std::nanf( "" ); } ); }, {}, "position" },
+		{ "a bone the mesh lacks", [&]( Package& i ) { meshOf( i, []( Mesh& m ) { m.surfaces[0].bones[0] = 2; } ); }, {}, "bone the mesh" },
+		{ "a box too small", [&]( Package& i ) { meshOf( i, []( Mesh& m ) { m.surfaces[0].aabb[3] = 0.0f; } ); }, {}, "box does not hold" },
+		{ "indices not in threes", [&]( Package& i ) { meshOf( i, []( Mesh& m ) { m.surfaces[0].indices.pop_back(); } ); }, {}, "in threes" },
+		{ "a weight past 1", [&]( Package& i ) { meshOf( i, []( Mesh& m ) { m.surfaces[0].weights[0] = 2.0f; } ); }, {}, "weight" },
+		{ "a mesh's bytes cut", [&]( Package& i ) { chunkOf( i, ChunkKind::Mesh ).bytes.resize( 40 ); }, {}, "ends" },
+		{ "a field the list lacks", [&]( Package& i ) { materialOf( i, []( Material& m ) { m.fields.push_back( { MaterialField( 99 ), {} } ); } ); }, {}, "does not have" },
+		{ "a field twice", [&]( Package& i ) { materialOf( i, []( Material& m ) { m.fields.push_back( { MaterialField::Metallic, { 0.1f } } ); } ); }, {}, "twice" },
+		{ "metallic 2", [&]( Package& i ) { materialOf( i, []( Material& m ) { m.fields[0].numbers[0] = 2.0f; } ); }, {}, "out of its range" },
+		{ "an enum between its values", [&]( Package& i ) { materialOf( i, []( Material& m ) { m.fields.push_back( { MaterialField::CullMode, { 0.5f } } ); } ); }, {}, "out of its range" },
+		{ "a texture (not yet)", [&]( Package& i ) { materialOf( i, []( Material& m ) { m.fields.push_back( { MaterialField::AlbedoTexture, { 0.0f } } ); } ); }, {}, "textures" },
+		{ "a parent after its child", [&]( Package& i ) { lookOf( i, []( Look& l ) { l.parts[1].parent = 3; } ); }, {}, "parent comes after" },
+		{ "two parts of one name", [&]( Package& i ) { lookOf( i, []( Look& l ) { l.parts[2].name = "Model"; } ); }, {}, "name its parent has twice" },
+		{ "a name with a slash", [&]( Package& i ) { lookOf( i, []( Look& l ) { l.parts[1].name = "Model/A"; } ); }, {}, "a name of letters" },
+		{ "a mesh part naming a material", [&]( Package& i ) { lookOf( i, []( Look& l ) { l.parts[1].mesh = 3; } ); }, {}, "no mesh chunk" },
+		{ "a material that is a sound", [&]( Package& i ) { lookOf( i, []( Look& l ) { l.parts[1].materials = { 6 }; } ); }, {}, "no material chunk" },
+		{ "more materials than surfaces", [&]( Package& i ) { lookOf( i, []( Look& l ) { l.parts[1].materials = { 3, 4 }; } ); }, {}, "more materials" },
+		{ "a transform not a number", [&]( Package& i ) { lookOf( i, []( Look& l ) { l.parts[0].transform[0] = std::numeric_limits<float>::infinity(); } ); }, {}, "transform" },
+		{ "a grip far away", [&]( Package& i ) { lookOf( i, []( Look& l ) { l.carried[9] = 1e9f; } ); }, {}, "carrying grip" },
+		{ "a bone below itself", [&]( Package& i ) { figureOf( i, []( Look& l ) { l.body.bones[0].parent = 1; } ); }, {}, "below itself" },
+		{ "a bone that is its own parent", [&]( Package& i ) { figureOf( i, []( Look& l ) { l.body.bones[1].parent = 1; } ); }, {}, "its name, parent" },
+		{ "a bone name with a slash", [&]( Package& i ) { figureOf( i, []( Look& l ) { l.body.bones[1].name = "Right/Hand"; } ); }, {}, "its name, parent" },
+		{ "a bind to no bone", [&]( Package& i ) { figureOf( i, []( Look& l ) { l.parts[2].bindBones[1] = 2; } ); }, {}, "a bind to a bone" },
+		{ "fewer binds than the mesh's bones", [&]( Package& i ) { figureOf( i, []( Look& l ) {
 			 l.parts[2].bindBones.pop_back();
 			 l.parts[2].bindPoses.pop_back();
 		 } ); },
 		  {}, "more bones than it has binds" },
-		{ "skinned without a character", [&]( Item& i ) { lookOf( i, []( Look& l ) {
+		{ "skinned without a character", [&]( Package& i ) { lookOf( i, []( Look& l ) {
 			 l.parts[1].skinned = true;
 			 l.parts[1].bindBones = { 0, 1 };
 			 l.parts[1].bindPoses.resize( 2 );
 		 } ); },
 		  {}, "not to a character's bones" },
-		{ "a skeleton that is no part", [&]( Item& i ) { figureOf( i, []( Look& l ) { l.body.skeletonPart = 9; } ); }, {}, "skeleton is no part" },
-		{ "a body colour past 1", [&]( Item& i ) { figureOf( i, []( Look& l ) { l.body.bodyColor[0] = 2.0f; } ); }, {}, "colour" },
-		{ "an emitter field the list lacks", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[1].fields.push_back( { 99, { 1 } } ); } ); }, {}, "emitter field the list" },
-		{ "a million particles... and more", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[1].fields[0].numbers[0] = 200000; } ); }, {}, "out of its range" },
-		{ "a ramp out of order", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[1].ramp[1].offset = -0.5f; } ); }, {}, "colour ramp" },
-		{ "a curve past its range", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[1].curve[0].y = 5.0f; } ); }, {}, "scale curve" },
-		{ "a draw pass that is a sound", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[1].drawMesh = 7; } ); }, {}, "another kind" },
-		{ "a light of a third kind", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[2].lightKind = 2; } ); }, {}, "omni or spot" },
-		{ "rules of a sheet not in the item", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[3].sheet = "res://prefabs/gone.cbsheet"; } ); }, {}, "not in the item" },
-		{ "rules of a path that climbs", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[3].sheet = "res://../x.cbsheet"; } ); }, {}, "res:// path" },
-		{ "a track of a property not listed", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[4].animations[0].tracks[0].property = 99; } ); }, {}, "property (of the list)" },
-		{ "a key after the end", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[4].animations[0].tracks[0].times[1] = 9.0f; } ); }, {}, "past the animation's end" },
-		{ "a track into a path with ..", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[4].animations[0].tracks[0].target = "../Sparks"; } ); }, {}, "a track's part" },
-		{ "a player rooted nowhere", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[4].playerRoot = 40; } ); }, {}, "root is no part" },
-		{ "a player playing none of its animations", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[4].autoplay = 7; } ); }, {}, "plays when shown" },
-		{ "a look's unknown flag", [&]( Item& i ) {
+		{ "a skeleton that is no part", [&]( Package& i ) { figureOf( i, []( Look& l ) { l.body.skeletonPart = 9; } ); }, {}, "skeleton is no part" },
+		{ "a body colour past 1", [&]( Package& i ) { figureOf( i, []( Look& l ) { l.body.bodyColor[0] = 2.0f; } ); }, {}, "colour" },
+		{ "an emitter field the list lacks", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[1].fields.push_back( { 99, { 1 } } ); } ); }, {}, "emitter field the list" },
+		{ "a million particles... and more", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[1].fields[0].numbers[0] = 200000; } ); }, {}, "out of its range" },
+		{ "a ramp out of order", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[1].ramp[1].offset = -0.5f; } ); }, {}, "colour ramp" },
+		{ "a curve past its range", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[1].curve[0].y = 5.0f; } ); }, {}, "scale curve" },
+		{ "a draw pass that is a sound", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[1].drawMesh = 7; } ); }, {}, "another kind" },
+		{ "a light of a third kind", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[2].lightKind = 2; } ); }, {}, "omni or spot" },
+		{ "rules of a sheet not in the package", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[3].sheet = "res://prefabs/gone.cbsheet"; } ); }, {}, "not in the package" },
+		{ "rules of a path that climbs", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[3].sheet = "res://../x.cbsheet"; } ); }, {}, "res:// path" },
+		{ "a track of a property not listed", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[4].animations[0].tracks[0].property = 99; } ); }, {}, "property (of the list)" },
+		{ "a key after the end", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[4].animations[0].tracks[0].times[1] = 9.0f; } ); }, {}, "past the animation's end" },
+		{ "a track into a path with ..", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[4].animations[0].tracks[0].target = "../Sparks"; } ); }, {}, "a track's part" },
+		{ "a player rooted nowhere", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[4].playerRoot = 40; } ); }, {}, "root is no part" },
+		{ "a player playing none of its animations", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[4].autoplay = 7; } ); }, {}, "plays when shown" },
+		{ "a look's unknown flag", [&]( Package& i ) {
 			 Chunk& c = chunkOf( i, ChunkKind::Look );
 			 c.bytes[2] = 8;
 		 },
 		  {}, "flag" },
-		{ "a sound not a WAV", [&]( Item& i ) { chunkOf( i, ChunkKind::Sound ).bytes[0] = 'X'; }, {}, "not a WAV" },
-		{ "a sound of ADPCM", [&]( Item& i ) { chunkOf( i, ChunkKind::Sound ).bytes[20] = 0x11; }, {}, "PCM" },
-		{ "a sound of 61 s", [&]( Item& i ) { chunkOf( i, ChunkKind::Sound ).bytes = SampleWav( 61000 ); }, {}, "longer than 60 s" },
-		{ "an ozz that is not one", [&]( Item& i ) { chunkOf( i, ChunkKind::Ozz ).bytes.assign( 64, 7 ); }, {}, "not an ozz" },
-		{ "a Godot pack (M305)", [&]( Item& i ) {
+		{ "a sound not a WAV", [&]( Package& i ) { chunkOf( i, ChunkKind::Sound ).bytes[0] = 'X'; }, {}, "not a WAV" },
+		{ "a sound of ADPCM", [&]( Package& i ) { chunkOf( i, ChunkKind::Sound ).bytes[20] = 0x11; }, {}, "PCM" },
+		{ "a sound of 61 s", [&]( Package& i ) { chunkOf( i, ChunkKind::Sound ).bytes = SampleWav( 61000 ); }, {}, "longer than 60 s" },
+		{ "an ozz that is not one", [&]( Package& i ) { chunkOf( i, ChunkKind::Ozz ).bytes.assign( 64, 7 ); }, {}, "not an ozz" },
+		{ "a Godot pack (M305)", [&]( Package& i ) {
 			 Chunk pack;
 			 pack.kind = ChunkKind::Pack;
 			 pack.name = "pack.zip";
@@ -5444,22 +5444,22 @@ void TestItemFormat()
 			 i.chunks.push_back( pack );
 		 },
 		  {}, "Godot pack" },
-		{ "a link to a scene not in the item", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[5].linkScene = "res://vfx/gone.tscn"; } ); }, {}, "not a look of the item" },
-		{ "a link to a scene that climbs", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[5].linkScene = "res://../x.tscn"; } ); }, {}, "its motion, its scene" },
-		{ "a link from a socket with a slash", [&]( Item& i ) { effectOf( i, []( Look& l ) { l.parts[5].linkFrom = "A/B"; } ); }, {}, "its motion, its scene" },
-		{ "a control of a kind not listed", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[1].kind = 99; } ); }, {}, "a kind the list does not have" },
-		{ "a control field not listed", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[1].fields.push_back( { 999, { 1 } } ); } ); }, {}, "control field the list" },
-		{ "a text that is not UTF-8", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[2].fields[1].text = "\xFF\xFE"; } ); }, {}, "a text (UTF-8" },
-		{ "a text too long", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[2].fields[1].text = std::string( 5000, 'a' ); } ); }, {}, "a text (UTF-8" },
-		{ "a style that is label settings", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[1].fields[4].numbers[0] = 1; } ); }, {}, "no style box" },
-		{ "label settings past the resources", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[2].fields[3].numbers[0] = 9; } ); }, {}, "no label settings" },
-		{ "a path above the HUD", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[3].fields[0].text = "../../.."; } ); }, {}, "climbing no higher" },
-		{ "a path down and up", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[3].fields[0].text = "Charges/../.."; } ); }, {}, "climbing no higher" },
-		{ "a second root", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[2].parent = -1; } ); }, {}, "the root is not first" },
-		{ "two controls of one name", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[3].name = "Charges"; } ); }, {}, "name its parent has twice" },
-		{ "a HUD's sheet not in the item", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.controls[4].fields[0].text = "res://ui/gone.cbsheet"; } ); }, {}, "not in the item" },
-		{ "a HUD's resource of a third kind", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.resources[0].kind = 3; } ); }, {}, "a kind the reader does not know" },
-		{ "a style field out of range", [&]( Item& i ) { hudOf( i, []( Hud& h ) { h.resources[0].fields[1].numbers[0] = 99999; } ); }, {}, "out of its range" },
+		{ "a link to a scene not in the package", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[5].linkScene = "res://vfx/gone.tscn"; } ); }, {}, "not a look of the package" },
+		{ "a link to a scene that climbs", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[5].linkScene = "res://../x.tscn"; } ); }, {}, "its motion, its scene" },
+		{ "a link from a socket with a slash", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[5].linkFrom = "A/B"; } ); }, {}, "its motion, its scene" },
+		{ "a control of a kind not listed", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[1].kind = 99; } ); }, {}, "a kind the list does not have" },
+		{ "a control field not listed", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[1].fields.push_back( { 999, { 1 } } ); } ); }, {}, "control field the list" },
+		{ "a text that is not UTF-8", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[2].fields[1].text = "\xFF\xFE"; } ); }, {}, "a text (UTF-8" },
+		{ "a text too long", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[2].fields[1].text = std::string( 5000, 'a' ); } ); }, {}, "a text (UTF-8" },
+		{ "a style that is label settings", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[1].fields[4].numbers[0] = 1; } ); }, {}, "no style box" },
+		{ "label settings past the resources", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[2].fields[3].numbers[0] = 9; } ); }, {}, "no label settings" },
+		{ "a path above the HUD", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[3].fields[0].text = "../../.."; } ); }, {}, "climbing no higher" },
+		{ "a path down and up", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[3].fields[0].text = "Charges/../.."; } ); }, {}, "climbing no higher" },
+		{ "a second root", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[2].parent = -1; } ); }, {}, "the root is not first" },
+		{ "two controls of one name", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[3].name = "Charges"; } ); }, {}, "name its parent has twice" },
+		{ "a HUD's sheet not in the package", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[4].fields[0].text = "res://ui/gone.cbsheet"; } ); }, {}, "not in the package" },
+		{ "a HUD's resource of a third kind", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.resources[0].kind = 3; } ); }, {}, "a kind the reader does not know" },
+		{ "a style field out of range", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.resources[0].fields[1].numbers[0] = 99999; } ); }, {}, "out of its range" },
 		{ "budgets that lie", {}, [&]( std::vector<uint8_t>& b ) {
 			 // (The manifest's last 20 bytes are the budgets: triangles first.)
 			 const uint32_t manifest = uint32_t( b[8] ) | uint32_t( b[9] ) << 8 | uint32_t( b[10] ) << 16 | uint32_t( b[11] ) << 24;
@@ -5470,7 +5470,7 @@ void TestItemFormat()
 	int caught = 0;
 	for ( const Mistake& m : mistakes )
 	{
-		Item item = made;
+		Package item = made;
 		if ( m.item )
 		{
 			m.item( item );
@@ -5480,7 +5480,7 @@ void TestItemFormat()
 		{
 			m.bytes( b );
 		}
-		Item out;
+		Package out;
 		std::string reason;
 		const bool ok = Read( b.data(), b.size(), out, reason );
 		const bool said = ok == false && reason.find( m.says ) != std::string::npos;
@@ -5497,9 +5497,9 @@ void TestItemFormat()
 // M299: every client project of the checkout cooked as Publish cooks it (CookFolder: the files the
 // simulation reads and the sheets, by their paths), read back by the reader; what is cooked is what
 // the mods' packs have carried of them, nothing of the editor's (starters, placeholders, scenes).
-void TestItemCook()
+void TestPackageCook()
 {
-	using namespace cb::item;
+	using namespace cb::package;
 	namespace fs = std::filesystem;
 	const fs::path root = CB_SOURCE_DIR;
 	int projects = 0;
@@ -5516,10 +5516,10 @@ void TestItemCook()
 				continue;
 			}
 			const std::string mod = entry.path().filename().string();
-			Item cooked;
+			Package cooked;
 			std::vector<uint8_t> file;
 			std::string why;
-			Item read;
+			Package read;
 			const bool ok = CookFolder( project.string(), mod, cooked, why ) && Cook( cooked, file, why, &read );
 			if ( ok == false )
 			{
@@ -5553,13 +5553,13 @@ void TestItemCook()
 		CHECK( names.count( want ) == 1 );
 	}
 	// No project: said. A pack (M299 to M304): refused since M305, whatever it holds.
-	Item none;
+	Package none;
 	std::string why;
 	CHECK( CookFolder( ( root / "no_such_project" ).string(), "none", none, why ) == false && why.find( "no project" ) != std::string::npos );
-	Item melee;
+	Package melee;
 	std::vector<uint8_t> file;
 	CHECK( CookFolder( ( root / "server_mods" / "melee" / "client" ).string(), "melee", melee, why ) );
-	Item read;
+	Package read;
 	CHECK( Cook( melee, file, why, &read ) &&
 		   std::none_of( read.chunks.begin(), read.chunks.end(), []( const Chunk& c ) { return c.kind == ChunkKind::Pack; } ) );
 	Chunk pack;
@@ -5571,22 +5571,22 @@ void TestItemCook()
 	std::printf( "    a pack: %s\n", why.c_str() );
 }
 
-// M305.2: what enters a store. The sample item is added at <mod>/<sha256>.cbitem (twice: the same);
+// M305.2: what enters a store. The sample item is added at <mod>/<sha256>.cbpackage (twice: the same);
 // one the reader refuses, or past a limit, is refused with why and nothing is written; a store's
 // files are checked again: one damaged, one in another mod's folder, one not named by its hash and a
 // stray file are each said.
-void TestItemStore()
+void TestPackageStore()
 {
-	using namespace cb::item;
+	using namespace cb::package;
 	namespace fs = std::filesystem;
-	const fs::path store = fs::temp_directory_path() / "cb_test_item_store";
+	const fs::path store = fs::temp_directory_path() / "cb_test_package_store";
 	std::error_code ec;
 	fs::remove_all( store, ec );
-	const std::vector<uint8_t> good = Write( SampleItem( ItemOzz() ) );
+	const std::vector<uint8_t> good = Write( SamplePackage( PackageOzz() ) );
 	const StoreLimits limits;
 	std::string path, why;
 	CHECK( AddToStore( store.string(), good, limits, path, why ) && why.empty() );
-	const fs::path placed = store / "sample" / ( cb::Sha256Hex( good.data(), good.size() ) + ".cbitem" );
+	const fs::path placed = store / "sample" / ( cb::Sha256Hex( good.data(), good.size() ) + ".cbpackage" );
 	CHECK( fs::exists( placed ) && fs::path( path ) == placed );
 	CHECK( AddToStore( store.string(), good, limits, path, why ) ); // (the same again: kept once)
 	std::printf( "    added: %s\n", fs::relative( placed, store ).generic_string().c_str() );
@@ -5602,7 +5602,7 @@ void TestItemStore()
 	};
 	std::vector<uint8_t> damaged = good;
 	damaged[damaged.size() - 40] ^= 1;
-	CHECK( AddToStore( store.string(), damaged, limits, path, why ) == false && why.find( "item reader" ) != std::string::npos );
+	CHECK( AddToStore( store.string(), damaged, limits, path, why ) == false && why.find( "package reader" ) != std::string::npos );
 	std::printf( "    damaged: %s\n", why.c_str() );
 	struct Small
 	{
@@ -5631,9 +5631,9 @@ void TestItemStore()
 	CHECK( CheckStore( store.string(), limits, items ).empty() && items == 1 );
 	fs::create_directories( store / "melee" );
 	fs::copy_file( placed, store / "melee" / placed.filename(), ec ); // another mod's folder
-	fs::copy_file( placed, store / "sample" / "0000.cbitem", ec ); // not named by its hash
+	fs::copy_file( placed, store / "sample" / "0000.cbpackage", ec ); // not named by its hash
 	{
-		std::ofstream( store / "sample" / ( cb::Sha256Hex( damaged.data(), damaged.size() ) + ".cbitem" ), std::ios::binary )
+		std::ofstream( store / "sample" / ( cb::Sha256Hex( damaged.data(), damaged.size() ) + ".cbpackage" ), std::ios::binary )
 			.write( reinterpret_cast<const char*>( damaged.data() ), std::streamsize( damaged.size() ) );
 		std::ofstream( store / "sample" / "notes.txt" ) << "a stray file";
 	}
@@ -5641,8 +5641,8 @@ void TestItemStore()
 	auto said = [&]( const char* what ) {
 		return std::any_of( problems.begin(), problems.end(), [&]( const std::string& p ) { return p.find( what ) != std::string::npos; } );
 	};
-	CHECK( problems.size() == 4 && items == 4 && said( "cooked as sample's item" ) && said( "not its hash" ) && said( "item reader" ) &&
-		   said( "not an item" ) );
+	CHECK( problems.size() == 4 && items == 4 && said( "cooked as sample's package" ) && said( "not its hash" ) && said( "package reader" ) &&
+		   said( "not a package" ) );
 	for ( const std::string& p : problems )
 	{
 		std::printf( "    %s\n", p.c_str() );
@@ -6007,10 +6007,10 @@ void TestInsideMutations()
 	}
 }
 
-void TestItemMutations()
+void TestPackageMutations()
 {
-	using namespace cb::item;
-	const Item made = SampleItem( ItemOzz() );
+	using namespace cb::package;
+	const Package made = SamplePackage( PackageOzz() );
 	const std::vector<uint8_t> clean = Write( made );
 	uint64_t state = 0x9E3779B97F4A7C15ull;
 	auto next = [&]() {
@@ -6058,12 +6058,12 @@ void TestItemMutations()
 		else
 		{
 			// A chunk's bytes damaged and the item written again: its hash right, its kind's checks tried.
-			Item item = made;
+			Package item = made;
 			Chunk& c = item.chunks[size_t( next() % item.chunks.size() )];
 			damage( c.bytes );
 			b = Write( item );
 		}
-		Item out;
+		Package out;
 		std::string why;
 		if ( Read( b.data(), b.size(), out, why ) )
 		{
@@ -17468,13 +17468,13 @@ int main( int argc, char** argv )
 		{ "motion_timers", TestMotionTimers },
 		{ "motions_meet", TestMotionsMeet },
 		{ "predicted_events_heard", TestPredictedEventsHeard },
-		{ "item_format", TestItemFormat },
-		{ "item_mutations", TestItemMutations },
+		{ "package_format", TestPackageFormat },
+		{ "package_mutations", TestPackageMutations },
 		{ "ozz_check", TestOzzCheck },
 		{ "sheet_names", TestSheetNames },
 		{ "inside_mutations", TestInsideMutations },
-		{ "item_cook", TestItemCook },
-		{ "item_store", TestItemStore },
+		{ "package_cook", TestPackageCook },
+		{ "package_store", TestPackageStore },
 		{ "motion_steps", TestMotionSteps },
 		{ "motion_order", TestMotionOrder },
 		{ "motion_regular", TestMotionRegular },

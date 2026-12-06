@@ -326,7 +326,7 @@ std::shared_ptr<const CharacterLook> CinderboxClient::LookOf( const present::Vis
 	{
 		return found->second;
 	}
-	// A character item's cooked look (M301): its skeleton, meshes and sockets, nothing of its scene
+	// A character package's cooked look (M301): its skeleton, meshes and sockets, nothing of its scene
 	// loaded. Its scene's path is the one Prefab would load (a template's own look aside).
 	std::shared_ptr<const CharacterLook> look;
 	const ViewCharacter* character = v.templateIndex < m_frame.templateVisuals.size() ? nullptr : ViewOf( v.character );
@@ -338,12 +338,12 @@ std::shared_ptr<const CharacterLook> CinderboxClient::LookOf( const present::Vis
 		{
 			scene = character->folder + String( "ragdoll.tscn" );
 		}
-		std::shared_ptr<const cb::item::Item> cooked;
+		std::shared_ptr<const cb::package::Package> cooked;
 		size_t chunk = 0;
 		std::shared_ptr<CookedResources> resources;
 		if ( cooked_looks::FindChunk( scene, cooked, chunk, resources ) )
 		{
-			const cb::item::Look* source = std::get_if<cb::item::Look>( &cooked->chunks[chunk].read );
+			const cb::package::Look* source = std::get_if<cb::package::Look>( &cooked->chunks[chunk].read );
 			if ( source != nullptr && source->character && source->complete )
 			{
 				look = CharacterLook::FromCooked( *cooked, chunk, *resources, m_mirror->AnimSet( v.character ) );
@@ -477,7 +477,7 @@ Node3D* CinderboxClient::CreateNode( uint64_t visual, const present::Visual& v )
 			}
 		}
 	}
-	// A prefab a cooked item brings (M305: a map template's visual, the chest's) or a player's mod
+	// A prefab a package brings (M305: a map template's visual, the chest's) or a player's mod
 	// restyles (M305.1: a prop's box): built from its cooked look.
 	if ( node == nullptr )
 	{

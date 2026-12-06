@@ -101,7 +101,7 @@ func _process(_delta: float) -> bool:
 		{"advance": 0.3},
 		{"set": ["Light", "light_color", Color(0.2, 0.4, 1.0)]},
 	]
-	var differences: PackedStringArray = CbItemFile.check_drawn_look(root, steps)
+	var differences: PackedStringArray = CbPackageFile.check_drawn_look(root, steps)
 	for line in differences:
 		print("FAIL: ", line)
 	print("check_drawn_look: %s (%d steps)" % ["ok" if differences.is_empty() else "%d differences" % differences.size(), steps.size()])

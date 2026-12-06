@@ -1,13 +1,13 @@
 extends RefCounted
-## Where workshop items live on this machine, and where missing ones come from.
+## Where packages live on this machine, and where missing ones come from.
 ##
-## A server announces the items its mods need (a mod name and the SHA-256 of the item). It never
-## sends them. An item is a cooked item (step 6b, M299: <sha256>.cbitem, read by the item reader,
-## CbItemFile, and used from what it holds: `use`). Since M305 it carries no Godot pack: nothing of an
-## item goes through a Godot loader. A player has items two ways:
-##   subscribed   kept: <workshop>/<mod>/<sha256>.cbitem (user://workshop, or --workshop=DIR), filled
+## A server announces the packages its mods need (a mod name and the SHA-256 of the package). It never
+## sends them. A package is one file (step 6b, M299: <sha256>.cbpackage, read by the package reader,
+## CbPackageFile, and used from what it holds: `use`). Since M305 it carries no Godot pack: nothing of a
+## package goes through a Godot loader. A player has packages two ways:
+##   subscribed   kept: <workshop>/<mod>/<sha256>.cbpackage (user://workshop, or --workshop=DIR), filled
 ##                by subscribing (and by tools/publish_mod.ps1 on a developer's machine)
-##   cached       fetched on connect for a server that needs them: user://cache/<mod>/<sha256>.cbitem
+##   cached       fetched on connect for a server that needs them: user://cache/<mod>/<sha256>.cbpackage
 ##                (or --cache=DIR), removed after CACHE_DAYS unused, or the oldest first past CACHE_BYTES
 ## Missing ones come from the store: for now a folder of the same layout (--store=DIR, or the
 ## "store" setting in player.cfg). Steam Workshop can replace this class later, with the rest of the
@@ -31,7 +31,7 @@ static func folder() -> String:
 	return _arg("workshop", "user://workshop")
 
 
-## The store missing items are fetched from ("": none set).
+## The store missing packages are fetched from ("": none set).
 static func store_folder() -> String:
 	var from_args := _arg("store", "")
 	if from_args != "":
@@ -49,14 +49,14 @@ static func _arg(name: String, fallback: String) -> String:
 
 
 static func path_of(root: String, mod: String, sha256: String) -> String:
-	return root.path_join(mod).path_join(sha256 + ".cbitem")
+	return root.path_join(mod).path_join(sha256 + ".cbpackage")
 
 
-## Reads a found item (find_item's path) with the item reader and keeps what it holds for the game:
+## Reads a found package (find_item's path) with the package reader and keeps what it holds for the game:
 ## its looks, HUDs, sounds, sheets and files (M300 to M305; a player's own mods are laid over them
 ## after, boot.gd). "" when it is used, else why it is refused.
 static func use(mod: String, path: String) -> String:
-	var item := CbItemFile.new()
+	var item := CbPackageFile.new()
 	var why := item.open(path)
 	if why == "" and item.get_mod() != mod:
 		why = "it was cooked as %s's item" % item.get_mod()
@@ -66,15 +66,15 @@ static func use(mod: String, path: String) -> String:
 	return ""
 
 
-## The installed item of this exact hash (subscribed, or in the cache), or "" when there is none.
+## The installed package of this exact hash (subscribed, or in the cache), or "" when there is none.
 static func find_item(mod: String, sha256: String) -> String:
 	for root in [folder(), cache()]:
 		var path := path_of(root, mod, sha256)
 		if not FileAccess.file_exists(path):
 			continue
-		# The name is only a hint: the content has to be the item the server announced.
+		# The name is only a hint: the content has to be the package the server announced.
 		if FileAccess.get_sha256(path) != sha256:
-			push_warning("workshop item %s at %s does not match its hash" % [mod, path])
+			push_warning("package %s at %s does not match its hash" % [mod, path])
 			continue
 		if root == cache():
 			touch(mod, sha256)
@@ -82,7 +82,7 @@ static func find_item(mod: String, sha256: String) -> String:
 	return ""
 
 
-## Where an item stands: "subscribed", "cached", "in_store" (it can be fetched) or "missing".
+## Where a package stands: "subscribed", "cached", "in_store" (it can be fetched) or "missing".
 static func status(mod: String, sha256: String) -> String:
 	if FileAccess.file_exists(path_of(folder(), mod, sha256)):
 		return "subscribed"
@@ -94,7 +94,7 @@ static func status(mod: String, sha256: String) -> String:
 	return "missing"
 
 
-## How big an item is where it can be had (the store's copy for one to fetch), in bytes; 0 unknown.
+## How big a package is where it can be had (the store's copy for one to fetch), in bytes; 0 unknown.
 static func size_of(mod: String, sha256: String) -> int:
 	for root in [folder(), cache(), store_folder()]:
 		if root != "" and FileAccess.file_exists(path_of(root, mod, sha256)):
@@ -103,7 +103,7 @@ static func size_of(mod: String, sha256: String) -> int:
 	return 0
 
 
-## Keeps an item: from the cache or the store into the subscribed ones. "" or why not.
+## Keeps a package: from the cache or the store into the subscribed ones. "" or why not.
 static func subscribe(mod: String, sha256: String) -> String:
 	if status(mod, sha256) == "subscribed":
 		return ""
@@ -122,7 +122,7 @@ static func subscribe(mod: String, sha256: String) -> String:
 	return ""
 
 
-## Fetches one item into the cache at once (a join without the menu). "" or why not.
+## Fetches one package into the cache at once (a join without the menu). "" or why not.
 static func fetch_now(mod: String, sha256: String) -> String:
 	var fetch = load("res://workshop_fetch.gd").new([{"mod": mod, "sha256": sha256}])
 	while not fetch.step(1 << 30):
@@ -146,13 +146,13 @@ static func touch(mod: String, sha256: String) -> void:
 
 
 ## Removes what was not used for CACHE_DAYS, then the least recently used past CACHE_BYTES. Returns
-## how many items went.
+## how many packages went.
 static func trim_cache(now := int(Time.get_unix_time_from_system()), days := CACHE_DAYS, limit := CACHE_BYTES) -> int:
 	if not DirAccess.dir_exists_absolute(cache()):
 		return 0
 	var index := _index()
 	var entries := [] # [used, key, path, size]
-	# (The packs items carried from M299 to M304, unpacked here to be mounted: never used again.)
+	# (The packs packages carried from M299 to M304, unpacked here to be mounted: never used again.)
 	var packs := cache().path_join("packs")
 	if DirAccess.dir_exists_absolute(packs):
 		for mod in DirAccess.get_directories_at(packs):
@@ -163,9 +163,9 @@ static func trim_cache(now := int(Time.get_unix_time_from_system()), days := CAC
 	for mod in DirAccess.get_directories_at(cache()):
 		for file in DirAccess.get_files_at(cache().path_join(mod)):
 			if file.ends_with(".zip"):
-				DirAccess.remove_absolute(cache().path_join(mod).path_join(file)) # (an item from before M299: never used again)
+				DirAccess.remove_absolute(cache().path_join(mod).path_join(file)) # (a package from before M299: never used again)
 				continue
-			if not file.ends_with(".cbitem"):
+			if not file.ends_with(".cbpackage"):
 				continue
 			var key := "%s/%s" % [mod, file.get_basename()]
 			var path := cache().path_join(mod).path_join(file)
