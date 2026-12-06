@@ -252,6 +252,7 @@ const LineRule kLineRules[] = {
 	{ "join", kInStep | kInEvery | kInTimeout | kInFind },
 	{ "unjoin", kInStep | kInEvery | kInTimeout | kInFind },
 	{ "despawn", kInStep | kInEvery | kInTimeout | kInFind },
+	{ "spawn", kInStep | kInEvery | kInTimeout },
 };
 
 const LineRule* LineRuleOf( const std::string& verb )
@@ -286,7 +287,7 @@ const char* SaidAs( const std::string& verb )
 		{ "every", "every T" },	  { "keep", "SET += X" }, { "drop", "SET -= X" }, { "pick", "FIELD = first ..." },
 		{ "setkeep", "SET += FIELD" }, { "setdrop", "SET -= FIELD" }, { "spin", "turn ... by mouse" }, { "freeze", "X.static = true" },
 		{ "unfreeze", "X.static = false" }, { "place", "move" }, { "orient", "turn" }, { "scale", "X.scale = V" },
-		{ "join", "weld, rope, spring, hinge, pivot or nocollide" }, { "unjoin", "unjoin" }, { "despawn", "despawn" } };
+		{ "join", "weld, rope, spring, hinge, pivot or nocollide" }, { "unjoin", "unjoin" }, { "despawn", "despawn" }, { "spawn", "spawn" } };
 	auto it = said.find( verb );
 	return it != said.end() ? it->second : nullptr;
 }
@@ -1327,7 +1328,7 @@ private:
 			}
 		}
 		else if ( verb == "pick" || verb == "freeze" || verb == "unfreeze" || verb == "setkeep" || verb == "setdrop" || verb == "spin" || verb == "place" ||
-				  verb == "orient" || verb == "scale" || verb == "join" || verb == "unjoin" || verb == "despawn" )
+				  verb == "orient" || verb == "scale" || verb == "join" || verb == "unjoin" || verb == "despawn" || verb == "spawn" )
 		{
 			// Version 2's, in the motions file's own words: pick @FIELD D look|facing HOLDS, freeze
 			// TARGET, unfreeze TARGET, setkeep SET TARGET, setdrop SET TARGET, spin TARGET DEGREES,

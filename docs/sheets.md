@@ -396,6 +396,8 @@ Every line says whom it acts on.
 | `nocollide BODY with B` | they pass through each other | none |
 | `unjoin BODY` | every joint it has let go (a glued wall's welds too) | none |
 | `despawn BODY` | gone (its joints with it; a field naming it is emptied) | none |
+| `spawn KIND at aim, within D[, lives T]` | one of a kind where the aim meets something within D, resting on it (else D along the aim), turned as the owner looks: a word names one of the map's kinds (`crate`), `MOD.KIND` a mod's item (`melee.bat`: lying there) | none |
+| `spawn copy of BODY at aim, within D[, lives T]` | a copy of a field's body there: its kind (else its plain shape), its size, frozen if it is, turned as it is | none |
 | `follow PATH over T` | carried along a `Path3D` of the scene | the same |
 
 A BODY is a loose body (a prop, an item lying about, a ragdoll's part; not a player): a field's, a set's
@@ -405,6 +407,13 @@ meets (a forearm: held, frozen, welded by itself, the rest hanging from it), `fi
 the ragdoll; `despawn` of a part removes the ragdoll whole, `unjoin` keeps the joints between its
 parts, and a part keeps its size. `BODY.static` and `BODY.scale` read back in an ability (`if aimed_at.static`; 0 for
 none), as the tick found them: a line that changes one is read changed the next tick.
+
+What a `spawn` makes is the owner's: it counts against the server's caps on what a player makes (the
+oldest goes first) and lasts T, else the server's lifetime for it (`--spawn-lifetime`, 0: for ever).
+The server makes it and every machine gets it as a physics event, the spawner too, a round trip
+later (a sound at once hides it, as the tool gun's). A map without that kind spawns nothing. A copy
+is of a loose body of a kind or a plain shape: not an item (its fields), a ragdoll, a chest, a
+wall's piece. The sheet is not told the new one's name (its NetId is made when the event is applied).
 
 A joint's B is a field's body, or `aim, within D`: what the player's aim meets now, a loose body or
 the level (a rope from the ceiling). Each end is held where a line met it: a field that
@@ -1048,3 +1057,4 @@ Choices made in writing this, any of which can go another way:
 | M318 | `despawn BODY`; `despawn item` for `remove item` |
 | M320 | a ragdoll's part is a BODY (the ragdoll the entity) |
 | M320.1 | `character` (anyone's) and `player` (a person's); `body` for `prop`; `characters first` |
+| M323 | `spawn KIND at aim`, `spawn copy of BODY at aim` |

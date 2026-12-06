@@ -88,7 +88,7 @@ private:
 			}
 			b3Vec3 place = { at.x, ground.point.y + 0.3f, at.z };
 			float facing = std::atan2( center.x - place.x, center.z - place.z );
-			ctx.SpawnTemplate( uint32_t( chest ), place, facing, b3Vec3{}, 0, 0 );
+			ctx.SpawnKind( uint32_t( chest ), place, facing, b3Vec3{}, 0, 0 );
 		}
 	}
 

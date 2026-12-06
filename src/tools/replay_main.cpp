@@ -55,7 +55,7 @@ void PrintInfo( const net::ReplayReader& replay )
 	std::printf( "checksums    %zu\n", replay.Checksums().size() );
 	std::printf( "joins/leaves %u / %u\n", joins, leaves );
 	std::printf( "seed         %llu, substeps %u, props %u per player / %u global, lifetime %u s\n",
-				 (unsigned long long)c.seed, c.subSteps, c.propsPerPlayer, c.propsGlobal, c.propLifetimeSeconds );
+				 (unsigned long long)c.seed, c.subSteps, c.spawnsPerPlayer, c.spawnsGlobal, c.spawnLifetimeSeconds );
 	const LevelLayout& map = replay.Map();
 	std::printf( "map          %s (%zu statics, %zu props, hash %016llx)\n", map.name.empty() ? "unnamed" : map.name.c_str(),
 				 map.statics.size(), map.props.size(),
@@ -710,7 +710,7 @@ int Joins( const net::ReplayReader& replay, uint32_t every, uint32_t follow, uin
 														 const PhysicsBody* pb = e.is_valid() ? e.try_get<PhysicsBody>() : nullptr;
 														 std::printf( "    %s: %s%s%s%s%s%s world %d\n", sim == &server ? "server" : "client",
 																	  e.is_valid() ? "there" : "gone", e.is_valid() && e.has<Character>() ? " Character" : "",
-																	  e.is_valid() && e.has<IdleBody>() ? " IdleBody" : "", e.is_valid() && e.has<Prop>() ? " Prop" : "",
+																	  e.is_valid() && e.has<IdleBody>() ? " IdleBody" : "", e.is_valid() && e.has<Spawned>() ? " Spawned" : "",
 																	  e.is_valid() && e.has<DrivenProp>() ? " DrivenProp" : "",
 																	  e.is_valid() && e.has<HeldItem>() ? " HeldItem" : "", pb != nullptr ? int( pb->body.world0 ) : -1 );
 													 }
@@ -721,12 +721,12 @@ int Joins( const net::ReplayReader& replay, uint32_t every, uint32_t follow, uin
 													 {
 														 std::printf( "  %x: only the client's (%.4f %.4f %.4f)\n", y->netId, y->at.x, y->at.y, y->at.z );
 													 const flecs::entity ce = f.client->Sim().FindEntity( y->netId );
-													 const uint32_t theOwner = ce.is_valid() && ce.has<Prop>() ? ce.get<Prop>().owner : 0;
+													 const uint32_t theOwner = ce.is_valid() && ce.has<Spawned>() ? ce.get<Spawned>().owner : 0;
 													 for ( Simulation* sim : { &server, &f.client->Sim() } )
 													 {
 														 const flecs::entity e = sim->FindEntity( y->netId );
 														 const PhysicsBody* pb = e.is_valid() ? e.try_get<PhysicsBody>() : nullptr;
-														 const Prop* prop = e.is_valid() ? e.try_get<Prop>() : nullptr;
+														 const Spawned* prop = e.is_valid() ? e.try_get<Spawned>() : nullptr;
 														 const HeldItem* held = e.is_valid() ? e.try_get<HeldItem>() : nullptr;
 														 std::printf( "    %s: %s%s%s%s world %d; prop owner %x since %u until %u; held by %x\n",
 																	  sim == &server ? "server" : "client", e.is_valid() ? "there" : "gone",
@@ -741,7 +741,7 @@ int Joins( const net::ReplayReader& replay, uint32_t every, uint32_t follow, uin
 															 for ( const auto& r : sim->Entities() )
 															 {
 																 const flecs::entity o( sim->World(), r.entity );
-																 const Prop* op = o.try_get<Prop>();
+																 const Spawned* op = o.try_get<Spawned>();
 																 const PhysicsBody* opb = o.try_get<PhysicsBody>();
 																 if ( op != nullptr && op->owner == theOwner )
 																 {

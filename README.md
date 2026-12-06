@@ -217,7 +217,7 @@ The export needs the Godot 4.7.2 export templates, installed either from the edi
 | `--mod-option NAME=VALUE` | a mod's option (`waves.first=10`, `deathmatch.kills=20`); each mod's are in its file's top comment |
 | `--character NAME [--workshop DIR]` | the character everyone plays as ([docs/characters.md](docs/characters.md)) |
 | `--move NAME=VALUE` | how players move ([movement parameters](docs/server-mods.md#movement-parameters)) |
-| `--prop-lifetime SEC`, `--props-per-player N`, `--props-global N` | the props players spawn |
+| `--spawn-lifetime SEC`, `--spawns-per-player N`, `--spawns-global N` | what players make (spawned, thrown, let go of): how long it lasts (0: for ever), how many each and all may have (the oldest goes first) |
 | `--record FILE`, `--record-view FILE` | a recording, a view file (see [Watching a recording](#watching-a-recording)) |
 | `--lag-compensation MS` | the hybrid: a player's hits (mods' casts from it, its motions' finds and probes) meet the others as its game showed them, at most this far back (500 ms; 0: as they are now) |
 | `--every-character`, `--client-budget KBITS`, `--state-budget N`, `--state-threads N` | the hybrid: each player is sent the other characters by priority (near, in view, doing something, aiming at it: M257) within KBITS kbit/s of its states (256; 0: no limit), at most N entities a state (512), encoded on N threads (a quarter of the machine's, at most 8); `--every-character` sends everyone every character in every state |

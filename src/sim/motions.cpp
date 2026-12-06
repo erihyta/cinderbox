@@ -2,6 +2,7 @@
 
 #include "detmath.h"
 #include "events.h"
+#include "reflect.h" // Fnv32
 
 #include <algorithm>
 #include <sstream>
@@ -1055,6 +1056,47 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 				step.finds.back().effects.push_back( e );
 				continue;
 			}
+			step.effects.push_back( e );
+		}
+		else if ( key == "spawn" )
+		{
+			// spawn <kind> aim <D> [seconds <S>]: one of a kind (a word: the map's; MOD.KIND: an item);
+			// spawn copy <@field> aim <D> [seconds <S>]: a copy of a field's body. Once, when its step starts.
+			MotionEffect e;
+			e.kind = MotionEffect::Kind::Spawn;
+			const char* usage = "spawn wants a kind (the map's: crate; an item: mod.kind) or copy and a field (@field), then aim and how far, "
+								"then seconds S (how long it lasts)";
+			e.copy = w.size() >= 2 && w[1] == "copy";
+			const size_t aim = e.copy ? 3 : 2;
+			bool ok = w.size() >= aim + 2 && w[aim] == "aim" && Number( w[aim + 1], 0.5f, 500.0f, e.range );
+			if ( ok && e.copy )
+			{
+				ok = ParseTarget( w[2], schema, m.name, e.target, warnings ) && e.target.kind == MotionTarget::Kind::Field;
+			}
+			else if ( ok && w[1].find( '.' ) != std::string::npos )
+			{
+				const int kind = schema.FindItemKind( w[1] );
+				e.known = kind >= 0;
+				e.itemKind = uint16_t( kind >= 0 ? kind : 0 );
+				if ( e.known == false )
+				{
+					warnings += m.name + ": no mod declares the item kind \"" + w[1] + "\": nothing is spawned; ";
+				}
+			}
+			else if ( ok )
+			{
+				e.mapKind = Fnv32( w[1].c_str() ); // (the map's: found by its name when it is spawned)
+			}
+			if ( ok && w.size() > aim + 2 )
+			{
+				e.lives = true;
+				ok = w.size() == aim + 4 && w[aim + 2] == "seconds" && amount( m, w[aim + 3], 0.0f, 3600.0f, e.seconds, e.secondsExpr );
+			}
+			if ( ok == false )
+			{
+				return fail( usage );
+			}
+			e.guard = guard;
 			step.effects.push_back( e );
 		}
 		else if ( key == "join" || key == "unjoin" )

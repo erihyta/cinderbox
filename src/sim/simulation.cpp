@@ -362,7 +362,7 @@ void Simulation::RegisterComponents()
 	RegisterSnapComponent<Shape>();
 	RegisterSnapComponent<PhysicsBody>();
 	RegisterSnapComponent<Character>();
-	RegisterSnapComponent<Prop>();
+	RegisterSnapComponent<Spawned>();
 	RegisterSnapComponent<StaticGeometry>();
 	m_animId = RegisterSizedComponent( "AnimState", uint32_t( AnimStateBytes( m_config.layers ) ) );
 	RegisterSnapComponent<TemplateRef>();
@@ -865,12 +865,12 @@ flecs::entity Simulation::CreateProp( ShapeKind kind, b3Vec3 position, b3Quat ro
 	e.set<Velocity>( { velocity, { 0.0f, 0.0f, 0.0f } } );
 	e.set<Shape>( shape );
 	e.set<PhysicsBody>( MakePhysicsBody( body, shapeId ) );
-	e.set<Prop>( { owner, m_globals.tick, despawn } );
+	e.set<Spawned>( { owner, m_globals.tick, despawn } );
 	return e;
 }
 
 flecs::entity Simulation::CreateFromTemplate( uint32_t templateIndex, b3Vec3 position, b3Quat rotation, b3Vec3 extraVelocity,
-											  uint32_t owner, bool standing )
+											  uint32_t owner, bool standing, bool loose )
 {
 	if ( templateIndex >= m_map.templates.size() )
 	{
@@ -932,7 +932,7 @@ flecs::entity Simulation::CreateFromTemplate( uint32_t templateIndex, b3Vec3 pos
 	material.restitution = TemplateFloat( t, kMaterial, Fnv32( "restitution" ), material.restitution );
 	material.rolling = TemplateFloat( t, kMaterial, Fnv32( "rolling" ), material.rolling );
 
-	bool isStatic = bodyDef.type == b3_staticBody;
+	bool isStatic = bodyDef.type == b3_staticBody && loose == false;
 	const uint64_t category = isStatic									 ? CatStatic
 							  : TemplateHas( t, Fnv32( "Debris" ) )	 ? CatDebris
 							  : TemplateHas( t, Fnv32( "Pushable" ) ) ? CatPushable
@@ -956,7 +956,7 @@ flecs::entity Simulation::CreateFromTemplate( uint32_t templateIndex, b3Vec3 pos
 		shapeId = CreateShape( body, shape, category, material );
 	}
 	// A weight of its own: the shapes' densities scaled so the body weighs it.
-	if ( isStatic == false )
+	if ( bodyDef.type != b3_staticBody )
 	{
 		WeighBody( body, TemplateFloat( t, kMaterial, Fnv32( "mass" ), 0.0f ) );
 	}
@@ -977,7 +977,7 @@ flecs::entity Simulation::CreateFromTemplate( uint32_t templateIndex, b3Vec3 pos
 	{
 		float lifetime = TemplateFloat( t, kProp, Fnv32( "lifetime_seconds" ), 0.0f );
 		uint32_t ticks = uint32_t( std::max( lifetime, 0.0f ) * float( m_config.tickRate ) );
-		e.set<Prop>( { owner, m_globals.tick, ticks > 0 ? m_globals.tick + ticks : 0 } );
+		e.set<Spawned>( { owner, m_globals.tick, ticks > 0 ? m_globals.tick + ticks : 0 } );
 	}
 	if ( isStatic )
 	{
@@ -1119,7 +1119,7 @@ void Simulation::BreakWall( flecs::entity target, b3Vec3 blast, float radius, fl
 		flecs::entity e = CreateFromTemplate( wt.pieces[i].templateIndex, position, rotation, velocity, 0 );
 		if ( e.is_valid() && rubbleTicks > 0 )
 		{
-			e.set<Prop>( { 0, m_globals.tick, m_globals.tick + rubbleTicks } );
+			e.set<Spawned>( { 0, m_globals.tick, m_globals.tick + rubbleTicks } );
 		}
 	};
 	// Away from the blast (or where it is flung from), a little up, slower the further it was.
@@ -1189,7 +1189,7 @@ void Simulation::BreakWall( flecs::entity target, b3Vec3 blast, float radius, fl
 				stand[i].remove<WallPiece>();
 				if ( rubbleTicks > 0 )
 				{
-					stand[i].set<Prop>( { 0, m_globals.tick, m_globals.tick + rubbleTicks } );
+					stand[i].set<Spawned>( { 0, m_globals.tick, m_globals.tick + rubbleTicks } );
 				}
 				stand[i] = flecs::entity();
 				continue;
@@ -1334,7 +1334,7 @@ void Simulation::TakeItemFromWorld( flecs::entity item, uint32_t holder, uint8_t
 	item.remove<Shape>();
 	item.remove<Velocity>();
 	// (One a motion threw is nobody's throw once it is taken up, and does not expire in the hand.)
-	item.remove<Prop>();
+	item.remove<Spawned>();
 	HeldItem held = item.get<HeldItem>();
 	held.holder = holder;
 	held.socket = socket;
@@ -2309,11 +2309,11 @@ void Simulation::DriveProp( flecs::entity e, PlayerSlot slot )
 	e.set<Character>( c );
 	e.set<DrivenProp>( prop );
 	SetAnimState( e, AnimState{} );
-	if ( const Prop* p = e.try_get<Prop>(); p != nullptr && p->despawnTick != 0 )
+	if ( const Spawned* p = e.try_get<Spawned>(); p != nullptr && p->despawnTick != 0 )
 	{
-		Prop kept = *p;
+		Spawned kept = *p;
 		kept.despawnTick = 0; // (a player's body does not run out)
-		e.set<Prop>( kept );
+		e.set<Spawned>( kept );
 	}
 }
 
@@ -2334,7 +2334,7 @@ void Simulation::ReleaseProp( flecs::entity e )
 	enter.kind = uint16_t( prop.category != 0 ? prop.category : uint32_t( CatProp ) );
 	// (A prop's owner and end, the physics world's to count: a client has its character's only
 	// when a state comes.)
-	if ( const Prop* p = e.try_get<Prop>() )
+	if ( const Spawned* p = e.try_get<Spawned>() )
 	{
 		enter.mode = 1;
 		enter.owner = p->owner;
@@ -3020,8 +3020,8 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 }
 
 // What the motions threw this tick, in the order the players moved: an item in the world, like
-// one dropped, that knows who threw it and when it goes (a Prop: the caps on props count it, and
-// ExpireProps removes it). Every simulation makes the same ones from the same inputs, so a
+// one dropped, that knows who threw it and when it goes (Spawned: the caps on spawns count it, and
+// ExpireSpawned removes it). Every simulation makes the same ones from the same inputs, so a
 // player's own throw is there on the tick of the press.
 void Simulation::CreateLaunched()
 {
@@ -3072,7 +3072,7 @@ void Simulation::CreateLaunched()
 			item.set<HeldItem>( { 0, l.kind, 0, 0 } );
 			StartItemFields( item, l.kind );
 		}
-		QueueIntoWorld( item, l.position, l.rotation, l.velocity, l.owner, l.lifetimeTicks );
+		QueueIntoWorld( item, l.position, l.rotation, l.velocity, l.owner, l.lifetimeTicks, l.rest );
 	}
 	m_launched.clear();
 }
@@ -3104,11 +3104,11 @@ uint32_t Simulation::CarriedCopyOf( uint32_t holder, uint16_t kind ) const
 uint32_t Simulation::LaunchedBy( uint32_t netId ) const
 {
 	flecs::entity e = FindEntity( netId );
-	const Prop* prop = e.is_valid() && e.has<HeldItem>() ? e.try_get<Prop>() : nullptr;
+	const Spawned* prop = e.is_valid() && e.has<HeldItem>() ? e.try_get<Spawned>() : nullptr;
 	return prop != nullptr ? prop->owner : 0;
 }
 
-void Simulation::ExpireProps()
+void Simulation::ExpireSpawned()
 {
 	uint32_t tick = m_globals.tick;
 	m_scratch.clear();
@@ -3116,7 +3116,7 @@ void Simulation::ExpireProps()
 	for ( const EntityRef& r : m_entities )
 	{
 		flecs::entity e( m_world, r.entity );
-		const Prop* p = e.try_get<Prop>();
+		const Spawned* p = e.try_get<Spawned>();
 		if ( p != nullptr && p->despawnTick != 0 && tick >= p->despawnTick )
 		{
 			// An item's time is up: said, where it was, if its kind has something to say (a fuse).
@@ -3156,11 +3156,11 @@ void Simulation::ExpireProps()
 	}
 }
 
-void Simulation::EnforcePropCaps()
+void Simulation::EnforceSpawnCaps()
 {
-	// Spawned props in NetId order == spawn order, so the front of each list is the oldest. Counted
-	// by the owner's NetId: the body that spawned them, whoever drives it now (a body a player left,
-	// one a mod drives, has no slot to count them by).
+	// What players made, in NetId order (the order it was made), so the front of each list is the
+	// oldest. Counted by the owner's NetId: the body that spawned them, whoever drives it now (a body
+	// a player left, one a mod drives, has no slot to count them by).
 	// Only those in the physics world: a rule of the physics world reads nothing of the characters'
 	// (a client following the physics has a prop just taken over out of it by the TakeOver event,
 	// and its character only when a state comes).
@@ -3183,10 +3183,10 @@ void Simulation::EnforcePropCaps()
 	for ( const EntityRef& r : m_entities )
 	{
 		const flecs::entity prop( m_world, r.entity );
-		const Prop* p = prop.try_get<Prop>();
+		const Spawned* p = prop.try_get<Spawned>();
 		if ( p == nullptr || p->owner == 0 || PhysicsSide( prop ) == false )
 		{
-			continue; // (a prop someone drives is a body, not a prop to count: the characters')
+			continue; // (a body someone drives is not counted: the characters')
 		}
 		total += 1;
 		// (By the owner's NetId alone, whether or not it is still here: the physics world's rules
@@ -3198,15 +3198,15 @@ void Simulation::EnforcePropCaps()
 	for ( const EntityRef& r : m_entities )
 	{
 		const flecs::entity prop( m_world, r.entity );
-		const Prop* p = prop.try_get<Prop>();
+		const Spawned* p = prop.try_get<Spawned>();
 		if ( p == nullptr || p->owner == 0 || PhysicsSide( prop ) == false )
 		{
-			continue; // (a prop someone drives is a body, not a prop to count: the characters')
+			continue; // (a body someone drives is not counted: the characters')
 		}
 
 		uint32_t* ownerCount = &countOf( p->owner );
-		bool overOwner = ownerCount != nullptr && *ownerCount > m_config.propsPerPlayer;
-		bool overGlobal = total > m_config.propsGlobal;
+		bool overOwner = ownerCount != nullptr && *ownerCount > m_config.spawnsPerPlayer;
+		bool overGlobal = total > m_config.spawnsGlobal;
 		if ( overOwner || overGlobal )
 		{
 			m_scratch.push_back( r );
@@ -3658,8 +3658,8 @@ void Simulation::Step( const InputFrame& given )
 		MoveCharacters( frame );
 	}
 	ApplyPhysicsEvents( frame, 1 );
-	ExpireProps();
-	EnforcePropCaps();
+	ExpireSpawned();
+	EnforceSpawnCaps();
 	spent( m_profile.charactersNs );
 
 	RememberBreakers();
@@ -4523,7 +4523,7 @@ void Simulation::ApplyCommand( const SimCommand& command )
 			return;
 		}
 
-		case CommandType::SpawnProp:
+		case CommandType::Spawn:
 		{
 			// Whose it is reads the characters: decided here, made when the physics events are applied
 			// (a Spawn event, M247). Following another's physics, its events bring it.
@@ -4859,7 +4859,7 @@ void PushBody( b3BodyId body, b3Vec3 point, b3Vec3 vector, uint8_t mode )
 
 } // namespace
 
-void Simulation::SpawnProp( const SimCommand& command )
+void Simulation::SpawnFromCommand( const SimCommand& command )
 {
 	const uint32_t owner = command.target;
 	b3Vec3 position = ToVec( command.a );
@@ -4872,10 +4872,10 @@ void Simulation::SpawnProp( const SimCommand& command )
 		flecs::entity e = CreateFromTemplate( uint32_t( command.value ), position, rotation, velocity, owner );
 		// Whatever the template says, something a player spawned expires and counts against
 		// the caps; otherwise a mod could let players fill the world.
-		if ( e.is_valid() && owner != 0 && ( e.has<Prop>() == false || e.get<Prop>().despawnTick == 0 ) )
+		if ( e.is_valid() && owner != 0 && ( e.has<Spawned>() == false || e.get<Spawned>().despawnTick == 0 ) )
 		{
-			uint32_t ticks = lifetime > 0 ? lifetime : m_config.PropLifetimeTicks();
-			e.set<Prop>( { owner, m_globals.tick, m_globals.tick + ticks } );
+			uint32_t ticks = lifetime > 0 ? lifetime : m_config.SpawnLifetimeTicks();
+			e.set<Spawned>( { owner, m_globals.tick, ticks > 0 ? m_globals.tick + ticks : 0u } );
 		}
 		return;
 	}
@@ -4889,6 +4889,173 @@ void Simulation::SpawnProp( const SimCommand& command )
 	}
 	CreateProp( kind, position, rotation, half, velocity, owner, lifetime );
 	return;
+}
+
+void Simulation::SpawnFromEvent( const PhysicsEvent& event )
+{
+	const b3Vec3 at = ToVec( event.at );
+	const b3Quat turn = b3NormalizeQuat( { { event.turn[0], event.turn[1], event.turn[2] }, event.turn[3] } );
+	flecs::entity made;
+	float scale = 1.0f;
+	bool frozen = false;
+	if ( event.mode == 1 )
+	{
+		made = event.kind < m_map.templates.size() ? CreateFromTemplate( event.kind, at, turn, {}, event.owner, false, true ) : flecs::entity{};
+	}
+	else if ( event.mode == 2 )
+	{
+		// A copy: of its kind (drawn as it is), else of its plain shape; as big as it is, frozen if it is.
+		const flecs::entity source = FindEntity( event.netId );
+		b3BodyId body;
+		if ( CopyableBody( source ) == false || FreezableBody( source, body ) == false )
+		{
+			return; // (gone, or taken up, since the server decided)
+		}
+		frozen = IsFrozen( body );
+		const Shape shape = source.get<Shape>();
+		scale = shape.scale;
+		if ( const TemplateRef* kind = source.try_get<TemplateRef>(); kind != nullptr && kind->index < m_map.templates.size() )
+		{
+			made = CreateFromTemplate( kind->index, at, turn, {}, event.owner, false, true );
+		}
+		else
+		{
+			made = CreateProp( shape.kind, at, turn, shape.halfExtents, {}, event.owner, 0 );
+		}
+	}
+	const PhysicsBody* pb = made.is_valid() ? made.try_get<PhysicsBody>() : nullptr;
+	if ( pb == nullptr )
+	{
+		return;
+	}
+	// The spawner's, for its caps, and for as long as the server said.
+	made.set<Spawned>( { event.owner, m_globals.tick, event.ticks > 0 ? m_globals.tick + event.ticks : 0u } );
+	const b3BodyId body = BodyOf( *pb );
+	if ( scale != 1.0f )
+	{
+		ScaleBody( made, body, scale );
+	}
+	if ( frozen && b3Body_GetType( body ) == b3_dynamicBody )
+	{
+		b3Body_SetType( body, b3_staticBody );
+	}
+	RestOn( made, body, at, ToVec( event.hitVector ) );
+	IndexesStale();
+}
+
+void Simulation::RestOn( flecs::entity e, b3BodyId body, b3Vec3 point, b3Vec3 normal )
+{
+	if ( b3LengthSquared( normal ) < 0.25f || b3Body_IsValid( body ) == false )
+	{
+		return;
+	}
+	// Its bounds' nearest corner to the face put just off it (a centimetre, so it does not start
+	// touching), along the face's normal.
+	constexpr float kClear = 0.01f;
+	const b3AABB box = b3Body_ComputeAABB( body );
+	const b3Vec3 centre = b3MulSV( 0.5f, b3Add( box.lowerBound, box.upperBound ) );
+	const b3Vec3 half = b3MulSV( 0.5f, b3Sub( box.upperBound, box.lowerBound ) );
+	const float reach = std::fabs( normal.x ) * half.x + std::fabs( normal.y ) * half.y + std::fabs( normal.z ) * half.z;
+	const float by = b3Dot( b3Sub( point, centre ), normal ) + reach + kClear;
+	const b3WorldTransform xf = b3Body_GetTransform( body );
+	const b3Vec3 position = b3MulAdd( xf.p, by, normal );
+	b3Body_SetTransform( body, position, xf.q );
+	if ( const Transform* t = e.try_get<Transform>() )
+	{
+		e.set<Transform>( { position, t->rotation } );
+	}
+}
+
+bool Simulation::CopyableBody( flecs::entity source ) const
+{
+	b3BodyId body;
+	return FreezableBody( source, body ) && source.has<Shape>() && source.has<HeldItem>() == false && source.has<IdleBody>() == false &&
+		   source.has<WallPiece>() == false && source.has<Container>() == false && source.has<DrivenProp>() == false;
+}
+
+uint32_t Simulation::KindNamed( uint32_t nameHash ) const
+{
+	for ( uint32_t i = 0; i < m_map.templates.size(); ++i )
+	{
+		if ( Fnv32( m_map.templates[i].name.c_str() ) == nameHash )
+		{
+			return i;
+		}
+	}
+	return kNoTemplate;
+}
+
+void Simulation::SpawnByMotion( flecs::entity e, const Character& c, const Transform& t, const PlayerInput& in, const Motion& m,
+								const MotionEffect& effect, const AnimGraphInputs& values, const Blackboard& board )
+{
+	if ( m_followsPhysics )
+	{
+		return; // (what is spawned comes in the frame's physics events: for its spawner too, a round trip later)
+	}
+	const uint32_t owner = e.get<NetId>().value;
+	PhysicsEvent event;
+	event.type = PhysicsEventType::Spawn;
+	event.owner = owner;
+	// Where the aim meets something within reach (resting on it), else that far along the aim.
+	RayHit hit;
+	b3Vec3 at = {};
+	b3Vec3 normal = {};
+	if ( AimHit( e, t, in, effect.range, false, hit ) )
+	{
+		at = hit.point;
+		normal = hit.normal;
+	}
+	else
+	{
+		at = b3MulAdd( ViewPivot( e, t.position ), effect.range, MotionDirection( MotionFrame::Look, {}, c, in ) );
+	}
+	const float seconds = effect.lives ? MotionAmount( m, effect.seconds, effect.secondsExpr, values, 0.0f, 3600.0f ) : 0.0f;
+	const uint32_t ticks = effect.lives ? std::max<uint32_t>( 1, uint32_t( seconds * float( m_config.tickRate ) + 0.5f ) ) : m_config.SpawnLifetimeTicks();
+	// One of a kind turned as the player looks (its heading); a copy as its body is.
+	const b3Quat facing = detmath::YawRotation( detmath::YawToRadians( in.cameraYaw ) );
+	if ( effect.copy )
+	{
+		const uint32_t source = effect.target.known && effect.target.slot < board.values.size() ? uint32_t( board.values[effect.target.slot] ) : 0u;
+		const flecs::entity body = source != 0 ? FindEntity( source ) : flecs::entity{};
+		if ( CopyableBody( body ) == false )
+		{
+			return;
+		}
+		const b3Quat q = body.get<Transform>().rotation;
+		event.mode = 2;
+		event.netId = source;
+		event.turn[0] = q.v.x;
+		event.turn[1] = q.v.y;
+		event.turn[2] = q.v.z;
+		event.turn[3] = q.s;
+	}
+	else if ( effect.mapKind == 0 )
+	{
+		// A mod's item: lying there, as one thrown is (made with the others thrown this tick).
+		if ( effect.known )
+		{
+			m_launched.push_back( { effect.itemKind, at, facing, {}, owner, ticks, 0, normal } );
+		}
+		return;
+	}
+	else
+	{
+		const uint32_t kind = KindNamed( effect.mapKind );
+		if ( kind == kNoTemplate )
+		{
+			return; // (this map has none of that name)
+		}
+		event.mode = 1;
+		event.kind = uint16_t( kind );
+		event.turn[0] = facing.v.x;
+		event.turn[1] = facing.v.y;
+		event.turn[2] = facing.v.z;
+		event.turn[3] = facing.s;
+	}
+	event.at = { at.x, at.y, at.z };
+	event.hitVector = { normal.x, normal.y, normal.z };
+	event.ticks = ticks;
+	m_physicsQueue.push_back( std::move( event ) );
 }
 
 void Simulation::ApplyImpulse( flecs::entity e, const SimCommand& command )
@@ -6251,7 +6418,7 @@ void Simulation::RunItemMotions( flecs::entity item, int event, bool expiring )
 		return;
 	}
 	const uint32_t itemId = item.get<NetId>().value;
-	const Prop* prop = item.try_get<Prop>();
+	const Spawned* prop = item.try_get<Spawned>();
 	const uint32_t thrower = prop != nullptr ? prop->owner : 0;
 	const Transform t = item.get<Transform>();
 	for ( uint16_t index : m_itemMotions[size_t( held->kind )] )
@@ -7728,6 +7895,15 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 		{
 			if ( MotionGuardHolds( slot, effect.guard ) == false )
 			{
+				continue;
+			}
+			// A spawn: once, when the step starts (on the server).
+			if ( effect.kind == MotionEffect::Kind::Spawn )
+			{
+				if ( startsNow )
+				{
+					SpawnByMotion( e, c, t, in, m, effect, values, board );
+				}
 				continue;
 			}
 			// A pick, a freeze, a keep, a body put, turned or sized: once, when the step starts, in the

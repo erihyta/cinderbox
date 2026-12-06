@@ -101,9 +101,13 @@ struct Character
 	uint32_t fallCount = 0;
 };
 
-struct Prop
+// An entity made in the game, not the map (or the map's, with a lifetime): who made it and when it
+// goes. A player's spawns, a launched or spawned item lying about, rubble, a body a player let go
+// of. What a player made (owner != 0) counts against the server's caps, the oldest going first.
+// (A corpse keeps its lifetime on its Ragdoll: nobody made it, the ragdolls have their own cap.)
+struct Spawned
 {
-	uint32_t owner = 0; // NetId of the spawning player, 0 for level props
+	uint32_t owner = 0; // NetId of the player that made it, 0 for none (the level, a break)
 	uint32_t spawnTick = 0;
 	uint32_t despawnTick = 0; // 0 = never
 };
@@ -597,7 +601,7 @@ CB_CHECK_COMPONENT( Velocity, 24 );
 CB_CHECK_COMPONENT( Shape, 20 );
 CB_CHECK_COMPONENT( PhysicsBody, 16 );
 CB_CHECK_COMPONENT( Character, 52 );
-CB_CHECK_COMPONENT( Prop, 12 );
+CB_CHECK_COMPONENT( Spawned, 12 );
 CB_CHECK_COMPONENT( AnimGraphLayerState, 40 );
 CB_CHECK_COMPONENT( TemplateRef, 4 );
 CB_CHECK_COMPONENT( WallPiece, 12 );

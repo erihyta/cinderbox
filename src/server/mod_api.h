@@ -337,7 +337,7 @@ public:
 		m_options = options;
 	}
 	// A template the server adds to the map's, so a mod can place it (ctx.FindTemplate,
-	// ctx.SpawnTemplate) and clients draw it: a container (a chest), a static box `size` metres
+	// ctx.SpawnKind) and clients draw it: a container (a chest), a static box `size` metres
 	// across with `slots` of its own, drawn as `visual` (a scene of the mod's look:
 	// res://prefabs/<visual>.tscn). One the map has by that name already is the map's. Names are a
 	// map's: letters, digits, _ and -.
@@ -657,9 +657,9 @@ public:
 	std::vector<uint32_t> BreakablesNear( b3Vec3 point, float radius ) const;
 
 	// Entities of a kind, in NetId order (creation order).
-	std::vector<uint32_t> Props() const;
-	// Only props a player spawned (the level's own props are left out).
-	std::vector<uint32_t> SpawnedProps() const;
+	// What players made (spawned, launched, let go of), counted against the caps; the level's own and
+	// a break's rubble are left out.
+	std::vector<uint32_t> SpawnedByPlayers() const;
 	std::vector<uint32_t> Ragdolls() const;
 
 	// Mod events the previous tick recorded (any mod's): how one mod reacts to another's news
@@ -736,9 +736,9 @@ public:
 		Set( target, field, BoardFromFloat( value ) );
 	}
 	void Emit( EventHandle event, uint32_t a, uint32_t b = 0, int32_t value = 0, b3Vec3 point = {}, b3Vec3 vector = {} );
-	void SpawnProp( ShapeKind kind, b3Vec3 halfExtents, b3Vec3 position, float yaw, b3Vec3 velocity, uint32_t owner,
+	void SpawnShape( ShapeKind kind, b3Vec3 halfExtents, b3Vec3 position, float yaw, b3Vec3 velocity, uint32_t owner,
 					uint32_t lifetimeTicks );
-	void SpawnTemplate( uint32_t templateIndex, b3Vec3 position, float yaw, b3Vec3 velocity, uint32_t owner, uint32_t lifetimeTicks );
+	void SpawnKind( uint32_t templateIndex, b3Vec3 position, float yaw, b3Vec3 velocity, uint32_t owner, uint32_t lifetimeTicks );
 	void Destroy( uint32_t target );
 	// A breakable comes apart (CommandType::Break; `target` from BreakablesNear): its pieces within
 	// `radius` of `blast` (0: all of them) fly away from it, a piece at the blast at `speed` m/s,

@@ -730,7 +730,9 @@ private:
 	std::vector<std::pair<uint32_t, b3BodyId>> m_leaving;
 	void LeavePhysics( flecs::entity e, b3BodyId physicsBody );
 	// An item a character lets go of: out of its hand now, into the world when the events are applied.
-	void QueueIntoWorld( flecs::entity item, b3Vec3 grip, b3Quat rotation, b3Vec3 velocity, uint32_t propOwner = 0, uint32_t lifetimeTicks = 0 );
+	// (`rest`: the face it is put on, its normal: it rests on it, not in it; none: where it is said.)
+	void QueueIntoWorld( flecs::entity item, b3Vec3 grip, b3Quat rotation, b3Vec3 velocity, uint32_t owner = 0, uint32_t lifetimeTicks = 0,
+						 b3Vec3 rest = {} );
 	// The entity with this NetId, made when there is none (what a follower's events name).
 	flecs::entity EntityWithId( uint32_t netId );
 	PhysicsEvent RagdollEvent( flecs::entity player, uint32_t lifetimeTicks ) const;
@@ -775,8 +777,10 @@ private:
 	// Builds an entity from a map template: shape, body, material and initial velocity all come
 	// from the authored values, with the engine's defaults for anything the author left alone.
 	// `standing`: a static body whatever the template says (a breakable's piece left standing).
+	// `loose`: a loose body even when the kind's is static (frozen: nothing moves it, a spawn takes it
+	// away), not a piece of the level.
 	flecs::entity CreateFromTemplate( uint32_t templateIndex, b3Vec3 position, b3Quat rotation, b3Vec3 extraVelocity,
-									  uint32_t owner, bool standing = false );
+									  uint32_t owner, bool standing = false, bool loose = false );
 	// A breakable's pieces within `radius` of `blast` (all of them when `radius` is 0) fly away from
 	// `from` (the blast itself unless given: a body that struck it flings them from behind where it
 	// struck, M280) at `speed / (1 + distance)`; then any standing piece no chain of touching pieces
@@ -857,8 +861,21 @@ private:
 	bool m_recordingCommand = false;
 	std::vector<StepEvent> m_stepEvents;
 	void DropController( flecs::entity e ); // (a body nobody drives, or a prop, again)
-	// A Spawn physics event's prop (the mod's SpawnProp, its owner a NetId).
-	void SpawnProp( const SimCommand& command );
+	// A Spawn physics event's entity: a mod's (SpawnShape, SpawnKind: as its command says), or a sheet's
+	// (SpawnByMotion: one of a kind, a copy), its owner a NetId.
+	void SpawnFromCommand( const SimCommand& command );
+	void SpawnFromEvent( const PhysicsEvent& event );
+	// A motion's spawn line, on the server: the Spawn event (or the item launched) where the aim meets.
+	void SpawnByMotion( flecs::entity e, const Character& c, const Transform& t, const PlayerInput& in, const Motion& m,
+						const MotionEffect& effect, const AnimGraphInputs& values, const Blackboard& board );
+	// A body a spawn may copy: a loose one of a kind or a plain shape (not an item, a ragdoll, a chest,
+	// a wall's piece, a body a player drives or left).
+	bool CopyableBody( flecs::entity source ) const;
+	// The map's kind of that name (Fnv32), kNoTemplate for none.
+	uint32_t KindNamed( uint32_t nameHash ) const;
+	// An entity just made put on the face of `normal` through `point`, not in it: moved out along the
+	// normal until its bounds touch the point. A zero normal: left where it is.
+	void RestOn( flecs::entity e, b3BodyId body, b3Vec3 point, b3Vec3 normal );
 	uint32_t ResolveTarget( uint32_t target ) const;
 	void ApplyImpulse( flecs::entity e, const SimCommand& command );
 	void KillPlayer( flecs::entity e, const SimCommand& command );
@@ -1005,8 +1022,8 @@ private:
 					flecs::entity e = flecs::entity(), const PlayerInput* in = nullptr );
 	void ApplyMotionEffects( flecs::entity e, Character& c, const Transform& t, const PlayerInput& in, const MotionState& state,
 							 const Blackboard& board, const std::vector<MotionActive>& active, const AnimGraphInputs& values );
-	void ExpireProps();
-	void EnforcePropCaps();
+	void ExpireSpawned();
+	void EnforceSpawnCaps();
 	void SyncFromPhysics();
 	// Reads Box3D's contact hit events into the impact ring, strongest first.
 	void CollectImpacts();
@@ -1167,6 +1184,7 @@ private:
 		uint32_t owner;
 		uint32_t lifetimeTicks;
 		uint32_t item = 0; // the carried copy thrown; 0: a new one of `kind`
+		b3Vec3 rest = {};  // a spawned one's: the face it rests on (QueueIntoWorld)
 	};
 	std::vector<Launched> m_launched;
 	void CreateLaunched();

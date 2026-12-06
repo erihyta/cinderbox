@@ -339,9 +339,9 @@ enum class CommandType : uint8_t
 	// index = event type, target = entity A, other = entity B, value, a = point, b = vector.
 	Event = 2,
 	// mode = shape kind, index = yaw (full turn = 65536), target = owner (0: the level),
-	// other = lifetime in ticks (0: forever), value = template index (-1: plain shape),
+	// other = lifetime in ticks (0: forever), value = kind (template index, -1: a plain shape),
 	// a = position, b = velocity, c = half extents.
-	SpawnProp = 3,
+	Spawn = 3,
 	// target.
 	Destroy = 4,
 	// target, mode = ImpulseMode, a = world point, b = impulse or velocity change.
@@ -559,9 +559,12 @@ enum class PhysicsEventType : uint8_t
 				  // `mode` 1: a prop of `owner`'s, gone at tick `ticks` (0: never)
 	Idle = 7,	  // `netId` is a body nobody drives (a player's left behind): of character `kind`, its capsule
 				  // `hitAt` (radius, half height), its centre at `at` turned `turn`, going `vector`, weighing `mass`
-	Spawn = 8,	  // a mod's SpawnProp as `command` says, its owner (`command.target`) the NetId it named: what
-				  // a player spawned is the player's (its caps), which a simulation without the characters
-				  // could not tell
+	Spawn = 8,	  // `mode` 0: a mod's SpawnShape or SpawnKind as `command` says, its owner (`command.target`)
+				  // the NetId it named: what a player spawned is the player's (its caps), which a simulation
+				  // without the characters could not tell. A sheet's spawn: `mode` 1 one of the map's kinds
+				  // (`kind`), 2 a copy of `netId`'s body (its kind or shape, its size, frozen if it is); at
+				  // `at`, turned `turn` (a copy: as its body is), resting on the face of normal `hitVector`
+				  // (zero: none); `owner`'s, gone after `ticks` (0: never)
 	// (The physics gun's.)
 	Freeze = 9, // the body of `netId` made still where it is (`mode` 1: static, nothing moves it) or let go
 				// again (`mode` 0: dynamic, at rest)
@@ -657,9 +660,9 @@ struct SimConfig
 	uint32_t subSteps = 4;
 	uint64_t seed = 0xC1DEB0C5ull;
 
-	uint32_t propLifetimeSeconds = 20;
-	uint32_t propsPerPlayer = 10;
-	uint32_t propsGlobal = 256;
+	uint32_t spawnLifetimeSeconds = 20;
+	uint32_t spawnsPerPlayer = 10;
+	uint32_t spawnsGlobal = 256;
 	float killY = -20.0f;
 
 	// Memory reserved for Box3D. Only the used part is copied per snapshot.
@@ -697,9 +700,9 @@ struct SimConfig
 		return 1.0f / float( tickRate );
 	}
 
-	uint32_t PropLifetimeTicks() const
+	uint32_t SpawnLifetimeTicks() const
 	{
-		return propLifetimeSeconds * tickRate;
+		return spawnLifetimeSeconds * tickRate;
 	}
 };
 

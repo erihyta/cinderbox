@@ -20,7 +20,7 @@ constexpr size_t kUdpIp = 28;
 
 const char* CommandName( size_t type )
 {
-	static const char* const names[] = { "?",		 "SetField", "Event",		 "SpawnProp", "Destroy",	  "Impulse",   "Kill",	 "Respawn",
+	static const char* const names[] = { "?",		 "SetField", "Event",		 "Spawn", "Destroy",	  "Impulse",   "Kill",	 "Respawn",
 										 "Freeze",	 "Aim",		 "Facing",		 "Stance",	  "SpawnItem",	  "SwapLayer", "DropItem", "PickUpItem",
 										 "MoveItem", "SetMove",	 "Break",		 "SetCharacter", "SpawnBody", "Possess",	  "Drive",	   "Toss" };
 	return type < sizeof( names ) / sizeof( names[0] ) ? names[type] : "?";

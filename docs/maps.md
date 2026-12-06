@@ -258,7 +258,7 @@ An entity (`CbEntity`) is what is made, owned and removed together; its body is 
 |---|---|
 | `kind` | with a body: the kind's name, so other entities place the same by naming it; without a body of its own: the kind it places, defined elsewhere in the map, or else a **character**'s (a character package's name, `critter`): its body standing where the entity is, facing where it faces, nobody driving it (a player may take it over, a mod may drive it); the server loads it from its package and players download it, spawned when the game starts. The editor draws a stand-in capsule there |
 | `placed` | off: the kind is defined, not placed (what the spawn button makes, below) |
-| `spawnable` | the one kind the spawn button (F) creates. Anything a player spawns still expires and counts against the prop caps |
+| `spawnable` | the one kind the spawn button (F) creates. What a player spawns counts against the server's caps and lasts its lifetime (`--spawns-per-player`, `--spawn-lifetime`); a sheet's `spawn` names any kind by its name |
 | `lifetime` | seconds until it goes once made (0: for ever) |
 | `visual` | the prefab clients draw for it: `res://prefabs/<visual>.tscn`; without it, its own meshes, else its shape's default prefab |
 | `breakable`, `held_at`, `glue` | a [wall that breaks](#walls-that-break) |

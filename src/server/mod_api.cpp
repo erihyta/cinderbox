@@ -854,25 +854,12 @@ bool Context::IsDynamic( uint32_t netId ) const
 		   b3Body_GetType( m_sim.BodyOf( *pb ) ) == b3_dynamicBody;
 }
 
-std::vector<uint32_t> Context::Props() const
+std::vector<uint32_t> Context::SpawnedByPlayers() const
 {
 	std::vector<uint32_t> out;
 	for ( const Simulation::EntityRef& r : m_sim.Entities() )
 	{
-		if ( flecs::entity( m_sim.World(), r.entity ).has<Prop>() )
-		{
-			out.push_back( r.netId );
-		}
-	}
-	return out;
-}
-
-std::vector<uint32_t> Context::SpawnedProps() const
-{
-	std::vector<uint32_t> out;
-	for ( const Simulation::EntityRef& r : m_sim.Entities() )
-	{
-		const Prop* p = flecs::entity( m_sim.World(), r.entity ).try_get<Prop>();
+		const Spawned* p = flecs::entity( m_sim.World(), r.entity ).try_get<Spawned>();
 		if ( p != nullptr && p->owner != 0 )
 		{
 			out.push_back( r.netId );
@@ -1125,11 +1112,11 @@ void Context::Emit( EventHandle event, uint32_t a, uint32_t b, int32_t value, b3
 	Add( c );
 }
 
-void Context::SpawnProp( ShapeKind kind, b3Vec3 halfExtents, b3Vec3 position, float yaw, b3Vec3 velocity, uint32_t owner,
+void Context::SpawnShape( ShapeKind kind, b3Vec3 halfExtents, b3Vec3 position, float yaw, b3Vec3 velocity, uint32_t owner,
 						 uint32_t lifetimeTicks )
 {
 	SimCommand c;
-	c.type = CommandType::SpawnProp;
+	c.type = CommandType::Spawn;
 	c.mode = uint8_t( kind );
 	c.index = YawIndex( yaw );
 	c.target = owner;
@@ -1141,11 +1128,11 @@ void Context::SpawnProp( ShapeKind kind, b3Vec3 halfExtents, b3Vec3 position, fl
 	Add( c );
 }
 
-void Context::SpawnTemplate( uint32_t templateIndex, b3Vec3 position, float yaw, b3Vec3 velocity, uint32_t owner,
+void Context::SpawnKind( uint32_t templateIndex, b3Vec3 position, float yaw, b3Vec3 velocity, uint32_t owner,
 							 uint32_t lifetimeTicks )
 {
 	SimCommand c;
-	c.type = CommandType::SpawnProp;
+	c.type = CommandType::Spawn;
 	c.index = YawIndex( yaw );
 	c.target = owner;
 	c.other = lifetimeTicks;

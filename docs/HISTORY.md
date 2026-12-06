@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M323: spawn: `spawn KIND at aim`, `spawn copy of BODY at aim`; the C++'s `Prop` is `Spawned`, the options `--spawn-*`; the tool gun's duplicator | done |
 | M322: items and characters as kinds: `CbItem` a `CbEntity` (its body a `CbBody` child); a map places a character with a `CbEntity` (`CbCharacterBody` gone) | done |
 | M321.1: a map's joints: `CbJoint` (map version 14); test_ground's roped crate and hinged door | done |
 | M321: a map's entities and bodies: `CbEntity`, `CbBody`; `CbProp`, `CbStatic`, `CbBreakable`, `CbTemplate`, `CbComponent` gone, every map converted | done |
@@ -775,6 +776,42 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M323** (done; [step 6d](step6d-plan.md)): **spawn**.
+- **`spawn KIND at aim, within D[, lives T]`**, an ability's line: one of the map's kinds (a word:
+  `crate`) or a mod's item (`melee.bat`, lying there) where the aim meets something within D, resting
+  on it (moved out along the face's normal until its bounds touch it), else D along the aim; turned
+  as the player looks. **`spawn copy of BODY at aim, ...`**: a copy of a field's body, of its kind
+  (else its plain shape), as big as it is, frozen if it is, turned as it is. A static kind spawned is
+  a frozen loose body (the remover takes it), not a piece of the level.
+- **Made by the server**: the line runs where the abilities run, and the server sends a Spawn physics
+  event (mode 1: a kind, 2: a copy; an item: as one thrown is). Every machine makes it on the same
+  tick; the spawner sees it a round trip after the click (its sound at once). Protocol 111.
+- **The player's**: it counts against the server's caps (the oldest goes) and lasts T, else the
+  server's lifetime. **The `Prop` component is `Spawned`** (its owner, when it was made, when it goes:
+  anything made in the game); the options are `--spawn-lifetime` (0 now means for ever: before, a
+  mod's kind spawned with it went at once), `--spawns-per-player`, `--spawns-global`; the mods'
+  calls `SpawnShape`, `SpawnKind`, `SpawnedByPlayers` (`Props()`, used by none, gone).
+- **The tool gun's duplicator** (tool 9): [RMB] copies what is under the crosshair, [LMB] makes a copy
+  where you look. A sheet test's `expect spawned` counts what the tester made.
+- **Kept as it is, and why**: a corpse keeps its lifetime on its `Ragdoll` (nobody made it; the
+  ragdolls have their own cap; merging buys nothing before undo, M324); the map format's authored
+  `Prop` component and the C++'s other names with prop in them (`DrivenProp`, `CatProp`,
+  `LevelLayout::props`, `spawnTemplate`) stay: no modder writes them, and renaming them changes the
+  map files; the `props` mod keeps its name (servers' `--mods` lists name it).
+- **Dropped, and why**: a copy of an item (a new copy with its fields, ammo too: a game's economy; a
+  sheet names the item kind instead); a copy of a ragdoll, a chest or a wall's piece; the new
+  entity named back to the sheet (its NetId is made when the event is applied; a later line when a
+  tool needs it); places other than the aim (none needs one yet).
+- **Next, proposed**: a mod's own kinds (M323.1 in the plan): until then a sheet spawns the map's kinds.
+- **Tests**: `spawn_lines` (a kind resting on the floor, the server's lifetime and its own, a copy as
+  big and frozen, an item, the cap; a follower given the events the same throughout); the tool gun's
+  test copies a crate twice; the goldens.
+- **`playtest.ps1 -ServerExtra`**: the server's own words (`--spawn-lifetime,0`), for step 2c.11.
+- **Checked**: 131 tests and the reference hashes (unchanged: `Spawned` is `Prop` renamed); 86 net
+  tests (`names` flaked under load, passed alone); the Godot checks (the tool gun's committed bake
+  compared once committed); GCC with no new warning; an unattended playtest with the tool gun and the
+  physics gun (0 desyncs, the replay verified).
 
 **M322** (done; [step 6d](step6d-plan.md)): **items and characters as kinds**.
 - **`CbItem` is a kind of `CbEntity`**: its `kind` is the entity's; its body is a `CbBody` child (what it

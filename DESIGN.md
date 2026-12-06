@@ -327,7 +327,7 @@ inputs ──> server: mods read the world + this tick's inputs ──> commands
             every simulation (server and clients) applies them, like inputs
 ```
 
-- **Commands, not access**: `Set`, `Emit`, `SpawnProp`, `SpawnTemplate`, `Destroy`, `Push`, `Kill`,
+- **Commands, not access**: `Set`, `Emit`, `SpawnShape`, `SpawnKind`, `Destroy`, `Push`, `Kill`,
   `Respawn`, `Freeze`, `Aim`, `Facing`, `SetStance`, `SwapLayer`, `SetMove`, and the item commands.
   Mods need no determinism of their own: their decisions reach clients as values.
 - **Targets** are NetIds, `SlotTarget( slot )` or `ItemTarget( slot, socket )`, resolved when the

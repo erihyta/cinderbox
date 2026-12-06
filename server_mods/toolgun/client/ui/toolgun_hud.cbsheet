@@ -2,7 +2,7 @@ cbsheet 2
 hud toolgun.toolgun_hud
 
 # The tool gun's tool, what a click does now, and its keys.
-from toolgun: mode, first
+from toolgun: mode, first, copied
 
 control Tool
 	text "TOOL  WELD" if mode == 1
@@ -13,8 +13,11 @@ control Tool
 	text "TOOL  NO-COLLIDE" if mode == 6
 	text "TOOL  INFLATOR" if mode == 7
 	text "TOOL  REMOVER" if mode == 8
+	text "TOOL  DUPLICATOR" if mode == 9
 control Help
 	text "[LMB] the second, or the level  ·  [RMB] forget the first" if first
 	text "[LMB] bigger  ·  [RMB] smaller  ·  [E] next tool  ·  [R] let go of its joints" if mode == 7
 	text "[LMB] remove it  ·  [E] next tool" if mode == 8
+	text "[LMB] a copy where you look  ·  [RMB] copy another  ·  [E] next tool" if mode == 9 and copied
+	text "[RMB] copy what you look at  ·  [E] next tool" if mode == 9 and not copied
 	text "[LMB] the first  ·  [E] next tool  ·  [R] let go of its joints" if mode < 7 and not first

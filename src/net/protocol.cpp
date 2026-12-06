@@ -123,9 +123,9 @@ void WriteConfig( ByteWriter& w, const SimConfig& c )
 	w.Write( c.tickRate );
 	w.Write( c.subSteps );
 	w.Write( c.seed );
-	w.Write( c.propLifetimeSeconds );
-	w.Write( c.propsPerPlayer );
-	w.Write( c.propsGlobal );
+	w.Write( c.spawnLifetimeSeconds );
+	w.Write( c.spawnsPerPlayer );
+	w.Write( c.spawnsGlobal );
 	w.Write( c.killY );
 	w.Write( c.physicsArenaMB );
 	for ( float value : c.move.values )
@@ -146,9 +146,9 @@ bool ReadConfig( ByteReader& r, SimConfig& c )
 	c.tickRate = r.Read<uint32_t>();
 	c.subSteps = r.Read<uint32_t>();
 	c.seed = r.Read<uint64_t>();
-	c.propLifetimeSeconds = r.Read<uint32_t>();
-	c.propsPerPlayer = r.Read<uint32_t>();
-	c.propsGlobal = r.Read<uint32_t>();
+	c.spawnLifetimeSeconds = r.Read<uint32_t>();
+	c.spawnsPerPlayer = r.Read<uint32_t>();
+	c.spawnsGlobal = r.Read<uint32_t>();
 	c.killY = r.Read<float>();
 	c.physicsArenaMB = r.Read<uint32_t>();
 	for ( float& value : c.move.values )
