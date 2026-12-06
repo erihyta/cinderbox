@@ -773,7 +773,7 @@ int main( int argc, char** argv )
 		std::shared_ptr<const cb::package::Package> item = packageOf( mod, error );
 		return item != nullptr ? cb::LoadAnimPack( *item, pack, error, warnings ) : nullptr;
 	};
-	// A character package's manifest (a map's CbCharacterBody names one).
+	// A character package's manifest (a map's CbEntity names one).
 	options.characterPackage = [packagesDir]( const std::string& name, cb::ModPackage& item ) { return ReadPackage( packagesDir, name, item ); };
 	// Characters a mod declares: characters/<name>/, baked from a CbCharacter scene of its look.
 	options.loadCharacter = [packageOf]( const std::string& mod, const std::string& name, std::string& error,

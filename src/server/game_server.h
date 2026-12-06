@@ -98,7 +98,7 @@ struct ServerOptions
 	std::function<std::shared_ptr<const CharacterAsset>( const std::string& mod, const std::string& name, std::string& error,
 														 std::string& warnings )>
 		loadCharacter;
-	// A character package's manifest by its name (a map's CbCharacterBody names one): announced to
+	// A character package's manifest by its name (a map's CbEntity names one): announced to
 	// players like a mod's item. Unset or false: not announced.
 	std::function<bool( const std::string& name, ModPackage& item )> characterPackage;
 	// Reads a mod's animation pack (the baked files under anim/<pack>/ in its package). Unset

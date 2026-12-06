@@ -35,9 +35,11 @@ animation_pack = "dash.boots_dash"
 slot = 5
 use_key = "V"
 carry_grip = NodePath("Carry")
+
+[node name="Body" type="CbBody" parent="."]
 mass = 0.6
 
-[node name="Body" type="CollisionShape3D" parent="."]
+[node name="Shape" type="CollisionShape3D" parent="Body"]
 shape = SubResource("Body")
 
 [node name="Foot" type="MeshInstance3D" parent="."]

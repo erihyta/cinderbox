@@ -2,6 +2,7 @@
 
 #include "cinderbox_body.h"
 #include "cinderbox_entity_nodes.h"
+#include "cinderbox_item_look.h"
 
 #include "map.h"
 #include "reflect.h"
@@ -942,11 +943,28 @@ void BakeEntity( CbEntity* entity, const Transform3D& here, BakeContext& ctx )
 	{
 		return; // (a kind defined only: CollectTemplates)
 	}
+	if ( Object::cast_to<CbItem>( entity ) != nullptr )
+	{
+		ctx.warnings.push_back( String( "skipped " ) + entity->get_name() + ": an item placed in a map is not yet (a mod puts items in the world)" );
+		return;
+	}
 	CbBody* body = OnlyBody( entity, &ctx );
-	const String kind = entity->get_kind();
+	const String kind = entity->get_kind().strip_edges();
 	if ( body == nullptr || kind.is_empty() == false )
 	{
 		const uint32_t index = kind.is_empty() ? kNoTemplate : FindTemplateByName( ctx, SafeText( kind ) );
+		if ( index == kNoTemplate && kind.is_empty() == false && body == nullptr )
+		{
+			// A kind the map does not define: a character's (a character package's name: critter),
+			// standing where the entity is, facing where it faces, nobody driving it. The server
+			// loads it and players download it.
+			LevelBody character;
+			character.character = std::string( kind.utf8().get_data() );
+			character.feet = ToSim( here.origin );
+			character.yaw = float( here.basis.orthonormalized().get_euler( EULER_ORDER_YXZ ).y );
+			ctx.layout.bodies.push_back( character );
+			return;
+		}
 		if ( index == kNoTemplate )
 		{
 			ctx.warnings.push_back( String( "skipped " ) + entity->get_name() +
@@ -1068,22 +1086,6 @@ void BakeNode( Node* node, const Transform3D& parent, BakeContext& ctx )
 	else if ( auto* joint = Object::cast_to<CbJoint>( node ) )
 	{
 		ctx.joints.push_back( { joint, here } );
-	}
-	else if ( auto* placed = Object::cast_to<CbCharacterBody>( node ) )
-	{
-		const String name = placed->get_character().strip_edges();
-		if ( name.is_empty() )
-		{
-			ctx.warnings.push_back( String( "a CbCharacterBody without a character is left out: " ) + placed->get_name() );
-		}
-		else
-		{
-			LevelBody character;
-			character.character = std::string( name.utf8().get_data() );
-			character.feet = ToSim( here.origin );
-			character.yaw = float( here.basis.orthonormalized().get_euler( EULER_ORDER_YXZ ).y );
-			ctx.layout.bodies.push_back( character );
-		}
 	}
 	else if ( auto* tagged = Object::cast_to<CbSpawn>( node ); tagged != nullptr && tagged->get_tag().strip_edges().is_empty() == false )
 	{
@@ -1336,41 +1338,6 @@ PackedStringArray CbJoint::_get_configuration_warnings() const
 		}
 	}
 	return warnings;
-}
-
-// --- CbCharacterBody ----------------------------------------------------------------------------
-
-void CbCharacterBody::_bind_methods()
-{
-	ClassDB::bind_method( D_METHOD( "set_character", "name" ), &CbCharacterBody::set_character );
-	ClassDB::bind_method( D_METHOD( "get_character" ), &CbCharacterBody::get_character );
-	ADD_PROPERTY( PropertyInfo( Variant::STRING, "character", PROPERTY_HINT_PLACEHOLDER_TEXT, "a character package's name: critter" ), "set_character",
-				  "get_character" );
-}
-
-void CbCharacterBody::_notification( int what )
-{
-	if ( what == NOTIFICATION_ENTER_TREE || what == NOTIFICATION_READY )
-	{
-		UpdatePreview();
-	}
-}
-
-void CbCharacterBody::UpdatePreview()
-{
-	if ( InEditor() == false || is_inside_tree() == false )
-	{
-		return;
-	}
-	// A stand-in where it will stand, its feet at the node (the character's own scene is in its item).
-	MeshInstance3D* preview = EnsurePreview( this, m_preview );
-	Ref<CapsuleMesh> mesh;
-	mesh.instantiate();
-	mesh->set_radius( 0.3f );
-	mesh->set_height( 1.6f );
-	mesh->set_material( PreviewMaterial( Color( 1.0f, 0.7f, 0.3f, 0.35f ) ) );
-	preview->set_mesh( mesh );
-	preview->set_position( Vector3( 0.0f, 0.8f, 0.0f ) );
 }
 
 // --- CinderboxMapBaker --------------------------------------------------------------------------

@@ -519,7 +519,7 @@ checks hold and do not: [Packages and packs](#packages-and-packs)).
 
 ## Maps and templates
 
-- A map is a Godot scene with marker nodes (`CbEntity`, `CbBody`, `CbSpawn`, `CbCharacterBody`)
+- A map is a Godot scene with marker nodes (`CbEntity`, `CbBody`, `CbJoint`, `CbSpawn`)
   **baked** to a `.cbmap` of fixed-point values (1/1024 m, 1/4096 rad), so every platform reads the
   same floats. Scene-tree order is creation order, and so part of the format.
 - The server sends the map in the welcome; clients draw the scene it was baked from (or the baked

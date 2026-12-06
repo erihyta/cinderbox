@@ -37,16 +37,17 @@ namespace
 const char* const kOfferedNodes[] = {
 	"CbRules",	"CbPrediction", "CbItem",	"CbLinkLook", "CbMotionSet",	 "CbFieldLabel", "CbFieldBinding", "CbList",
 	"CbKey",		"CbClick",		"CbPromptLabel", "CbCharacter", "CbAnimPack",	   "CbHitbox",	"CbSocket",	   "CbEntity",
-	"CbBody",		"CbJoint",		"CbSpawn",	"CbCharacterBody",
+	"CbBody",		"CbJoint",		"CbSpawn",
 };
 
 // Offered before M243, and taken out of the favorites again: the motion nodes (a motion is a sheet's
 // ability now: docs/sheets.md; the nodes were deleted in M268). Still taken out of an older
 // editor's favorites.
 // And (M303.3) CbReaction: a reaction placed by hand is the editor's to try; a look's are its sheet's.
-// And the map's nodes before CbEntity and CbBody (CbStatic, CbProp, CbBreakable, CbTemplate, CbComponent).
+// And the map's nodes before CbEntity and CbBody (CbStatic, CbProp, CbBreakable, CbTemplate, CbComponent,
+// CbCharacterBody).
 const char* const kWithdrawnNodes[] = { "CbReaction", "CbMotion",	  "CbProbe", "CbLaunch",	   "CbImpulse",	  "CbForce",
-										"CbLink",	  "CbMove",		  "CbStatic", "CbProp", "CbBreakable", "CbTemplate", "CbComponent" };
+										"CbLink",	  "CbMove",		  "CbStatic", "CbProp", "CbBreakable", "CbTemplate", "CbComponent", "CbCharacterBody" };
 
 PackedStringArray ReadLines( const String& path )
 {

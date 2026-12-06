@@ -55,7 +55,7 @@ there the first time a project is opened with it. One you take out of the favori
 
 | File | Start from it to |
 |---|---|
-| `prefabs/<mod>.tscn`, `.cbsheet` | make the item: a `CbItem` (its kind, name, mass), its body (a `CollisionShape3D`), two markers for where the hands hold it, a `Muzzle` for its effects; its sheet: a reaction to its use and a prediction of your own press |
+| `prefabs/<mod>.tscn`, `.cbsheet` | make the item: a `CbItem` (its kind, name), its body (a `CbBody`: its mass, its `CollisionShape3D` under it), two markers for where the hands hold it, a `Muzzle` for its effects; its sheet: a reaction to its use and a prediction of your own press |
 | `vfx/reactions_<mod>.tscn`, `.cbsheet` | world reactions: react to events, everyone's (its sheet) |
 | `ui/hud_<mod>.tscn` | show fields while the item is out (`CbFieldLabel`) |
 | `animation_packs/<mod>_animations.tscn` | an animation pack: the default AnimationTree in full, replacing the upper body |

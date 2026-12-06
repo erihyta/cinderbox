@@ -5,7 +5,7 @@ Characters, their state machines, and what poses a player. Part of the [manual](
 ## Characters
 
 A server has a **list of characters**: its own (below), those its mods declare, and those its
-map's bodies are (`CbCharacterBody`, [maps](maps.md)). Every body is one of them, with its own
+map's bodies are (a `CbEntity` naming the character, [maps](maps.md)). Every body is one of them, with its own
 capsule, state machine, hitboxes and movement ([Characters per body](#characters-per-body)).
 Players do not bring characters of their own. The server's own:
 
@@ -49,7 +49,7 @@ server's own character and drives it, as before.
 | Possessing one | `ctx.Possess( slot, body )`: the body gets the controller (its state machine starts over), the slot drives it from the next tick; the camera follows. The body left stands where it was; what it held is put away, not dropped, and stays its own |
 | What goes with the slot | its keys, its name; what is the body's stays with it (its fields, its items, its character) |
 | A prop as a body (M221) | `ctx.Possess( slot, prop )` on a loose prop (`ctx.CanPossess` says which): its own physics body turns kinematic and keeps its shapes, upright, facing as it faced; the controller walks it with a capsule fitted to it, its feet at the prop's bottom; its bounds go along and stop its move where they would meet a wall, a player or another driven prop, so a big box does not fit a small doorway. It is drawn as itself, hit as its own shapes, seen from behind only (no first person), the camera as far back as it is big. Left, or its player gone, it is a loose body again where it stands, with the speed it had |
-| A body the map places | a `CbCharacterBody` in the map's scene (test_ground has a critter): its character's item is announced, and the body stands there from the first tick, nobody's |
+| A body the map places | a `CbEntity` in the map's scene whose `kind` names the character, with no body of its own (test_ground has a critter): its character's item is announced, and the body stands there from the first tick, nobody's |
 | A driven prop's bounds (M225) | they keep out of the world, static bodies, players and other driven props, moving and turning: a turn that would put a corner in a wall is not taken, a move stops where they would meet something and slides along it; a crate and a player do not shove each other (as two players do not) |
 | A body a mod drives (M222) | `ctx.Drive( body, input )`: an NPC. The same input a player's keys make; the body moves in the same passes as the players, after them, in NetId order; every simulation goes on with its last input until a change arrives (a `Drive` command, sent only when it changes), so a client predicts it as it predicts another player. Hit by its hitboxes like a player. It uses items as a player does (M228): `ctx.GiveItem`, its slot's key in `slotKeys` to select one, `BtnUse` to use it (an item kind's sheets run for it); the combat mod hurts and kills it, at full health from the start |
 | Its way about (M227) | the server's navigation mesh, made from everything static when the game starts: `ctx.FindPath`, `NearestWalkable`, `WalkToward` give the input that walks a body there ([server-mods.md](server-mods.md)). The `waves` mod is the example: NPCs with the brawl fist that find the nearest player and jab it |

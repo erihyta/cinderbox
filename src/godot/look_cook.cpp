@@ -552,9 +552,9 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 			return;
 		}
 		if ( Object::cast_to<CollisionShape3D>( n ) != nullptr || Object::cast_to<Area3D>( n ) != nullptr ||
-			 Object::cast_to<CbMotionSet>( n ) != nullptr )
+			 Object::cast_to<CbMotionSet>( n ) != nullptr || ( n != root && Object::cast_to<CbBody>( n ) != nullptr ) )
 		{
-			return; // (the simulation's)
+			return; // (the simulation's: its body, its shapes, its motions)
 		}
 		package::Part part;
 		part.name = Utf8( n->get_name() );

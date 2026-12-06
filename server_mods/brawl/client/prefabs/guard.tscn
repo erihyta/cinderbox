@@ -25,11 +25,13 @@ display_name = "Guard"
 use = 2
 slot = 5
 slot_key_uses = true
-mass = 0.5
 hud = "res://ui/guard_hud.tscn"
 hud_shows = 1
 
-[node name="Body" type="CollisionShape3D" parent="."]
+[node name="Body" type="CbBody" parent="."]
+mass = 0.5
+
+[node name="Shape" type="CollisionShape3D" parent="Body"]
 shape = SubResource("Body")
 
 [node name="Mesh" type="MeshInstance3D" parent="."]

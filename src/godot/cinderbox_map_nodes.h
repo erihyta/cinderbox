@@ -17,7 +17,7 @@
 // - A CollisionShape3D's sizes are multiplied by the node's global scale.
 //
 // The nodes: CbEntity (an entity, cinderbox_entity_nodes.h) and its CbBody children (cinderbox_body.h);
-// a static CbBody alone is a piece of the level; CbSpawn; CbCharacterBody.
+// a static CbBody alone is a piece of the level; CbJoint; CbSpawn.
 
 #include "cinderbox_body.h"
 
@@ -66,36 +66,6 @@ private:
 
 	float m_radius = 4.0f;
 	godot::String m_tag;
-	godot::MeshInstance3D* m_preview = nullptr;
-};
-
-// A character's body the map places, standing where the node is, facing where it faces: nobody
-// drives it until a player or a mod takes it over. `character` is a character package's name
-// ("critter"): the server loads it and players download it.
-class CbCharacterBody : public godot::Node3D
-{
-	GDCLASS( CbCharacterBody, godot::Node3D )
-
-public:
-	void set_character( const godot::String& name )
-	{
-		m_character = name;
-		UpdatePreview();
-	}
-	godot::String get_character() const
-	{
-		return m_character;
-	}
-
-	void _notification( int what );
-
-protected:
-	static void _bind_methods();
-
-private:
-	void UpdatePreview();
-
-	godot::String m_character;
 	godot::MeshInstance3D* m_preview = nullptr;
 };
 

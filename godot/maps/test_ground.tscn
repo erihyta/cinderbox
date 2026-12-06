@@ -6237,8 +6237,8 @@ shape = SubResource("SphereShape3D_jgjgt")
 [node name="Spawn" type="CbSpawn" parent="." unique_id=1910088428]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 4)
 
-[node name="Critter" type="CbCharacterBody" parent="." unique_id=1730553127]
-character = "critter"
+[node name="Critter" type="CbEntity" parent="." unique_id=1730553127]
+kind = "critter"
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 3, 0.1, 9)
 
 [node name="Templates" type="Node3D" parent="." unique_id=145445477]

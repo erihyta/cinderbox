@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M322: items and characters as kinds: `CbItem` a `CbEntity` (its body a `CbBody` child); a map places a character with a `CbEntity` (`CbCharacterBody` gone) | done |
 | M321.1: a map's joints: `CbJoint` (map version 14); test_ground's roped crate and hinged door | done |
 | M321: a map's entities and bodies: `CbEntity`, `CbBody`; `CbProp`, `CbStatic`, `CbBreakable`, `CbTemplate`, `CbComponent` gone, every map converted | done |
 | M320.1: a sheet's words: `character` (anyone's), `player` (a person's), `body` (was `prop`), `characters first` | done |
@@ -774,6 +775,28 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M322** (done; [step 6d](step6d-plan.md)): **items and characters as kinds**.
+- **`CbItem` is a kind of `CbEntity`**: its `kind` is the entity's; its body is a `CbBody` child (what it
+  weighs, how it grips, its `CollisionShape3D` under it), as a map entity's is, no longer the root's
+  own settings. An item without one does not bake, and says so; a map's settings (`visual`, `placed`,
+  `lifetime`, breakable) are hidden on it. Its look leaves the body out, as it left the shapes.
+  Every item scene converted (the shape, often named `Body`, is the `CbBody`'s `Shape` now): every
+  `items/<kind>.cfg` bakes as before, and the packages are byte for byte the same (no republish).
+- **A map places a character with a `CbEntity`**: one whose `kind` the map does not define, with no
+  body of its own, is a character's body standing there (the critter); the editor draws a stand-in
+  capsule. `CbCharacterBody` is gone (taken out of an older editor's favorites). `test_ground` bakes
+  as before but for its look numbers (the critter's entity is one now).
+- **Kept as it is**: `CbCharacter` is not a C++ `CbEntity`. Animation packs (`CbAnimPack`) share its
+  class and are no entities; splitting them is a refactor that buys nothing until a sheet sits on an
+  entity (M325). A character scene is a kind all the same: a map places it by name.
+- **Driving** (§3): what the engine did already, written down; an item lying about is not driven (it
+  is picked up).
+- **Tests**: the Godot checks building items in code give them a body (`grips`, `item_parts`,
+  `map_surfaces`, `motion_blocks`); the committed bakes compared as ever.
+- **Checked**: 130 tests and the reference hashes (unchanged); 86 net tests; the Godot checks (93); GCC
+  with no new warning; an unattended playtest on `test_ground` (its critter placed by an entity, 0
+  desyncs, the replay verified).
 
 **M321.1** (done): **a map's joints**. `CbJoint` joins two of a map's bodies when the level is built,
 as a sheet's joints do: `kind` (weld, rope, spring, hinge, pivot, no-collide), `body_a` and `body_b`

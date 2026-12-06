@@ -44,8 +44,6 @@ namespace cb::gd
 
 void CbItem::_bind_methods()
 {
-	ClassDB::bind_method( D_METHOD( "set_kind", "value" ), &CbItem::set_kind );
-	ClassDB::bind_method( D_METHOD( "get_kind" ), &CbItem::get_kind );
 	ClassDB::bind_method( D_METHOD( "set_display_name", "value" ), &CbItem::set_display_name );
 	ClassDB::bind_method( D_METHOD( "get_display_name" ), &CbItem::get_display_name );
 	ClassDB::bind_method( D_METHOD( "set_view_offset", "value" ), &CbItem::set_view_offset );
@@ -65,7 +63,6 @@ void CbItem::_bind_methods()
 	ClassDB::bind_method( D_METHOD( "bake_to_project" ), &CbItem::bake_to_project );
 	ClassDB::bind_method( D_METHOD( "get_bake_button" ), &CbItem::get_bake_button );
 	ADD_GROUP( "Item", "" );
-	ADD_PROPERTY( PropertyInfo( Variant::STRING, "kind", PROPERTY_HINT_PLACEHOLDER_TEXT, "melee.bat" ), "set_kind", "get_kind" );
 	ADD_PROPERTY( PropertyInfo( Variant::STRING, "display_name", PROPERTY_HINT_PLACEHOLDER_TEXT, "Bat" ), "set_display_name",
 				  "get_display_name" );
 	ClassDB::bind_method( D_METHOD( "set_carry_grip", "value" ), &CbItem::set_carry_grip );
@@ -298,8 +295,8 @@ String ShapeProblem( const CollisionShape3D* body )
 {
 	if ( body == nullptr )
 	{
-		return "Give it a CollisionShape3D child (a box, a ball, a capsule, a cylinder or a convex polygon; several make one body): "
-			   "its body when it lies in the world.";
+		return "Give its CbBody a CollisionShape3D child (a box, a ball, a capsule, a cylinder or a convex polygon; several make one "
+			   "body): its shape when it lies in the world.";
 	}
 	// Each of its shapes as the bake would make it (turned and scaled any way: the bake writes them
 	// in the frame the item is carried in, the scale in their sizes).
@@ -335,15 +332,33 @@ struct CbItem::PreviewRun
 
 void CbItem::_validate_property( PropertyInfo& property ) const
 {
-	// (A map body's settings: an item's body is its kind's, never static, never pushed by characters
-	// as a map's ball is: it is pushed as an item lying about.)
-	if ( property.name == StringName( "static" ) || property.name == StringName( "pushed_by_characters" ) ||
-		 property.name == StringName( "gravity_scale" ) || property.name == StringName( "spin_drag" ) )
+	// (A map entity's settings: an item is placed, kept and drawn by its mod and its holder.)
+	for ( const char* map : { "visual", "placed", "spawnable", "lifetime", "breakable", "held_at", "glue" } )
 	{
-		property.usage = PROPERTY_USAGE_NONE;
-		return;
+		if ( property.name == StringName( map ) )
+		{
+			property.usage = PROPERTY_USAGE_NONE;
+			return;
+		}
+	}
+	if ( property.name == StringName( "kind" ) )
+	{
+		property.hint = PROPERTY_HINT_PLACEHOLDER_TEXT;
+		property.hint_string = "melee.bat";
 	}
 	names::Hint( this, property );
+}
+
+const CbBody* CbItem::BodySettings() const
+{
+	for ( int i = 0; i < get_child_count(); ++i )
+	{
+		if ( const auto* body = Object::cast_to<CbBody>( get_child( i ) ) )
+		{
+			return body;
+		}
+	}
+	return nullptr;
 }
 
 Callable CbItem::get_preview_fire_button()
@@ -538,11 +553,11 @@ void CbItem::PreviewStage( Node3D* under, const Transform3D& handAt, bool firstP
 		stage->add_child( player );
 		under->add_child( stage, false, internal ? INTERNAL_MODE_BACK : INTERNAL_MODE_DISABLED );
 		stage->add_entity( player, "player", "" );
-		stage->add_entity( copy, "item", m_kind.strip_edges() );
+		stage->add_entity( copy, "item", get_kind().strip_edges() );
 		stage->set_local( player );
 		Dictionary holder;
 		holder["first_person"] = firstPerson;
-		holder[m_kind.strip_edges()] = true;
+		holder[get_kind().strip_edges()] = true;
 		stage->set_state( player, holder );
 		Dictionary held;
 		held["in_use"] = true;
@@ -965,10 +980,14 @@ PackedStringArray CbItem::_get_configuration_warnings() const
 	{
 		warnings.push_back( "A CbItem is the root of an item's own scene: that scene is the item." );
 	}
-	String kind = m_kind.strip_edges();
+	String kind = get_kind().strip_edges();
 	if ( kind.is_empty() || kind.contains( " " ) || kind.contains( "/" ) || kind.contains( "\\" ) )
 	{
 		warnings.push_back( "Name its kind in one word (melee.bat): the kind a server mod declares. The baked file is named after it." );
+	}
+	if ( BodySettings() == nullptr )
+	{
+		warnings.push_back( "Give it a CbBody child: its body (what it weighs, how it grips), its CollisionShape3D under it." );
 	}
 	String problem = ShapeProblem( BodyOf( this ) );
 	if ( problem.is_empty() == false )
@@ -1000,7 +1019,7 @@ Dictionary CbItem::bake() const
 		out["error"] = why;
 		return out;
 	};
-	String kind = m_kind.strip_edges();
+	String kind = get_kind().strip_edges();
 	if ( kind.is_empty() || kind.contains( " " ) || kind.contains( "/" ) || kind.contains( "\\" ) || kind.contains( "\t" ) )
 	{
 		return fail( "name its kind in one word (melee.bat)" );
@@ -1119,22 +1138,27 @@ Dictionary CbItem::bake() const
 	}
 	// Its body, as any body says it: a weight (its own, or its density's worth), and how it grips
 	// and bounces when they are not the usual.
-	text += vformat( "mass %.3f\n", MassFor( volume ) );
-	if ( m_friction != 0.6 )
+	const CbBody* settings = BodySettings();
+	if ( settings == nullptr )
 	{
-		text += vformat( "friction %.3f\n", m_friction );
+		return fail( "Give it a CbBody child: its body (what it weighs, how it grips; its CollisionShape3D under it)." );
 	}
-	if ( m_bounce != 0.0 )
+	text += vformat( "mass %.3f\n", settings->MassFor( volume ) );
+	if ( settings->get_friction() != 0.6 )
 	{
-		text += vformat( "bounce %.3f\n", m_bounce );
+		text += vformat( "friction %.3f\n", settings->get_friction() );
 	}
-	if ( m_rolling != 0.0 )
+	if ( settings->get_bounce() != 0.0 )
 	{
-		text += vformat( "rolling %.3f\n", m_rolling );
+		text += vformat( "bounce %.3f\n", settings->get_bounce() );
 	}
-	if ( m_drag != 0.0 )
+	if ( settings->get_rolling() != 0.0 )
 	{
-		text += vformat( "drag %.3f\n", m_drag );
+		text += vformat( "rolling %.3f\n", settings->get_rolling() );
+	}
+	if ( settings->get_drag() != 0.0 )
+	{
+		text += vformat( "drag %.3f\n", settings->get_drag() );
 	}
 	if ( turn.is_equal_approx( Quaternion() ) == false )
 	{
@@ -1357,7 +1381,7 @@ std::string CbItem::BakeMotions( String& error, std::string* parts ) const
 {
 	// The motion blocks of its rules sheets, as the server compiles them; and what they name of the
 	// scene (M294: the item carries that and its sheets, not the motions).
-	const String kind = m_kind.strip_edges();
+	const String kind = get_kind().strip_edges();
 	const std::string name = kind.utf8().get_data();
 	std::string text = "cinderbox_motions\t3\n";
 	std::vector<std::string> names;
@@ -1394,7 +1418,7 @@ void CbItem::bake_to_project()
 		return;
 	}
 	DirAccess::make_dir_recursive_absolute( "res://items" );
-	String path = "res://items/" + m_kind.strip_edges() + ".cfg";
+	String path = "res://items/" + get_kind().strip_edges() + ".cfg";
 	PackedByteArray bytes = String( baked["text"] ).to_utf8_buffer();
 	BakeMotionsToProject();
 	// A bake that changes nothing touches nothing: it runs on every save and every publish.
@@ -1409,7 +1433,7 @@ void CbItem::bake_to_project()
 		return;
 	}
 	file->store_buffer( bytes );
-	UtilityFunctions::print( "Baked item ", m_kind, " into ", path, ". Publish the mod for servers to get it." );
+	UtilityFunctions::print( "Baked item ", get_kind(), " into ", path, ". Publish the mod for servers to get it." );
 }
 
 void CbItem::BakeMotionsToProject() const
@@ -1419,12 +1443,12 @@ void CbItem::BakeMotionsToProject() const
 	String error;
 	std::string parts;
 	std::string text = BakeMotions( error, &parts );
-	String path = "res://motions/" + m_kind.strip_edges() + ".cfg";
+	String path = "res://motions/" + get_kind().strip_edges() + ".cfg";
 	if ( text.empty() )
 	{
 		// None any more: the file an earlier bake of this item left goes (never a CbMotionSet's).
 		const String was = FileAccess::file_exists( path ) ? FileAccess::get_file_as_string( path ) : String();
-		if ( error.is_empty() && ( was.contains( "of the CbItem " ) || was.contains( "\nkind\t" + m_kind.strip_edges() + "\n" ) ) )
+		if ( error.is_empty() && ( was.contains( "of the CbItem " ) || was.contains( "\nkind\t" + get_kind().strip_edges() + "\n" ) ) )
 		{
 			DirAccess::remove_absolute( path );
 		}
@@ -1448,7 +1472,7 @@ void CbItem::BakeMotionsToProject() const
 		return;
 	}
 	file->store_buffer( bytes );
-	UtilityFunctions::print( "Baked item ", m_kind, "'s motions into ", path );
+	UtilityFunctions::print( "Baked item ", get_kind(), "'s motions into ", path );
 }
 
 } // namespace cb::gd

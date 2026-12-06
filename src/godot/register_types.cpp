@@ -163,7 +163,6 @@ void InitializeCinderbox( ModuleInitializationLevel level )
 	GDREGISTER_CLASS( cb::gd::CbBody );
 	GDREGISTER_CLASS( cb::gd::CbSpawn );
 	GDREGISTER_CLASS( cb::gd::CbJoint );
-	GDREGISTER_CLASS( cb::gd::CbCharacterBody );
 	GDREGISTER_CLASS( cb::gd::CbEntity );
 	GDREGISTER_CLASS( cb::gd::CinderboxMapBaker );
 	// Effect bindings: data a mod ships to say what plays when.
