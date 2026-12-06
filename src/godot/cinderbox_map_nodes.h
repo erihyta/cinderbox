@@ -14,8 +14,10 @@
 // - Positions are the node's global position; +Y is up.
 // - A static piece turns any way: yaw (around Y), pitch (around X) and roll (around Z), Godot's
 //   YXZ order, each on a 1/4096 rad grid.
-// - `size` is the full size in metres, multiplied by the node's global scale; so are a
-//   CollisionShape3D's sizes.
+// - A CollisionShape3D's sizes are multiplied by the node's global scale.
+//
+// The nodes: CbEntity (an entity, cinderbox_entity_nodes.h) and its CbBody children (cinderbox_body.h);
+// a static CbBody alone is a piece of the level; CbSpawn; CbCharacterBody.
 
 #include "cinderbox_body.h"
 
@@ -32,142 +34,6 @@
 
 namespace cb::gd
 {
-
-// Solid level geometry: walls, floors, ramps, steps, platforms. Its own box (`size`), or the
-// CollisionShape3D children it has (box, sphere, capsule; any rotation, roll too), each baked as a
-// piece of its own.
-class CbStatic : public godot::Node3D
-{
-	GDCLASS( CbStatic, godot::Node3D )
-
-public:
-	void set_size( const godot::Vector3& size );
-	godot::Vector3 get_size() const
-	{
-		return m_size;
-	}
-
-	void _notification( int what );
-	godot::PackedStringArray _get_configuration_warnings() const override;
-
-protected:
-	static void _bind_methods();
-
-private:
-	void UpdatePreview();
-
-	godot::Vector3 m_size = godot::Vector3( 1.0f, 1.0f, 1.0f );
-	godot::MeshInstance3D* m_preview = nullptr;
-};
-
-// A dynamic prop the level starts with. A body like any other (CbBody): what it weighs, how it
-// grips, how it bounces. Solid to characters (they stand on it and are stopped by it; skills and
-// blasts move it), unless `pushed_by_characters`: then they walk through it and shove it (a ball).
-class CbProp : public CbBody
-{
-	GDCLASS( CbProp, CbBody )
-
-public:
-	// A map's ball rolls to a stop: it starts with some rolling resistance (an item, whose rolling
-	// is its mod's to tune, starts at 0).
-	CbProp()
-	{
-		m_rolling = 0.05;
-	}
-
-	enum PropShape
-	{
-		SHAPE_BOX = 0,
-		SHAPE_SPHERE = 1,
-	};
-
-	void set_shape( int shape );
-	int get_shape() const
-	{
-		return m_shape;
-	}
-	void set_size( const godot::Vector3& size );
-	godot::Vector3 get_size() const
-	{
-		return m_size;
-	}
-	void set_radius( float radius );
-	float get_radius() const
-	{
-		return m_radius;
-	}
-	void set_pushed_by_characters( bool pushed )
-	{
-		m_pushed = pushed;
-	}
-	bool get_pushed_by_characters() const
-	{
-		return m_pushed;
-	}
-
-	void _notification( int what );
-
-protected:
-	static void _bind_methods();
-
-private:
-	void UpdatePreview();
-
-	bool m_pushed = false;
-	int m_shape = SHAPE_BOX;
-	godot::Vector3 m_size = godot::Vector3( 0.8f, 0.8f, 0.8f );
-	float m_radius = 0.5f;
-	godot::MeshInstance3D* m_preview = nullptr;
-};
-
-// A wall (or anything static) that breaks: its CollisionShape3D children are its shapes whole, its
-// meshes its look whole, and its CbProp children are what it breaks into: each piece a body of its
-// own (its shapes or its box, its meshes, its Body settings), rubble that players stand on and are
-// stopped by but never shove. A mod breaks it (ctx.Break: the frag grenade's blast does); until then
-// it is static and costs nothing.
-class CbBreakable : public godot::Node3D
-{
-	GDCLASS( CbBreakable, godot::Node3D )
-
-public:
-	godot::PackedStringArray _get_configuration_warnings() const override;
-	void _notification( int what );
-
-	// Where it is held up, a bit each: the pieces at its foot (the ground), at its top (a ceiling),
-	// at its two ends (pillars). A blast leaves a piece standing while touching pieces join it to a
-	// held one.
-	enum HeldAt
-	{
-		HELD_BOTTOM = 1,
-		HELD_TOP = 2,
-		HELD_SIDES = 4,
-	};
-	void set_held_at( int held )
-	{
-		m_heldAt = held;
-	}
-	int get_held_at() const
-	{
-		return m_heldAt;
-	}
-	// Glued (newtons, 0: not): its pieces are bodies from the start, welded where they touch, the held
-	// ones static; a weld pulled harder than this breaks. It sags, cracks and falls by its own physics.
-	void set_glue( double glue )
-	{
-		m_glue = glue;
-	}
-	double get_glue() const
-	{
-		return m_glue;
-	}
-
-protected:
-	static void _bind_methods();
-
-private:
-	int m_heldAt = HELD_BOTTOM;
-	double m_glue = 0.0;
-};
 
 // Where players appear. Exactly one per map without a tag; the simulation spreads the slots around
 // it. With a tag (M277), a place a mod names instead: the teams mod spawns team 1 at "team1".
@@ -233,8 +99,8 @@ private:
 	godot::MeshInstance3D* m_preview = nullptr;
 };
 
-// The nodes of a map's scene a template's look can be (EntityTemplate::look): every CbProp,
-// CbTemplate, CbEntity and CbBreakable, in scene-tree order. The bake numbers them and a client finds
+// The nodes of a map's scene a template's look can be (EntityTemplate::look): every CbEntity, and every
+// breakable's piece (a CbBody of one), in scene-tree order. The bake numbers them and a client finds
 // them so. A look drawn is a copy of its node without the look nodes under it (a breakable's pieces).
 void MapLookNodes( godot::Node* node, std::vector<godot::Node3D*>& out );
 bool IsLookNode( const godot::Node* node );

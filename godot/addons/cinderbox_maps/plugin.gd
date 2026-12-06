@@ -3,13 +3,13 @@ extends EditorPlugin
 ## Bakes the edited map scene into a .cbmap the server can load.
 ##
 ## Editor tooling only: it is excluded from exported games, and mods never contain scripts.
-## The nodes it bakes (CbStatic, CbProp, CbSpawn) come from the Cinderbox extension.
+## The nodes it bakes (CbEntity, CbBody, CbSpawn) come from the Cinderbox extension.
 
 const MAP_DIR := "res://maps"
 const Fracture := preload("res://addons/cinderbox_maps/fracture.gd")
 
 var _button: Button
-# Fracture: shown while one CbBreakable is selected; cuts its shape into chunks (fracture.gd).
+# Fracture: shown while one breakable CbEntity is selected; cuts its shape into chunks (fracture.gd).
 var _fracture: Button
 var _dialog: ConfirmationDialog
 var _count: SpinBox
@@ -21,13 +21,13 @@ var _wall: Node3D
 func _enter_tree() -> void:
 	_button = Button.new()
 	_button.text = "Bake Map"
-	_button.tooltip_text = "Write %s/<scene name>.cbmap from the CbStatic / CbProp / CbSpawn / CbTemplate / CbEntity nodes" % MAP_DIR
+	_button.tooltip_text = "Write %s/<scene name>.cbmap from the CbEntity / CbBody / CbSpawn nodes" % MAP_DIR
 	_button.pressed.connect(_bake)
 	add_control_to_container(CONTAINER_SPATIAL_EDITOR_MENU, _button)
 
 	_fracture = Button.new()
 	_fracture.text = "Fracture"
-	_fracture.tooltip_text = "Cut the selected CbBreakable's shape into irregular chunks (its pieces), replacing the pieces it has"
+	_fracture.tooltip_text = "Cut the selected breakable CbEntity's shape into irregular chunks (its pieces), replacing the pieces it has"
 	_fracture.pressed.connect(_ask_fracture)
 	_fracture.visible = false
 	add_control_to_container(CONTAINER_SPATIAL_EDITOR_MENU, _fracture)
@@ -71,17 +71,17 @@ func _field(grid: GridContainer, label: String, low: float, high: float, step: f
 
 func _selection_changed() -> void:
 	var selected := EditorInterface.get_selection().get_selected_nodes()
-	_fracture.visible = selected.size() == 1 and selected[0] is CbBreakable
+	_fracture.visible = selected.size() == 1 and selected[0] is CbEntity and selected[0].breakable
 
 
 func _ask_fracture() -> void:
 	var selected := EditorInterface.get_selection().get_selected_nodes()
-	if selected.size() != 1 or not selected[0] is CbBreakable:
+	if selected.size() != 1 or not (selected[0] is CbEntity and selected[0].breakable):
 		return
 	_wall = selected[0]
 	# The settings it was cut with last (kept on the node), else as many as it has pieces.
 	var last: Dictionary = _wall.get_meta("cinderbox_fracture", {})
-	var pieces := _wall.get_children().filter(func(c): return c is CbProp).size()
+	var pieces := _wall.get_children().filter(func(c): return c is CbBody).size()
 	_count.value = last.get("pieces", pieces if pieces >= 2 else 16)
 	_seed.value = last.get("seed", 1)
 	_crowd.value = last.get("crowd", 0.0)
@@ -96,7 +96,7 @@ func _do_fracture() -> void:
 		push_error("Fracture: %s" % made.error)
 		return
 	var root := EditorInterface.get_edited_scene_root()
-	var old := _wall.get_children().filter(func(c): return c is CbProp)
+	var old := _wall.get_children().filter(func(c): return c is CbBody)
 	var settings := {"pieces": int(_count.value), "seed": int(_seed.value), "crowd": _crowd.value}
 	var undo := get_undo_redo()
 	undo.create_action("Fracture %s" % _wall.name)

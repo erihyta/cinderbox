@@ -1,14 +1,10 @@
 #pragma once
 
-// The authorable component registry: what a map author may attach to an entity, and what its
-// fields mean.
+// The component registry: what a baked map says of an entity it defines, and what its fields mean.
 //
-// This is a schema, not storage. It exists so that one description drives three things:
-//   - the Godot inspector (a CbComponent node builds its properties from this registry),
-//   - the baker, which writes authored values into a .cbmap,
-//   - the simulation, which applies them when it creates the entity.
-// Adding a field here makes it appear in the editor with no Godot-side code, which is what keeps
-// authoring drag-and-drop only.
+// This is a schema, not storage. One description drives two things: the baker, which writes what a
+// map's CbEntity and CbBody nodes say into a .cbmap as these components, and the simulation, which
+// applies them when it creates the entity.
 //
 // A schema entry is not always a flecs component. Some describe how the entity is created (Body,
 // Material feed Box3D's body and shape definitions) and some do map to components (Velocity,
@@ -146,8 +142,8 @@ struct EntityTemplate
 	// the Shape component; kNoShapes: the Shape component.
 	uint32_t shapes = kNoShapes;
 	// Without a visual: the node of the map's scene that draws it (its own node, copied for each
-	// entity), counted in scene-tree order over CbProp, CbTemplate and CbEntity nodes
-	// (MapLookNodes). Presentation only.
+	// entity), counted in scene-tree order over CbEntity nodes and breakables' pieces (MapLookNodes).
+	// Presentation only.
 	uint32_t look = kNoLook;
 	// What it breaks into (a Break command): none, it does not break.
 	std::vector<TemplatePiece> pieces;

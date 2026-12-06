@@ -1,205 +1,277 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene format=3]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_c3bxi"]
+size = Vector3(40, 1, 40)
 
 [sub_resource type="StandardMaterial3D" id="Mat_Floor"]
 albedo_color = Color(0.52, 0.55, 0.6, 1)
-roughness = 0.85
-
-[sub_resource type="StandardMaterial3D" id="Mat_Wall"]
-albedo_color = Color(0.38, 0.4, 0.46, 1)
-roughness = 0.85
-
-[sub_resource type="StandardMaterial3D" id="Mat_Accent"]
-albedo_color = Color(0.62, 0.5, 0.38, 1)
 roughness = 0.85
 
 [sub_resource type="BoxMesh" id="Mesh_0"]
 material = SubResource("Mat_Floor")
 size = Vector3(40, 1, 40)
 
+[sub_resource type="BoxShape3D" id="BoxShape3D_xc3pf"]
+size = Vector3(40, 3, 0.5)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Wall"]
+albedo_color = Color(0.38, 0.4, 0.46, 1)
+roughness = 0.85
+
 [sub_resource type="BoxMesh" id="Mesh_1"]
 material = SubResource("Mat_Wall")
 size = Vector3(40, 3, 0.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_8e4l3"]
+size = Vector3(40, 3, 0.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_xim02"]
+size = Vector3(0.5, 3, 40)
 
 [sub_resource type="BoxMesh" id="Mesh_2"]
 material = SubResource("Mat_Wall")
 size = Vector3(0.5, 3, 40)
 
+[sub_resource type="BoxShape3D" id="BoxShape3D_st365"]
+size = Vector3(0.5, 3, 40)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_fllfi"]
+size = Vector3(6, 0.4, 8)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Accent"]
+albedo_color = Color(0.62, 0.5, 0.38, 1)
+roughness = 0.85
+
 [sub_resource type="BoxMesh" id="Mesh_3"]
 material = SubResource("Mat_Accent")
 size = Vector3(6, 0.4, 8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_tysy1"]
+size = Vector3(6, 0.4, 6)
 
 [sub_resource type="BoxMesh" id="Mesh_4"]
 material = SubResource("Mat_Accent")
 size = Vector3(6, 0.4, 6)
 
+[sub_resource type="BoxShape3D" id="BoxShape3D_hr84i"]
+size = Vector3(4, 0.4, 4)
+
 [sub_resource type="BoxMesh" id="Mesh_5"]
 material = SubResource("Mat_Accent")
 size = Vector3(4, 0.4, 4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_abqte"]
+size = Vector3(1.5, 5, 1.5)
 
 [sub_resource type="BoxMesh" id="Mesh_6"]
 material = SubResource("Mat_Wall")
 size = Vector3(1.5, 5, 1.5)
 
-[node name="ExampleArena" type="Node3D"]
+[sub_resource type="BoxShape3D" id="BoxShape3D_rsjxi"]
 
-[node name="Ground" type="CbStatic" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, -0, 1, 0, -0.5, 0)
-size = Vector3(40, 1, 40)
+[sub_resource type="BoxShape3D" id="BoxShape3D_ru06r"]
 
-[node name="Mesh" type="MeshInstance3D" parent="Ground"]
-mesh = SubResource("Mesh_0")
+[sub_resource type="BoxShape3D" id="BoxShape3D_bfrjv"]
 
-[node name="WallNorth" type="CbStatic" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, -0, 1, 0, 1.5, 20.25)
-size = Vector3(40, 3, 0.5)
+[sub_resource type="SphereShape3D" id="SphereShape3D_tj1y8"]
 
-[node name="Mesh" type="MeshInstance3D" parent="WallNorth"]
-mesh = SubResource("Mesh_1")
+[sub_resource type="SphereShape3D" id="SphereShape3D_cf18l"]
 
-[node name="WallSouth" type="CbStatic" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, -0, 1, 0, 1.5, -20.25)
-size = Vector3(40, 3, 0.5)
-
-[node name="Mesh" type="MeshInstance3D" parent="WallSouth"]
-mesh = SubResource("Mesh_1")
-
-[node name="WallEast" type="CbStatic" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, -0, 1, 20.25, 1.5, 0)
-size = Vector3(0.5, 3, 40)
-
-[node name="Mesh" type="MeshInstance3D" parent="WallEast"]
-mesh = SubResource("Mesh_2")
-
-[node name="WallWest" type="CbStatic" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, -0, 1, -20.25, 1.5, 0)
-size = Vector3(0.5, 3, 40)
-
-[node name="Mesh" type="MeshInstance3D" parent="WallWest"]
-mesh = SubResource("Mesh_2")
-
-[node name="Ramp" type="CbStatic" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.939373, -0.342898, 0, 0.342898, 0.939373, 8, 0.9, 6)
-size = Vector3(6, 0.4, 8)
-
-[node name="Mesh" type="MeshInstance3D" parent="Ramp"]
-mesh = SubResource("Mesh_3")
-
-[node name="PlatformLow" type="CbStatic" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, -0, 1, -8, 2, -6)
-size = Vector3(6, 0.4, 6)
-
-[node name="Mesh" type="MeshInstance3D" parent="PlatformLow"]
-mesh = SubResource("Mesh_4")
-
-[node name="PlatformHigh" type="CbStatic" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, -0, 1, -8, 4, -13)
-size = Vector3(4, 0.4, 4)
-
-[node name="Mesh" type="MeshInstance3D" parent="PlatformHigh"]
-mesh = SubResource("Mesh_5")
-
-[node name="Pillar" type="CbStatic" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, -0, 1, 4, 2.5, -10)
-size = Vector3(1.5, 5, 1.5)
-
-[node name="Mesh" type="MeshInstance3D" parent="Pillar"]
-mesh = SubResource("Mesh_6")
-
-[node name="CrateA" type="CbProp" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, -0, 1, 1.5, 0.5, -2)
-shape = 0
-size = Vector3(1, 1, 1)
-
-[node name="CrateB" type="CbProp" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, -0, 1, 2.8, 0.5, -2)
-shape = 0
-size = Vector3(1, 1, 1)
-
-[node name="CrateC" type="CbProp" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, -0, 1, 2.15, 1.5, -2)
-shape = 0
-size = Vector3(1, 1, 1)
-
-[node name="BallA" type="CbProp" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, -0, 1, -3, 0.5, -2)
-shape = 1
-radius = 0.5
-
-[node name="BallB" type="CbProp" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, -0, 1, -4.5, 0.5, -3.2)
-shape = 1
-radius = 0.5
-
-[node name="Spawn" type="CbSpawn" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, -0, 1, 0, 1.5, 4)
-radius = 4.0
-
-[node name="Templates" type="Node3D" parent="."]
-
-[node name="bouncy_ball" type="CbTemplate" parent="Templates"]
-template_name = "bouncy_ball"
-visual = "prop_bouncy"
-spawnable = true
-
-[node name="Shape" type="CbComponent" parent="Templates/bouncy_ball"]
-component = 1
-kind = 1
+[sub_resource type="SphereShape3D" id="SphereShape3D_tcu3x"]
 radius = 0.35
 
-[node name="Body" type="CbComponent" parent="Templates/bouncy_ball"]
-component = 2
-type = 2
-gravity_scale = 0.75
-linear_damping = 0.05
-angular_damping = 0.05
-
-[node name="Material" type="CbComponent" parent="Templates/bouncy_ball"]
-component = 3
-density = 0.4
-friction = 0.3
-restitution = 0.85
-
-[node name="Prop" type="CbComponent" parent="Templates/bouncy_ball"]
-component = 5
-lifetime_seconds = 25.0
-
-[node name="heavy_crate" type="CbTemplate" parent="Templates"]
-template_name = "heavy_crate"
-visual = "prop_heavy"
-
-[node name="Shape" type="CbComponent" parent="Templates/heavy_crate"]
-component = 1
-kind = 0
+[sub_resource type="BoxShape3D" id="BoxShape3D_u7fbv"]
 size = Vector3(1.2, 1.2, 1.2)
 
-[node name="Body" type="CbComponent" parent="Templates/heavy_crate"]
-component = 2
-type = 2
-angular_damping = 0.4
-
-[node name="Material" type="CbComponent" parent="Templates/heavy_crate"]
-component = 3
-density = 12.0
-friction = 0.9
-restitution = 0.0
-
-[node name="HeavyCrateA" type="CbEntity" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, -0, 1, -2, 0.6, -8)
-template_name = "heavy_crate"
-
-[node name="HeavyCrateB" type="CbEntity" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, -0, 1, -2, 1.85, -8)
-template_name = "heavy_crate"
-
-[node name="Pedestal" type="CbEntity" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, -0, 1, 6, 0.4, -14)
-visual = "prop_heavy"
-
-[node name="Shape" type="CbComponent" parent="Pedestal"]
-component = 1
-kind = 0
+[sub_resource type="BoxShape3D" id="BoxShape3D_2e8ae"]
 size = Vector3(2.5, 0.8, 2.5)
 
-[node name="Body" type="CbComponent" parent="Pedestal"]
-component = 2
-type = 0
+[node name="ExampleArena" type="Node3D" unique_id=279543460]
+
+[node name="Ground" type="CbBody" parent="." unique_id=1365067437]
+static = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Ground" unique_id=66732397]
+shape = SubResource("BoxShape3D_c3bxi")
+
+[node name="Mesh" type="MeshInstance3D" parent="Ground" unique_id=219714070]
+mesh = SubResource("Mesh_0")
+
+[node name="WallNorth" type="CbBody" parent="." unique_id=1410064467]
+static = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 20.25)
+
+[node name="Shape" type="CollisionShape3D" parent="WallNorth" unique_id=1817211982]
+shape = SubResource("BoxShape3D_xc3pf")
+
+[node name="Mesh" type="MeshInstance3D" parent="WallNorth" unique_id=71692508]
+mesh = SubResource("Mesh_1")
+
+[node name="WallSouth" type="CbBody" parent="." unique_id=1916363993]
+static = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -20.25)
+
+[node name="Shape" type="CollisionShape3D" parent="WallSouth" unique_id=1469355567]
+shape = SubResource("BoxShape3D_8e4l3")
+
+[node name="Mesh" type="MeshInstance3D" parent="WallSouth" unique_id=544567406]
+mesh = SubResource("Mesh_1")
+
+[node name="WallEast" type="CbBody" parent="." unique_id=130049497]
+static = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.25, 1.5, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="WallEast" unique_id=1298789087]
+shape = SubResource("BoxShape3D_xim02")
+
+[node name="Mesh" type="MeshInstance3D" parent="WallEast" unique_id=173424516]
+mesh = SubResource("Mesh_2")
+
+[node name="WallWest" type="CbBody" parent="." unique_id=1228633652]
+static = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20.25, 1.5, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="WallWest" unique_id=485693145]
+shape = SubResource("BoxShape3D_st365")
+
+[node name="Mesh" type="MeshInstance3D" parent="WallWest" unique_id=2050219928]
+mesh = SubResource("Mesh_2")
+
+[node name="Ramp" type="CbBody" parent="." unique_id=863991159]
+static = true
+transform = Transform3D(1, 0, 0, 0, 0.939373, -0.342898, 0, 0.342898, 0.939373, 8, 0.9, 6)
+
+[node name="Shape" type="CollisionShape3D" parent="Ramp" unique_id=1116021543]
+shape = SubResource("BoxShape3D_fllfi")
+
+[node name="Mesh" type="MeshInstance3D" parent="Ramp" unique_id=634866006]
+mesh = SubResource("Mesh_3")
+
+[node name="PlatformLow" type="CbBody" parent="." unique_id=2111396076]
+static = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 2, -6)
+
+[node name="Shape" type="CollisionShape3D" parent="PlatformLow" unique_id=674430213]
+shape = SubResource("BoxShape3D_tysy1")
+
+[node name="Mesh" type="MeshInstance3D" parent="PlatformLow" unique_id=2141178413]
+mesh = SubResource("Mesh_4")
+
+[node name="PlatformHigh" type="CbBody" parent="." unique_id=2089278370]
+static = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 4, -13)
+
+[node name="Shape" type="CollisionShape3D" parent="PlatformHigh" unique_id=36720044]
+shape = SubResource("BoxShape3D_hr84i")
+
+[node name="Mesh" type="MeshInstance3D" parent="PlatformHigh" unique_id=1722201494]
+mesh = SubResource("Mesh_5")
+
+[node name="Pillar" type="CbBody" parent="." unique_id=1321204394]
+static = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 2.5, -10)
+
+[node name="Shape" type="CollisionShape3D" parent="Pillar" unique_id=322581254]
+shape = SubResource("BoxShape3D_abqte")
+
+[node name="Mesh" type="MeshInstance3D" parent="Pillar" unique_id=2078642381]
+mesh = SubResource("Mesh_6")
+
+[node name="CrateA" type="CbEntity" parent="." unique_id=1858169977]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0.5, -2)
+
+[node name="Body" type="CbBody" parent="CrateA" unique_id=1157435084]
+rolling = 0.05
+
+[node name="Shape" type="CollisionShape3D" parent="CrateA/Body" unique_id=1394410984]
+shape = SubResource("BoxShape3D_rsjxi")
+
+[node name="CrateB" type="CbEntity" parent="." unique_id=515444698]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.8, 0.5, -2)
+
+[node name="Body" type="CbBody" parent="CrateB" unique_id=1145833157]
+rolling = 0.05
+
+[node name="Shape" type="CollisionShape3D" parent="CrateB/Body" unique_id=1072014933]
+shape = SubResource("BoxShape3D_ru06r")
+
+[node name="CrateC" type="CbEntity" parent="." unique_id=1081943411]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.15, 1.5, -2)
+
+[node name="Body" type="CbBody" parent="CrateC" unique_id=2128958974]
+rolling = 0.05
+
+[node name="Shape" type="CollisionShape3D" parent="CrateC/Body" unique_id=186760480]
+shape = SubResource("BoxShape3D_bfrjv")
+
+[node name="BallA" type="CbEntity" parent="." unique_id=48646872]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0.5, -2)
+
+[node name="Body" type="CbBody" parent="BallA" unique_id=743028527]
+rolling = 0.05
+
+[node name="Shape" type="CollisionShape3D" parent="BallA/Body" unique_id=76933994]
+shape = SubResource("SphereShape3D_tj1y8")
+
+[node name="BallB" type="CbEntity" parent="." unique_id=1970724320]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 0.5, -3.2)
+
+[node name="Body" type="CbBody" parent="BallB" unique_id=110558250]
+rolling = 0.05
+
+[node name="Shape" type="CollisionShape3D" parent="BallB/Body" unique_id=1645105489]
+shape = SubResource("SphereShape3D_cf18l")
+
+[node name="Spawn" type="CbSpawn" parent="." unique_id=1105440023]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 4)
+
+[node name="Templates" type="Node3D" parent="." unique_id=433357603]
+
+[node name="bouncy_ball" type="CbEntity" parent="Templates" unique_id=86095201]
+kind = "bouncy_ball"
+visual = "prop_bouncy"
+placed = false
+spawnable = true
+lifetime = 25.0
+
+[node name="@CbBody@7" type="CbBody" parent="Templates/bouncy_ball" unique_id=1451763213]
+density = 0.4
+friction = 0.3
+bounce = 0.85
+drag = 0.05
+gravity_scale = 0.75
+
+[node name="Shape" type="CollisionShape3D" parent="Templates/bouncy_ball/@CbBody@7" unique_id=1878018759]
+shape = SubResource("SphereShape3D_tcu3x")
+
+[node name="heavy_crate" type="CbEntity" parent="Templates" unique_id=1248940384]
+kind = "heavy_crate"
+visual = "prop_heavy"
+placed = false
+
+[node name="@CbBody@6" type="CbBody" parent="Templates/heavy_crate" unique_id=1774266756]
+density = 12.0
+friction = 0.9
+spin_drag = 0.4
+
+[node name="Shape" type="CollisionShape3D" parent="Templates/heavy_crate/@CbBody@6" unique_id=267463774]
+shape = SubResource("BoxShape3D_u7fbv")
+
+[node name="HeavyCrateA" type="CbEntity" parent="." unique_id=2047350028]
+kind = "heavy_crate"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0.6, -8)
+
+[node name="HeavyCrateB" type="CbEntity" parent="." unique_id=1302651017]
+kind = "heavy_crate"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 1.85, -8)
+
+[node name="Pedestal" type="CbEntity" parent="." unique_id=978603913]
+visual = "prop_heavy"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0.4, -14)
+
+[node name="@CbBody@5" type="CbBody" parent="Pedestal" unique_id=297027873]
+static = true
+
+[node name="Shape" type="CollisionShape3D" parent="Pedestal/@CbBody@5" unique_id=108761391]
+shape = SubResource("BoxShape3D_2e8ae")

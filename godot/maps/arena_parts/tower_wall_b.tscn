@@ -1113,14 +1113,9 @@ _surfaces = [{
 "vertex_data": PackedByteArray("CEWEvzQzsz4AAIA+lF+GvzQzs74AAIC+CEWEvzQzsz4AAIC+CEWEvzQzsz4AAIA+lF+GvzQzs74AAIA+lF+GvzQzs74AAIC+7wLvgu1/h77vAu+C7X+Hvu8C74Ltf4e+7wLvgu1/h77vAu+C7X+Hvu8C74Ltf4e+")
 }]
 
-[node name="TowerWallB" type="CbBreakable" unique_id=2097005775]
+[node name="TowerWallB" type="CbEntity" unique_id=777333145]
+breakable = true
 held_at = 7
-metadata/cinderbox_fracture = {
-"crowd": 0.0,
-"density": 60,
-"pieces": 44,
-"seed": 2
-}
 
 [node name="Shape" type="CollisionShape3D" parent="." unique_id=1519971558]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.1, 0)
@@ -1178,8 +1173,9 @@ shape = SubResource("Shape_6")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
 mesh = SubResource("Box_6")
 
-[node name="Piece0" type="CbProp" parent="." unique_id=9815596]
+[node name="Piece0" type="CbBody" parent="." unique_id=1587943185]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.1179886, -1.0999999, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece0" unique_id=1996350928]
@@ -1188,8 +1184,9 @@ shape = SubResource("ConvexPolygonShape3D_ucavr")
 [node name="Mesh" type="MeshInstance3D" parent="Piece0" unique_id=1042672553]
 mesh = SubResource("ArrayMesh_10ktv")
 
-[node name="Piece1" type="CbProp" parent="." unique_id=1588539270]
+[node name="Piece1" type="CbBody" parent="." unique_id=1618467930]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.231834, -1.0999999, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece1" unique_id=1118879462]
@@ -1198,8 +1195,9 @@ shape = SubResource("ConvexPolygonShape3D_7it21")
 [node name="Mesh" type="MeshInstance3D" parent="Piece1" unique_id=1988037161]
 mesh = SubResource("ArrayMesh_qpoiw")
 
-[node name="Piece2" type="CbProp" parent="." unique_id=39326046]
+[node name="Piece2" type="CbBody" parent="." unique_id=665160404]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.7589235, -1.0763018, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece2" unique_id=455308679]
@@ -1208,8 +1206,9 @@ shape = SubResource("ConvexPolygonShape3D_i1vpg")
 [node name="Mesh" type="MeshInstance3D" parent="Piece2" unique_id=912435513]
 mesh = SubResource("ArrayMesh_2tjrc")
 
-[node name="Piece3" type="CbProp" parent="." unique_id=1452793393]
+[node name="Piece3" type="CbBody" parent="." unique_id=1562400951]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.5272226, -1.0761768, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece3" unique_id=146906581]
@@ -1218,8 +1217,9 @@ shape = SubResource("ConvexPolygonShape3D_dkd5o")
 [node name="Mesh" type="MeshInstance3D" parent="Piece3" unique_id=26504649]
 mesh = SubResource("ArrayMesh_0idhf")
 
-[node name="Piece4" type="CbProp" parent="." unique_id=599445706]
+[node name="Piece4" type="CbBody" parent="." unique_id=427330036]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.8480552, -1.0254155, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece4" unique_id=2076940867]
@@ -1228,8 +1228,9 @@ shape = SubResource("ConvexPolygonShape3D_md2kh")
 [node name="Mesh" type="MeshInstance3D" parent="Piece4" unique_id=1634571648]
 mesh = SubResource("ArrayMesh_s3oh2")
 
-[node name="Piece5" type="CbProp" parent="." unique_id=1617564563]
+[node name="Piece5" type="CbBody" parent="." unique_id=23789969]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.0926772, -1.2764074, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece5" unique_id=1476577581]
@@ -1238,8 +1239,9 @@ shape = SubResource("ConvexPolygonShape3D_y5l5b")
 [node name="Mesh" type="MeshInstance3D" parent="Piece5" unique_id=1955051840]
 mesh = SubResource("ArrayMesh_flvis")
 
-[node name="Piece6" type="CbProp" parent="." unique_id=786268359]
+[node name="Piece6" type="CbBody" parent="." unique_id=243952028]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.7035139, -1.0999999, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece6" unique_id=619278350]
@@ -1248,8 +1250,9 @@ shape = SubResource("ConvexPolygonShape3D_vdj86")
 [node name="Mesh" type="MeshInstance3D" parent="Piece6" unique_id=864792245]
 mesh = SubResource("ArrayMesh_b6706")
 
-[node name="Piece7" type="CbProp" parent="." unique_id=303738268]
+[node name="Piece7" type="CbBody" parent="." unique_id=1581516100]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.2800421, -1.0999999, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece7" unique_id=1111394847]
@@ -1258,8 +1261,9 @@ shape = SubResource("ConvexPolygonShape3D_vynym")
 [node name="Mesh" type="MeshInstance3D" parent="Piece7" unique_id=1046104132]
 mesh = SubResource("ArrayMesh_vqcc5")
 
-[node name="Piece8" type="CbProp" parent="." unique_id=73059827]
+[node name="Piece8" type="CbBody" parent="." unique_id=505541300]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.2992783, -1.0999999, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece8" unique_id=438145081]
@@ -1268,8 +1272,9 @@ shape = SubResource("ConvexPolygonShape3D_k25qk")
 [node name="Mesh" type="MeshInstance3D" parent="Piece8" unique_id=363681036]
 mesh = SubResource("ArrayMesh_w7f7o")
 
-[node name="Piece9" type="CbProp" parent="." unique_id=652178902]
+[node name="Piece9" type="CbBody" parent="." unique_id=887221832]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.562961, -1.0999999, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece9" unique_id=919093761]
@@ -1278,8 +1283,9 @@ shape = SubResource("ConvexPolygonShape3D_jbne7")
 [node name="Mesh" type="MeshInstance3D" parent="Piece9" unique_id=1982330051]
 mesh = SubResource("ArrayMesh_4pagf")
 
-[node name="Piece10" type="CbProp" parent="." unique_id=995816547]
+[node name="Piece10" type="CbBody" parent="." unique_id=2131524757]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.979668, -1.0999999, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece10" unique_id=1605048159]
@@ -1288,8 +1294,9 @@ shape = SubResource("ConvexPolygonShape3D_tmrog")
 [node name="Mesh" type="MeshInstance3D" parent="Piece10" unique_id=949211946]
 mesh = SubResource("ArrayMesh_xsty5")
 
-[node name="Piece11" type="CbProp" parent="." unique_id=1623036781]
+[node name="Piece11" type="CbBody" parent="." unique_id=1409243012]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.2845063, -1.0999999, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece11" unique_id=566149915]
@@ -1298,8 +1305,9 @@ shape = SubResource("ConvexPolygonShape3D_wjfsd")
 [node name="Mesh" type="MeshInstance3D" parent="Piece11" unique_id=681952686]
 mesh = SubResource("ArrayMesh_347xt")
 
-[node name="Piece12" type="CbProp" parent="." unique_id=2019078818]
+[node name="Piece12" type="CbBody" parent="." unique_id=1073426365]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.7414904, -1.0999999, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece12" unique_id=351797443]
@@ -1308,8 +1316,9 @@ shape = SubResource("ConvexPolygonShape3D_u63kt")
 [node name="Mesh" type="MeshInstance3D" parent="Piece12" unique_id=2079389325]
 mesh = SubResource("ArrayMesh_nnrgg")
 
-[node name="Piece13" type="CbProp" parent="." unique_id=1410434509]
+[node name="Piece13" type="CbBody" parent="." unique_id=1129117765]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.598485, -1.0999999, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece13" unique_id=1858063739]
@@ -1318,8 +1327,9 @@ shape = SubResource("ConvexPolygonShape3D_8s7vl")
 [node name="Mesh" type="MeshInstance3D" parent="Piece13" unique_id=993638627]
 mesh = SubResource("ArrayMesh_y6a3h")
 
-[node name="Piece14" type="CbProp" parent="." unique_id=1711692444]
+[node name="Piece14" type="CbBody" parent="." unique_id=916126447]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.101889, -0.759793, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece14" unique_id=195340888]
@@ -1328,8 +1338,9 @@ shape = SubResource("ConvexPolygonShape3D_qbv1g")
 [node name="Mesh" type="MeshInstance3D" parent="Piece14" unique_id=1195207947]
 mesh = SubResource("ArrayMesh_bb4ra")
 
-[node name="Piece15" type="CbProp" parent="." unique_id=382647200]
+[node name="Piece15" type="CbBody" parent="." unique_id=1896550491]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2523196, -1.0999999, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece15" unique_id=1824452191]
@@ -1338,8 +1349,9 @@ shape = SubResource("ConvexPolygonShape3D_5h20e")
 [node name="Mesh" type="MeshInstance3D" parent="Piece15" unique_id=235645077]
 mesh = SubResource("ArrayMesh_7k0qb")
 
-[node name="Piece16" type="CbProp" parent="." unique_id=1568218386]
+[node name="Piece16" type="CbBody" parent="." unique_id=928378046]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.69637144, -1.0253335, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece16" unique_id=1841354557]
@@ -1348,8 +1360,9 @@ shape = SubResource("ConvexPolygonShape3D_7iysc")
 [node name="Mesh" type="MeshInstance3D" parent="Piece16" unique_id=1623457317]
 mesh = SubResource("ArrayMesh_yylod")
 
-[node name="Piece17" type="CbProp" parent="." unique_id=678496684]
+[node name="Piece17" type="CbBody" parent="." unique_id=140398840]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.4267592, 0.1100363, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece17" unique_id=2045999453]
@@ -1358,8 +1371,9 @@ shape = SubResource("ConvexPolygonShape3D_y5qt1")
 [node name="Mesh" type="MeshInstance3D" parent="Piece17" unique_id=36460293]
 mesh = SubResource("ArrayMesh_5ismf")
 
-[node name="Piece18" type="CbProp" parent="." unique_id=1650463112]
+[node name="Piece18" type="CbBody" parent="." unique_id=547342189]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.651153, 0.100000024, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece18" unique_id=485412867]
@@ -1368,8 +1382,9 @@ shape = SubResource("ConvexPolygonShape3D_bfsyw")
 [node name="Mesh" type="MeshInstance3D" parent="Piece18" unique_id=1515130443]
 mesh = SubResource("ArrayMesh_5mncf")
 
-[node name="Piece19" type="CbProp" parent="." unique_id=2123116355]
+[node name="Piece19" type="CbBody" parent="." unique_id=951016799]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.695645, -0.38509166, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece19" unique_id=406527192]
@@ -1378,8 +1393,9 @@ shape = SubResource("ConvexPolygonShape3D_dfp8h")
 [node name="Mesh" type="MeshInstance3D" parent="Piece19" unique_id=314320172]
 mesh = SubResource("ArrayMesh_48p0d")
 
-[node name="Piece20" type="CbProp" parent="." unique_id=1479851985]
+[node name="Piece20" type="CbBody" parent="." unique_id=1461074137]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.2101514, -0.31791118, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece20" unique_id=1862527276]
@@ -1388,8 +1404,9 @@ shape = SubResource("ConvexPolygonShape3D_2itsb")
 [node name="Mesh" type="MeshInstance3D" parent="Piece20" unique_id=747419449]
 mesh = SubResource("ArrayMesh_gvsq2")
 
-[node name="Piece21" type="CbProp" parent="." unique_id=871963417]
+[node name="Piece21" type="CbBody" parent="." unique_id=2104983502]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.9280136, 0.5066233, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece21" unique_id=1259664437]
@@ -1398,8 +1415,9 @@ shape = SubResource("ConvexPolygonShape3D_m8mhj")
 [node name="Mesh" type="MeshInstance3D" parent="Piece21" unique_id=925817108]
 mesh = SubResource("ArrayMesh_ppgee")
 
-[node name="Piece22" type="CbProp" parent="." unique_id=1123386939]
+[node name="Piece22" type="CbBody" parent="." unique_id=156164457]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5691662, 0.09430469, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece22" unique_id=1086216046]
@@ -1408,8 +1426,9 @@ shape = SubResource("ConvexPolygonShape3D_v5e0i")
 [node name="Mesh" type="MeshInstance3D" parent="Piece22" unique_id=647799173]
 mesh = SubResource("ArrayMesh_f6doj")
 
-[node name="Piece23" type="CbProp" parent="." unique_id=1323911519]
+[node name="Piece23" type="CbBody" parent="." unique_id=1941498164]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.31968388, 0.10087834, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece23" unique_id=1455274859]
@@ -1418,8 +1437,9 @@ shape = SubResource("ConvexPolygonShape3D_aycwd")
 [node name="Mesh" type="MeshInstance3D" parent="Piece23" unique_id=1638937414]
 mesh = SubResource("ArrayMesh_2qxvf")
 
-[node name="Piece24" type="CbProp" parent="." unique_id=1824791877]
+[node name="Piece24" type="CbBody" parent="." unique_id=1590653600]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35378638, -0.23774484, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece24" unique_id=493956468]
@@ -1428,8 +1448,9 @@ shape = SubResource("ConvexPolygonShape3D_w1sbd")
 [node name="Mesh" type="MeshInstance3D" parent="Piece24" unique_id=248543583]
 mesh = SubResource("ArrayMesh_lnx4m")
 
-[node name="Piece25" type="CbProp" parent="." unique_id=918176049]
+[node name="Piece25" type="CbBody" parent="." unique_id=624930024]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.457072, 0.5133039, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece25" unique_id=345493344]
@@ -1438,8 +1459,9 @@ shape = SubResource("ConvexPolygonShape3D_yryie")
 [node name="Mesh" type="MeshInstance3D" parent="Piece25" unique_id=783661578]
 mesh = SubResource("ArrayMesh_mycy3")
 
-[node name="Piece26" type="CbProp" parent="." unique_id=1281650778]
+[node name="Piece26" type="CbBody" parent="." unique_id=562019027]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.8297477, 0.07123132, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece26" unique_id=819940896]
@@ -1448,8 +1470,9 @@ shape = SubResource("ConvexPolygonShape3D_5rca6")
 [node name="Mesh" type="MeshInstance3D" parent="Piece26" unique_id=782598945]
 mesh = SubResource("ArrayMesh_ahw5t")
 
-[node name="Piece27" type="CbProp" parent="." unique_id=1084324951]
+[node name="Piece27" type="CbBody" parent="." unique_id=1364254822]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.151237, -0.41932428, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece27" unique_id=1245768496]
@@ -1458,8 +1481,9 @@ shape = SubResource("ConvexPolygonShape3D_hbc0s")
 [node name="Mesh" type="MeshInstance3D" parent="Piece27" unique_id=374198973]
 mesh = SubResource("ArrayMesh_0ii1e")
 
-[node name="Piece28" type="CbProp" parent="." unique_id=1356856420]
+[node name="Piece28" type="CbBody" parent="." unique_id=1399880060]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.1189115, 0.33172503, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece28" unique_id=869009195]
@@ -1468,8 +1492,9 @@ shape = SubResource("ConvexPolygonShape3D_n3jac")
 [node name="Mesh" type="MeshInstance3D" parent="Piece28" unique_id=403459325]
 mesh = SubResource("ArrayMesh_syqv0")
 
-[node name="Piece29" type="CbProp" parent="." unique_id=1268133495]
+[node name="Piece29" type="CbBody" parent="." unique_id=1677455499]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.379597, -0.38447678, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece29" unique_id=332417991]
@@ -1478,8 +1503,9 @@ shape = SubResource("ConvexPolygonShape3D_6mhxc")
 [node name="Mesh" type="MeshInstance3D" parent="Piece29" unique_id=1426662792]
 mesh = SubResource("ArrayMesh_vngkf")
 
-[node name="Piece30" type="CbProp" parent="." unique_id=1895856762]
+[node name="Piece30" type="CbBody" parent="." unique_id=1010759761]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.948251, -0.46645612, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece30" unique_id=2117239115]
@@ -1488,8 +1514,9 @@ shape = SubResource("ConvexPolygonShape3D_1xyj7")
 [node name="Mesh" type="MeshInstance3D" parent="Piece30" unique_id=2054218268]
 mesh = SubResource("ArrayMesh_5fnxx")
 
-[node name="Piece31" type="CbProp" parent="." unique_id=973643646]
+[node name="Piece31" type="CbBody" parent="." unique_id=1500925009]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.9482017, 0.20047721, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece31" unique_id=627930902]
@@ -1498,8 +1525,9 @@ shape = SubResource("ConvexPolygonShape3D_0l83y")
 [node name="Mesh" type="MeshInstance3D" parent="Piece31" unique_id=1329958696]
 mesh = SubResource("ArrayMesh_1oago")
 
-[node name="Piece32" type="CbProp" parent="." unique_id=1326086818]
+[node name="Piece32" type="CbBody" parent="." unique_id=249460606]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.8550704, 1.2, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece32" unique_id=828457594]
@@ -1508,8 +1536,9 @@ shape = SubResource("ConvexPolygonShape3D_0ctli")
 [node name="Mesh" type="MeshInstance3D" parent="Piece32" unique_id=1383115977]
 mesh = SubResource("ArrayMesh_n8tbx")
 
-[node name="Piece33" type="CbProp" parent="." unique_id=1070461258]
+[node name="Piece33" type="CbBody" parent="." unique_id=412092853]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.017758, 1.2, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece33" unique_id=1379132877]
@@ -1518,8 +1547,9 @@ shape = SubResource("ConvexPolygonShape3D_pqs1o")
 [node name="Mesh" type="MeshInstance3D" parent="Piece33" unique_id=2088505163]
 mesh = SubResource("ArrayMesh_usayb")
 
-[node name="Piece34" type="CbProp" parent="." unique_id=516747699]
+[node name="Piece34" type="CbBody" parent="." unique_id=629086723]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.3275676, 1.2, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece34" unique_id=1962412480]
@@ -1528,8 +1558,9 @@ shape = SubResource("ConvexPolygonShape3D_cwmb0")
 [node name="Mesh" type="MeshInstance3D" parent="Piece34" unique_id=1666462990]
 mesh = SubResource("ArrayMesh_7ieh6")
 
-[node name="Piece35" type="CbProp" parent="." unique_id=637332360]
+[node name="Piece35" type="CbBody" parent="." unique_id=1768687886]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.7607751, 1.2, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece35" unique_id=29901024]
@@ -1538,8 +1569,9 @@ shape = SubResource("ConvexPolygonShape3D_dfqte")
 [node name="Mesh" type="MeshInstance3D" parent="Piece35" unique_id=2142456524]
 mesh = SubResource("ArrayMesh_5t7qj")
 
-[node name="Piece36" type="CbProp" parent="." unique_id=805306414]
+[node name="Piece36" type="CbBody" parent="." unique_id=1320500170]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5728228, 1.0406101, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece36" unique_id=1801963761]
@@ -1548,8 +1580,9 @@ shape = SubResource("ConvexPolygonShape3D_jnj6n")
 [node name="Mesh" type="MeshInstance3D" parent="Piece36" unique_id=1672249329]
 mesh = SubResource("ArrayMesh_03bps")
 
-[node name="Piece37" type="CbProp" parent="." unique_id=1148405548]
+[node name="Piece37" type="CbBody" parent="." unique_id=478038787]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.2184496, 1.2, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece37" unique_id=138571530]
@@ -1558,8 +1591,9 @@ shape = SubResource("ConvexPolygonShape3D_u0jng")
 [node name="Mesh" type="MeshInstance3D" parent="Piece37" unique_id=478622257]
 mesh = SubResource("ArrayMesh_nii01")
 
-[node name="Piece38" type="CbProp" parent="." unique_id=2024238706]
+[node name="Piece38" type="CbBody" parent="." unique_id=1753001185]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.7034569, 1.1972517, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece38" unique_id=962699090]
@@ -1568,8 +1602,9 @@ shape = SubResource("ConvexPolygonShape3D_p0yjm")
 [node name="Mesh" type="MeshInstance3D" parent="Piece38" unique_id=763176184]
 mesh = SubResource("ArrayMesh_j1ynj")
 
-[node name="Piece39" type="CbProp" parent="." unique_id=1356364154]
+[node name="Piece39" type="CbBody" parent="." unique_id=1513149742]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.9102821, 1.2, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece39" unique_id=1572450952]
@@ -1578,8 +1613,9 @@ shape = SubResource("ConvexPolygonShape3D_lxpjo")
 [node name="Mesh" type="MeshInstance3D" parent="Piece39" unique_id=720082119]
 mesh = SubResource("ArrayMesh_6l2kw")
 
-[node name="Piece40" type="CbProp" parent="." unique_id=1371265988]
+[node name="Piece40" type="CbBody" parent="." unique_id=1493487081]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.42741865, 1.2156855, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece40" unique_id=1947432758]
@@ -1588,8 +1624,9 @@ shape = SubResource("ConvexPolygonShape3D_hh6t1")
 [node name="Mesh" type="MeshInstance3D" parent="Piece40" unique_id=1740432552]
 mesh = SubResource("ArrayMesh_d6mbp")
 
-[node name="Piece41" type="CbProp" parent="." unique_id=897614515]
+[node name="Piece41" type="CbBody" parent="." unique_id=136916635]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5825049, 1.3916126, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece41" unique_id=1614247279]
@@ -1598,8 +1635,9 @@ shape = SubResource("ConvexPolygonShape3D_kow0m")
 [node name="Mesh" type="MeshInstance3D" parent="Piece41" unique_id=1645464989]
 mesh = SubResource("ArrayMesh_2mlwg")
 
-[node name="Piece42" type="CbProp" parent="." unique_id=558494094]
+[node name="Piece42" type="CbBody" parent="." unique_id=1324753751]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.039411, 1.2, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece42" unique_id=1821013703]
@@ -1608,8 +1646,9 @@ shape = SubResource("ConvexPolygonShape3D_kqjax")
 [node name="Mesh" type="MeshInstance3D" parent="Piece42" unique_id=707834463]
 mesh = SubResource("ArrayMesh_kkrdi")
 
-[node name="Piece43" type="CbProp" parent="." unique_id=1184917522]
+[node name="Piece43" type="CbBody" parent="." unique_id=1125683399]
 density = 60.0
+rolling = 0.05
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.7584248, 1.2, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Piece43" unique_id=1739428969]

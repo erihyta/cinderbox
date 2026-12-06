@@ -62,7 +62,7 @@ characters the server's, your own predicted.
 
 **Decided with it (2026-10-28)**
 
-- **One meaning in both models**: whether characters push a body is the body's own (`CbProp`'s
+- **One meaning in both models**: whether characters push a body is the body's own (`CbBody`'s
   flag), and it means the same on every server: no model switches it off, and a map plays the same
   whichever model a server runs. (A single rule, nothing pushable, was considered: it breaks ball
   pits.)

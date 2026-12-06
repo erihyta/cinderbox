@@ -1,7 +1,10 @@
 #include "cinderbox_entity_nodes.h"
 
+#include "cinderbox_body.h"
 #include "reflect.h"
 
+#include <godot_cpp/classes/collision_shape3d.hpp>
+#include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/core/class_db.hpp>
 
 using namespace godot;
@@ -9,217 +12,88 @@ using namespace godot;
 namespace cb::gd
 {
 
-namespace
-{
-
-// "None,Shape,Body,Material,..." for the component dropdown. Index 0 means nothing selected.
-String ComponentHint()
-{
-	String hint = "None";
-	for ( const ComponentDef& def : AuthorableComponents() )
-	{
-		hint += String( "," ) + def.name;
-	}
-	return hint;
-}
-
-const ComponentDef* DefAt( int index )
-{
-	const std::vector<ComponentDef>& registry = AuthorableComponents();
-	if ( index <= 0 || size_t( index ) > registry.size() )
-	{
-		return nullptr;
-	}
-	return &registry[size_t( index ) - 1];
-}
-
-Variant DefaultValue( const FieldDef& field )
-{
-	switch ( field.type )
-	{
-		case FieldType::Vec3:
-			return Vector3( field.defaults[0], field.defaults[1], field.defaults[2] );
-		case FieldType::Bool:
-			return field.defaults[0] != 0.0f;
-		case FieldType::Int:
-		case FieldType::Enum:
-			return int64_t( field.defaults[0] );
-		case FieldType::Float:
-		default:
-			return field.defaults[0];
-	}
-}
-
-} // namespace
-
-// --- CbComponent --------------------------------------------------------------------------------
-
-void CbComponent::_bind_methods()
-{
-	ClassDB::bind_method( D_METHOD( "set_component", "index" ), &CbComponent::set_component );
-	ClassDB::bind_method( D_METHOD( "get_component" ), &CbComponent::get_component );
-	ClassDB::bind_method( D_METHOD( "get_values" ), &CbComponent::get_values );
-	ClassDB::bind_method( D_METHOD( "component_name" ), &CbComponent::component_name );
-	ADD_PROPERTY( PropertyInfo( Variant::INT, "component", PROPERTY_HINT_ENUM, ComponentHint() ), "set_component", "get_component" );
-}
-
-void CbComponent::set_component( int index )
-{
-	if ( index == m_component )
-	{
-		return;
-	}
-	m_component = index;
-	m_values.clear();
-	// The inspector has to rebuild: a different component means different fields.
-	notify_property_list_changed();
-}
-
-String CbComponent::component_name() const
-{
-	const ComponentDef* def = DefAt( m_component );
-	return def != nullptr ? String( def->name ) : String();
-}
-
-Dictionary CbComponent::get_values() const
-{
-	Dictionary out;
-	const ComponentDef* def = DefAt( m_component );
-	if ( def == nullptr )
-	{
-		return out;
-	}
-	// Every field of a component the author added counts as authored, so the map carries all of
-	// them and the simulation never has to guess which ones were meant.
-	for ( const FieldDef& field : def->fields )
-	{
-		String name = field.name;
-		out[name] = m_values.has( name ) ? m_values[name] : DefaultValue( field );
-	}
-	return out;
-}
-
-void CbComponent::_get_property_list( List<PropertyInfo>* list ) const
-{
-	const ComponentDef* def = DefAt( m_component );
-	if ( def == nullptr || list == nullptr )
-	{
-		return;
-	}
-	for ( const FieldDef& field : def->fields )
-	{
-		PropertyInfo info;
-		info.name = field.name;
-		info.usage = PROPERTY_USAGE_DEFAULT;
-		switch ( field.type )
-		{
-			case FieldType::Vec3:
-				info.type = Variant::VECTOR3;
-				break;
-			case FieldType::Bool:
-				info.type = Variant::BOOL;
-				break;
-			case FieldType::Enum:
-				info.type = Variant::INT;
-				info.hint = PROPERTY_HINT_ENUM;
-				info.hint_string = field.enumNames != nullptr ? field.enumNames : "";
-				break;
-			case FieldType::Int:
-				info.type = Variant::INT;
-				info.hint = PROPERTY_HINT_RANGE;
-				info.hint_string = String::num_int64( int64_t( field.min ) ) + "," + String::num_int64( int64_t( field.max ) ) + ",1";
-				break;
-			case FieldType::Float:
-			default:
-				info.type = Variant::FLOAT;
-				info.hint = PROPERTY_HINT_RANGE;
-				// The step matches the map's storage grid, so what is typed is what is baked.
-				info.hint_string = String::num_real( field.min ) + "," + String::num_real( field.max ) + ",0.001,or_greater";
-				break;
-		}
-		list->push_back( info );
-	}
-}
-
-bool CbComponent::_set( const StringName& name, const Variant& value )
-{
-	const ComponentDef* def = DefAt( m_component );
-	if ( def == nullptr )
-	{
-		return false;
-	}
-	if ( def->Field( Fnv32( String( name ).utf8().get_data() ) ) == nullptr )
-	{
-		return false;
-	}
-	m_values[String( name )] = value;
-	return true;
-}
-
-bool CbComponent::_get( const StringName& name, Variant& out ) const
-{
-	const ComponentDef* def = DefAt( m_component );
-	if ( def == nullptr )
-	{
-		return false;
-	}
-	const FieldDef* field = def->Field( Fnv32( String( name ).utf8().get_data() ) );
-	if ( field == nullptr )
-	{
-		return false;
-	}
-	String key = String( name );
-	out = m_values.has( key ) ? m_values[key] : DefaultValue( *field );
-	return true;
-}
-
-bool CbComponent::_property_can_revert( const StringName& name ) const
-{
-	const ComponentDef* def = DefAt( m_component );
-	return def != nullptr && def->Field( Fnv32( String( name ).utf8().get_data() ) ) != nullptr;
-}
-
-bool CbComponent::_property_get_revert( const StringName& name, Variant& out ) const
-{
-	const ComponentDef* def = DefAt( m_component );
-	if ( def == nullptr )
-	{
-		return false;
-	}
-	const FieldDef* field = def->Field( Fnv32( String( name ).utf8().get_data() ) );
-	if ( field == nullptr )
-	{
-		return false;
-	}
-	out = DefaultValue( *field );
-	return true;
-}
-
-// --- CbTemplate ---------------------------------------------------------------------------------
-
-void CbTemplate::_bind_methods()
-{
-	ClassDB::bind_method( D_METHOD( "set_template_name", "name" ), &CbTemplate::set_template_name );
-	ClassDB::bind_method( D_METHOD( "get_template_name" ), &CbTemplate::get_template_name );
-	ClassDB::bind_method( D_METHOD( "set_visual", "visual" ), &CbTemplate::set_visual );
-	ClassDB::bind_method( D_METHOD( "get_visual" ), &CbTemplate::get_visual );
-	ClassDB::bind_method( D_METHOD( "set_spawnable", "value" ), &CbTemplate::set_spawnable );
-	ClassDB::bind_method( D_METHOD( "get_spawnable" ), &CbTemplate::get_spawnable );
-	ADD_PROPERTY( PropertyInfo( Variant::STRING, "template_name" ), "set_template_name", "get_template_name" );
-	ADD_PROPERTY( PropertyInfo( Variant::STRING, "visual" ), "set_visual", "get_visual" );
-	ADD_PROPERTY( PropertyInfo( Variant::BOOL, "spawnable" ), "set_spawnable", "get_spawnable" );
-}
-
 // --- CbEntity -----------------------------------------------------------------------------------
 
 void CbEntity::_bind_methods()
 {
-	ClassDB::bind_method( D_METHOD( "set_template_name", "name" ), &CbEntity::set_template_name );
-	ClassDB::bind_method( D_METHOD( "get_template_name" ), &CbEntity::get_template_name );
+	ClassDB::bind_method( D_METHOD( "set_kind", "name" ), &CbEntity::set_kind );
+	ClassDB::bind_method( D_METHOD( "get_kind" ), &CbEntity::get_kind );
 	ClassDB::bind_method( D_METHOD( "set_visual", "visual" ), &CbEntity::set_visual );
 	ClassDB::bind_method( D_METHOD( "get_visual" ), &CbEntity::get_visual );
-	ADD_PROPERTY( PropertyInfo( Variant::STRING, "template_name" ), "set_template_name", "get_template_name" );
+	ClassDB::bind_method( D_METHOD( "set_placed", "value" ), &CbEntity::set_placed );
+	ClassDB::bind_method( D_METHOD( "get_placed" ), &CbEntity::get_placed );
+	ClassDB::bind_method( D_METHOD( "set_spawnable", "value" ), &CbEntity::set_spawnable );
+	ClassDB::bind_method( D_METHOD( "get_spawnable" ), &CbEntity::get_spawnable );
+	ClassDB::bind_method( D_METHOD( "set_lifetime", "seconds" ), &CbEntity::set_lifetime );
+	ClassDB::bind_method( D_METHOD( "get_lifetime" ), &CbEntity::get_lifetime );
+	ClassDB::bind_method( D_METHOD( "set_breakable", "value" ), &CbEntity::set_breakable );
+	ClassDB::bind_method( D_METHOD( "get_breakable" ), &CbEntity::get_breakable );
+	ClassDB::bind_method( D_METHOD( "set_held_at", "held" ), &CbEntity::set_held_at );
+	ClassDB::bind_method( D_METHOD( "get_held_at" ), &CbEntity::get_held_at );
+	ClassDB::bind_method( D_METHOD( "set_glue", "glue" ), &CbEntity::set_glue );
+	ClassDB::bind_method( D_METHOD( "get_glue" ), &CbEntity::get_glue );
+	ADD_PROPERTY( PropertyInfo( Variant::STRING, "kind" ), "set_kind", "get_kind" );
 	ADD_PROPERTY( PropertyInfo( Variant::STRING, "visual" ), "set_visual", "get_visual" );
+	ADD_PROPERTY( PropertyInfo( Variant::BOOL, "placed" ), "set_placed", "get_placed" );
+	ADD_PROPERTY( PropertyInfo( Variant::BOOL, "spawnable" ), "set_spawnable", "get_spawnable" );
+	ADD_PROPERTY( PropertyInfo( Variant::FLOAT, "lifetime", PROPERTY_HINT_RANGE, "0,3600,0.1,or_greater,suffix:s" ), "set_lifetime", "get_lifetime" );
+	ADD_GROUP( "Breakable", "" );
+	ADD_PROPERTY( PropertyInfo( Variant::BOOL, "breakable" ), "set_breakable", "get_breakable" );
+	ADD_PROPERTY( PropertyInfo( Variant::INT, "held_at", PROPERTY_HINT_FLAGS, "Bottom,Top,Sides" ), "set_held_at", "get_held_at" );
+	ADD_PROPERTY( PropertyInfo( Variant::FLOAT, "glue", PROPERTY_HINT_RANGE, "0,200000,100,or_greater,suffix:N" ), "set_glue", "get_glue" );
+	BIND_CONSTANT( HELD_BOTTOM );
+	BIND_CONSTANT( HELD_TOP );
+	BIND_CONSTANT( HELD_SIDES );
+}
+
+bool CbEntity::_set( const StringName& name, const Variant& value )
+{
+	if ( name == StringName( "template_name" ) )
+	{
+		m_kind = value;
+		return true;
+	}
+	return false;
+}
+
+PackedStringArray CbEntity::_get_configuration_warnings() const
+{
+	PackedStringArray warnings;
+	int bodies = 0;
+	bool shapes = false;
+	for ( int i = 0; i < get_child_count(); ++i )
+	{
+		bodies += Object::cast_to<CbBody>( get_child( i ) ) != nullptr ? 1 : 0;
+		shapes = shapes || Object::cast_to<CollisionShape3D>( get_child( i ) ) != nullptr;
+	}
+	if ( m_breakable )
+	{
+		if ( shapes == false )
+		{
+			warnings.push_back( "Give it CollisionShape3D children: its shapes while it stands whole." );
+		}
+		if ( bodies == 0 )
+		{
+			warnings.push_back( "Give it CbBody children: the pieces it breaks into (each its shapes and meshes)." );
+		}
+	}
+	else if ( bodies == 0 && m_kind.is_empty() )
+	{
+		warnings.push_back( "Give it a CbBody child (its body, its shapes under it), or name a kind defined elsewhere in the map." );
+	}
+	else if ( bodies > 1 )
+	{
+		warnings.push_back( "One body an entity for now: several are a breakable's pieces only." );
+	}
+	return warnings;
+}
+
+void CbEntity::_notification( int what )
+{
+	if ( what == NOTIFICATION_CHILD_ORDER_CHANGED && Engine::get_singleton()->is_editor_hint() )
+	{
+		update_configuration_warnings();
+	}
 }
 
 } // namespace cb::gd

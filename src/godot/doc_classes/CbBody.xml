@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <class name="CbBody" inherits="Node3D" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 	<brief_description>
-		What a body is: what it weighs, how it grips, how it bounces. The base of [CbProp] and [CbItem].
+		A rigid body: an entity's ([CbEntity]), or alone and static, a piece of the level.
 	</brief_description>
 	<description>
-		Not a node to place. A map's prop and an item are both a body in the world, so both say it the same way, here. A [CbTemplate] says the same three through its Material component.
-		The simulation uses them on the server and in every client alike: what a body weighs decides how a player's push, a hook's pull and a rope share with it; friction and bounce are Box3D's.
+		Its [CollisionShape3D] children are its shapes (box, sphere, capsule, cylinder, convex polygon; a static body alone may also have a concave polygon or a height map), its meshes its look. Under a [CbEntity] it is that entity's body; a breakable entity's bodies are the pieces it breaks into. Alone, only a static body is placed: each of its shapes a piece of the level.
+		What it weighs, how it grips and how it bounces are said the same way for an item ([CbItem] is a body too). The simulation uses them on the server and in every client alike: what a body weighs decides how a push, a hook's pull and a rope share with it; friction and bounce are Box3D's.
 	</description>
 	<tutorials>
 	</tutorials>
@@ -21,6 +21,24 @@
 		</member>
 		<member name="bounce" type="float" setter="set_bounce" getter="get_bounce" default="0.0">
 			How much of a hit it gives back: 0 does not bounce, 1 loses nothing.
+		</member>
+		<member name="rolling" type="float" setter="set_rolling" getter="get_rolling" default="0.0">
+			Rolling resistance: a ball on the ground slows by about this times gravity. 0 rolls on until something stops it.
+		</member>
+		<member name="drag" type="float" setter="set_drag" getter="get_drag" default="0.0">
+			How fast its speed and spin fade, per second, in the air too (a beach ball: 1).
+		</member>
+		<member name="spin_drag" type="float" setter="set_spin_drag" getter="get_spin_drag" default="0.0">
+			How much faster its spin alone fades (a heavy crate that stops turning). A map's body only.
+		</member>
+		<member name="gravity_scale" type="float" setter="set_gravity_scale" getter="get_gravity_scale" default="1.0">
+			How much gravity pulls it (0.75: a ball that floats a little). A map's body only.
+		</member>
+		<member name="static" type="bool" setter="set_static" getter="get_static" default="false">
+			It never moves: alone, a piece of the level; an entity's, an entity that stands where it is (a pedestal). A map's body only.
+		</member>
+		<member name="pushed_by_characters" type="bool" setter="set_pushed_by_characters" getter="get_pushed_by_characters" default="false">
+			Characters walk through it and shove it (a ball), as they do an item lying about; otherwise they stand on it and are stopped by it. A map's body only.
 		</member>
 	</members>
 </class>

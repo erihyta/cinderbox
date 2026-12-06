@@ -155,9 +155,16 @@ def group(name, parent=".", pos=(0, 0, 0), yaw=0.0):
     return node(name, "Node3D", parent, None, pos, yaw)
 
 
+def level(name, parent, center, size, yaw=0.0, pitch=0.0):
+    """A static body alone (a piece of the level): a box of `size` its shape."""
+    path = node(name, "CbBody", parent, {"static": "true"}, center, yaw, pitch)
+    node("Shape", "CollisionShape3D", path, {"shape": 'SubResource("%s")' % box_shape(size)})
+    return path
+
+
 def solid(name, parent, center, size, mat, yaw=0.0, pitch=0.0):
     """A box that is part of the level: collision and look."""
-    path = node(name, "CbStatic", parent, {"size": vec(size)}, center, yaw, pitch)
+    path = level(name, parent, center, size, yaw, pitch)
     node("Mesh", "MeshInstance3D", path, {"mesh": 'SubResource("%s")' % box_mesh(size, mat)})
     return path
 
@@ -169,7 +176,7 @@ def deco(name, parent, center, size, mat, yaw=0.0):
 
 # --- walls that break -------------------------------------------------------------------------
 #
-# A design is a CbBreakable scene of its own (godot/maps/arena_parts/<name>.tscn): a wall `length`
+# A design is a breakable CbEntity scene of its own (godot/maps/arena_parts/<name>.tscn): a wall `length`
 # along its X, `height` up its Y, `thick` through its Z, centred on its origin, with rectangular
 # openings (windows, doors) cut out of it; its shapes and looks whole are the boxes around them. Its
 # metadata says how the fracture tool cuts it (fracture_scenes.gd does): every placement shares the
@@ -202,7 +209,7 @@ def design(name, length, height, thick, mat, pieces, seed, held=1, openings=()):
     dsub = ['[sub_resource type="StandardMaterial3D" id="Mat"]\nalbedo_color = Color(%s, %s, %s, 1)\nroughness = 0.9\n' % (f(c[0]), f(c[1]), f(c[2]))]
     dnodes = []
     title = "".join(part.capitalize() for part in name.split("_"))
-    root = ['[node name="%s" type="CbBreakable"]' % title]
+    root = ['[node name="%s" type="CbEntity"]' % title, "breakable = true"]
     if held != 1:
         root.append("held_at = %d" % held)
     root.append('metadata/cinderbox_fracture = {"crowd": 0.0, "density": %s, "pieces": %d, "seed": %d}' % (f(CHUNK_DENSITY), pieces, seed))
@@ -317,7 +324,7 @@ def park():
             for dx, dz in [(7, 7), (13, 6), (8, 13), (14, 14), (11, 10)]:
                 spots.append((sx * dx, sz * dz))
     for i, (x, z) in enumerate(spots):
-        t = node("Tree", "CbStatic", g, {"size": vec((0.6, 3.6, 0.6))}, (x, 1.8, z))
+        t = level("Tree", g, (x, 1.8, z), (0.6, 3.6, 0.6))
         node("Trunk", "MeshInstance3D", t, {"mesh": 'SubResource("%s")' % cylinder_mesh(0.3, 3.6, "Trunk")})
         big = 2.2 + 0.4 * ((i * 7) % 3)
         node("Leaves", "MeshInstance3D", t, {"mesh": 'SubResource("%s")' % sphere_mesh(big, "Leaves")}, (0, 2.6, 0))
@@ -340,7 +347,7 @@ def lamps():
     for x, z, yaw in spots:
         if abs(x) == edge and abs(z) == edge:
             continue
-        p = node("Lamp", "CbStatic", g, {"size": vec((0.25, 6.0, 0.25))}, (x, 3.12, z), yaw)
+        p = level("Lamp", g, (x, 3.12, z), (0.25, 6.0, 0.25), yaw)
         node("Pole", "MeshInstance3D", p, {"mesh": 'SubResource("%s")' % cylinder_mesh(0.12, 6.0, "Metal")})
         node("Arm", "MeshInstance3D", p, {"mesh": 'SubResource("%s")' % box_mesh((0.12, 0.12, 1.6), "Metal")}, (0, 2.9, 0.75))
         node("Light", "MeshInstance3D", p, {"mesh": 'SubResource("%s")' % box_mesh((0.5, 0.18, 0.7), "Lamp")}, (0, 2.78, 1.4))

@@ -1,9 +1,8 @@
 #pragma once
 
-// What a body is, said one way wherever a scene describes one: what it weighs, how it grips, how it
-// bounces. A map's prop (CbProp) and an item (CbItem) are both one, so both have these; a template
-// (CbTemplate) says the same three through its Material component, which is the simulation's own
-// name for them.
+// A body: one rigid body of an entity (CbEntity), its shapes its CollisionShape3D children, its
+// meshes its look; alone and static, a piece of the level. What it is, said one way wherever a scene
+// describes one: what it weighs, how it grips, how it bounces. An item (CbItem) is one too.
 //
 //   mass      kilograms. 0: its volume times `density`
 //   density   kilograms per cubic metre, used when no mass is given (40: a 1 m crate is 40 kg)
@@ -12,8 +11,11 @@
 //   rolling   rolling resistance (balls, capsules): a ball on the ground slows by about this times
 //             gravity. 0 rolls on until something stops it (a map's prop starts at 0.05)
 //   drag      how fast its speed and spin fade, per second, in the air too (a beach ball: 1)
-//
-// Not a node to place: the base of the ones that are.
+//   spin_drag how much faster its spin alone fades (a heavy crate that stops turning)
+//   gravity_scale  how much gravity pulls it (0.75: a ball that floats a little)
+//   static    it never moves (the level, a pedestal)
+//   pushed_by_characters  characters walk through it and shove it (a ball), as they do an item
+//   (An item's are the first six: the last four are a map's.)
 
 #include <godot_cpp/classes/node3d.hpp>
 
@@ -75,11 +77,48 @@ public:
 		return m_drag;
 	}
 
+	void set_spin_drag( double v )
+	{
+		m_spinDrag = v;
+	}
+	double get_spin_drag() const
+	{
+		return m_spinDrag;
+	}
+	void set_gravity_scale( double v )
+	{
+		m_gravityScale = v;
+	}
+	double get_gravity_scale() const
+	{
+		return m_gravityScale;
+	}
+	void set_static( bool v )
+	{
+		m_static = v;
+		update_configuration_warnings();
+	}
+	bool get_static() const
+	{
+		return m_static;
+	}
+	void set_pushed_by_characters( bool v )
+	{
+		m_pushed = v;
+	}
+	bool get_pushed_by_characters() const
+	{
+		return m_pushed;
+	}
+
 	// What it weighs for a volume: its mass, or its density's worth.
 	double MassFor( double volume ) const
 	{
 		return m_mass > 0.0 ? m_mass : m_density * volume;
 	}
+
+	godot::PackedStringArray _get_configuration_warnings() const override;
+	void _notification( int what );
 
 protected:
 	static void _bind_methods();
@@ -90,6 +129,10 @@ protected:
 	double m_bounce = 0.0;
 	double m_rolling = 0.0;
 	double m_drag = 0.0;
+	double m_spinDrag = 0.0;
+	double m_gravityScale = 1.0;
+	bool m_static = false;
+	bool m_pushed = false;
 };
 
 } // namespace cb::gd
