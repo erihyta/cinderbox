@@ -105,6 +105,22 @@ bool GameServer::Start( const ServerOptions& options )
 			}
 		}
 	}
+	// The mods' kinds with abilities of their own (M325: an entity's sheet): each a motion set, named by
+	// its kind.
+	for ( const auto& mod : m_mods )
+	{
+		const std::string name = mod->Name();
+		for ( const auto& [kindName, text] : options.lookKinds ? options.lookKinds( name ) : std::map<std::string, std::string>{} )
+		{
+			LevelKind kind;
+			std::string error;
+			const bool known = std::any_of( m_schema.motionSets.begin(), m_schema.motionSets.end(), [&]( const MotionSetInfo& s ) { return s.name == kindName; } );
+			if ( ReadKind( text, kind, error ) && kind.motions && known == false && kindName.rfind( name + ".", 0 ) == 0 )
+			{
+				m_schema.motionSets.push_back( { name, kindName, "" } );
+			}
+		}
+	}
 	// The mods' motions, compiled here from their items' sheets and the parts of the scenes they name
 	// (M294: sheet_parts.h): the text goes to everyone in the schema, and every simulation compiles it
 	// against the same names.

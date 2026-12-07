@@ -490,7 +490,7 @@ bool FindShapeLines( const Dict& shape, const Scene& scene, bool own, std::strin
 
 } // namespace
 
-std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, const Scene& scene, std::string& error )
+std::string BakeSheetMotion( const Dict& p, const std::string& kindOf, int use, const Scene& scene, std::string& error )
 {
 	auto fail = [&]( const std::string& why ) {
 		error = why;
@@ -596,6 +596,9 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 		return Plain( w ) && Contains( w, " " ) == false ? w : std::string();
 	};
 	const bool ownerItem = p.Get( "owner", "player" ).AsString() == "item";
+	// (An entity's sheet: its own; no item's conditions, whatever kind its parts file names.)
+	const bool ownerEntity = p.Get( "owner", "player" ).AsString() == "entity";
+	const std::string kind = ownerEntity ? std::string() : kindOf;
 	if ( ownerItem && kind.empty() )
 	{
 		return fail( "on item is for an item's sheet" );
@@ -673,9 +676,9 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kind, int use, co
 	{
 		return fail( "a motion starts on use, on press, on an event, while or when" );
 	}
-	if ( ownerItem )
+	if ( ownerItem || ownerEntity )
 	{
-		text += "owner\titem\n";
+		text += ownerItem ? "owner\titem\n" : "owner\tentity\n";
 	}
 	// Who may: in an item's sheet, whoever has it out (or carries it); its use says so itself, and an
 	// item's own motion is not a player's.

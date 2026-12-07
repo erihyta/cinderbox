@@ -1,0 +1,18 @@
+rule motion line 11 head 0
+  name: text "Lift"
+  trigger: text "while"
+  expression: text "1"
+  owner: text "entity"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "force"
+              kind: text "part"
+              part: dict
+                class: text "CbForce"
+                properties: dict
+                  strength: float 360
+                  frame: int 3
+              guard: text ""
+              line: int 13

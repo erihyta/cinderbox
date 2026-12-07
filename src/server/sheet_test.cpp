@@ -36,8 +36,10 @@
 //   expect NAME [of item|of other|of world] OP N at T    after the tick at T: a field, a status (1
 //                                     or 0), a motion's `ready M`, `cooldown M` (seconds left) or
 //                                     `uses M` (left), as a sheet reads them, or distance (from the
-//                                     tester to the other, metres), speed (m/s) and spawned (how many
-//                                     entities the tester made: spawned, launched); OP one of == != < <= > >=
+//                                     tester to the other, metres), speed (m/s), spawned (how many
+//                                     entities the tester made: spawned, launched), made_up and made_away
+//                                     (where the newest of them is: metres above the tester's feet, and
+//                                     along the ground from it); OP one of == != < <= > >=
 //
 // The tester stands where it joined, facing ahead (+Z), its camera level unless it looks; the run
 // ends half a second after the last time a line names.
@@ -338,7 +340,7 @@ bool ParseTests( const std::string& path, const std::string& text, std::vector<T
 			if ( k + 4 != w.size() || ops.count( w[k] ) == 0 || Number( w[k + 1], e.value ) == false || w[k + 2] != "at" ||
 				 Number( w[k + 3], a ) == false )
 			{
-				return fail( "expect NAME [of item|of other|of world] OP NUMBER at T (NAME: a field, a status, ready M, cooldown M, uses M, distance, speed, spawned)" );
+				return fail( "expect NAME [of item|of other|of world] OP NUMBER at T (NAME: a field, a status, ready M, cooldown M, uses M, distance, speed, spawned, made_up, made_away)" );
 			}
 			e.op = w[k];
 			e.at = TicksOf( a );
@@ -763,6 +765,20 @@ SheetTestResult RunOne( const std::string& path, const std::string& root, const 
 					const Spawned* made = flecs::entity( sim.World(), r.entity ).try_get<Spawned>();
 					v += made != nullptr && made->owner == tester ? 1.0f : 0.0f;
 				}
+			}
+			else if ( e.name == "made_up" || e.name == "made_away" )
+			{
+				uint32_t newest = 0;
+				for ( const Simulation::EntityRef& r : sim.Entities() )
+				{
+					const Spawned* made = flecs::entity( sim.World(), r.entity ).try_get<Spawned>();
+					newest = made != nullptr && made->owner == tester ? r.netId : newest;
+				}
+				const Transform* it = newest != 0 ? sim.EntityTransform( newest ) : nullptr;
+				const Transform* me = sim.EntityTransform( tester );
+				found = it != nullptr && me != nullptr;
+				const b3Vec3 apart = found ? b3Sub( it->position, me->position ) : b3Vec3{};
+				v = e.name == "made_up" ? apart.y + 0.9f : std::sqrt( apart.x * apart.x + apart.z * apart.z ); // (feet: 0.9 m below its middle)
 			}
 			else if ( e.name.rfind( "ready.", 0 ) == 0 || e.name.rfind( "cooldown.", 0 ) == 0 || e.name.rfind( "uses.", 0 ) == 0 )
 			{

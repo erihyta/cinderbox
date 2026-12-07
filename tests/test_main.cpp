@@ -9812,6 +9812,156 @@ void TestUndo()
 	CHECK( sim.FindEntity( level ).is_valid() && follower.FindEntity( level ).is_valid() && followed );
 }
 
+// Entities' own sheets (M325): a balloon that lifts itself every tick, a thruster that pushes itself
+// along its own forward while its owner's key is down (its owner's press and release reach it as
+// physics events). Run on every machine in the physics world: a follower given the events the same.
+void TestEntitySheets()
+{
+	ModSchema schema;
+	schema.actions.push_back( { "fire", 0, "A" } );
+	const std::string thrusterSheet = "cbsheet 2\n"
+									  "entity t.thruster\n"
+									  "tuning\n"
+									  "\tpower 30 m/s²\n"
+									  "state\n"
+									  "\tfiring bool\n"
+									  "inputs\n"
+									  "\tfire = key A\n"
+									  "ability Start\n\tstarts when fire pressed\n\tdo\n\t\tfiring = true\n"
+									  "ability Stop\n\tstarts when fire released\n\tdo\n\t\tfiring = false\n"
+									  "ability Thrust\n\truns while firing\n\tevery tick\n\t\tforce self along facing by power\n";
+	const std::string balloonSheet = "cbsheet 2\n"
+									 "entity t.balloon\n"
+									 "state\n"
+									 "\tlift float = 15\n"
+									 "ability Lift\n\truns while lift > 0\n\tevery tick\n\t\tforce self along up by lift\n";
+	std::string errors;
+	const std::string thrusterText = SheetMotionsText( thrusterSheet, errors );
+	const std::string balloonText = SheetMotionsText( balloonSheet, errors );
+	if ( errors.empty() == false )
+	{
+		std::printf( "    %s\n%s\n%s\n", errors.c_str(), thrusterText.c_str(), balloonText.c_str() );
+	}
+	CHECK( errors.empty() && thrusterText.find( "owner\tentity" ) != std::string::npos && balloonText.find( "owner\tentity" ) != std::string::npos );
+	sheet::Strings ignoredErrors;
+	for ( const std::string* sheetText : { &thrusterSheet, &balloonSheet } )
+	{
+		for ( const sheet::Declaration& d : sheet::ReadDeclarations( *sheetText, ignoredErrors ) )
+		{
+			if ( d.kind == sheet::Declaration::Kind::Field )
+			{
+				schema.fields.push_back( { d.name, d.type == "float" ? BoardType::Float : d.type == "bool" ? BoardType::Bool : BoardType::Int,
+										   BoardScope::Entity, uint16_t( schema.fields.size() ) } );
+				schema.fields.back().start = d.type == "float" ? BoardFromFloat( float( d.value ) ) : int32_t( d.value );
+			}
+		}
+	}
+	schema.motionSets.push_back( { "t", "t.thruster", thrusterText } );
+	schema.motionSets.push_back( { "t", "t.balloon", balloonText } );
+	std::string warnings;
+	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
+	if ( motions == nullptr || warnings.empty() == false )
+	{
+		std::printf( "    %s\n", warnings.c_str() );
+	}
+	CHECK( motions != nullptr );
+	if ( motions == nullptr )
+	{
+		return;
+	}
+	LevelLayout map = FlatMap();
+	for ( const char* name : { "t.thruster", "t.balloon" } )
+	{
+		EntityTemplate kind;
+		kind.name = name;
+		kind.components.push_back( MakeIntComponent( "Shape", { { "kind", int32_t( ShapeKind::Box ) } } ) );
+		AuthoredField size;
+		size.id = Fnv32( "size" );
+		size.raw[0] = size.raw[1] = size.raw[2] = MapQuantize( 0.4f, kMapPositionScale );
+		kind.components[0].fields.push_back( size );
+		kind.components.push_back( MakeComponent( "Material", { { "mass", 2.0f } } ) );
+		map.templates.push_back( kind );
+	}
+	QuantizeLayout( map );
+	SimConfig config = TestConfig();
+	config.spawnLifetimeSeconds = 0;
+	Simulation sim( config, map );
+	Simulation follower( config, map );
+	sim.SetMotions( motions );
+	follower.SetMotions( motions );
+	follower.SetFollowsPhysics( true );
+	InputFrame f;
+	bool followed = true;
+	auto step = [&]( int n ) {
+		for ( int i = 0; i < n; ++i )
+		{
+			f.tick = sim.Tick();
+			sim.Step( f );
+			InputFrame given = f;
+			given.events.clear();
+			given.inputs = {};
+			given.pushers = sim.PhysicsMade().pushers;
+			given.physics = sim.PhysicsMade().physics;
+			follower.Step( given );
+			followed = followed && follower.PhysicsHash() == sim.PhysicsHash();
+			f.events.clear();
+			f.commands.clear();
+		}
+	};
+	f.events.push_back( { PlayerEventType::Join, 0 } );
+	step( 2 );
+	const uint32_t p0 = sim.PlayerNetId( 0 );
+	// Its thruster (facing +X: its forward, -Z turned a quarter), the level's thruster, its balloon.
+	auto spawn = [&]( int kind, b3Vec3 at, uint32_t owner ) {
+		SimCommand c;
+		c.type = CommandType::Spawn;
+		c.value = kind;
+		c.a = { at.x, at.y, at.z };
+		c.target = owner;
+		c.index = uint16_t( 16384 * 3 ); // (a yaw of three quarters: its -Z along +X)
+		f.commands.push_back( c );
+	};
+	spawn( 0, { 0.0f, 0.2f, 5.0f }, p0 );
+	spawn( 0, { 0.0f, 0.2f, -5.0f }, 0 );
+	spawn( 1, { 4.0f, 0.2f, 0.0f }, p0 );
+	step( 30 );
+	std::vector<uint32_t> made;
+	for ( const auto& r : sim.Entities() )
+	{
+		if ( flecs::entity( sim.World(), r.entity ).has<TemplateRef>() )
+		{
+			made.push_back( r.netId );
+		}
+	}
+	CHECK( made.size() == 3 );
+	if ( made.size() != 3 )
+	{
+		return;
+	}
+	const uint32_t mine = made[0], theirs = made[1], balloon = made[2];
+	auto at = [&]( Simulation& s, uint32_t id ) { return s.EntityTransform( id )->position; };
+	const b3Vec3 mineAt = at( sim, mine ), theirsAt = at( sim, theirs );
+	const float balloonUp = at( sim, balloon ).y;
+	std::printf( "    after half a second: the balloon %.2f m up; the thrusters still (%.2f, %.2f)\n", double( balloonUp ), double( mineAt.x ),
+				 double( theirsAt.x ) );
+	CHECK( balloonUp > 0.5f && std::fabs( mineAt.x ) < 0.05f );
+	// Its owner's key down a second: its thruster goes; the level's does not.
+	f.inputs[0].actions = 1;
+	step( 60 );
+	f.inputs[0].actions = 0;
+	step( 2 );
+	const float went = at( sim, mine ).x - mineAt.x;
+	const float otherWent = std::fabs( at( sim, theirs ).x - theirsAt.x );
+	const float speed = b3Length( b3Body_GetLinearVelocity( sim.BodyOf( sim.FindEntity( mine ).get<PhysicsBody>() ) ) );
+	step( 120 );
+	const float after = b3Length( b3Body_GetLinearVelocity( sim.BodyOf( sim.FindEntity( mine ).get<PhysicsBody>() ) ) );
+	std::printf( "    the key down a second: its thruster %.2f m along its forward (+x), %.1f m/s; the level's %.2f m; let go, slowed to %.1f "
+				 "m/s; the follower the same throughout %d\n",
+				 double( went ), double( speed ), double( otherWent ), double( after ), int( followed ) );
+	CHECK( went > 2.0f && otherWent < 0.05f && after < speed && followed );
+	CHECK( follower.FindEntity( mine ).is_valid() && std::fabs( at( follower, mine ).x - at( sim, mine ).x ) < 1e-4f );
+}
+
 // A ragdoll is one entity of eleven bodies: each part a body of its own (its id the NetId after the
 // ragdoll's, RagdollPartId), what a line finds, holds, freezes, welds and lets go of; the ragdoll is what
 // a line finds as an entity and what despawn removes whole. Its own joints stay through an unjoin. The
@@ -18390,6 +18540,7 @@ int main( int argc, char** argv )
 		{ "spawn_lines", TestSpawnLines },
 		{ "mod_kinds", TestModKinds },
 		{ "undo", TestUndo },
+		{ "entity_sheets", TestEntitySheets },
 		{ "ragdoll_parts", TestRagdollParts },
 		{ "players_and_characters", TestPlayersAndCharacters },
 		{ "map_joints", TestMapJoints },

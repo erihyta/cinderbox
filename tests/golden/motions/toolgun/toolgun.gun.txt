@@ -4,7 +4,7 @@ item	toolgun.gun	hand
 when	press	next_tool
 if	( toolgun.gun )
 entities	toolgun.first	toolgun.sized	toolgun.loose	toolgun.marked	toolgun.copied
-change	toolgun.mode	=	((1 - (not (toolgun.mode >= 9))) * (1) + (not (toolgun.mode >= 9)) * (toolgun.mode + 1))
+change	toolgun.mode	=	((1 - (not (toolgun.mode >= 11))) * (1) + (not (toolgun.mode >= 11)) * (toolgun.mode + 1))
 change	toolgun.first	=	0
 emit	toolgun.switched
 motion	First
@@ -95,6 +95,20 @@ when	event	toolgun.gun.used
 if	( toolgun.mode == 9 and toolgun.copied )
 entities	toolgun.first	toolgun.sized	toolgun.loose	toolgun.marked	toolgun.copied
 spawn	copy	@toolgun.copied	aim	60
+emit	toolgun.used
+motion	Thruster
+item	toolgun.gun	hand
+when	event	toolgun.gun.used
+if	( toolgun.mode == 10 )
+entities	toolgun.first	toolgun.sized	toolgun.loose	toolgun.marked	toolgun.copied
+spawn	props.thruster	aim	60	welded
+emit	toolgun.used
+motion	Balloon
+item	toolgun.gun	hand
+when	event	toolgun.gun.used
+if	( toolgun.mode == 11 )
+entities	toolgun.first	toolgun.sized	toolgun.loose	toolgun.marked	toolgun.copied
+spawn	props.balloon	aim	60	welded
 emit	toolgun.used
 motion	Find
 item	toolgun.gun	hand

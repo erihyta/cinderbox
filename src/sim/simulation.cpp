@@ -328,6 +328,26 @@ void Simulation::SetMotions( std::shared_ptr<const Motions> motions )
 			m_itemMotions[size_t( m.itemKind )].push_back( uint16_t( i ) );
 		}
 	}
+	// Entities' own (M325): by the kind of the map they are of; the keys they start on.
+	m_entityMotions.assign( m_map.templates.size(), {} );
+	m_entityKeys = 0;
+	for ( size_t i = 0; m_motions && i < m_motions->list.size(); ++i )
+	{
+		const Motion& m = m_motions->list[i];
+		for ( size_t k = 0; m.ownerEntity && k < m_map.templates.size(); ++k )
+		{
+			if ( Fnv32( m_map.templates[k].name.c_str() ) == m.entityKind )
+			{
+				m_entityMotions[k].push_back( uint16_t( i ) );
+				const bool key = ( m.when == Motion::When::Press || m.when == Motion::When::Release ) && m.action >= 0 && m.action < 64;
+				m_entityKeys |= key ? ActionBits( 1 ) << m.action : ActionBits( 0 );
+			}
+		}
+	}
+	if ( std::all_of( m_entityMotions.begin(), m_entityMotions.end(), []( const std::vector<uint16_t>& v ) { return v.empty(); } ) )
+	{
+		m_entityMotions.clear();
+	}
 }
 
 bool Simulation::HasAnimState( flecs::entity e ) const
@@ -2651,6 +2671,25 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 			m_seen = slot >= 0 ? SeenAt( in ) : nullptr;
 			m_seenBy = netId;
 			MotionState motion = GetMotionState( e );
+			// Its keys its entities start on (a thruster's), pressed or let go of: theirs on every machine
+			// as physics events (M325).
+			if ( m_followsPhysics == false && m_entityKeys != 0 && c.frozen == 0 )
+			{
+				const ActionBits pressed = in.actions & ~motion.prevActions & m_entityKeys;
+				const ActionBits released = motion.prevActions & ~in.actions & m_entityKeys;
+				for ( int bit = 0; bit < 64; ++bit )
+				{
+					if ( ( ( pressed | released ) >> bit ) & 1 )
+					{
+						PhysicsEvent key;
+						key.type = PhysicsEventType::EntityKey;
+						key.owner = netId;
+						key.kind = uint16_t( bit );
+						key.mode = ( ( pressed >> bit ) & 1 ) != 0 ? 1 : 0;
+						m_physicsQueue.push_back( std::move( key ) );
+					}
+				}
+			}
 			FlyHold( e, motion );
 			{
 				const AnimState before = GetAnimState( e );
@@ -3664,6 +3703,7 @@ void Simulation::Step( const InputFrame& given )
 
 	RememberBreakers();
 	PlacePushers( frame );
+	RunEntityMotions(); // (their forces, this step's)
 	b3World_Step( m_physicsWorld, m_config.TimeStep(), int( m_config.subSteps ) );
 	// (The characters' bodies are kinematic and touch nothing: one substep takes them where their
 	// movers sent them.)
@@ -4956,6 +4996,19 @@ void Simulation::SpawnFromEvent( const PhysicsEvent& event )
 		b3Body_SetType( body, b3_staticBody );
 	}
 	RestOn( made, body, at, ToVec( event.hitVector ) );
+	// Welded to what the aim met, where they touch: its own joint (nobody's: its undo takes it with it).
+	b3BodyId other;
+	if ( event.made != 0 && JoinableBody( event.made, other ) && b3Body_IsValid( other ) )
+	{
+		PhysicsEvent weld;
+		weld.type = PhysicsEventType::Join;
+		weld.mode = uint8_t( BodyJoint::Weld );
+		const b3Vec3 mine = b3Body_GetLocalPoint( body, at );
+		const b3Vec3 theirs = b3Body_GetLocalPoint( other, at );
+		weld.at = { mine.x, mine.y, mine.z };
+		weld.hitAt = { theirs.x, theirs.y, theirs.z };
+		MakeJoint( weld, body, other );
+	}
 	IndexesStale();
 }
 
@@ -5020,6 +5073,10 @@ void Simulation::SpawnByMotion( flecs::entity e, const Character& c, const Trans
 	{
 		at = hit.point;
 		normal = hit.normal;
+		// Welded to what it met (a body, or the level), as it is put there; not a player.
+		b3BodyId joinable;
+		const uint32_t met = hit.body != 0 ? hit.body : hit.netId;
+		event.made = effect.welded && met != 0 && JoinableBody( met, joinable ) ? met : 0u;
 	}
 	else
 	{
@@ -5050,7 +5107,7 @@ void Simulation::SpawnByMotion( flecs::entity e, const Character& c, const Trans
 		// A mod's item: lying there, as one thrown is (made with the others thrown this tick).
 		if ( effect.known )
 		{
-			m_launched.push_back( { effect.itemKind, at, facing, {}, owner, ticks, 0, normal } );
+			m_launched.push_back( { effect.itemKind, at, facing, {}, owner, ticks, 0, normal } ); // (an item is not welded)
 		}
 		return;
 	}

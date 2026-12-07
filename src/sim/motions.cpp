@@ -1065,7 +1065,7 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 			MotionEffect e;
 			e.kind = MotionEffect::Kind::Spawn;
 			const char* usage = "spawn wants a kind (the map's: crate; an item: mod.kind) or copy and a field (@field), then aim and how far, "
-								"then seconds S (how long it lasts)";
+								"then seconds S (how long it lasts), welded (to what the aim met)";
 			e.copy = w.size() >= 2 && w[1] == "copy";
 			const size_t aim = e.copy ? 3 : 2;
 			bool ok = w.size() >= aim + 2 && w[aim] == "aim" && Number( w[aim + 1], 0.5f, 500.0f, e.range );
@@ -1083,10 +1083,19 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 				// when it is spawned (the server says when no kind has it).
 				e.mapKind = Fnv32( w[1].c_str() );
 			}
-			if ( ok && w.size() > aim + 2 )
+			for ( size_t k = aim + 2; ok && k < w.size(); )
 			{
-				e.lives = true;
-				ok = w.size() == aim + 4 && w[aim + 2] == "seconds" && amount( m, w[aim + 3], 0.0f, 3600.0f, e.seconds, e.secondsExpr );
+				if ( w[k] == "welded" )
+				{
+					e.welded = true;
+					k += 1;
+				}
+				else
+				{
+					e.lives = true;
+					ok = k + 1 < w.size() && w[k] == "seconds" && amount( m, w[k + 1], 0.0f, 3600.0f, e.seconds, e.secondsExpr );
+					k += 2;
+				}
 			}
 			if ( ok == false )
 			{
@@ -1266,10 +1275,13 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 			{
 				return false;
 			}
-			if ( w.size() < 2 || ( w[1] != "item" && w[1] != "player" ) )
+			if ( w.size() < 2 || ( w[1] != "item" && w[1] != "player" && w[1] != "entity" ) )
 			{
-				return fail( "owner wants item (or player: the default)" );
+				return fail( "owner wants item, entity (or player: the default)" );
 			}
+			// owner entity: an entity of the kind runs it (its set is the kind's: named by it)
+			m.ownerEntity = w[1] == "entity";
+			m.entityKind = m.ownerEntity ? Fnv32( set.c_str() ) : 0u;
 			m.ownerItem = w[1] == "item";
 			m.itemKind = m.ownerItem ? schema.FindItemKind( set ) : -1;
 			if ( m.ownerItem && m.itemKind < 0 && schema.itemKinds.empty() == false )
@@ -2503,9 +2515,9 @@ void RunMotions( const Motions& motions, const MotionInputs& in, MotionState& st
 	{
 		const Motion& m = motions.list[i];
 		MotionSlot& slot = state.slots[i];
-		if ( m.ownerItem )
+		if ( m.ownerItem || m.ownerEntity )
 		{
-			continue; // (an item's: Simulation::RunItemMotions)
+			continue; // (an item's: Simulation::RunItemMotions; an entity's: RunEntityMotions)
 		}
 		const bool isWhile = m.when == Motion::When::While;
 		// What its expressions read: the player's values, its curves, and its step's time (0 when off).

@@ -1,0 +1,13 @@
+cbsheet 2
+entity props.balloon
+
+# A balloon: it lifts itself, and what it is welded to, for ever (the tool gun's balloon tool). A
+# few lift a crate. Every machine runs it, in the physics world.
+
+tuning
+	lift 360 m/s²   # its own half kilogram's: 180 newtons up, against what it weighs
+
+ability Lift
+	runs while true
+	every tick
+		force self along up by lift

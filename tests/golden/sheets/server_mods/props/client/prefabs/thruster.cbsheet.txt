@@ -1,0 +1,46 @@
+rule motion line 18 head 0
+  name: text "Start"
+  trigger: text "press"
+  action: text "thrust"
+  owner: text "entity"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "props.firing = 1"
+              guard: text ""
+              line: int 20
+rule motion line 23 head 0
+  name: text "Stop"
+  trigger: text "release"
+  action: text "thrust"
+  owner: text "entity"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "props.firing = 0"
+              guard: text ""
+              line: int 25
+rule motion line 28 head 0
+  name: text "Thrust"
+  trigger: text "while"
+  expression: text "props.firing"
+  owner: text "entity"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "force"
+              kind: text "part"
+              part: dict
+                class: text "CbForce"
+                properties: dict
+                  strength: float 160
+                  frame: int 2
+              guard: text ""
+              line: int 30

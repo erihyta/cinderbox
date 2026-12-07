@@ -1,0 +1,6 @@
+cinderbox_motions	3
+motion	Lift
+when	while
+owner	entity
+if	( 1 )
+force	self	up	accel	360	0	0	0

@@ -12,6 +12,7 @@ Earlier versions were not written down: the protocol's 1 to 3, the replay's 1, t
 
 | Version | What changed |
 |---|---|
+| 114 | An entity's sheet (a motion set's `owner entity`) and its owner's keys (`EntityKey` physics events); a Spawn event's `made`: the body it is welded to (M325) |
 | 113 | Undo: a command (`Undo`, mode 1 all of it) and a physics event (`Undo`); a Join event names who made it (`made`), which its joint keeps (M324) |
 | 112 | A map's kind may be named MOD.NAME (a mod's kind, `props.crate`, which the server adds to the map's): a game of 111 cannot read such a map (M323.1) |
 | 111 | A sheet's `spawn` (its line in a motion set: `spawn KIND aim D`, `spawn copy @FIELD aim D`); a Spawn physics event of mode 1 (one of the map's kinds) or 2 (a copy of a body), resting on the face it was put on (M323) |

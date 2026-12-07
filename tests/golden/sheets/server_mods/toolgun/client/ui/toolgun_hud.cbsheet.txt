@@ -52,37 +52,61 @@ rule CbFieldBinding line 16 head 0
   hides: bool false
   text_format: text "TOOL  DUPLICATOR"
   target: text "Tool"
+rule CbFieldBinding line 17 head 0
+  conditions: texts
+    - "toolgun.mode == 10"
+  hides: bool false
+  text_format: text "TOOL  THRUSTER"
+  target: text "Tool"
 rule CbFieldBinding line 18 head 0
+  conditions: texts
+    - "toolgun.mode == 11"
+  hides: bool false
+  text_format: text "TOOL  BALLOON"
+  target: text "Tool"
+rule CbFieldBinding line 20 head 0
   conditions: texts
     - "toolgun.first"
   hides: bool false
   text_format: text "[LMB] the second, or the level  ·  [RMB] forget the first"
   target: text "Help"
-rule CbFieldBinding line 19 head 0
+rule CbFieldBinding line 21 head 0
   conditions: texts
     - "toolgun.mode == 7"
   hides: bool false
   text_format: text "[LMB] bigger  ·  [RMB] smaller  ·  [E] next tool  ·  [R] let go of its joints"
   target: text "Help"
-rule CbFieldBinding line 20 head 0
+rule CbFieldBinding line 22 head 0
   conditions: texts
     - "toolgun.mode == 8"
   hides: bool false
   text_format: text "[LMB] remove it  ·  [E] next tool"
   target: text "Help"
-rule CbFieldBinding line 21 head 0
+rule CbFieldBinding line 23 head 0
   conditions: texts
     - "toolgun.mode == 9 and toolgun.copied"
   hides: bool false
   text_format: text "[LMB] a copy where you look  ·  [RMB] copy another  ·  [E] next tool"
   target: text "Help"
-rule CbFieldBinding line 22 head 0
+rule CbFieldBinding line 24 head 0
   conditions: texts
     - "toolgun.mode == 9 and not toolgun.copied"
   hides: bool false
   text_format: text "[RMB] copy what you look at  ·  [E] next tool"
   target: text "Help"
-rule CbFieldBinding line 23 head 0
+rule CbFieldBinding line 25 head 0
+  conditions: texts
+    - "toolgun.mode == 10"
+  hides: bool false
+  text_format: text "[LMB] a thruster, welded where you look (hold T: it pushes)  ·  [E] next tool"
+  target: text "Help"
+rule CbFieldBinding line 26 head 0
+  conditions: texts
+    - "toolgun.mode == 11"
+  hides: bool false
+  text_format: text "[LMB] a balloon, welded where you look  ·  [E] next tool"
+  target: text "Help"
+rule CbFieldBinding line 27 head 0
   conditions: texts
     - "toolgun.mode < 7 and not toolgun.first"
   hides: bool false

@@ -1,0 +1,14 @@
+cinderbox_motions	3
+motion	Start
+when	press	thrust
+owner	entity
+change	props.firing	=	1
+motion	Stop
+when	release	thrust
+owner	entity
+change	props.firing	=	0
+motion	Thrust
+when	while
+owner	entity
+if	( props.firing )
+force	self	facing	accel	160	0	0	0

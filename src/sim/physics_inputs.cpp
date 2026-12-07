@@ -551,6 +551,9 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 		case PhysicsEventType::Undo:
 			UndoMade( event.owner, event.mode == 1 );
 			break;
+		case PhysicsEventType::EntityKey:
+			RunEntityMotions( int( event.kind ), event.mode == 1, event.owner );
+			break;
 		case PhysicsEventType::Spawn:
 			if ( event.mode == 0 )
 			{
@@ -740,6 +743,166 @@ void Simulation::MakeJoint( const PhysicsEvent& event, b3BodyId a, b3BodyId b )
 		{
 			b3Body_SetAwake( one, true );
 		}
+	}
+}
+
+void Simulation::RunEntityMotions( int key, bool down, uint32_t owner )
+{
+	if ( !m_motions || m_entityMotions.empty() )
+	{
+		return;
+	}
+	m_scratch.clear();
+	for ( const EntityRef& r : m_entities )
+	{
+		const flecs::entity e( m_world, r.entity );
+		const TemplateRef* kind = e.try_get<TemplateRef>();
+		if ( kind != nullptr && kind->index < m_entityMotions.size() && m_entityMotions[kind->index].empty() == false && PhysicsSide( e ) )
+		{
+			m_scratch.push_back( r );
+		}
+	}
+	for ( const EntityRef& r : m_scratch )
+	{
+		const flecs::entity e = FindEntity( r.netId );
+		if ( e.is_valid() == false )
+		{
+			continue; // (one before it took it away)
+		}
+		const Spawned* made = e.try_get<Spawned>();
+		if ( key >= 0 && ( made == nullptr || made->owner != owner ) )
+		{
+			continue;
+		}
+		for ( uint16_t index : m_entityMotions[e.get<TemplateRef>().index] )
+		{
+			const Motion& m = m_motions->list[index];
+			const bool runs = key < 0 ? m.when == Motion::When::While
+									  : ( m.when == ( down ? Motion::When::Press : Motion::When::Release ) && m.action == key );
+			if ( runs && FindEntity( r.netId ).is_valid() )
+			{
+				RunEntityMotion( FindEntity( r.netId ), m );
+			}
+		}
+	}
+}
+
+void Simulation::RunEntityMotion( flecs::entity e, const Motion& m )
+{
+	// What its expressions read: its own fields (starting as its sheet says, the first time), the
+	// game's, its curves; its speed.
+	Blackboard board = HasBoard( e ) ? GetBoard( e ) : Blackboard{};
+	if ( HasBoard( e ) == false )
+	{
+		board.values.resize( m_config.fields ); // (0s)
+		for ( const auto& [field, value] : m_motions->entityStarts )
+		{
+			if ( field < board.values.size() )
+			{
+				board.values[field] = value;
+			}
+		}
+		SetBoard( e, board );
+	}
+	board.values.resize( m_config.fields );
+	const uint32_t netId = e.get<NetId>().value;
+	AnimGraphInputs values;
+	values.board = &board.values;
+	values.globalBoard = &m_globalBoard;
+	values.events = m_globals.modEvents;
+	values.eventCount = m_globals.modEventCount;
+	values.tick = m_globals.tick;
+	values.hearLate = true;
+	values.netId = netId;
+	values.curves = &m.curves;
+	values.body = &Simulation::BodyValue;
+	values.bodyUser = this;
+	const PhysicsBody* pb = e.try_get<PhysicsBody>();
+	if ( pb == nullptr )
+	{
+		return;
+	}
+	const b3BodyId body = BodyOf( *pb );
+	values.builtins[AnimExpr::Speed] = b3Length( b3Body_GetLinearVelocity( body ) );
+	if ( m.when == Motion::When::While && m.condition.Empty() == false && EvaluateAnimExpr( m.condition, values, 0.0f ) == 0.0f )
+	{
+		return;
+	}
+	const MotionStep& step = m.steps.front();
+	MotionSlot slot;
+	slot.guards = MotionGuardBits( step, values );
+	// Its fields first (read changed by its next tick's conditions), then what it says, what it does.
+	const Blackboard before = board;
+	for ( const MotionStep::Change& change : step.changes )
+	{
+		if ( MotionGuardHolds( slot, change.guard ) && change.slot < board.values.size() )
+		{
+			int32_t& stored = board.values[change.slot];
+			float value = change.type == BoardType::Float ? BoardToFloat( stored ) : float( stored );
+			const float amount = MotionAmount( m, change.value, change.expr, values, -1.0e9f, 1.0e9f );
+			value = change.op == Motion::ChangeOp::Set ? amount : change.op == Motion::ChangeOp::Add ? value + amount : value - amount;
+			stored = change.type == BoardType::Float ? BoardFromFloat( value ) : int32_t( value );
+		}
+	}
+	if ( board.values != before.values )
+	{
+		SetBoard( e, board );
+	}
+	const b3WorldTransform xf = b3Body_GetTransform( body );
+	for ( const MotionStep::Emit& emit : step.emits )
+	{
+		if ( emit.event >= 0 && MotionGuardHolds( slot, emit.guard ) )
+		{
+			ModEventRecord record;
+			record.type = uint16_t( emit.event );
+			record.netIdA = netId;
+			record.tick = m_globals.tick;
+			record.point = xf.p;
+			record.late = 1;
+			RecordModEvent( record );
+		}
+	}
+	// On itself: its forward is its own (-Z of its scene, as Godot's); up and a world direction the
+	// world's.
+	const float mass = b3Body_GetMass( body );
+	for ( const MotionEffect& effect : step.effects )
+	{
+		if ( MotionGuardHolds( slot, effect.guard ) == false || effect.target.kind != MotionTarget::Kind::Self ||
+			 ( effect.kind != MotionEffect::Kind::Force && effect.kind != MotionEffect::Kind::Impulse ) || b3Body_GetType( body ) != b3_dynamicBody )
+		{
+			continue;
+		}
+		b3Vec3 direction = effect.frame == MotionFrame::Up		? b3Vec3{ 0.0f, 1.0f, 0.0f }
+						   : effect.frame == MotionFrame::World ? effect.direction
+																: b3RotateVector( xf.q, b3Vec3{ 0.0f, 0.0f, -1.0f } );
+		direction = MotionTurn( effect, direction );
+		const float amount = MotionStrength( m, effect, values, effect.kind == MotionEffect::Kind::Force ? MotionForceLimit( effect ) : kMotionImpulseLimit );
+		if ( effect.kind == MotionEffect::Kind::Force )
+		{
+			// Every tick it runs: an acceleration of its own mass, or newtons; none past its top speed
+			// along the way it pushes (`max V`, a velocity's speed).
+			const float along = b3Dot( b3Body_GetLinearVelocity( body ), direction );
+			const float top = MotionAmount( m, effect.speed, effect.speedExpr, values, 0.0f, kMotionImpulseLimit );
+			if ( top > 0.0f && along >= top )
+			{
+				continue;
+			}
+			const float newtons = effect.push == MotionEffect::Push::Force ? amount : amount * mass;
+			b3Body_ApplyForceToCenter( body, b3MulSV( newtons, direction ), true );
+		}
+		else
+		{
+			b3Body_ApplyLinearImpulseToCenter( body, b3MulSV( amount * mass, direction ), true );
+		}
+	}
+	bool remove = false;
+	for ( int8_t guard : step.removes )
+	{
+		remove = remove || MotionGuardHolds( slot, guard );
+	}
+	if ( remove )
+	{
+		DestroyEntity( e );
 	}
 }
 

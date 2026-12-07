@@ -83,6 +83,7 @@ SECTIONS
 |---|---|---|
 | `item MOD.KIND` | abilities that come with an item (a weapon, a skill in a slot, a throwable): the sheet of its scene's `CbRules`, named as the item kind is (`item gun.pistol`, `item frag.grenade`). A sheet that only others extend is an item too (`item gun`) | an item's sheet |
 | `player MOD.NAME` | abilities every player has (dash, flight): a `CbMotionSet`'s sheet, named as the set is (`player flight.moves`) | a motion set's sheet |
+| `entity MOD.KIND` | abilities of a thing in the world (a thruster, a balloon): the sheet of a mod's kind's scene (`entity props.thruster`), run by each entity of the kind ([An entity's sheet](#an-entitys-sheet)) | none |
 | `common MOD` | what several of a mod's files share: its fields on players and the world, inputs, events, tags, statuses, assets, defines and routines. Never an ability, `tuning` or `reactions` (a mistake). One a mod | declarations repeated in each sheet, or in a reactions sheet |
 | `reactions MOD[.NAME]` | the viewer's reactions to a mod's events, not about one item (the hurt flash, the blast's sound) | a `vfx/reactions_*.cbsheet` |
 | `hud MOD.NAME` | a HUD scene's lines | a `ui/*_hud.cbsheet` |
@@ -396,7 +397,7 @@ Every line says whom it acts on.
 | `nocollide BODY with B` | they pass through each other | none |
 | `unjoin BODY` | every joint it has let go (a glued wall's welds too) | none |
 | `despawn BODY` | gone (its joints with it; a field naming it is emptied) | none |
-| `spawn KIND at aim, within D[, lives T]` | one of a kind where the aim meets something within D, resting on it (else D along the aim), turned as the owner looks: a word names one of the map's kinds (`crate`), `MOD.KIND` a mod's item (`melee.bat`: lying there) or a mod's kind (`props.crate`) | none |
+| `spawn KIND at aim, within D[, lives T][, welded]` | one of a kind where the aim meets something within D, resting on it (else D along the aim), turned as the owner looks: a word names one of the map's kinds (`crate`), `MOD.KIND` a mod's item (`melee.bat`: lying there) or a mod's kind (`props.crate`); `welded`: to what the aim met, where they touch (a thruster on a crate; its weld goes with it) | none |
 | `spawn copy of BODY at aim, within D[, lives T]` | a copy of a field's body there: its kind (else its plain shape), its size, frozen if it is, turned as it is | none |
 | `follow PATH over T` | carried along a `Path3D` of the scene | the same |
 
@@ -437,6 +438,42 @@ ability Tie
 ```
 
 A body that leaves the physics world (taken over, picked up as an item) lets go of its joints.
+
+## An entity's sheet
+
+A mod's kind (`props.thruster`, [maps](maps.md#a-mods-kinds)) may carry a sheet: `entity MOD.KIND`. Each
+entity of the kind runs it, on every machine, in the physics world (as the grenade's `as item` blast):
+it reads only what the physics world has, its own fields and its body, so nothing it does is sent.
+
+```
+cbsheet 2
+entity props.thruster
+tuning
+    power 160 m/s²
+state
+    firing bool                  # its own (no "of": an entity's sheet has no other)
+inputs
+    thrust = key T               # its owner's: who spawned it
+ability Start
+    starts when thrust pressed
+    do
+        firing = true
+ability Thrust
+    runs while firing
+    every tick
+        force self along facing by power
+```
+
+| | |
+|---|---|
+| `state` | its own fields, on its board; they start as said, the first time it runs |
+| `inputs` | keys of its owner's (who spawned it): every one of a player's thrusters on T. The server sends the press and the release to every machine as an event |
+| `starts when KEY pressed`, `starts when KEY released` | once, on its owner's press or release |
+| `runs while C` | every tick C holds on its own fields (`runs while true`: always) |
+| `self` | the entity itself: `force self along facing\|up\|down by A` (`facing`: its own forward, -Z of its scene), `push self ...`; `NAME = V`, `emit EVENT` |
+
+Not yet: a use (`starts on used`, M325.1), a joint's motor (M325.2), its driver's keys (M325.3),
+`reactions` (it shows only its look), `starts when C` on its fields, other lines.
 
 ## `reactions`
 
@@ -1061,3 +1098,4 @@ Choices made in writing this, any of which can go another way:
 | M320.1 | `character` (anyone's) and `player` (a person's); `body` for `prop`; `characters first` |
 | M323 | `spawn KIND at aim`, `spawn copy of BODY at aim` |
 | M323.1 | `spawn MOD.KIND`: a mod's kind (`props.crate`) |
+| M325 | `entity MOD.KIND` (an entity's sheet), `self`; `spawn …, welded` |

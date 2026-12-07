@@ -2,8 +2,9 @@
 // a server can change.
 //
 // A press with empty hands throws a prop in front of the player: the map's spawnable kind if it has
-// one, otherwise one of this mod's own kinds (its look's: props.crate, props.ball, props.plank, which
-// join every map's kinds, so a sheet spawns them too), otherwise a random box or sphere. The engine
+// one, otherwise one of this mod's plain kinds (its look's: props.crate, props.beach_ball, props.plank,
+// which join every map's kinds, so a sheet spawns them too; its thruster and balloon are the tool
+// gun's to put), otherwise a random box or sphere. The engine
 // still owns the budget (per-player and global caps, lifetimes); this mod only decides when and what.
 
 #include "mod_api.h"
@@ -33,15 +34,18 @@ public:
 
 	void Tick( Context& ctx ) override
 	{
-		// Its own kinds, as the map has them (the server added them from its look).
+		// Its plain kinds, as the map has them (the server added them from its look).
 		if ( m_kinds.empty() && m_looked == false )
 		{
 			m_looked = true;
-			for ( uint32_t k = 0; k < ctx.Map().templates.size(); ++k )
+			for ( const char* name : { "props.beach_ball", "props.crate", "props.plank" } )
 			{
-				if ( ctx.Map().templates[k].name.rfind( "props.", 0 ) == 0 )
+				for ( uint32_t k = 0; k < ctx.Map().templates.size(); ++k )
 				{
-					m_kinds.push_back( k );
+					if ( ctx.Map().templates[k].name == name )
+					{
+						m_kinds.push_back( k );
+					}
 				}
 			}
 		}

@@ -20,14 +20,15 @@ item toolgun.gun
 #   9 duplicator    [RMB] copies what is under the crosshair; [LMB] a copy of it where you look,
 #                   resting on what is there (its kind, its size; frozen if it is). Yours: the
 #                   server's caps and lifetime for what players make
+#  10 thruster      a thruster where you look, welded to what you clicked: it pushes along its
+#                   forward (away from you as you put it) while you hold T (the props mod's)
+#  11 balloon       a balloon where you look, welded to what you clicked: it lifts it, for ever
 #
 # [Z], gun in hand or not (the mod's key, not this sheet's): the newest thing you made undone, one a
 # press: a joint, a copy, a body you spawned.
 #
 # Not yet: what a sandbox's tool gun has that the sheets cannot say yet (docs/step6c-plan.md).
 #   Behaviour on a body in the world (it acts after the click, when its owner is away, until it goes):
-#     thruster      pushes the body it is welded to, while a key of its owner's is held
-#     balloon       lifts what it is roped to, for ever
 #     hoverball     holds the body it is on at a height ([key] up, [key] down)
 #     wheel         a hinge's motor: turns while a key is held (a car)
 #     motor, winch, hydraulic, slider, pulley: a hinge that turns, a rope a key reels in or out, a
@@ -47,7 +48,7 @@ item toolgun.gun
 #                   rule, its C++; a sheet reading b.owner would let a tool keep to its own)
 
 tuning
-	reach 60 m   elastic 3   grow 1.25   shrink 0.8   tools 9
+	reach 60 m   elastic 3   grow 1.25   shrink 0.8   tools 11
 
 state of owner
 	mode     int = 1     # the tool
@@ -155,6 +156,19 @@ ability Paste
 	starts when use pressed and mode == 9 and copied
 	do
 		spawn copy of copied at aim, within reach
+		emit used
+
+# The thruster and the balloon: the props mod's kinds with sheets of their own, welded where you look.
+ability Thruster
+	starts when use pressed and mode == 10
+	do
+		spawn props.thruster at aim, within reach, welded
+		emit used
+
+ability Balloon
+	starts when use pressed and mode == 11
+	do
+		spawn props.balloon at aim, within reach, welded
 		emit used
 
 # R: every joint of what is under the crosshair let go.

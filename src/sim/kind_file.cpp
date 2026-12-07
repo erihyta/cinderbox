@@ -60,6 +60,10 @@ std::string KindText( const LevelKind& kind, const std::string& scene )
 	text += "# The kind " + t.name + ", baked from its scene (" + scene + "): its body as the server makes it. Edit the scene and bake again.\n";
 	text += "kind " + t.name + "\n";
 	text += "visual " + t.visual + "\n";
+	if ( kind.motions )
+	{
+		text += "motions\n";
+	}
 	for ( const AuthoredComponent& c : t.components )
 	{
 		const ComponentDef* def = FindComponent( c.id );
@@ -164,6 +168,10 @@ bool ReadKind( const std::string& text, LevelKind& out, std::string& error )
 				return fail( "its look is a scene of the mod's prefabs, by its name (crate)" );
 			}
 		}
+		else if ( key == "motions" )
+		{
+			out.motions = true;
+		}
 		else if ( key == "component" )
 		{
 			std::string name;
@@ -257,7 +265,7 @@ bool ReadKind( const std::string& text, LevelKind& out, std::string& error )
 		}
 		else
 		{
-			return fail( "\"" + key + "\": kind, visual, component or shape" );
+			return fail( "\"" + key + "\": kind, visual, motions, component or shape" );
 		}
 	}
 	if ( header == false || out.kind.name.empty() || out.kind.visual.empty() || out.shapes.empty() )

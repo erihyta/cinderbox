@@ -2,6 +2,8 @@
 
 #include "cinderbox_body.h"
 #include "cinderbox_map_nodes.h"
+#include "sheet_motions.h"
+#include "sheet_parts.h"
 #include "reflect.h"
 
 #include <godot_cpp/classes/capsule_mesh.hpp>
@@ -12,6 +14,8 @@
 #include <godot_cpp/classes/standard_material3d.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
+
+#include <algorithm>
 
 using namespace godot;
 
@@ -139,6 +143,7 @@ void CbEntity::bake_kind_to_project()
 	}
 	DirAccess::make_dir_recursive_absolute( "res://kinds" );
 	const String path = "res://kinds/" + get_kind().strip_edges() + ".cfg";
+	BakeKindMotions();
 	const PackedByteArray bytes = String( baked["text"] ).to_utf8_buffer();
 	// (A bake that changes nothing touches nothing: it runs on every save and every publish.)
 	if ( FileAccess::file_exists( path ) && FileAccess::get_file_as_bytes( path ) == bytes )
@@ -153,6 +158,54 @@ void CbEntity::bake_kind_to_project()
 	}
 	file->store_buffer( bytes );
 	UtilityFunctions::print( "Baked kind ", get_kind(), " into ", path, ". Publish the mod for servers to get it." );
+}
+
+void CbEntity::BakeKindMotions() const
+{
+	// Its sheet's abilities (an entity's own, M325): what the kind carries is their parts (as an
+	// item's, M294), and the server compiles them. None: a file an earlier bake left goes.
+	const String kind = get_kind().strip_edges();
+	const String path = "res://motions/" + kind + ".cfg";
+	std::string lines = "cinderbox_motions\t3\n";
+	std::vector<std::string> names;
+	sheet::OwnerParts recorded;
+	String error;
+	if ( BakeSheetMotions( this, kind, 0, lines, names, &recorded, error ) == false )
+	{
+		UtilityFunctions::push_error( "Kind bake: ", error );
+		return;
+	}
+	if ( names.empty() )
+	{
+		const String was = FileAccess::file_exists( path ) ? FileAccess::get_file_as_string( path ) : String();
+		if ( was.contains( "\nkind\t" + kind + "\n" ) )
+		{
+			DirAccess::remove_absolute( path );
+		}
+		return;
+	}
+	if ( std::any_of( recorded.sheets.begin(), recorded.sheets.end(), []( const sheet::OwnerParts::Sheet& s ) { return s.path.empty(); } ) )
+	{
+		UtilityFunctions::push_error( "Kind bake: its sheet is kept inside the scene: save it as a .cbsheet file (the server compiles it from the file)" );
+		return;
+	}
+	const std::string name = kind.utf8().get_data();
+	const std::string parts = sheet::WriteParts( recorded, "The parts of the kind " + name + "'s scene its sheet's abilities name, and its sheets: "
+																 "the server compiles them. Edit the kind's scene and bake again." );
+	DirAccess::make_dir_recursive_absolute( "res://motions" );
+	const PackedByteArray bytes = String::utf8( parts.c_str() ).to_utf8_buffer();
+	if ( FileAccess::file_exists( path ) && FileAccess::get_file_as_bytes( path ) == bytes )
+	{
+		return;
+	}
+	Ref<FileAccess> file = FileAccess::open( path, FileAccess::WRITE );
+	if ( file.is_null() )
+	{
+		UtilityFunctions::push_error( "Kind bake: cannot write ", path );
+		return;
+	}
+	file->store_buffer( bytes );
+	UtilityFunctions::print( "Baked kind ", kind, "'s abilities into ", path );
 }
 
 void CbEntity::UpdatePreview()

@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M325: an entity's sheet (`entity MOD.KIND`), run on every machine; the props mod's thruster and balloon; `spawn …, welded`; the tool gun's tools 10 and 11 | done |
 | M324: undo: what a player made (its spawned bodies, its joints), newest first; the tool gun mod's Z; `ctx.Undo`, `ctx.Cleanup` | done |
 | M323.1: a mod's own kinds: a `CbEntity` scene in a mod's prefabs, added to every map's kinds; `spawn MOD.KIND`; the `props` mod's crate, beach ball and plank | done |
 | M323: spawn: `spawn KIND at aim`, `spawn copy of BODY at aim`; the C++'s `Prop` is `Spawned`, the options `--spawn-*`; the tool gun's duplicator | done |
@@ -778,6 +779,33 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M325** (done; [step 6d](step6d-plan.md#6-sheets-on-entities-decided-2026-12-07)): **an entity's sheet**.
+- **Decided by the owner (2026-12-07)**: four steps (this one a thruster and a balloon; then a button,
+  a wheel, driving by a sheet), the sheet names the key, things spawned and welded.
+- **`entity MOD.KIND`**: a mod's kind's scene may carry a sheet (`CbRules`); each entity of the kind
+  runs it, on every machine, in the physics world, before the physics step: its own fields (`state`),
+  `runs while C` every tick, `starts when KEY pressed|released` on its owner's keys; `self` the entity
+  (`force self along facing|up by A`, its forward its scene's -Z). It reads nothing the physics world
+  lacks: its owner's press and release are physics events (`EntityKey`) the server sends from that
+  player's input. Nothing it does is sent (proposal 4 kept: a sheet run per entity, not per slot).
+- **The bake**: a kind with a sheet says `motions` in `kinds/<kind>.cfg` and its abilities' parts go to
+  `motions/<kind>.cfg`; the server compiles them as a set named by the kind.
+- **`spawn …, welded`**: what is put is welded to what the aim met, where they touch; that weld is
+  nobody's (undo takes the thing, and the weld with it).
+- **The props mod's thruster** (T: 160 N along its forward) **and balloon** (180 N up); **the tool
+  gun's tools 10 and 11** put them where you look, welded.
+- **Not yet**: an entity's `reactions` (no flame, no sound: it shows its look), `starts when C` and
+  `starts on EVENT` on an entity, a key each (GMod's numpad), a use, a motor, a driver. The thruster's
+  T is the flight mod's fly key too (off by default).
+- **Tests**: `entity_sheets` (a balloon rises; a thruster goes on its owner's key, the level's does
+  not; a follower the same); the tool gun's tests (a balloon lifts a crate, a thruster pushes one
+  while T is held: `expect made_up`, `made_away`, new); the goldens.
+- **The spawn button (F)** throws only the props mod's plain kinds (crate, beach ball, plank), named
+  in its C++: a balloon thrown by F floated off (the grenade test's crate was one).
+- **Checked**: 134 tests and the reference hashes (unchanged); the net tests (three updated for the
+  props mod's two new kinds; all pass); the Godot checks; GCC with no new warning; an unattended
+  playtest with the tool gun and the physics gun (0 desyncs, the replay verified).
 
 **M324** (done; [step 6d](step6d-plan.md)): **undo**.
 - **What a player made**: the bodies it spawned that are still its (`Spawned::owner`, in the physics
