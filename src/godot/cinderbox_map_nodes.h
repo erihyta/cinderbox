@@ -34,6 +34,14 @@
 
 namespace cb::gd
 {
+class CbEntity;
+// A mod's kind (a scene whose root is a CbEntity, in res://prefabs, named MOD.NAME): kinds/<kind>.cfg's
+// text (kind_file.h); empty, and an error, when it is not one.
+godot::Dictionary BakeKind( CbEntity* root );
+} // namespace cb::gd
+
+namespace cb::gd
+{
 
 // Where players appear. Exactly one per map without a tag; the simulation spreads the slots around
 // it. With a tag (M277), a place a mod names instead: the teams mod spawns team 1 at "team1".

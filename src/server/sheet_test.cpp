@@ -689,6 +689,7 @@ SheetTestResult RunOne( const std::string& path, const std::string& root, const 
 	auto cooked = [mods]( const std::string& mod ) { return CookedMod( mods, mod ); };
 	options.lookItems = [cooked]( const std::string& mod ) { return ListLookItems( *cooked( mod ) ); };
 	options.lookSheets = [cooked]( const std::string& mod ) { return ListSheets( *cooked( mod ) ); };
+	options.lookKinds = [cooked]( const std::string& mod ) { return ListLookKinds( *cooked( mod ) ); };
 	options.loadItemShape = [cooked]( const std::string& mod, const std::string& kind, ItemShape& shape, std::string& error,
 									  std::map<std::string, float>& properties ) {
 		return LoadItemShape( *cooked( mod ), kind, shape, error, &properties );

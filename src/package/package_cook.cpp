@@ -40,7 +40,7 @@ bool KindOf( const std::string& path, ChunkKind& kind )
 		kind = ChunkKind::Sheet;
 		return true;
 	}
-	if ( parts.size() == 2 && ( parts[0] == "items" || parts[0] == "motions" ) && Ends( file, ".cfg" ) )
+	if ( parts.size() == 2 && ( parts[0] == "items" || parts[0] == "motions" || parts[0] == "kinds" ) && Ends( file, ".cfg" ) )
 	{
 		kind = ChunkKind::SimCfg;
 		return true;

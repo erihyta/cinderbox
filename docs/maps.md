@@ -271,5 +271,18 @@ An entity (`CbEntity`) is what is made, owned and removed together; its body is 
 - The bake writes kinds as the simulation's templates and components (`src/sim/reflect.h`): a body's
   `Material` and `Body`, a loose body's `Prop` (its owner, its lifetime), a breakable's pieces.
 
+### A mod's kinds
+
+A kind need not be a map's: a mod's client project makes its own, any map's to spawn (the `props`
+mod's crate, beach ball and plank).
+
+| | |
+|---|---|
+| The scene | `res://prefabs/<name>.tscn`, its root a `CbEntity` whose `kind` is named after the mod (`props.crate`), one `CbBody` under it (its shapes, its meshes): what a map's kind has |
+| Baked | saving it, or publishing the mod: its body to `res://kinds/<kind>.cfg` (the map's words: its shapes, what it weighs, how it grips) |
+| On a server | when the mod runs, its kinds join the map's (one the map has by that name stays the map's), so every player gets them with the map; each is drawn as its scene, cooked in the mod's package |
+| Made | `spawn props.crate at aim, within 30 m` in a sheet; `ctx.SpawnKind` by its place in `ctx.Map().templates` in C++ |
+| Not yet | one that breaks; a scene's name that another mod's prefab has too (the game draws one of the two) |
+
 Kinds are part of the map, so they travel to clients with it and the server can spawn them at
 runtime. They are initial values only: a kind says what an entity starts as, never how it behaves.

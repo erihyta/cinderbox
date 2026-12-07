@@ -766,7 +766,12 @@ bool DeserializeMap( const uint8_t* data, size_t size, LevelLayout& out, std::st
 		EntityTemplate t;
 		t.name = rd.Text();
 		t.visual = rd.Text();
-		if ( rd.ok == false || SafeName( t.name ) == false || SafeName( t.visual ) == false )
+		// (A mod's kind is named MOD.NAME: a dot in it, never two in a row nor at an end.)
+		const bool dotted = t.name.find( '.' ) != std::string::npos;
+		const bool kindName = t.name.empty() == false && t.name.front() != '.' && t.name.back() != '.' && t.name.find( ".." ) == std::string::npos;
+		std::string undotted = t.name;
+		undotted.erase( std::remove( undotted.begin(), undotted.end(), '.' ), undotted.end() );
+		if ( rd.ok == false || ( dotted ? kindName && SafeName( undotted ) : SafeName( t.name ) ) == false || SafeName( t.visual ) == false )
 		{
 			error = "bad template name";
 			return false;

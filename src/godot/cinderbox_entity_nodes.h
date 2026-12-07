@@ -32,6 +32,11 @@ public:
 		HELD_SIDES = 4,
 	};
 
+	// A mod's kind (this the root of its own scene, in res://prefabs): kinds/<kind>.cfg's text, and
+	// written there (only when it changed). Saving the scene does it; tools/cook_mod.ps1 too.
+	godot::Dictionary bake_kind();
+	void bake_kind_to_project();
+
 	void set_kind( const godot::String& name )
 	{
 		m_kind = name;

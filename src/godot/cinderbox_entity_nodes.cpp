@@ -1,13 +1,17 @@
 #include "cinderbox_entity_nodes.h"
 
 #include "cinderbox_body.h"
+#include "cinderbox_map_nodes.h"
 #include "reflect.h"
 
 #include <godot_cpp/classes/capsule_mesh.hpp>
 #include <godot_cpp/classes/collision_shape3d.hpp>
+#include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/standard_material3d.hpp>
 #include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/variant/utility_functions.hpp>
 
 using namespace godot;
 
@@ -18,6 +22,8 @@ namespace cb::gd
 
 void CbEntity::_bind_methods()
 {
+	ClassDB::bind_method( D_METHOD( "bake_kind" ), &CbEntity::bake_kind );
+	ClassDB::bind_method( D_METHOD( "bake_kind_to_project" ), &CbEntity::bake_kind_to_project );
 	ClassDB::bind_method( D_METHOD( "set_kind", "name" ), &CbEntity::set_kind );
 	ClassDB::bind_method( D_METHOD( "get_kind" ), &CbEntity::get_kind );
 	ClassDB::bind_method( D_METHOD( "set_visual", "visual" ), &CbEntity::set_visual );
@@ -61,6 +67,21 @@ bool CbEntity::_set( const StringName& name, const Variant& value )
 PackedStringArray CbEntity::_get_configuration_warnings() const
 {
 	PackedStringArray warnings;
+	if ( get_owner() == nullptr && is_inside_tree() )
+	{
+		// The root of its own scene: a mod's kind. What its bake says.
+		const Dictionary baked = BakeKind( const_cast<CbEntity*>( this ) );
+		if ( String( baked["error"] ).is_empty() == false )
+		{
+			warnings.push_back( baked["error"] );
+		}
+		const Array said = baked["warnings"];
+		for ( int64_t i = 0; i < said.size(); ++i )
+		{
+			warnings.push_back( said[i] );
+		}
+		return warnings;
+	}
 	int bodies = 0;
 	bool shapes = false;
 	for ( int i = 0; i < get_child_count(); ++i )
@@ -101,6 +122,37 @@ void CbEntity::_notification( int what )
 	{
 		UpdatePreview();
 	}
+}
+
+Dictionary CbEntity::bake_kind()
+{
+	return BakeKind( this );
+}
+
+void CbEntity::bake_kind_to_project()
+{
+	const Dictionary baked = bake_kind();
+	if ( String( baked["text"] ).is_empty() )
+	{
+		UtilityFunctions::push_error( "Kind bake failed (", get_scene_file_path(), "): ", baked["error"] );
+		return;
+	}
+	DirAccess::make_dir_recursive_absolute( "res://kinds" );
+	const String path = "res://kinds/" + get_kind().strip_edges() + ".cfg";
+	const PackedByteArray bytes = String( baked["text"] ).to_utf8_buffer();
+	// (A bake that changes nothing touches nothing: it runs on every save and every publish.)
+	if ( FileAccess::file_exists( path ) && FileAccess::get_file_as_bytes( path ) == bytes )
+	{
+		return;
+	}
+	Ref<FileAccess> file = FileAccess::open( path, FileAccess::WRITE );
+	if ( file.is_null() )
+	{
+		UtilityFunctions::push_error( "Kind bake: cannot write ", path );
+		return;
+	}
+	file->store_buffer( bytes );
+	UtilityFunctions::print( "Baked kind ", get_kind(), " into ", path, ". Publish the mod for servers to get it." );
 }
 
 void CbEntity::UpdatePreview()

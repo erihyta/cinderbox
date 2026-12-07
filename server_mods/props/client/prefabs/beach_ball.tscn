@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+; A beach ball: a kind of the props mod's (props.beach_ball), light and bouncy (crate.tscn says what a kind is).
+
+[sub_resource type="StandardMaterial3D" id="Rubber"]
+albedo_color = Color(0.85, 0.2, 0.18, 1)
+roughness = 0.6
+
+[sub_resource type="SphereMesh" id="Ball"]
+material = SubResource("Rubber")
+radius = 0.3
+height = 0.6
+
+[sub_resource type="SphereShape3D" id="Shape"]
+radius = 0.3
+
+[node name="BeachBall" type="CbEntity"]
+kind = "props.beach_ball"
+
+[node name="Body" type="CbBody" parent="."]
+mass = 3.0
+bounce = 0.6
+rolling = 0.05
+
+[node name="Shape" type="CollisionShape3D" parent="Body"]
+shape = SubResource("Shape")
+
+[node name="Ball" type="MeshInstance3D" parent="Body"]
+mesh = SubResource("Ball")

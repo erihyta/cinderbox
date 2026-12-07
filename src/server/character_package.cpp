@@ -558,6 +558,21 @@ std::vector<LookItem> ListLookItems( const cb::package::Package& item )
 	return out;
 }
 
+std::map<std::string, std::string> ListLookKinds( const cb::package::Package& item )
+{
+	std::map<std::string, std::string> found;
+	for ( const cb::package::Chunk& chunk : item.chunks )
+	{
+		const std::string& path = chunk.name;
+		if ( chunk.kind == cb::package::ChunkKind::SimCfg && path.rfind( "kinds/", 0 ) == 0 && path.size() > 10 && Ends( path, ".cfg" ) &&
+			 path.find( '/', 6 ) == std::string::npos )
+		{
+			found[path.substr( 6, path.size() - 10 )] = Text( chunk );
+		}
+	}
+	return found;
+}
+
 Sheets ListSheets( const cb::package::Package& item )
 {
 	std::map<std::string, std::string> found;

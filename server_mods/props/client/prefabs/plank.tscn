@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+; A plank: a kind of the props mod's (props.plank), two metres long, for ramps, bridges and seesaws
+; (crate.tscn says what a kind is).
+
+[sub_resource type="StandardMaterial3D" id="Wood"]
+albedo_color = Color(0.72, 0.55, 0.34, 1)
+roughness = 0.85
+
+[sub_resource type="BoxMesh" id="Plank"]
+material = SubResource("Wood")
+size = Vector3(0.3, 0.08, 2)
+
+[sub_resource type="BoxShape3D" id="Shape"]
+size = Vector3(0.3, 0.08, 2)
+
+[node name="Plank" type="CbEntity"]
+kind = "props.plank"
+
+[node name="Body" type="CbBody" parent="."]
+mass = 8.0
+
+[node name="Shape" type="CollisionShape3D" parent="Body"]
+shape = SubResource("Shape")
+
+[node name="Plank" type="MeshInstance3D" parent="Body"]
+mesh = SubResource("Plank")

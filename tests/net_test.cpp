@@ -237,6 +237,8 @@ struct Harness
 		options.lookItems = []( const std::string& mod ) { return ListLookItems( *SourceItem( mod ) ); };
 		// (And the names their sheets declare, timers among them: M286, M287.)
 		options.lookSheets = []( const std::string& mod ) { return ListSheets( *SourceItem( mod ) ); };
+		// (And their kinds: props.crate.)
+		options.lookKinds = []( const std::string& mod ) { return ListLookKinds( *SourceItem( mod ) ); };
 		options.loadItemShape = []( const std::string& mod, const std::string& kind, ItemShape& shape, std::string& error,
 									std::map<std::string, float>& properties ) {
 			return LoadItemShape( *SourceItem( mod ), kind, shape, error, &properties );
@@ -485,12 +487,14 @@ void TestMapSync()
 		// The client rebuilt its simulation from the server's map, not from the built-in one.
 		CHECK( b.client->Map().name == authored.name );
 		CHECK( b.client->Map().statics.size() == authored.statics.size() );
-		// The map's, and the mods' templates after them (the chest mod's): the map the server runs.
+		// The map's, and the mods' templates after them (the chest mod's, the props mod's kinds): the map
+		// the server runs.
 		std::vector<uint8_t> served;
 		SerializeMap( h.server.Sim().Map(), served );
 		CHECK( b.client->MapHash() == MapHash( served.data(), served.size() ) && b.client->MapHash() != MapHash( bytes.data(), bytes.size() ) );
 		// Templates travel with the map, so clients can create the same entities the server does.
-		CHECK( b.client->Map().templates.size() == 2 && b.client->Map().templates[1].name == "chest" );
+		CHECK( b.client->Map().templates.size() == 5 && b.client->Map().templates[1].name == "chest" &&
+			   b.client->Map().templates[2].name.rfind( "props.", 0 ) == 0 ); // (and the props mod's kinds)
 		CHECK( b.client->Map().templates[0].visual == "prop_bouncy" );
 		CHECK( b.client->Map().spawnTemplate == 0 );
 		int compared = 0;
@@ -714,7 +718,7 @@ void TestLossySession()
 	CHECK( replay.Fingerprint() == BuildFingerprint() );
 	CHECK( replay.Frames().size() > 500 );
 	CHECK( replay.Checksums().size() > 5 );
-	Simulation sim( replay.Config() );
+	Simulation sim( replay.Config(), replay.Map() ); // (the map it ran: its mods' kinds in it)
 	sim.SetAnimGraph( replay.Graph() ); // what the server ran: the character's state machine
 	sim.SetAnimPacks( replay.Packs() );
 	sim.SetMotions( replay.MotionSets() );
@@ -7783,6 +7787,21 @@ void TestHybridSession()
 		owned += p != nullptr && p->owner == targetId ? 1 : 0;
 	}
 	CHECK( owned > 0 );
+	// The props mod's own kinds (its look's) joined the map every client got, and are what its spawn
+	// button made here (the map has no spawnable kind of its own).
+	uint32_t ownKinds = 0, propsMade = 0;
+	for ( const EntityTemplate& t : target.client->Map().templates )
+	{
+		ownKinds += t.name.rfind( "props.", 0 ) == 0 ? 1 : 0;
+	}
+	for ( const auto& r : server.Entities() )
+	{
+		const flecs::entity e( server.World(), r.entity );
+		const TemplateRef* kind = e.has<Spawned>() && e.get<Spawned>().owner == targetId ? e.try_get<TemplateRef>() : nullptr;
+		propsMade += kind != nullptr && kind->index < server.Map().templates.size() && server.Map().templates[kind->index].name.rfind( "props.", 0 ) == 0;
+	}
+	std::printf( "    the props mod's kinds in the client's map: %u; made by its spawn button: %u of %u\n", ownKinds, propsMade, owned );
+	CHECK( ownKinds == 3 && propsMade == owned );
 
 	const GameServer::Stats& ss = h.server.GetStats();
 	std::printf( "    server: %llu states sent (%llu whole), %.0f bytes each, %.2f ms a tick on them; %llu frame batches\n",

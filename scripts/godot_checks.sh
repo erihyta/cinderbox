@@ -75,7 +75,7 @@ for project in server_mods/*/client; do
 		started=$SECONDS
 		if timeout 600 "$godot" --headless --path "$project" --script "$checks/bake_items.gd" > "$tmp/$name.txt" 2>&1 &&
 			timeout 600 "$godot" --headless --path "$project" --script "$checks/bake_motions.gd" >> "$tmp/$name.txt" 2>&1 &&
-			git diff --exit-code --stat -- "$project/items" "$project/motions" >> "$tmp/$name.txt" 2>&1; then
+			git diff --exit-code --stat -- "$project/items" "$project/kinds" "$project/motions" >> "$tmp/$name.txt" 2>&1; then
 			echo "ok    $name ($((SECONDS - started)) s)"
 		else
 			echo "FAIL  $name ($((SECONDS - started)) s)"

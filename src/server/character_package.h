@@ -82,6 +82,8 @@ bool LoadMotions( const package::Package& item, const std::string& set, std::str
 // Every item of a mod's look: each items/<kind>.cfg of its item, with its properties and its "pack"
 // and "holster" lines, in the order of their names.
 std::vector<LookItem> ListLookItems( const package::Package& item );
+// Every kind of a mod's look: kinds/<kind>.cfg's text by its kind's name (kind_file.h reads it).
+std::map<std::string, std::string> ListLookKinds( const package::Package& item );
 
 // Every sheet of a mod's look (M286): each sheet of its package as (its path in the project, without
 // res://, as motions/<set>.cfg names it; its text), in the order of their paths.

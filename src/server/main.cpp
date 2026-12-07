@@ -803,6 +803,22 @@ int main( int argc, char** argv )
 		}
 		return cb::ListLookItems( *item );
 	};
+	// And its look's kinds (props.crate), which join the map's.
+	options.lookKinds = [packagesDir, packageOf]( const std::string& mod ) {
+		cb::ModPackage manifest;
+		std::string error;
+		if ( ReadPackage( packagesDir, mod, manifest ) == false )
+		{
+			return std::map<std::string, std::string>{};
+		}
+		std::shared_ptr<const cb::package::Package> item = packageOf( mod, error );
+		if ( item == nullptr )
+		{
+			std::printf( "mod %s: its look's kinds could not be read: %s\n", mod.c_str(), error.c_str() );
+			return std::map<std::string, std::string>{};
+		}
+		return cb::ListLookKinds( *item );
+	};
 	// And its look's sheets, for the names they declare (M286).
 	options.lookSheets = [packagesDir, packageOf]( const std::string& mod ) {
 		cb::ModPackage manifest;
