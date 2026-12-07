@@ -22,7 +22,7 @@ const char* CommandName( size_t type )
 {
 	static const char* const names[] = { "?",		 "SetField", "Event",		 "Spawn", "Destroy",	  "Impulse",   "Kill",	 "Respawn",
 										 "Freeze",	 "Aim",		 "Facing",		 "Stance",	  "SpawnItem",	  "SwapLayer", "DropItem", "PickUpItem",
-										 "MoveItem", "SetMove",	 "Break",		 "SetCharacter", "SpawnBody", "Possess",	  "Drive",	   "Toss" };
+										 "MoveItem", "SetMove",	 "Break",		 "SetCharacter", "SpawnBody", "Possess",	  "Drive",	   "Toss", "ApplyStatus", "Undo" };
 	return type < sizeof( names ) / sizeof( names[0] ) ? names[type] : "?";
 }
 

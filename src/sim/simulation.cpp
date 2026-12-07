@@ -4523,6 +4523,22 @@ void Simulation::ApplyCommand( const SimCommand& command )
 			return;
 		}
 
+		case CommandType::Undo:
+		{
+			// What a player made, taken away on every machine (the physics events': the physics world's
+			// alone, M247); whose reads the characters.
+			const uint32_t owner = m_followsPhysics ? 0u : ResolveTarget( command.target );
+			if ( owner != 0 )
+			{
+				PhysicsEvent undo;
+				undo.type = PhysicsEventType::Undo;
+				undo.owner = owner;
+				undo.mode = command.mode == 1 ? 1 : 0;
+				m_physicsQueue.push_back( std::move( undo ) );
+			}
+			return;
+		}
+
 		case CommandType::Spawn:
 		{
 			// Whose it is reads the characters: decided here, made when the physics events are applied
@@ -6014,6 +6030,7 @@ void Simulation::ChangeBody( flecs::entity e, const Character& c, const Transfor
 			event.type = PhysicsEventType::Join;
 			event.mode = effect.joint;
 			event.owner = other;
+			event.made = e.get<NetId>().value; // (who made it: its undo)
 			event.at = { at.x, at.y, at.z };
 			event.hitAt = { otherAt.x, otherAt.y, otherAt.z };
 			event.vector = { axis.x, axis.y, axis.z };

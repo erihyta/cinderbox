@@ -943,6 +943,10 @@ private:
 	bool FreezableBody( flecs::entity who, b3BodyId& body ) const;
 	// The same by a body's id: a ragdoll's part's too (RagdollPartId).
 	bool FreezableBody( uint32_t id, b3BodyId& body ) const;
+	// What a player made and still has, newest first: the bodies it spawned (Spawned::owner, in the
+	// physics world, items aside: a game's, picked up and thrown) and the joints it made (its NetId
+	// and the tick, kept as the joint's user data). Undone: the newest, or all of it.
+	void UndoMade( uint32_t owner, bool all );
 	// A loose body made `scale` times as big as it was made (PhysicsEventType::Scale; Shape::scale).
 	void ScaleBody( flecs::entity e, b3BodyId body, float scale );
 	// A body's welds made again, after its type changed, with a static body first (Box3D's rule).

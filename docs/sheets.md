@@ -415,6 +415,7 @@ later (a sound at once hides it, as the tool gun's). A kind no map nor running m
 (the server says so when it starts). A mod's kinds join every map's ([maps](maps.md#a-mods-kinds)). A copy
 is of a loose body of a kind or a plain shape: not an item (its fields), a ragdoll, a chest, a
 wall's piece. The sheet is not told the new one's name (its NetId is made when the event is applied).
+A player's spawns and the joints it made are undone newest first by a mod (`ctx.Undo`: the tool gun's Z).
 
 A joint's B is a field's body, or `aim, within D`: what the player's aim meets now, a loose body or
 the level (a rope from the ceiling). Each end is held where a line met it: a field that

@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M324: undo: what a player made (its spawned bodies, its joints), newest first; the tool gun mod's Z; `ctx.Undo`, `ctx.Cleanup` | done |
 | M323.1: a mod's own kinds: a `CbEntity` scene in a mod's prefabs, added to every map's kinds; `spawn MOD.KIND`; the `props` mod's crate, beach ball and plank | done |
 | M323: spawn: `spawn KIND at aim`, `spawn copy of BODY at aim`; the C++'s `Prop` is `Spawned`, the options `--spawn-*`; the tool gun's duplicator | done |
 | M322: items and characters as kinds: `CbItem` a `CbEntity` (its body a `CbBody` child); a map places a character with a `CbEntity` (`CbCharacterBody` gone) | done |
@@ -777,6 +778,25 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M324** (done; [step 6d](step6d-plan.md)): **undo**.
+- **What a player made**: the bodies it spawned that are still its (`Spawned::owner`, in the physics
+  world) and the joints it made: a Join event names who made it (`made`), and its joint keeps that
+  and the tick (Box3D's user data, kept when a weld is made again the other way round).
+- **Undone on every machine**: a mod's `ctx.Undo( player )` is an `Undo` command; the server makes it
+  an `Undo` physics event, and each machine takes away the newest thing (the latest tick; on one tick
+  a joint before a body), or all of it (`ctx.Cleanup`). A body takes its joints with it. Protocol 113.
+- **The tool gun mod's Z**, gun in hand or not: the newest thing you made, one a press.
+- **Kept as it is, and why**: items lying about are not undone, though a player's (a grenade thrown,
+  a bat launched: a game's, picked up and thrown; undoing them would take back a throw); no key for
+  cleanup (a press that takes everything away wants a menu or a confirm: with the spawn menu, the
+  owner's OK); what a player made stays when it leaves (the caps and the lifetime still bound it;
+  taking it away then is a server's rule, a mod's).
+- **Tests**: `undo` (two crates, a weld, a rope: undone newest first, then all; nobody's crate stays;
+  a follower given the events the same); the tool gun's test: two copies undone by Z.
+- **Checked**: 133 tests and the reference hashes (unchanged); 86 net tests; the Godot checks (96);
+  GCC with no new warning; an unattended playtest with the tool gun and the physics gun (0 desyncs,
+  the replay verified).
 
 **M323.1** (done; [step 6d](step6d-plan.md)): **a mod's own kinds**.
 - **The scene**: a mod's `res://prefabs/<name>.tscn` whose root is a `CbEntity` named after the mod

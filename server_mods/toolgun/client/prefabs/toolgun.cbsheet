@@ -21,6 +21,9 @@ item toolgun.gun
 #                   resting on what is there (its kind, its size; frozen if it is). Yours: the
 #                   server's caps and lifetime for what players make
 #
+# [Z], gun in hand or not (the mod's key, not this sheet's): the newest thing you made undone, one a
+# press: a joint, a copy, a body you spawned.
+#
 # Not yet: what a sandbox's tool gun has that the sheets cannot say yet (docs/step6c-plan.md).
 #   Behaviour on a body in the world (it acts after the click, when its owner is away, until it goes):
 #     thruster      pushes the body it is welded to, while a key of its owner's is held

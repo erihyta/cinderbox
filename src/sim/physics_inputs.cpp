@@ -548,6 +548,9 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 			IndexesStale();
 			break;
 		}
+		case PhysicsEventType::Undo:
+			UndoMade( event.owner, event.mode == 1 );
+			break;
 		case PhysicsEventType::Spawn:
 			if ( event.mode == 0 )
 			{
@@ -726,7 +729,11 @@ void Simulation::MakeJoint( const PhysicsEvent& event, b3BodyId a, b3BodyId b )
 		default:
 			break;
 	}
-	(void)made;
+	// Who made it and when (a player's joint: its undo).
+	if ( event.made != 0 && b3Joint_IsValid( made ) )
+	{
+		b3Joint_SetUserData( made, reinterpret_cast<void*>( uintptr_t( uint64_t( event.made ) << 32 | m_globals.tick ) ) );
+	}
 	for ( b3BodyId one : { a, b } )
 	{
 		if ( b3Body_GetType( one ) == b3_dynamicBody )
@@ -734,6 +741,96 @@ void Simulation::MakeJoint( const PhysicsEvent& event, b3BodyId a, b3BodyId b )
 			b3Body_SetAwake( one, true );
 		}
 	}
+}
+
+void Simulation::UndoMade( uint32_t owner, bool all )
+{
+	if ( owner == 0 )
+	{
+		return;
+	}
+	struct Made
+	{
+		uint32_t tick = 0;
+		uint32_t netId = 0; // a body's entity; 0: a joint
+		b3JointId joint = {};
+	};
+	std::vector<Made> made;
+	auto joints = [&]( b3BodyId body ) {
+		std::vector<b3JointId> list( size_t( b3Body_GetJointCount( body ) ) );
+		list.resize( size_t( b3Body_GetJoints( body, list.data(), int( list.size() ) ) ) );
+		for ( b3JointId joint : list )
+		{
+			const uint64_t by = uint64_t( reinterpret_cast<uintptr_t>( b3Joint_GetUserData( joint ) ) );
+			const bool seen = std::any_of( made.begin(), made.end(), [&]( const Made& m ) {
+				return m.netId == 0 && m.joint.index1 == joint.index1 && m.joint.generation == joint.generation;
+			} );
+			if ( uint32_t( by >> 32 ) == owner && seen == false )
+			{
+				made.push_back( { uint32_t( by ), 0, joint } );
+			}
+		}
+	};
+	for ( const EntityRef& r : m_entities )
+	{
+		const flecs::entity e( m_world, r.entity );
+		const Spawned* spawned = e.try_get<Spawned>();
+		if ( spawned != nullptr && spawned->owner == owner && e.has<HeldItem>() == false && PhysicsSide( e ) )
+		{
+			made.push_back( { spawned->spawnTick, r.netId, {} } );
+		}
+		// (Its joints: each has a loose body for its first end, a ragdoll's part among them.)
+		if ( const PhysicsBody* pb = e.try_get<PhysicsBody>(); pb != nullptr && pb->body.index1 != 0 )
+		{
+			joints( BodyOf( *pb ) );
+		}
+		if ( const RagdollBodies* rb = e.try_get<RagdollBodies>() )
+		{
+			for ( int part = 0; part < kRagdollParts; ++part )
+			{
+				const b3BodyId body = PartBody( *rb, part );
+				if ( b3Body_IsValid( body ) )
+				{
+					joints( body );
+				}
+			}
+		}
+	}
+	if ( made.empty() )
+	{
+		return;
+	}
+	// The newest: the latest tick; on one tick, a joint before a body (made after what it joins), the
+	// higher NetId (made later).
+	auto newer = []( const Made& a, const Made& b ) {
+		if ( a.tick != b.tick )
+		{
+			return a.tick > b.tick;
+		}
+		if ( ( a.netId == 0 ) != ( b.netId == 0 ) )
+		{
+			return a.netId == 0;
+		}
+		return a.netId > b.netId || ( a.netId == 0 && a.joint.index1 > b.joint.index1 );
+	};
+	std::sort( made.begin(), made.end(), newer );
+	const size_t count = all ? made.size() : 1;
+	// Joints first (a body that goes takes its joints with it).
+	for ( size_t i = 0; i < count; ++i )
+	{
+		if ( made[i].netId == 0 && b3Joint_IsValid( made[i].joint ) )
+		{
+			b3DestroyJoint( made[i].joint, true );
+		}
+	}
+	for ( size_t i = 0; i < count; ++i )
+	{
+		if ( made[i].netId != 0 )
+		{
+			DestroyEntity( FindEntity( made[i].netId ) );
+		}
+	}
+	IndexesStale();
 }
 
 void Simulation::TurnWelds( b3BodyId body )
@@ -764,6 +861,7 @@ void Simulation::TurnWelds( b3BodyId body )
 		def.linearDampingRatio = b3WeldJoint_GetLinearDampingRatio( joint );
 		def.angularHertz = b3WeldJoint_GetAngularHertz( joint );
 		def.angularDampingRatio = b3WeldJoint_GetAngularDampingRatio( joint );
+		def.base.userData = b3Joint_GetUserData( joint ); // (who made it, kept)
 		b3DestroyJoint( joint, false );
 		b3CreateWeldJoint( m_physicsWorld, &def );
 	}

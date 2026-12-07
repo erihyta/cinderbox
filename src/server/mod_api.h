@@ -739,6 +739,10 @@ public:
 	void SpawnShape( ShapeKind kind, b3Vec3 halfExtents, b3Vec3 position, float yaw, b3Vec3 velocity, uint32_t owner,
 					uint32_t lifetimeTicks );
 	void SpawnKind( uint32_t templateIndex, b3Vec3 position, float yaw, b3Vec3 velocity, uint32_t owner, uint32_t lifetimeTicks );
+	// What a player made (a body it spawned, a joint it made), taken away on every machine: the newest
+	// one thing (Undo), or all of it (Cleanup). Items aside: picked up and thrown, they are a game's.
+	void Undo( uint32_t target );
+	void Cleanup( uint32_t target );
 	void Destroy( uint32_t target );
 	// A breakable comes apart (CommandType::Break; `target` from BreakablesNear): its pieces within
 	// `radius` of `blast` (0: all of them) fly away from it, a piece at the blast at `speed` m/s,
