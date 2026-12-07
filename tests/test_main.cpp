@@ -9638,6 +9638,180 @@ void TestModKinds()
 	CHECK( spawn != nullptr && spawn->kind == MotionEffect::Kind::Spawn && spawn->mapKind == Fnv32( "t.crate" ) && warnings.empty() );
 }
 
+// Undo: what a player made and still has, newest first: a rope it made, then a weld, then the crate
+// it spawned last; then all of it. Nobody's crate (a mod's, the level's) stays. Applied on every
+// machine by the server's events: a follower given them the same, the same throughout.
+void TestUndo()
+{
+	ModSchema schema;
+	const char* const keys[] = { "make", "first", "second", "welds", "tether" };
+	for ( int k = 0; k < 5; ++k )
+	{
+		schema.actions.push_back( { keys[k], uint8_t( k ), std::string( 1, char( 'A' + k ) ) } );
+	}
+	const std::string sheetText = "cbsheet 2\n"
+								  "player t.moves\n"
+								  "state of owner\n"
+								  "\tone body?\n"
+								  "\ttwo body?\n"
+								  "inputs\n"
+								  "\tmake = key A\n"
+								  "\tfirst = key B\n"
+								  "\tsecond = key C\n"
+								  "\twelds = key D\n"
+								  "\ttether = key E\n"
+								  "ability Make\n\tstarts when make pressed\n\tdo\n\t\tspawn crate at aim, within 20 m\n"
+								  "ability First\n\tstarts when first pressed\n\tdo\n\t\tone = first body along aim, within 30 m\n"
+								  "ability Second\n\tstarts when second pressed\n\tdo\n\t\ttwo = first body along aim, within 30 m\n"
+								  "ability Weld\n\tstarts when welds pressed\n\tdo\n\t\tweld one to two\n"
+								  "ability Tether\n\tstarts when tether pressed\n\tdo\n\t\trope one to aim, within 30 m\n";
+	std::string errors;
+	const std::string text = SheetMotionsText( sheetText, errors );
+	CHECK( errors.empty() );
+	sheet::Strings ignoredErrors;
+	for ( const sheet::Declaration& d : sheet::ReadDeclarations( sheetText, ignoredErrors ) )
+	{
+		if ( d.kind == sheet::Declaration::Kind::Field )
+		{
+			schema.fields.push_back( { d.name, d.type == "float" ? BoardType::Float : BoardType::Int, BoardScope::Entity, uint16_t( schema.fields.size() ) } );
+		}
+	}
+	schema.motionSets.push_back( { "t", "t.moves", text } );
+	std::string warnings;
+	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
+	CHECK( motions != nullptr && warnings.empty() );
+	if ( motions == nullptr )
+	{
+		return;
+	}
+	LevelLayout map = FlatMap();
+	EntityTemplate crate;
+	crate.name = "crate";
+	crate.components.push_back( MakeIntComponent( "Shape", { { "kind", int32_t( ShapeKind::Box ) } } ) );
+	AuthoredField size;
+	size.id = Fnv32( "size" );
+	size.raw[0] = size.raw[1] = size.raw[2] = MapQuantize( 0.6f, kMapPositionScale );
+	crate.components[0].fields.push_back( size );
+	map.templates.push_back( crate );
+	QuantizeLayout( map );
+	SimConfig config = TestConfig();
+	config.spawnLifetimeSeconds = 0;
+	Simulation sim( config, map );
+	Simulation follower( config, map );
+	sim.SetMotions( motions );
+	follower.SetFollowsPhysics( true );
+	InputFrame f;
+	bool followed = true;
+	auto step = [&]( int n ) {
+		for ( int i = 0; i < n; ++i )
+		{
+			f.tick = sim.Tick();
+			sim.Step( f );
+			InputFrame given = f;
+			given.events.clear();
+			given.inputs = {};
+			given.pushers = sim.PhysicsMade().pushers;
+			given.physics = sim.PhysicsMade().physics;
+			follower.Step( given );
+			followed = followed && follower.PhysicsHash() == sim.PhysicsHash();
+			f.events.clear();
+			f.commands.clear();
+		}
+	};
+	auto press = [&]( int key ) {
+		f.inputs[0].actions = uint16_t( 1u << key );
+		step( 2 );
+		f.inputs[0].actions = 0;
+		step( 2 );
+	};
+	f.events.push_back( { PlayerEventType::Join, 0 } );
+	step( 2 );
+	const uint32_t p0 = sim.PlayerNetId( 0 );
+	SimCommand place;
+	place.type = CommandType::Respawn;
+	place.target = p0;
+	place.mode = 1;
+	place.a = { 0.0f, 1.0f, 0.0f };
+	f.commands.push_back( place );
+	// Nobody's crate, a mod's (the level's).
+	SimCommand theirs;
+	theirs.type = CommandType::Spawn;
+	theirs.value = 0;
+	theirs.a = { -3.0f, 0.4f, 3.0f };
+	f.commands.push_back( theirs );
+	step( 30 );
+	const b3Vec3 chest = sim.ViewPivot( sim.FindEntity( p0 ), sim.EntityTransform( p0 )->position );
+	auto aim = [&]( b3Vec3 at ) {
+		const b3Vec3 to = b3Sub( at, chest );
+		const float turn = 65536.0f / ( 2.0f * 3.14159265f );
+		f.inputs[0].cameraYaw = uint16_t( int32_t( std::atan2( to.x, to.z ) * turn ) & 0xFFFF );
+		f.inputs[0].cameraPitch = int16_t( std::atan2( to.y, std::sqrt( to.x * to.x + to.z * to.z ) ) * turn );
+	};
+	auto crates = [&]( Simulation& s ) {
+		std::vector<uint32_t> out;
+		for ( const auto& r : s.Entities() )
+		{
+			out.push_back( flecs::entity( s.World(), r.entity ).has<TemplateRef>() ? r.netId : 0u );
+		}
+		out.erase( std::remove( out.begin(), out.end(), 0u ), out.end() );
+		return out;
+	};
+	auto joints = [&]( Simulation& s, uint32_t id ) {
+		const flecs::entity e = s.FindEntity( id );
+		return e.is_valid() && e.has<PhysicsBody>() ? b3Body_GetJointCount( s.BodyOf( e.get<PhysicsBody>() ) ) : -1;
+	};
+	auto undo = [&]( bool all ) {
+		SimCommand c;
+		c.type = CommandType::Undo;
+		c.target = p0;
+		c.mode = all ? 1 : 0;
+		f.commands.push_back( c );
+		step( 3 );
+	};
+	// Two crates of its own; the first welded to the second, then roped to the floor.
+	aim( { 0.0f, 0.0f, 4.0f } );
+	press( 0 );
+	aim( { 1.5f, 0.0f, 4.0f } );
+	press( 0 );
+	step( 30 );
+	std::vector<uint32_t> all = crates( sim );
+	CHECK( all.size() == 3 );
+	if ( all.size() != 3 )
+	{
+		return;
+	}
+	const uint32_t level = all[0], a = all[1], b = all[2];
+	aim( sim.EntityTransform( a )->position );
+	press( 1 );
+	aim( sim.EntityTransform( b )->position );
+	press( 2 );
+	press( 3 );
+	aim( { 0.0f, 0.0f, 2.5f } );
+	press( 4 );
+	step( 10 );
+	std::printf( "    made: two crates, a weld, a rope: the first's joints %d (the follower's %d, its crates %zu)\n", joints( sim, a ),
+				 joints( follower, a ), crates( follower ).size() );
+	CHECK( joints( sim, a ) == 2 && joints( follower, a ) == 2 );
+	// Undone one at a time, newest first: the rope, the weld, the second crate.
+	undo( false );
+	const int afterRope = joints( sim, a );
+	undo( false );
+	const int afterWeld = joints( sim, a );
+	undo( false );
+	std::printf( "    undone: the rope (joints %d), the weld (%d), the second crate (there %d; the follower's %d)\n", afterRope, afterWeld,
+				 int( sim.FindEntity( b ).is_valid() ), int( follower.FindEntity( b ).is_valid() ) );
+	CHECK( afterRope == 1 && afterWeld == 0 && sim.FindEntity( b ).is_valid() == false && follower.FindEntity( b ).is_valid() == false &&
+		   sim.FindEntity( a ).is_valid() );
+	// All of it: the first crate; nobody's stays.
+	undo( true );
+	CHECK( sim.FindEntity( a ).is_valid() == false && follower.FindEntity( a ).is_valid() == false && sim.FindEntity( level ).is_valid() );
+	// Nothing more of its: nothing happens.
+	undo( false );
+	std::printf( "    all undone: the level's crate there %d; the follower the same throughout %d\n", int( sim.FindEntity( level ).is_valid() ),
+				 int( followed ) );
+	CHECK( sim.FindEntity( level ).is_valid() && follower.FindEntity( level ).is_valid() && followed );
+}
+
 // A ragdoll is one entity of eleven bodies: each part a body of its own (its id the NetId after the
 // ragdoll's, RagdollPartId), what a line finds, holds, freezes, welds and lets go of; the ragdoll is what
 // a line finds as an entity and what despawn removes whole. Its own joints stay through an unjoin. The
@@ -18215,6 +18389,7 @@ int main( int argc, char** argv )
 		{ "joints", TestJoints },
 		{ "spawn_lines", TestSpawnLines },
 		{ "mod_kinds", TestModKinds },
+		{ "undo", TestUndo },
 		{ "ragdoll_parts", TestRagdollParts },
 		{ "players_and_characters", TestPlayersAndCharacters },
 		{ "map_joints", TestMapJoints },

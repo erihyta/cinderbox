@@ -1142,6 +1142,23 @@ void Context::SpawnKind( uint32_t templateIndex, b3Vec3 position, float yaw, b3V
 	Add( c );
 }
 
+void Context::Undo( uint32_t target )
+{
+	SimCommand c;
+	c.type = CommandType::Undo;
+	c.target = target;
+	Add( c );
+}
+
+void Context::Cleanup( uint32_t target )
+{
+	SimCommand c;
+	c.type = CommandType::Undo;
+	c.target = target;
+	c.mode = 1;
+	Add( c );
+}
+
 void Context::Destroy( uint32_t target )
 {
 	SimCommand c;

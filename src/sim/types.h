@@ -421,8 +421,11 @@ enum class CommandType : uint8_t
 	// target (a player), index = status (schema order), value = ticks it lasts (M288). The same
 	// status again: the longer stands.
 	ApplyStatus = 24,
+	// target (a player): what it made taken away (an Undo physics event, decided here: whose reads the
+	// characters): mode 0 the newest one thing (a body it spawned, a joint it made), 1 all of it.
+	Undo = 25,
 };
-inline constexpr uint8_t kLastCommandType = uint8_t( CommandType::ApplyStatus );
+inline constexpr uint8_t kLastCommandType = uint8_t( CommandType::Undo );
 
 enum ImpulseMode : uint8_t
 {
@@ -576,9 +579,13 @@ enum class PhysicsEventType : uint8_t
 	// Two bodies joined: `netId` a loose body, `owner` a loose body or a piece of the level, held where
 	// `at` (in the first's frame) and `hitAt` (in the second's) are. `mode` says how (BodyJoint);
 	// `yaw` a rope's or a spring's length (0: as far apart as they are), `mass` a spring's stiffness
-	// (cycles a second), `vector` a hinge's axis (the world's).
+	// (cycles a second), `vector` a hinge's axis (the world's); `made` who made it (a player's NetId,
+	// 0: nobody's), kept with the joint for its undo.
 	Join = 14,
 	Unjoin = 15, // every joint of `netId`'s let go
+	// What `owner` (a player's NetId) made, taken away: `mode` 0 the newest one thing (a body it
+	// spawned, a joint it made: Simulation::UndoMade), 1 all of it.
+	Undo = 16,
 };
 
 // How two bodies are joined (a sheet's weld, rope, spring, hinge, pivot, nocollide).

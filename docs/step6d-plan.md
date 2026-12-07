@@ -67,7 +67,7 @@ from what it is made of.** No setting says it.
 | M322 | **Characters and items as kinds**: `CbItem` a kind of `CbEntity` (its body a `CbBody` child); a map places a character with a `CbEntity`; driving as §3 says |
 | M323 | **Spawn**: `spawn KIND at aim`, `spawn copy of BODY at aim`; owner, caps, lifetime (the C++'s `Prop` is `Spawned`, the options `--spawn-*`); the tool gun's duplicator |
 | M323.1 | **A mod's own kinds**: a `CbEntity` scene in a mod's prefabs (`props.crate`), its body baked to `kinds/<kind>.cfg`, added to the map's kinds by the server, drawn as its scene; `spawn MOD.KIND` makes one; the `props` mod's crate, beach ball and plank |
-| M324 | **Undo and cleanup**: what each player made, newest first; Z undoes |
+| M324 | **Undo and cleanup**: what each player made (its spawned bodies, the joints it made), newest first; the tool gun mod's Z undoes; `ctx.Cleanup` takes all of a player's |
 | M325 | **Sheets on entities** ([proposal 4](../ROADMAP.md#postponed-kept-open)): a thruster, a wheel, a balloon, a button; driving by a sheet |
 | Later | the spawn menu and a properties menu (screens: the owner's OK first), saves and dupes, prop protection as a server rule, colour and material |
 

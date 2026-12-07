@@ -81,3 +81,18 @@ test "the duplicator copies a crate, and makes a copy where it looks"
 	expect spawned == 1 at 1.3
 	press use at 1.6
 	expect spawned == 2 at 1.9
+
+test "Z undoes the newest thing made, one a press"
+	mods toolgun
+	item toolgun.gun in hand
+	crate ahead 3
+	look -30
+	set toolgun.mode = 9
+	press alternate at 0.2
+	press use at 0.5
+	press use at 0.9
+	expect spawned == 2 at 1.2
+	press undo at 1.4
+	expect spawned == 1 at 1.7
+	press undo at 1.9
+	expect spawned == 0 at 2.2
