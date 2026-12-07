@@ -19,6 +19,9 @@ struct LevelKind
 	EntityTemplate kind; // its name, its visual, its components; its shapes are below (kind.shapes unset)
 	std::vector<LevelBox> shapes; // in its own frame; a hull's `hull` indexes `hulls`
 	std::vector<std::vector<b3Vec3>> hulls;
+	// Its scene has a sheet with abilities (`entity KIND`, M325): its motions (motions/<kind>.cfg,
+	// their parts) are a set the server compiles, named by the kind.
+	bool motions = false;
 };
 
 // The file (text): what the godot side bakes from the scene, `scene` its path (said, not read).

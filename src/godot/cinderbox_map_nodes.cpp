@@ -4,6 +4,7 @@
 #include "cinderbox_entity_nodes.h"
 #include "cinderbox_item_look.h"
 #include "kind_file.h"
+#include "sheet_motions.h"
 
 #include "map.h"
 #include "reflect.h"
@@ -1564,6 +1565,17 @@ Dictionary BakeKind( CbEntity* root )
 		return fail( "its body has no shape that can be used (see the warnings)" );
 	}
 	LevelKind made;
+	// Its sheet's abilities, if it has any (an entity's own: M325), baked as the server will.
+	{
+		std::string lines = "cinderbox_motions\t3\n";
+		std::vector<std::string> names;
+		String why;
+		if ( BakeSheetMotions( root, kind, 0, lines, names, nullptr, why ) == false )
+		{
+			return fail( why );
+		}
+		made.motions = names.empty() == false;
+	}
 	made.shapes = ctx.layout.shapeSets[t.shapes];
 	made.hulls = ctx.layout.hulls;
 	made.kind = std::move( t );

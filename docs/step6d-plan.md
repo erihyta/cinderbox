@@ -68,7 +68,7 @@ from what it is made of.** No setting says it.
 | M323 | **Spawn**: `spawn KIND at aim`, `spawn copy of BODY at aim`; owner, caps, lifetime (the C++'s `Prop` is `Spawned`, the options `--spawn-*`); the tool gun's duplicator |
 | M323.1 | **A mod's own kinds**: a `CbEntity` scene in a mod's prefabs (`props.crate`), its body baked to `kinds/<kind>.cfg`, added to the map's kinds by the server, drawn as its scene; `spawn MOD.KIND` makes one; the `props` mod's crate, beach ball and plank |
 | M324 | **Undo and cleanup**: what each player made (its spawned bodies, the joints it made), newest first; the tool gun mod's Z undoes; `ctx.Cleanup` takes all of a player's |
-| M325 | **Sheets on entities** ([proposal 4](../ROADMAP.md#postponed-kept-open)): a thruster, a wheel, a balloon, a button; driving by a sheet |
+| M325 to M325.3 | **Sheets on entities** ([proposal 4](../ROADMAP.md#postponed-kept-open), [§6](#6-sheets-on-entities-decided-2026-12-07)): a thruster and a balloon (M325), a button (M325.1), a wheel (M325.2), driving by a sheet (M325.3) |
 | Later | the spawn menu and a properties menu (screens: the owner's OK first), saves and dupes, prop protection as a server rule, colour and material |
 
 ## 5. A sheet's words for what it finds (decided 2026-12-06)
@@ -81,3 +81,26 @@ from what it is made of.** No setting says it.
 | `entity` | any of them: a ragdoll whole | the same |
 
 The shipped sheets say `character` where they mean any (a gun hits an NPC too).
+
+## 6. Sheets on entities (decided 2026-12-07)
+
+A thruster, a balloon, a wheel, a button: things in the world that act after their maker walks away.
+[Proposal 4](../ROADMAP.md#postponed-kept-open) kept the way open: a sheet run per entity, not per
+player slot; more triggers; "use what you look at" for more than a chest.
+
+| Question | Proposed |
+|---|---|
+| Where its sheet is | the kind's scene: a mod's kind (`props.thruster`, M323.1) with a `CbRules`, its sheet `entity props.thruster` (as an item's is `item KIND`) |
+| Where it runs | on every machine, in the physics world, as the grenade's `as item` blast does: it reads only what the physics world has (its body, its own fields, events said at it). What only the server knows (a player's key, a use) reaches it as a physics event. Nothing it does is sent each tick ("never stream physics") |
+| What it says | its fields (`state of entity`), tuning; `starts on EVENT`, `starts when C`, `runs while C` on its own fields; lines on itself: `force self along up\|forward by A` (every tick), `push`, `NAME = V`, `emit`, `despawn self`; later a joint's motor (a wheel) |
+| Whose keys | its owner's (who spawned it): its sheet names the key (`inputs fire = key T`); every one of a player's thrusters fires on T. A key each, set when it is placed (GMod's numpad), later |
+| How it is placed | as a kind: the tool gun spawns it where you look, welded to what you clicked (`spawn props.thruster at aim, within reach, welded`), so undo takes it |
+
+The owner chose the proposals as they stand: four steps, the sheet names the key, spawned and welded.
+
+| Milestone | |
+|---|---|
+| M325 (done) | entity sheets on every machine; `props.balloon` (always lifts), `props.thruster` (its owner's key); the tool gun's thruster and balloon (`spawn … welded`) |
+| M325.1 | use: a player uses what it looks at (E); `starts on used` (a button, a door) |
+| M325.2 | a joint's motor: a wheel turns while its owner's key is held (a car of wheels and a seat) |
+| M325.3 | driving by a sheet: its driver's keys (§3: a car, a turret) |

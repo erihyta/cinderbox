@@ -683,17 +683,19 @@ bool Reader::ReadFile( const std::string& text, File& file )
 	}
 	if ( forest.size() < 2 )
 	{
-		Fail( version.line.number, "after cbsheet 2: what the file is (item MOD.NAME, player MOD.NAME, common MOD, reactions MOD.NAME, hud MOD.NAME)" );
+		Fail( version.line.number, "after cbsheet 2: what the file is (item MOD.NAME, player MOD.NAME, entity MOD.NAME, common MOD, reactions MOD.NAME, hud MOD.NAME)" );
 		return false;
 	}
 	const Node& head = forest[1];
 	const std::vector<Word> w = WordsOf( head.line.code );
 	file.kindLine = head.line.number;
 	file.kind = First( w );
-	const bool known = file.kind == "item" || file.kind == "player" || file.kind == "common" || file.kind == "reactions" || file.kind == "hud";
+	const bool known = file.kind == "item" || file.kind == "player" || file.kind == "entity" || file.kind == "common" || file.kind == "reactions" ||
+					   file.kind == "hud";
 	if ( known == false || ( w.size() != 2 && ( w.size() != 4 || w[2].text != "extends" ) ) )
 	{
-		Fail( head.line.number, "what the file is: item MOD.NAME [extends NAME], player MOD.NAME, common MOD, reactions MOD.NAME or hud MOD.NAME" );
+		Fail( head.line.number, "what the file is: item MOD.NAME [extends NAME], player MOD.NAME, entity MOD.NAME, common MOD, reactions MOD.NAME or "
+								"hud MOD.NAME" );
 		return false;
 	}
 	file.name = w[1].text;
@@ -1022,6 +1024,17 @@ void Reader::Section( const File& file, const Node& node )
 		{
 			refuse( "state (the item's), state of owner (its player's) or state of world (the game's)" );
 			return;
+		}
+		if ( kind == "entity" )
+		{
+			// An entity's sheet runs on the entity: its own fields, on its own board (as a player's
+			// on the player's). Its owner's and the game's are not the physics world's to read.
+			if ( where != "item" )
+			{
+				refuse( "an entity's sheet has its own state only (state): its owner's and the game's are not read where it runs" );
+				return;
+			}
+			where = "player";
 		}
 		if ( where == "item" && kind != "item" )
 		{
@@ -2361,6 +2374,10 @@ void Reader::Ability( const AbilityRef& a )
 		Fail( onStart->line.number, "on start is a runs while ability's (a do's first lines are when it starts)" );
 		return;
 	}
+	if ( m_kind == "entity" )
+	{
+		settings.push_back( std::string( "on entity\x1f" ) + Number( number ) );
+	}
 	Emit( 0, "motion " + a.name + " " + trigger, triggerLine );
 	for ( const std::string& s : settings )
 	{
@@ -3061,7 +3078,12 @@ bool Reader::Who( const std::string& who, const Ctx& ctx, int line, std::string&
 	{
 		return true;
 	}
-	if ( who == "owner" )
+	if ( m_kind == "entity" && who == "owner" )
+	{
+		Fail( line, "in an entity's sheet, the entity is self (owner is who made it: not yet)" );
+		return false;
+	}
+	if ( who == "owner" || ( m_kind == "entity" && who == "self" ) )
 	{
 		out = ctx.in == Ctx::In::Find || ctx.in == Ctx::In::Cast ? " on self" : "";
 		return true;
@@ -3982,7 +4004,7 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		// aim); spawn copy of BODY at aim, within D [, lives T]: a copy of a field's body (its kind, its
 		// size, frozen if it is). On every machine, from the server (its spawner's too, a round trip
 		// later); the owner's, against the server's caps; gone after T (unsaid: the server's lifetime).
-		const std::string usage = "spawn KIND at aim, within D[, lives T], or spawn copy of BODY at aim, within D[, lives T]";
+		const std::string usage = "spawn KIND at aim, within D[, lives T][, welded], or spawn copy of BODY at aim, within D[, lives T][, welded]";
 		const Strings parts = CommaParts( code );
 		const std::vector<Word> p = WordsOf( parts[0] );
 		const bool copy = p.size() == 6 && p[1].text == "copy" && p[2].text == "of";
@@ -4013,13 +4035,19 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 			what = kind;
 		}
 		std::string within, lives;
+		bool welded = false;
 		for ( size_t k = 1; k < parts.size(); ++k )
 		{
 			const std::vector<Word> o = WordsOf( parts[k] );
 			const std::string& word = First( o );
+			if ( o.size() == 1 && word == "welded" )
+			{
+				welded = true; // (to what the aim met, as it is put there: a thruster on a crate)
+				continue;
+			}
 			if ( o.size() < 2 || ( word != "within" && word != "lives" ) )
 			{
-				Fail( at, "\"" + parts[k] + "\" is not something spawn takes: within D, lives T" );
+				Fail( at, "\"" + parts[k] + "\" is not something spawn takes: within D, lives T, welded" );
 				return;
 			}
 			if ( Amount( From( parts[k], o, 1 ), word == "within" ? Q::Distance : Q::Time, ctx, at, word == "within" ? within : lives ) == false )
@@ -4032,7 +4060,7 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 			Fail( at, "spawn ... at aim, within D: how far the aim reaches" );
 			return;
 		}
-		Emit( depth, "spawn " + what + " aim " + within + ( lives.empty() ? std::string() : " seconds " + bracketed( lives ) ), at );
+		Emit( depth, "spawn " + what + " aim " + within + ( lives.empty() ? std::string() : " seconds " + bracketed( lives ) ) + ( welded ? " welded" : "" ), at );
 		return;
 	}
 	if ( verb == "follow" )

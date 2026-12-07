@@ -36,6 +36,8 @@ public:
 	// written there (only when it changed). Saving the scene does it; tools/cook_mod.ps1 too.
 	godot::Dictionary bake_kind();
 	void bake_kind_to_project();
+	// Its sheet's abilities' parts (motions/<kind>.cfg), for the server to compile (M325).
+	void BakeKindMotions() const;
 
 	void set_kind( const godot::String& name )
 	{

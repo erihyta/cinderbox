@@ -1,0 +1,33 @@
+[gd_scene format=3]
+
+; A balloon: a kind of the props mod's (props.balloon) with a sheet of its own (balloon.cbsheet:
+; entity props.balloon). It lifts itself and what it is welded to, for ever. The tool gun's balloon
+; tool puts one where you look, welded to what you clicked.
+
+[sub_resource type="StandardMaterial3D" id="Rubber"]
+albedo_color = Color(0.2, 0.55, 0.95, 1)
+roughness = 0.3
+
+[sub_resource type="SphereMesh" id="Balloon"]
+material = SubResource("Rubber")
+radius = 0.35
+height = 0.8
+
+[sub_resource type="SphereShape3D" id="Shape"]
+radius = 0.35
+
+[node name="Balloon" type="CbEntity"]
+kind = "props.balloon"
+
+[node name="Body" type="CbBody" parent="."]
+mass = 0.5
+drag = 0.5
+
+[node name="Shape" type="CollisionShape3D" parent="Body"]
+shape = SubResource("Shape")
+
+[node name="Balloon" type="MeshInstance3D" parent="Body"]
+mesh = SubResource("Balloon")
+
+[node name="Rules" type="CbRules" parent="."]
+sheet = "res://prefabs/balloon.cbsheet"

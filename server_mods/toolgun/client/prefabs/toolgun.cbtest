@@ -17,7 +17,10 @@ test "E goes through the tools, and round again"
 	press next_tool at 1.8
 	expect toolgun.mode == 9 at 2.0
 	press next_tool at 2.2
-	expect toolgun.mode == 1 at 2.4
+	press next_tool at 2.4
+	expect toolgun.mode == 11 at 2.6
+	press next_tool at 2.8
+	expect toolgun.mode == 1 at 3.0
 
 test "a first click at a crate keeps it; the right button forgets it"
 	mods toolgun
@@ -96,3 +99,39 @@ test "Z undoes the newest thing made, one a press"
 	expect spawned == 1 at 1.7
 	press undo at 1.9
 	expect spawned == 0 at 2.2
+
+test "the thruster and the balloon: each put where it looks (the props mod's kinds), Z takes them"
+	mods toolgun
+	item toolgun.gun in hand
+	crate ahead 3
+	look -30
+	set toolgun.mode = 10
+	press use at 0.2
+	expect spawned == 1 at 0.5
+	press next_tool at 0.6
+	press use at 0.9
+	expect spawned == 2 at 1.2
+	press undo at 1.4
+	press undo at 1.7
+	expect spawned == 0 at 2.0
+
+test "a balloon welded to a crate lifts it"
+	mods toolgun
+	item toolgun.gun in hand
+	crate ahead 3
+	look -30
+	set toolgun.mode = 11
+	press use at 0.2
+	expect spawned == 1 at 0.5
+	expect made_up > 2 at 2.5
+
+test "a thruster welded to a crate pushes it away while T is held, its owner's"
+	mods toolgun
+	item toolgun.gun in hand
+	crate ahead 3
+	look -30
+	set toolgun.mode = 10
+	press use at 0.2
+	expect made_away < 3.5 at 0.6
+	hold thrust from 0.8 to 1.8
+	expect made_away > 6 at 2.0

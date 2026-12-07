@@ -1,0 +1,30 @@
+cbsheet 2
+entity props.thruster
+
+# A thruster: welded to a contraption (the tool gun's thruster tool), it pushes along its own
+# forward (where its nozzle does not point) while its owner holds T. Every machine runs it, in the
+# physics world: its owner's press and release reach it as the server's events.
+
+tuning
+	power 160 m/s²   # its own kilogram's: 160 newtons
+
+state
+	firing bool
+
+inputs
+	thrust = key T
+
+ability Start
+	starts when thrust pressed
+	do
+		firing = true
+
+ability Stop
+	starts when thrust released
+	do
+		firing = false
+
+ability Thrust
+	runs while firing
+	every tick
+		force self along facing by power

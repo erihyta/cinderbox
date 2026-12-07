@@ -1470,12 +1470,12 @@ private:
 		}
 		if ( verb == "on" )
 		{
-			if ( words[1].text != "item" )
+			if ( words[1].text != "item" && words[1].text != "entity" )
 			{
 				Fail( number, "on item: the item runs the motion, where it lies" );
 				return;
 			}
-			m_settings["owner"] = "item";
+			m_settings["owner"] = words[1].text;
 			return;
 		}
 		const std::string line = Resolved( m_l.tree, node.line.code, true );

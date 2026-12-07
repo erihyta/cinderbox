@@ -947,6 +947,15 @@ private:
 	// physics world, items aside: a game's, picked up and thrown) and the joints it made (its NetId
 	// and the tick, kept as the joint's user data). Undone: the newest, or all of it.
 	void UndoMade( uint32_t owner, bool all );
+	// Entities' own sheets (M325, a sheet's "entity KIND"), on every machine in the physics world:
+	// every tick, each of its `runs while` abilities whose condition its fields meet; on its owner's
+	// key (`key` its bit, -1: none), its `starts when KEY pressed|released` ones, once.
+	void RunEntityMotions( int key = -1, bool down = false, uint32_t owner = 0 );
+	void RunEntityMotion( flecs::entity e, const Motion& m );
+	// The motions of each kind of the map (its index) run by its entities (M325); and the actions
+	// they start on, their owners' keys (sent as EntityKey events).
+	std::vector<std::vector<uint16_t>> m_entityMotions;
+	ActionBits m_entityKeys = 0;
 	// A loose body made `scale` times as big as it was made (PhysicsEventType::Scale; Shape::scale).
 	void ScaleBody( flecs::entity e, b3BodyId body, float scale );
 	// A body's welds made again, after its type changed, with a static body first (Box3D's rule).

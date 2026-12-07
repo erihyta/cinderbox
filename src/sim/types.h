@@ -567,7 +567,8 @@ enum class PhysicsEventType : uint8_t
 				  // without the characters could not tell. A sheet's spawn: `mode` 1 one of the map's kinds
 				  // (`kind`), 2 a copy of `netId`'s body (its kind or shape, its size, frozen if it is); at
 				  // `at`, turned `turn` (a copy: as its body is), resting on the face of normal `hitVector`
-				  // (zero: none); `owner`'s, gone after `ticks` (0: never)
+				  // (zero: none); `owner`'s, gone after `ticks` (0: never); welded to the body `made` names
+				  // (a loose body, a piece of the level; 0: none), where it was put
 	// (The physics gun's.)
 	Freeze = 9, // the body of `netId` made still where it is (`mode` 1: static, nothing moves it) or let go
 				// again (`mode` 0: dynamic, at rest)
@@ -586,6 +587,9 @@ enum class PhysicsEventType : uint8_t
 	// What `owner` (a player's NetId) made, taken away: `mode` 0 the newest one thing (a body it
 	// spawned, a joint it made: Simulation::UndoMade), 1 all of it.
 	Undo = 16,
+	// `owner` (a player's NetId) pressed (`mode` 1) or let go of (0) the action `kind` (its bit):
+	// the entities it made whose sheets start on that key run those abilities (RunEntityMotions).
+	EntityKey = 17,
 };
 
 // How two bodies are joined (a sheet's weld, rope, spring, hinge, pivot, nocollide).

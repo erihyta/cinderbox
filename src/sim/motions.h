@@ -272,6 +272,7 @@ struct MotionEffect
 	uint32_t mapKind = 0;
 	bool copy = false;
 	bool lives = false;
+	bool welded = false; // (to what the aim met, as it is put there)
 };
 
 // A direction turned as an effect says (MotionEffect::turned).
@@ -576,6 +577,11 @@ struct Motion
 	// the item (its own expiry: "<kind>.expired").
 	bool ownerItem = false;
 	int itemKind = -1;
+	// Run by an entity of a kind (a sheet's "entity KIND": "owner entity"), on every machine in the
+	// physics world: its kind's name (Fnv32 of the set's name: the kind's). `runs while` on its own
+	// fields every tick; `starts when KEY pressed|released` on its owner's key (an EntityKey event).
+	bool ownerEntity = false;
+	uint32_t entityKind = 0;
 	// A player's motion that is an item's (M287: a sheet's "item KIND hand|carried" line, written when
 	// its lines name the item's own fields): the copy of the kind in the hand, or the first carried
 	// (`carried`), whose board "item:FIELD" reads and writes. -1: none.
