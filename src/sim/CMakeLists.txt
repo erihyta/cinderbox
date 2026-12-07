@@ -5,6 +5,7 @@
 add_library(cb_sim_data STATIC
 	anim_controller.cpp
 	anim_graph.cpp
+	kind_file.cpp
 	level.cpp
 	map.cpp
 	mod_schema.cpp

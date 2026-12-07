@@ -100,6 +100,15 @@ shook against the wall".
 | 2c.10 | A, rope: a dead B's hand, then the ceiling; then remover at its leg | the body hangs by its hand; the remover takes the whole body |
 | 2c.11 | A: a crate made bigger (the inflator) and frozen (the physics gun: held, its [RMB]); duplicator: [RMB] at it, then [LMB] at the floor, a wall, the top of another crate | a copy each time, a round trip after the click, on both screens: as big, frozen, resting on what you looked at (not in it); the ten oldest kept (`--spawns-per-player`), each gone after the server's lifetime, 20 s (`-ServerExtra --spawn-lifetime,0`: for ever) |
 
+## 2d. A mod's kinds
+
+`tools\playtest.ps1 -Map "" -Add physgun` (the built-in sandbox: no spawnable kind of its own)
+
+| # | Do | Expect |
+|---|---|---|
+| 2d.1 | A: F with empty hands, a few times | a crate, a beach ball or a plank each time (the props mod's kinds), drawn as their scenes on both screens; the ball bounces |
+| 2d.2 | B: the physics gun, a plank onto a crate | a seesaw: it tips as a body, as a map's plank would |
+
 ## 3. Another character
 
 `tools\playtest.ps1 -Character critter`

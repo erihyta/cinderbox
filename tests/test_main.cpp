@@ -12,6 +12,7 @@
 #include "anim_graph.h"
 #include "anim_catch_up.h"
 #include "anim_lead.h"
+#include "kind_file.h"
 #include "map.h"
 #include "pose.h"
 #include "pose_tools.h"
@@ -9525,6 +9526,118 @@ void TestSpawnLines()
 	CHECK( mine.size() == 3 && std::find( mine.begin(), mine.end(), firstId ) == mine.end() && followed );
 }
 
+// A mod's kind: its file as the godot side bakes it (a box and a hull, what it is made of) read back
+// the same; added to a map (its shapes and hulls after the map's), named MOD.NAME, through the map's
+// file; made by a Spawn; and a sheet's spawn of a dotted name no mod has as an item is the kind's.
+void TestModKinds()
+{
+	const std::vector<b3Vec3> cube = { { -0.2f, -0.2f, -0.2f }, { 0.2f, -0.2f, -0.2f }, { -0.2f, 0.2f, -0.2f }, { 0.2f, 0.2f, -0.2f },
+									   { -0.2f, -0.2f, 0.2f },	{ 0.2f, -0.2f, 0.2f },	{ -0.2f, 0.2f, 0.2f },	{ 0.2f, 0.2f, 0.2f } };
+	LevelKind kind;
+	kind.kind.name = "t.crate";
+	kind.kind.visual = "crate";
+	kind.kind.components = { MakeComponent( "Material", { { "mass", 12.0f }, { "friction", 0.5f } } ), MakeIntComponent( "Body", { { "type", 2 } } ),
+							 MakeComponent( "Prop", { { "lifetime_seconds", 0.0f } } ) };
+	LevelBox box{ { 0.0f, 0.1f, 0.0f }, { 0.3f, 0.25f, 0.3f }, 0.0f, 0.5f };
+	LevelBox hull{ { 0.0f, 0.6f, 0.0f }, { 0.2f, 0.2f, 0.2f }, 0.0f, 0.0f };
+	hull.kind = ShapeKind::Hull;
+	hull.hull = 0;
+	kind.shapes = { box, hull };
+	kind.hulls = { cube };
+	const std::string text = KindText( kind, "res://prefabs/crate.tscn" );
+	LevelKind back;
+	std::string error;
+	const bool read = ReadKind( text, back, error );
+	if ( read == false )
+	{
+		std::printf( "    %s\n%s\n", error.c_str(), text.c_str() );
+	}
+	CHECK( read && back.kind.name == "t.crate" && back.kind.visual == "crate" && back.kind.components.size() == 3 && back.shapes.size() == 2 &&
+		   back.hulls.size() == 1 && back.hulls[0].size() == 8 );
+	if ( read == false || back.shapes.size() != 2 || back.kind.components.size() != 3 )
+	{
+		return;
+	}
+	CHECK( TemplateFloat( back.kind, Fnv32( "Material" ), Fnv32( "mass" ), 0.0f ) == TemplateFloat( kind.kind, Fnv32( "Material" ), Fnv32( "mass" ), 1.0f ) &&
+		   TemplateInt( back.kind, Fnv32( "Body" ), Fnv32( "type" ), 0 ) == 2 );
+	CHECK( back.shapes[1].kind == ShapeKind::Hull && back.shapes[1].hull == 0 && std::fabs( back.shapes[0].yaw - 0.5f ) < 1e-5f &&
+		   std::fabs( back.shapes[0].halfExtents.y - 0.25f ) < 1e-5f );
+	// Refused: another file, a kind not named after its mod, a hull flat in a plane, a component no one has.
+	auto refused = [&]( const std::string& was, const std::string& now ) {
+		std::string changed = text;
+		const size_t at = changed.find( was );
+		changed.replace( at, was.size(), now );
+		LevelKind ignored;
+		std::string why;
+		return at != std::string::npos && ReadKind( changed, ignored, why ) == false;
+	};
+	CHECK( refused( "cinderbox_kind 1", "cinderbox_map 1" ) && refused( "\nkind t.crate", "\nkind crate" ) &&
+		   refused( "\nkind t.crate", "\nkind t.cr/ate" ) && refused( "component Prop", "component Wheel" ) &&
+		   refused( "points -0.200000 -0.200000 -0.200000", "points -0.200000 -0.200000 0.200000" ) == false );
+	// Added to a map that has a hull of its own already: its hull after the map's; a second of the
+	// same name is not added (the first stays).
+	LevelLayout map = FlatMap();
+	map.hulls.push_back( cube );
+	const uint32_t index = AddKind( map, back );
+	CHECK( index == map.templates.size() - 1 && map.templates[index].shapes == map.shapeSets.size() - 1 &&
+		   map.shapeSets.back()[1].hull == 1 && map.hulls.size() == 2 && AddKind( map, back ) == kNoTemplate );
+	QuantizeLayout( map );
+	std::vector<uint8_t> bytes;
+	SerializeMap( map, bytes );
+	LevelLayout loaded;
+	CHECK( DeserializeMap( bytes.data(), bytes.size(), loaded, error ) && loaded.templates.size() == map.templates.size() &&
+		   loaded.templates[index].name == "t.crate" );
+	// (A name of two dots in a row, or ending in one, is no kind's.)
+	for ( const char* bad : { "t..crate", "t.crate." } )
+	{
+		LevelLayout wrong = map;
+		wrong.templates[index].name = bad;
+		std::vector<uint8_t> wrongBytes;
+		SerializeMap( wrong, wrongBytes );
+		LevelLayout ignored;
+		CHECK( DeserializeMap( wrongBytes.data(), wrongBytes.size(), ignored, error ) == false );
+	}
+	// Made: what it weighs, its two shapes.
+	Simulation sim( TestConfig(), loaded );
+	InputFrame f;
+	SimCommand make;
+	make.type = CommandType::Spawn;
+	make.value = int32_t( index );
+	make.a = { 0.0f, 2.0f, 0.0f };
+	f.commands.push_back( make );
+	f.tick = sim.Tick();
+	sim.Step( f );
+	f.commands.clear();
+	flecs::entity made;
+	for ( const auto& r : sim.Entities() )
+	{
+		const flecs::entity e( sim.World(), r.entity );
+		made = e.has<TemplateRef>() && e.get<TemplateRef>().index == index ? e : made;
+	}
+	CHECK( made.is_valid() && made.has<PhysicsBody>() );
+	if ( made.is_valid() && made.has<PhysicsBody>() )
+	{
+		const b3BodyId body = sim.BodyOf( made.get<PhysicsBody>() );
+		b3ShapeId shapes[4];
+		std::printf( "    a mod's kind made: %.1f kg, %d shapes\n", double( b3Body_GetMass( body ) ), b3Body_GetShapes( body, shapes, 4 ) );
+		CHECK( std::fabs( b3Body_GetMass( body ) - 12.0f ) < 0.01f && b3Body_GetShapes( body, shapes, 4 ) == 2 );
+	}
+	// A sheet's spawn of a dotted name no mod declares as an item: the kind of that name.
+	std::string errors;
+	const std::string motionText = SheetMotionsText( "cbsheet 2\nplayer t.moves\ninputs\n\tmake = key A\n"
+													 "ability Make\n\tstarts when make pressed\n\tdo\n\t\tspawn t.crate at aim, within 10 m\n",
+													 errors );
+	ModSchema schema;
+	schema.actions.push_back( { "make", 0, "A" } );
+	schema.motionSets.push_back( { "t", "t.moves", motionText } );
+	std::string warnings;
+	std::shared_ptr<const Motions> motions = errors.empty() ? CompileMotions( schema, warnings ) : nullptr;
+	const MotionEffect* spawn = motions != nullptr && motions->list.size() == 1 && motions->list[0].First().effects.size() == 1
+									? &motions->list[0].First().effects[0]
+									: nullptr;
+	CHECK( spawn != nullptr && spawn->kind == MotionEffect::Kind::Spawn && spawn->mapKind == Fnv32( "t.crate" ) && warnings.empty() );
+}
+
 // A ragdoll is one entity of eleven bodies: each part a body of its own (its id the NetId after the
 // ragdoll's, RagdollPartId), what a line finds, holds, freezes, welds and lets go of; the ragdoll is what
 // a line finds as an entity and what despawn removes whole. Its own joints stay through an unjoin. The
@@ -18101,6 +18214,7 @@ int main( int argc, char** argv )
 		{ "field_starts", TestFieldStarts },
 		{ "joints", TestJoints },
 		{ "spawn_lines", TestSpawnLines },
+		{ "mod_kinds", TestModKinds },
 		{ "ragdoll_parts", TestRagdollParts },
 		{ "players_and_characters", TestPlayersAndCharacters },
 		{ "map_joints", TestMapJoints },

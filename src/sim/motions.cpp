@@ -1060,7 +1060,7 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 		}
 		else if ( key == "spawn" )
 		{
-			// spawn <kind> aim <D> [seconds <S>]: one of a kind (a word: the map's; MOD.KIND: an item);
+			// spawn <kind> aim <D> [seconds <S>]: one of a kind (a mod's item; else the map's, a mod's kind among them);
 			// spawn copy <@field> aim <D> [seconds <S>]: a copy of a field's body. Once, when its step starts.
 			MotionEffect e;
 			e.kind = MotionEffect::Kind::Spawn;
@@ -1073,19 +1073,15 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 			{
 				ok = ParseTarget( w[2], schema, m.name, e.target, warnings ) && e.target.kind == MotionTarget::Kind::Field;
 			}
-			else if ( ok && w[1].find( '.' ) != std::string::npos )
+			else if ( ok && schema.FindItemKind( w[1] ) >= 0 )
 			{
-				const int kind = schema.FindItemKind( w[1] );
-				e.known = kind >= 0;
-				e.itemKind = uint16_t( kind >= 0 ? kind : 0 );
-				if ( e.known == false )
-				{
-					warnings += m.name + ": no mod declares the item kind \"" + w[1] + "\": nothing is spawned; ";
-				}
+				e.itemKind = uint16_t( schema.FindItemKind( w[1] ) );
 			}
 			else if ( ok )
 			{
-				e.mapKind = Fnv32( w[1].c_str() ); // (the map's: found by its name when it is spawned)
+				// The map's (crate) or a mod's (props.crate, which joins the map's): found by its name
+				// when it is spawned (the server says when no kind has it).
+				e.mapKind = Fnv32( w[1].c_str() );
 			}
 			if ( ok && w.size() > aim + 2 )
 			{

@@ -1,0 +1,297 @@
+#include "kind_file.h"
+
+#include "map.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <sstream>
+
+namespace cb
+{
+
+namespace
+{
+
+const char* const kShapeNames[] = { "box", "sphere", "capsule", "hull" };
+
+// A name's characters (a map's: letters, digits, _ and -).
+bool Plain( const std::string& name )
+{
+	if ( name.empty() || name.size() > kMapNameLimit )
+	{
+		return false;
+	}
+	for ( char c : name )
+	{
+		if ( ( c >= 'a' && c <= 'z' ) == false && ( c >= 'A' && c <= 'Z' ) == false && ( c >= '0' && c <= '9' ) == false && c != '_' && c != '-' )
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+std::string Number( float v )
+{
+	char text[32];
+	std::snprintf( text, sizeof( text ), "%.6f", double( v ) );
+	return text;
+}
+
+bool ReadFloat( std::istringstream& in, float& out )
+{
+	std::string word;
+	if ( !( in >> word ) )
+	{
+		return false;
+	}
+	char* end = nullptr;
+	out = std::strtof( word.c_str(), &end );
+	return end != nullptr && *end == '\0' && std::isfinite( out ) && std::fabs( out ) <= kMapPositionLimit;
+}
+
+} // namespace
+
+std::string KindText( const LevelKind& kind, const std::string& scene )
+{
+	const EntityTemplate& t = kind.kind;
+	std::string text = "cinderbox_kind 1\n";
+	text += "# The kind " + t.name + ", baked from its scene (" + scene + "): its body as the server makes it. Edit the scene and bake again.\n";
+	text += "kind " + t.name + "\n";
+	text += "visual " + t.visual + "\n";
+	for ( const AuthoredComponent& c : t.components )
+	{
+		const ComponentDef* def = FindComponent( c.id );
+		if ( def == nullptr )
+		{
+			continue;
+		}
+		text += std::string( "component " ) + def->name;
+		for ( const AuthoredField& f : c.fields )
+		{
+			const FieldDef* field = def->Field( f.id );
+			if ( field == nullptr )
+			{
+				continue;
+			}
+			text += std::string( " " ) + field->name;
+			const int values = field->type == FieldType::Vec3 ? 3 : 1;
+			for ( int i = 0; i < values; ++i )
+			{
+				const bool whole = field->type == FieldType::Int || field->type == FieldType::Bool || field->type == FieldType::Enum;
+				text += " " + ( whole ? std::to_string( f.raw[i] ) : Number( MapDequantize( f.raw[i], kMapPositionScale ) ) );
+			}
+		}
+		text += "\n";
+	}
+	for ( const LevelBox& box : kind.shapes )
+	{
+		const int k = int( box.kind );
+		if ( k < 0 || k > int( ShapeKind::Hull ) )
+		{
+			continue;
+		}
+		text += std::string( "shape " ) + kShapeNames[k];
+		for ( float v : { box.center.x, box.center.y, box.center.z, box.halfExtents.x, box.halfExtents.y, box.halfExtents.z, box.pitch, box.yaw, box.roll } )
+		{
+			text += " " + Number( v );
+		}
+		if ( box.kind == ShapeKind::Hull && box.hull < kind.hulls.size() )
+		{
+			text += " points";
+			for ( const b3Vec3& p : kind.hulls[box.hull] )
+			{
+				text += " " + Number( p.x ) + " " + Number( p.y ) + " " + Number( p.z );
+			}
+		}
+		text += "\n";
+	}
+	return text;
+}
+
+bool ReadKind( const std::string& text, LevelKind& out, std::string& error )
+{
+	out = LevelKind{};
+	std::istringstream lines( text );
+	std::string line;
+	int number = 0;
+	bool header = false;
+	auto fail = [&]( const std::string& why ) {
+		error = "line " + std::to_string( number ) + ": " + why;
+		return false;
+	};
+	while ( std::getline( lines, line ) )
+	{
+		number += 1;
+		if ( line.empty() == false && line.back() == '\r' )
+		{
+			line.pop_back();
+		}
+		if ( line.empty() || line[0] == '#' )
+		{
+			continue;
+		}
+		std::istringstream in( line );
+		std::string key;
+		in >> key;
+		if ( header == false )
+		{
+			std::string version;
+			in >> version;
+			if ( key != "cinderbox_kind" || version != "1" )
+			{
+				return fail( "not a kind's file (cinderbox_kind 1)" );
+			}
+			header = true;
+			continue;
+		}
+		if ( key == "kind" )
+		{
+			// MOD.NAME: each a map's name.
+			in >> out.kind.name;
+			const size_t dot = out.kind.name.find( '.' );
+			if ( dot == std::string::npos || Plain( out.kind.name.substr( 0, dot ) ) == false || Plain( out.kind.name.substr( dot + 1 ) ) == false )
+			{
+				return fail( "a kind is named MOD.NAME (props.crate)" );
+			}
+		}
+		else if ( key == "visual" )
+		{
+			in >> out.kind.visual;
+			if ( Plain( out.kind.visual ) == false )
+			{
+				return fail( "its look is a scene of the mod's prefabs, by its name (crate)" );
+			}
+		}
+		else if ( key == "component" )
+		{
+			std::string name;
+			in >> name;
+			const ComponentDef* def = FindComponent( name );
+			if ( def == nullptr )
+			{
+				return fail( "no component " + name );
+			}
+			AuthoredComponent c;
+			c.id = def->Id();
+			std::string fieldName;
+			while ( in >> fieldName )
+			{
+				const FieldDef* field = def->Field( Fnv32( fieldName.c_str() ) );
+				if ( field == nullptr )
+				{
+					return fail( name + " has no field " + fieldName );
+				}
+				AuthoredField f;
+				f.id = field->Id();
+				const int values = field->type == FieldType::Vec3 ? 3 : 1;
+				for ( int i = 0; i < values; ++i )
+				{
+					float v = 0.0f;
+					if ( ReadFloat( in, v ) == false )
+					{
+						return fail( name + "." + fieldName + ": a number" );
+					}
+					const bool whole = field->type == FieldType::Int || field->type == FieldType::Bool || field->type == FieldType::Enum;
+					f.raw[i] = whole ? int32_t( std::lround( std::clamp( v, field->min, field->max ) ) )
+									 : MapQuantize( std::clamp( v, field->min, field->max ), kMapPositionScale );
+				}
+				c.fields.push_back( f );
+			}
+			out.kind.components.push_back( std::move( c ) );
+		}
+		else if ( key == "shape" )
+		{
+			std::string kind;
+			in >> kind;
+			LevelBox box;
+			int k = -1;
+			for ( int i = 0; i < 4; ++i )
+			{
+				k = kind == kShapeNames[i] ? i : k;
+			}
+			float v[9];
+			for ( float& x : v )
+			{
+				if ( k < 0 || ReadFloat( in, x ) == false )
+				{
+					return fail( "shape box|sphere|capsule|hull, its centre, its half size and its turn (pitch, yaw, roll)" );
+				}
+			}
+			box.kind = ShapeKind( k );
+			box.center = { v[0], v[1], v[2] };
+			box.halfExtents = { v[3], v[4], v[5] };
+			box.pitch = v[6];
+			box.yaw = v[7];
+			box.roll = v[8];
+			if ( box.halfExtents.x <= 0.0f || box.halfExtents.y < 0.0f || box.halfExtents.z < 0.0f )
+			{
+				return fail( "a shape's half size: more than nothing" );
+			}
+			if ( box.kind == ShapeKind::Hull )
+			{
+				std::string word;
+				std::vector<b3Vec3> points;
+				float x, y, z;
+				if ( !( in >> word ) || word != "points" )
+				{
+					return fail( "a hull's points: points X Y Z ..." );
+				}
+				while ( ReadFloat( in, x ) && ReadFloat( in, y ) && ReadFloat( in, z ) )
+				{
+					points.push_back( { x, y, z } );
+				}
+				if ( points.size() < 4 || points.size() > kMapHullPointLimit || MapHullBuilds( points ) == false )
+				{
+					return fail( "a hull of 4 to " + std::to_string( kMapHullPointLimit ) + " points, not all in a plane" );
+				}
+				box.hull = uint32_t( out.hulls.size() );
+				out.hulls.push_back( std::move( points ) );
+			}
+			out.shapes.push_back( box );
+			if ( out.shapes.size() > kMapSetPieceLimit )
+			{
+				return fail( "more than " + std::to_string( kMapSetPieceLimit ) + " shapes" );
+			}
+		}
+		else
+		{
+			return fail( "\"" + key + "\": kind, visual, component or shape" );
+		}
+	}
+	if ( header == false || out.kind.name.empty() || out.kind.visual.empty() || out.shapes.empty() )
+	{
+		error = "a kind's file names its kind and its look, and has a shape";
+		return false;
+	}
+	return true;
+}
+
+uint32_t AddKind( LevelLayout& map, const LevelKind& kind )
+{
+	for ( const EntityTemplate& t : map.templates )
+	{
+		if ( t.name == kind.kind.name )
+		{
+			return kNoTemplate;
+		}
+	}
+	std::vector<LevelBox> shapes = kind.shapes;
+	for ( LevelBox& box : shapes )
+	{
+		if ( box.kind == ShapeKind::Hull )
+		{
+			box.hull = uint32_t( map.hulls.size() + box.hull );
+		}
+	}
+	map.hulls.insert( map.hulls.end(), kind.hulls.begin(), kind.hulls.end() );
+	map.shapeSets.push_back( std::move( shapes ) );
+	EntityTemplate t = kind.kind;
+	t.shapes = uint32_t( map.shapeSets.size() - 1 );
+	t.look = kNoLook;
+	map.templates.push_back( std::move( t ) );
+	return uint32_t( map.templates.size() - 1 );
+}
+
+} // namespace cb

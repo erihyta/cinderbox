@@ -79,7 +79,7 @@ inline constexpr size_t kMaxHudTexts = 256;		  // a list of texts' entries
 
 enum class ChunkKind : uint8_t
 {
-	SimCfg = 1,	  // a simulation file: items/<kind>.cfg, motions/<owner>.cfg, anim/<pack>/{anim,graph}.cfg (text)
+	SimCfg = 1,	  // a simulation file: items/<kind>.cfg, kinds/<kind>.cfg, motions/<owner>.cfg, anim/<pack>/{anim,graph}.cfg (text)
 	Ozz = 2,	  // a skeleton or a clip: ozz's own archive
 	Sheet = 3,	  // a sheet's text, by its res:// path
 	Mesh = 4,	  // vertex arrays and indices, per surface

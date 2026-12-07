@@ -1,4 +1,6 @@
 #include "game_server.h"
+
+#include "kind_file.h"
 #include "detmath.h"
 #include "mover.h"
 
@@ -444,11 +446,68 @@ bool GameServer::Start( const ServerOptions& options )
 			added = true;
 		}
 	}
+	// And the mods' own kinds (a scene of a mod's look whose root is a CbEntity: props.crate): every
+	// player gets them with the map and draws each as its scene; a sheet spawns one by its name.
+	for ( const auto& mod : m_mods )
+	{
+		const std::string name = mod->Name();
+		for ( const auto& [kindName, text] : options.lookKinds ? options.lookKinds( name ) : std::map<std::string, std::string>{} )
+		{
+			LevelKind kind;
+			std::string error;
+			if ( ReadKind( text, kind, error ) == false )
+			{
+				Log( "mod %s: kinds/%s.cfg: %s", name.c_str(), kindName.c_str(), error.c_str() );
+			}
+			else if ( kind.kind.name != kindName || kindName.rfind( name + ".", 0 ) != 0 )
+			{
+				Log( "mod %s: the kind %s is named after its mod and its file (%s.NAME, kinds/%s.NAME.cfg)", name.c_str(), kind.kind.name.c_str(),
+					 name.c_str(), name.c_str() );
+			}
+			else if ( AddKind( m_map, kind ) == kNoTemplate )
+			{
+				Log( "mod %s: the map has a kind named %s already: the map's is used", name.c_str(), kindName.c_str() );
+			}
+			else
+			{
+				added = true;
+			}
+		}
+	}
 	if ( options.mapPath.empty() || added )
 	{
+		QuantizeLayout( m_map );
 		SerializeMap( m_map, m_mapBytes );
 	}
 	m_mapHash = MapHash( m_mapBytes.data(), m_mapBytes.size() );
+	// A spawn naming a kind neither the map nor a running mod has spawns nothing: said, once.
+	if ( m_motions )
+	{
+		for ( const Motion& m : m_motions->list )
+		{
+			std::vector<const std::vector<MotionEffect>*> lists = { &m.onEnd.effects };
+			for ( const MotionStep& step : m.steps )
+			{
+				lists.push_back( &step.effects );
+				for ( const MotionStep& repeat : step.repeats )
+				{
+					lists.push_back( &repeat.effects );
+				}
+			}
+			for ( const std::vector<MotionEffect>* effects : lists )
+			{
+				for ( const MotionEffect& e : *effects )
+				{
+					const bool known = std::any_of( m_map.templates.begin(), m_map.templates.end(),
+													[&]( const EntityTemplate& t ) { return Fnv32( t.name.c_str() ) == e.mapKind; } );
+					if ( e.kind == MotionEffect::Kind::Spawn && e.mapKind != 0 && known == false )
+					{
+						Log( "motions %s: a spawn names a kind neither the map nor a running mod has: it spawns nothing", m.name.c_str() );
+					}
+				}
+			}
+		}
+	}
 
 	m_sim = std::make_unique<Simulation>( m_options.config, m_map );
 	m_sim->SetPhysicsThreaded( m_options.physicsThreaded );

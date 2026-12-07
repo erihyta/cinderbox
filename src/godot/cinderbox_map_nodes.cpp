@@ -3,6 +3,7 @@
 #include "cinderbox_body.h"
 #include "cinderbox_entity_nodes.h"
 #include "cinderbox_item_look.h"
+#include "kind_file.h"
 
 #include "map.h"
 #include "reflect.h"
@@ -1492,6 +1493,88 @@ Dictionary CinderboxMapBaker::bake( Node* root, const String& path )
 	result["name"] = String( ctx.layout.name.c_str() );
 	result["bytes"] = int( bytes.size() );
 	result["hash"] = String::num_uint64( MapHash( bytes.data(), bytes.size() ), 16 );
+	return result;
+}
+
+namespace
+{
+// A map's name: letters, digits, _ and - (what reaches the game as a scene's name).
+bool IsPlainName( const String& name )
+{
+	if ( name.is_empty() || name.length() > 64 )
+	{
+		return false;
+	}
+	for ( int64_t i = 0; i < name.length(); ++i )
+	{
+		const char32_t c = name[i];
+		if ( ( c >= 'a' && c <= 'z' ) == false && ( c >= 'A' && c <= 'Z' ) == false && ( c >= '0' && c <= '9' ) == false && c != '_' && c != '-' )
+		{
+			return false;
+		}
+	}
+	return true;
+}
+} // namespace
+
+Dictionary BakeKind( CbEntity* root )
+{
+	// A mod's kind: its own scene, in the mod's prefabs, named MOD.NAME, one body under it.
+	Dictionary result;
+	result["text"] = "";
+	result["warnings"] = Array();
+	auto fail = [&]( const String& why ) {
+		result["error"] = why;
+		return result;
+	};
+	if ( root == nullptr || Object::cast_to<CbItem>( root ) != nullptr || root->get_owner() != nullptr )
+	{
+		return fail( "A kind is a scene whose root is a CbEntity (an item's is a CbItem, and bakes as one)." );
+	}
+	const String scene = root->get_scene_file_path();
+	const String file = scene.get_file().get_basename();
+	if ( scene.get_base_dir() != String( "res://prefabs" ) || scene.get_extension() != String( "tscn" ) || IsPlainName( file ) == false )
+	{
+		return fail( "A kind's scene is in res://prefabs (res://prefabs/crate.tscn): its look, drawn by that name." );
+	}
+	const String kind = root->get_kind().strip_edges();
+	const PackedStringArray parts = kind.split( "." );
+	if ( parts.size() != 2 || IsPlainName( parts[0] ) == false || IsPlainName( parts[1] ) == false )
+	{
+		return fail( "Name the kind MOD.NAME (props.crate): what a sheet's spawn names." );
+	}
+	if ( root->get_breakable() )
+	{
+		return fail( "A mod's kind does not break yet (a map's does)." );
+	}
+	BakeContext ctx;
+	CbBody* body = OnlyBody( root, &ctx );
+	if ( body == nullptr )
+	{
+		return fail( "Give it a CbBody child: its body (what it weighs, how it grips), its CollisionShape3D nodes under it." );
+	}
+	if ( root->get_transform().is_equal_approx( Transform3D() ) == false )
+	{
+		ctx.warnings.push_back( "the kind's own transform is not used: the scene's origin is where it is put" );
+	}
+	EntityTemplate t;
+	if ( BodyTemplate( body, body->get_transform(), root, false, t, ctx ) == false )
+	{
+		result["warnings"] = ctx.warnings;
+		return fail( "its body has no shape that can be used (see the warnings)" );
+	}
+	LevelKind made;
+	made.shapes = ctx.layout.shapeSets[t.shapes];
+	made.hulls = ctx.layout.hulls;
+	made.kind = std::move( t );
+	made.kind.name = std::string( kind.utf8().get_data() );
+	made.kind.visual = std::string( file.utf8().get_data() );
+	made.kind.shapes = kNoShapes;
+	made.kind.look = kNoLook;
+	result["text"] = String::utf8( KindText( made, std::string( scene.utf8().get_data() ) ).c_str() );
+	result["error"] = "";
+	result["warnings"] = ctx.warnings;
+	result["kind"] = kind;
 	return result;
 }
 

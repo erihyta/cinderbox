@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M323.1: a mod's own kinds: a `CbEntity` scene in a mod's prefabs, added to every map's kinds; `spawn MOD.KIND`; the `props` mod's crate, beach ball and plank | done |
 | M323: spawn: `spawn KIND at aim`, `spawn copy of BODY at aim`; the C++'s `Prop` is `Spawned`, the options `--spawn-*`; the tool gun's duplicator | done |
 | M322: items and characters as kinds: `CbItem` a `CbEntity` (its body a `CbBody` child); a map places a character with a `CbEntity` (`CbCharacterBody` gone) | done |
 | M321.1: a map's joints: `CbJoint` (map version 14); test_ground's roped crate and hinged door | done |
@@ -776,6 +777,34 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M323.1** (done; [step 6d](step6d-plan.md)): **a mod's own kinds**.
+- **The scene**: a mod's `res://prefabs/<name>.tscn` whose root is a `CbEntity` named after the mod
+  (`props.crate`), one `CbBody` under it: a kind as a map's is made. Saving it, `bake_items.gd` and
+  publishing bake its body to `res://kinds/<kind>.cfg` (`kind_file.h`: its components and shapes in
+  the map's words, text); the package carries it, and the scene as a look (its body's meshes now
+  cooked as parts; an item's body is still only its shapes, so no item's look changed). The editor
+  says what keeps a kind scene from baking.
+- **The server** adds each running mod's kinds to the map's (one the map has by that name stays the
+  map's; a kind not named after its mod is refused, said), so every player gets them with the map
+  and draws each as its scene. A map's kind may be named MOD.NAME now; protocol 112.
+- **`spawn props.crate`**: a dotted name that is no item kind is a kind's; the server says when a
+  spawn names a kind neither the map nor a running mod has.
+- **The `props` mod** has a look now: its crate, beach ball (bouncy) and plank. Its spawn button
+  makes one of them when the map has no spawnable kind (before: a random box or sphere, still what
+  it does without its package).
+- **Not yet, and why**: a mod's kind that breaks (its pieces are a map's pieces: their own work); two
+  mods' prefabs of the same name (the game keeps looks by their paths: one is drawn; the props mod's
+  ball is `beach_ball` so as not to be the cannon's `ball`).
+- **Tests**: `mod_kinds` (the file read back, refused when wrong, added after a map's hulls, a dotted
+  name through the map's file, made with its weight and shapes, a sheet's spawn of it); the hybrid
+  session's spawn button makes the props mod's kinds, in every client's map.
+- **A test fixed**: `lossy_session` replayed its recording on the built-in map, not the map the server
+  ran (the mods' kinds in it): it is the recorded map now (as `cb_replay` always did).
+- **Checked**: 132 tests and the reference hashes (unchanged); 86 net tests (`names` flaked under load,
+  passed alone); the Godot checks (96: the props mod's look baked, cooked, its names); GCC with no
+  new warning; an unattended playtest on the built-in sandbox with the props mod's package (0
+  desyncs, the replay verified).
 
 **M323** (done; [step 6d](step6d-plan.md)): **spawn**.
 - **`spawn KIND at aim, within D[, lives T]`**, an ability's line: one of the map's kinds (a word:

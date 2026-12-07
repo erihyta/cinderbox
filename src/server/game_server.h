@@ -113,6 +113,9 @@ struct ServerOptions
 	// Every item of a mod's look (items/*.cfg of its package): for a mod that takes its
 	// items from its scenes (Declarations::ItemsOfLook). Without it such a mod has none.
 	std::function<std::vector<LookItem>( const std::string& mod )> lookItems;
+	// Every kind of a mod's look (kinds/*.cfg of its package, kind_file.h): its file's text by its
+	// kind's name. Each joins the map's kinds (unless the map has one by that name). Unset: none.
+	std::function<std::map<std::string, std::string>( const std::string& mod )> lookKinds;
 	// Every sheet of a mod's look (*.cbsheet of its package, M286): the fields, events and
 	// actions they declare are the mod's, declared after its C++. Unset: only what the C++ declares.
 	std::function<std::vector<std::pair<std::string, std::string>>( const std::string& mod )> lookSheets; // (path, text)

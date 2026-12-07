@@ -373,6 +373,12 @@ void CbAutoBakePlugin::on_scene_saved( const String& path )
 		{
 			item->bake_to_project();
 		}
+		// A mod's kind (a scene whose root is a CbEntity, in its prefabs).
+		auto* kind = Object::cast_to<CbEntity>( Object::cast_to<Node>( roots[i] ) );
+		if ( kind != nullptr && item == nullptr && kind->get_scene_file_path() == path && path.begins_with( "res://prefabs/" ) )
+		{
+			kind->bake_kind_to_project();
+		}
 		auto* motions = Object::cast_to<CbMotionSet>( Object::cast_to<Node>( roots[i] ) );
 		if ( motions != nullptr && motions->get_scene_file_path() == path )
 		{

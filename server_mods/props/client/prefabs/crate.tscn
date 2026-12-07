@@ -1,0 +1,45 @@
+[gd_scene format=3]
+
+; A crate: a kind of the props mod's (props.crate). A scene whose root is a CbEntity is a kind: its
+; body (the CbBody, what it weighs, its CollisionShape3D under it) is baked to kinds/props.crate.cfg,
+; which the server adds to the map's kinds; it is drawn as this scene. A sheet spawns one by its name
+; (spawn props.crate at aim, within 30 m), and the spawn button (F) when the map has none of its own.
+
+[sub_resource type="StandardMaterial3D" id="Wood"]
+albedo_color = Color(0.62, 0.43, 0.24, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="Slat"]
+albedo_color = Color(0.5, 0.33, 0.17, 1)
+roughness = 0.9
+
+[sub_resource type="BoxMesh" id="Box"]
+material = SubResource("Wood")
+size = Vector3(0.6, 0.6, 0.6)
+
+[sub_resource type="BoxMesh" id="Band"]
+material = SubResource("Slat")
+size = Vector3(0.62, 0.1, 0.62)
+
+[sub_resource type="BoxShape3D" id="Shape"]
+size = Vector3(0.6, 0.6, 0.6)
+
+[node name="Crate" type="CbEntity"]
+kind = "props.crate"
+
+[node name="Body" type="CbBody" parent="."]
+mass = 12.0
+
+[node name="Shape" type="CollisionShape3D" parent="Body"]
+shape = SubResource("Shape")
+
+[node name="Box" type="MeshInstance3D" parent="Body"]
+mesh = SubResource("Box")
+
+[node name="Top" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.22, 0)
+mesh = SubResource("Band")
+
+[node name="Bottom" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.22, 0)
+mesh = SubResource("Band")

@@ -551,8 +551,10 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 			left.push_back( path + String( " has a script" ) );
 			return;
 		}
+		// (An item's body is only its shapes; a kind's has its meshes under it: a part, as a Node3D.)
+		const bool itemBody = n != root && Object::cast_to<CbBody>( n ) != nullptr && Object::cast_to<CbItem>( root ) != nullptr;
 		if ( Object::cast_to<CollisionShape3D>( n ) != nullptr || Object::cast_to<Area3D>( n ) != nullptr ||
-			 Object::cast_to<CbMotionSet>( n ) != nullptr || ( n != root && Object::cast_to<CbBody>( n ) != nullptr ) )
+			 Object::cast_to<CbMotionSet>( n ) != nullptr || itemBody )
 		{
 			return; // (the simulation's: its body, its shapes, its motions)
 		}
@@ -663,10 +665,11 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 		{
 		}
 		else if ( Object::cast_to<Marker3D>( n ) == nullptr && n->get_class() != String( "Node3D" ) && n->get_class() != String( "Node" ) &&
-				  ( n != root || Object::cast_to<CbItem>( n ) == nullptr ) )
+				  ( n != root || Object::cast_to<CbEntity>( n ) == nullptr ) && Object::cast_to<CbBody>( n ) == nullptr )
 		{
 			// (Built as a Node3D, a node of another class would lose what it is: a prompt's label, a
-			// link's look. The scene's root may be its CbItem: what is carried where is the look's.)
+			// link's look. The scene's root may be its CbItem, or a kind's CbEntity: what is carried
+			// where is the look's; a kind's body is where its meshes are.)
 			left.push_back( path + String( " (" ) + n->get_class() + String( ")" ) );
 			return;
 		}

@@ -55,6 +55,7 @@ there the first time a project is opened with it. One you take out of the favori
 
 | File | Start from it to |
 |---|---|
+| `prefabs/<name>.tscn`, a `CbEntity` root | a kind of your mod's (`mymod.crate`): any map's to spawn (`spawn mymod.crate at aim, within 30 m`); its body baked to `kinds/<kind>.cfg` ([maps](../docs/maps.md#a-mods-kinds)) |
 | `prefabs/<mod>.tscn`, `.cbsheet` | make the item: a `CbItem` (its kind, name), its body (a `CbBody`: its mass, its `CollisionShape3D` under it), two markers for where the hands hold it, a `Muzzle` for its effects; its sheet: a reaction to its use and a prediction of your own press |
 | `vfx/reactions_<mod>.tscn`, `.cbsheet` | world reactions: react to events, everyone's (its sheet) |
 | `ui/hud_<mod>.tscn` | show fields while the item is out (`CbFieldLabel`) |
