@@ -6,6 +6,7 @@
 #include "cinderbox_item_look.h" // CbItem::CarryFrameUnder
 #include "cinderbox_skeleton.h"
 #include "cinderbox_motion.h"	 // CbMotionSet
+#include "cinderbox_prompt.h"
 #include "cue_rules.h"
 #include "hud_cook.h"
 
@@ -660,6 +661,14 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 			CookPlayer( player, part, path, left );
 			players.emplace_back( look.parts.size(), player );
 			moves = true;
+		}
+		else if ( auto* prompt = Object::cast_to<CbPrompt>( n ) )
+		{
+			// What E does, to what (its numbers are its kind's, the server's).
+			part.kind = package::PartKind::Prompt;
+			part.promptAction = Utf8( prompt->get_action_text().strip_edges() );
+			part.promptObject = Utf8( prompt->get_object_text().strip_edges() );
+			moves = true; // (shown and hidden: drawn as nodes)
 		}
 		else if ( Object::cast_to<CbRules>( n ) != nullptr || Object::cast_to<CbLinkLook>( n ) != nullptr )
 		{
@@ -2090,6 +2099,14 @@ Node* BuildPart( const package::Package& cooked, size_t lookChunk, size_t index,
 			n = rules;
 			break;
 		}
+		case package::PartKind::Prompt:
+		{
+			auto* prompt = memnew( CbPrompt );
+			prompt->set_action_text( String::utf8( part.promptAction.c_str() ) );
+			prompt->set_object_text( String::utf8( part.promptObject.c_str() ) );
+			n = prompt;
+			break;
+		}
 		case package::PartKind::Link:
 		{
 			auto* link = memnew( CbLinkLook );
@@ -2279,6 +2296,17 @@ PackedStringArray CompareScene( Node* scene, Node* built, const package::Look& l
 				if ( m == nullptr || n == nullptr || m->get_sheet() != n->get_sheet() )
 				{
 					out.push_back( which + String( "its sheet" ) );
+				}
+				break;
+			}
+			case package::PartKind::Prompt:
+			{
+				auto* m = Object::cast_to<CbPrompt>( x );
+				auto* n = Object::cast_to<CbPrompt>( y );
+				if ( m == nullptr || n == nullptr || m->get_action_text().strip_edges() != n->get_action_text() ||
+					 m->get_object_text().strip_edges() != n->get_object_text() )
+				{
+					out.push_back( which + String( "its words" ) );
 				}
 				break;
 			}

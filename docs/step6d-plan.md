@@ -101,6 +101,6 @@ The owner chose the proposals as they stand: four steps, the sheet names the key
 | Milestone | |
 |---|---|
 | M325 (done) | entity sheets on every machine; `props.balloon` (always lifts), `props.thruster` (its owner's key); the tool gun's thruster and balloon (`spawn … welded`) |
-| M325.1 | use: a player uses what it looks at (E); `starts on used` (a button, a door) |
+| M325.1 (done) | use: E on a `CbPrompt` (near, or near and looked at); `starts on used`; `press KEY` for its owner; `props.button` and the tool gun's button. Decided 2026-12-08: E is use (the tool gun keeps it while in the hand), anyone may use, a button is its owner's key |
 | M325.2 | a joint's motor: a wheel turns while its owner's key is held (a car of wheels and a seat) |
 | M325.3 | driving by a sheet: its driver's keys (§3: a car, a turret) |

@@ -339,7 +339,7 @@ void Simulation::SetMotions( std::shared_ptr<const Motions> motions )
 			if ( Fnv32( m_map.templates[k].name.c_str() ) == m.entityKind )
 			{
 				m_entityMotions[k].push_back( uint16_t( i ) );
-				const bool key = ( m.when == Motion::When::Press || m.when == Motion::When::Release ) && m.action >= 0 && m.action < 64;
+				const bool key = ( m.when == Motion::When::Press || m.when == Motion::When::Release ) && m.action >= 0 && m.action < 64; // (a player's own press)
 				m_entityKeys |= key ? ActionBits( 1 ) << m.action : ActionBits( 0 );
 			}
 		}
@@ -4559,6 +4559,21 @@ void Simulation::ApplyCommand( const SimCommand& command )
 			if ( wall.is_valid() )
 			{
 				BreakWall( wall, ToVec( command.a ), std::max( command.b.y, 0.0f ), std::max( command.b.x, 0.0f ), command.other );
+			}
+			return;
+		}
+
+		case CommandType::Use:
+		{
+			// A player used an entity (its prompt): on every machine, by the physics events.
+			const uint32_t user = m_followsPhysics ? 0u : ResolveTarget( command.target );
+			if ( user != 0 && FindEntity( command.other ).is_valid() )
+			{
+				PhysicsEvent used;
+				used.type = PhysicsEventType::Used;
+				used.netId = command.other;
+				used.owner = user;
+				m_physicsQueue.push_back( std::move( used ) );
 			}
 			return;
 		}

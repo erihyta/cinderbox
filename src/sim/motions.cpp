@@ -749,6 +749,11 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 				m.when = Motion::When::While;
 				continue;
 			}
+			if ( w.size() == 2 && w[1] == "used" )
+			{
+				m.when = Motion::When::Used; // (an entity's: a player used it)
+				continue;
+			}
 			if ( w.size() >= 2 && w[1] == "edge" )
 			{
 				std::string exprError;
@@ -1056,6 +1061,24 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 				step.finds.back().effects.push_back( e );
 				continue;
 			}
+			step.effects.push_back( e );
+		}
+		else if ( key == "ownerkey" )
+		{
+			// ownerkey press|release <action>: its owner's key, for its owner's entities (an entity's)
+			MotionEffect e;
+			e.kind = MotionEffect::Kind::OwnerKey;
+			const ModAction* named = w.size() == 3 ? schema.FindAction( w[2] ) : nullptr;
+			const int action = named != nullptr ? int( named->bit ) : -1;
+			if ( w.size() != 3 || ( w[1] != "press" && w[1] != "release" ) || w[2].empty() )
+			{
+				return fail( "ownerkey wants press or release, and an action" );
+			}
+			// (One no mod declares does nothing, as a press of it never happens.)
+			e.known = action >= 0 && action < 64;
+			e.to = w[1] == "press";
+			e.itemKind = uint16_t( e.known ? action : 0 );
+			e.guard = guard;
 			step.effects.push_back( e );
 		}
 		else if ( key == "spawn" )

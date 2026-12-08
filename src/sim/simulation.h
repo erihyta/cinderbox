@@ -952,6 +952,8 @@ private:
 	// key (`key` its bit, -1: none), its `starts when KEY pressed|released` ones, once.
 	void RunEntityMotions( int key = -1, bool down = false, uint32_t owner = 0 );
 	void RunEntityMotion( flecs::entity e, const Motion& m );
+	// Its `starts on used` abilities (a player used its prompt: M325.1).
+	void RunEntityUsed( uint32_t netId );
 	// The motions of each kind of the map (its index) run by its entities (M325); and the actions
 	// they start on, their owners' keys (sent as EntityKey events).
 	std::vector<std::vector<uint16_t>> m_entityMotions;

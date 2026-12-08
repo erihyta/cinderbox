@@ -1028,7 +1028,7 @@ bool ReadLook( const std::vector<uint8_t>& bytes, Look& look, std::string& why, 
 			why = which + "the look ends inside it";
 			return false;
 		}
-		if ( kind < uint8_t( PartKind::Node ) || kind > uint8_t( PartKind::Link ) )
+		if ( kind < uint8_t( PartKind::Node ) || kind > uint8_t( PartKind::Prompt ) )
 		{
 			why = which + "a kind the list does not have (" + std::to_string( kind ) + ")";
 			return false;
@@ -1205,6 +1205,18 @@ bool ReadLook( const std::vector<uint8_t>& bytes, Look& look, std::string& why, 
 			if ( b.ok() == false || motion == false || scene == false || from == false )
 			{
 				why = which + "its motion, its scene (a res:// path of a .tscn) or its socket";
+				return false;
+			}
+		}
+		else if ( part.kind == PartKind::Prompt )
+		{
+			part.promptAction = b.Str8();
+			part.promptObject = b.Str8();
+			// (Words a player reads: letters, digits, spaces and a few marks.)
+			const char* const marks = " _-.,'!?&()";
+			if ( b.ok() == false || AllOf( part.promptAction, marks, 64 ) == false || AllOf( part.promptObject, marks, 64 ) == false )
+			{
+				why = which + "its words (what E does, to what: letters, digits, spaces)";
 				return false;
 			}
 		}
@@ -1800,6 +1812,8 @@ const char* PartKindName( PartKind kind )
 			return "player";
 		case PartKind::Link:
 			return "link";
+		case PartKind::Prompt:
+			return "prompt";
 	}
 	return "?";
 }
@@ -2277,6 +2291,11 @@ std::vector<uint8_t> EncodeLook( const Look& look, uint32_t engineVersion )
 			o.Str8( p.linkMotion );
 			o.Str16( p.linkScene );
 			o.Str8( p.linkFrom );
+		}
+		else if ( p.kind == PartKind::Prompt )
+		{
+			o.Str8( p.promptAction );
+			o.Str8( p.promptObject );
 		}
 		else if ( p.kind == PartKind::Player )
 		{

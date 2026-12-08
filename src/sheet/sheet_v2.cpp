@@ -79,7 +79,7 @@ const std::set<std::string>& NameWords()
 		"starts", "runs", "as", "blocked", "cancels", "cooldown", "group", "charges", "refill", "lasts", "ends", "do", "every", "tick", "start", "stop",
 		"end", "wait", "until", "if", "else", "for", "each", "let", "emit", "push", "force", "steer", "movement", "launch", "throw", "break", "link",
 		"give", "status", "remove", "release", "follow", "freeze", "unfreeze", "turn", "move", "captures", "mouse", "wheel", "weld", "rope",
-		"spring", "hinge", "pivot", "nocollide", "unjoin", "despawn", "spawn",
+		"spring", "hinge", "pivot", "nocollide", "unjoin", "despawn", "spawn", "press", "release",
 		// reactions and huds
 		"at", "beam", "after", "chance", "sound", "effect", "play", "set", "call", "shake", "flash", "predict", "seen", "server", "show", "text", "bind",
 		// small words
@@ -2118,7 +2118,14 @@ void Reader::Ability( const AbilityRef& a )
 			{
 				// starts on EVENT [if C]
 				const std::string event = w[2].text;
-				std::string whole = IsEngineEvent( event ) ? event : Whole( event, at, true );
+				// (An entity's own: a player used it, its prompt.)
+				const bool used = m_kind == "entity" && event == "used";
+				if ( event == "used" && m_kind != "entity" )
+				{
+					Fail( at, "starts on used is an entity's (its prompt: a player used it)" );
+					continue;
+				}
+				std::string whole = used || IsEngineEvent( event ) ? event : Whole( event, at, true );
 				trigger = "on " + whole;
 				if ( w.size() > 3 )
 				{
@@ -3149,9 +3156,10 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		Emit( depth + 1, "keep " + set->whole, at );
 		return;
 	}
-	if ( verb == "release" )
+	if ( verb == "release" && ( m_kind != "entity" || w.size() != 2 || InputOf( w[1].text ) == nullptr ) )
 	{
-		// release SET: every field of it emptied (what it held keeps the speed it has)
+		// release SET: every field of it emptied (what it held keeps the speed it has); in an entity's
+		// sheet, release KEY is its owner's key let go of (below)
 		const FieldDecl* set = w.size() == 2 ? SetOf( w[1].text ) : nullptr;
 		if ( set == nullptr )
 		{
@@ -3995,6 +4003,19 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		{
 			Emit( depth, "despawn " + target, at );
 		}
+		return;
+	}
+	if ( verb == "press" || verb == "release" )
+	{
+		// press KEY, release KEY: its owner's key (an entity's: a button is a key), for its owner's
+		// entities that start on it.
+		const Input* input = w.size() == 2 ? InputOf( w[1].text ) : nullptr;
+		if ( m_kind != "entity" || input == nullptr )
+		{
+			Fail( at, m_kind != "entity" ? verb + " KEY is an entity's (its owner's key: a button)" : verb + " KEY: one of its inputs (inputs: NAME = key KEY)" );
+			return;
+		}
+		Emit( depth, "ownerkey " + verb + " " + ( input->alias.empty() ? input->name : input->alias ), at );
 		return;
 	}
 	if ( verb == "spawn" )

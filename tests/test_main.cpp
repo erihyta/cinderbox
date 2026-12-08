@@ -9968,6 +9968,138 @@ void TestEntitySheets()
 	CHECK( follower.FindEntity( mine ).is_valid() && std::fabs( at( follower, mine ).x - at( sim, mine ).x ) < 1e-4f );
 }
 
+// A use (M325.1): a player uses a button (a Use command, a Used event on every machine); its sheet's
+// `starts on used` presses its owner's key, and the owner's thruster fires; the next use lets go.
+void TestEntityUse()
+{
+	ModSchema schema;
+	schema.actions.push_back( { "thrust", 0, "Y" } );
+	const std::string thrusterSheet = "cbsheet 2\nentity t.thruster\nstate\n\tfiring bool\ninputs\n\tthrust = key Y\n"
+									  "ability Start\n\tstarts when thrust pressed\n\tdo\n\t\tfiring = true\n"
+									  "ability Stop\n\tstarts when thrust released\n\tdo\n\t\tfiring = false\n"
+									  "ability Thrust\n\truns while firing\n\tevery tick\n\t\tforce self along facing by 30 m/s²\n";
+	const std::string buttonSheet = "cbsheet 2\nentity t.button\nstate\n\tdown bool\ninputs\n\tthrust = key Y\n"
+									"ability Press\n\tstarts on used\n\tdo\n\t\tif down\n\t\t\tdown = false\n\t\t\trelease thrust\n"
+									"\t\telse\n\t\t\tdown = true\n\t\t\tpress thrust\n";
+	std::string errors;
+	const std::string thrusterText = SheetMotionsText( thrusterSheet, errors );
+	const std::string buttonText = SheetMotionsText( buttonSheet, errors );
+	if ( errors.empty() == false )
+	{
+		std::printf( "    %s\n%s\n", errors.c_str(), buttonText.c_str() );
+	}
+	CHECK( errors.empty() && buttonText.find( "when\tused" ) != std::string::npos && buttonText.find( "ownerkey\tpress\tthrust" ) != std::string::npos );
+	sheet::Strings ignoredErrors;
+	for ( const std::string* text : { &thrusterSheet, &buttonSheet } )
+	{
+		for ( const sheet::Declaration& d : sheet::ReadDeclarations( *text, ignoredErrors ) )
+		{
+			const bool known = std::any_of( schema.fields.begin(), schema.fields.end(), [&]( const BoardField& f ) { return f.name == d.name; } );
+			if ( d.kind == sheet::Declaration::Kind::Field && known == false )
+			{
+				schema.fields.push_back( { d.name, d.type == "bool" ? BoardType::Bool : BoardType::Int, BoardScope::Entity, uint16_t( schema.fields.size() ) } );
+			}
+		}
+	}
+	schema.motionSets.push_back( { "t", "t.thruster", thrusterText } );
+	schema.motionSets.push_back( { "t", "t.button", buttonText } );
+	std::string warnings;
+	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
+	CHECK( motions != nullptr );
+	if ( motions == nullptr )
+	{
+		std::printf( "    %s\n", warnings.c_str() );
+		return;
+	}
+	LevelLayout map = FlatMap();
+	for ( const char* name : { "t.thruster", "t.button" } )
+	{
+		EntityTemplate kind;
+		kind.name = name;
+		kind.components.push_back( MakeIntComponent( "Shape", { { "kind", int32_t( ShapeKind::Box ) } } ) );
+		AuthoredField size;
+		size.id = Fnv32( "size" );
+		size.raw[0] = size.raw[1] = size.raw[2] = MapQuantize( 0.4f, kMapPositionScale );
+		kind.components[0].fields.push_back( size );
+		kind.components.push_back( MakeComponent( "Material", { { "mass", 2.0f } } ) );
+		map.templates.push_back( kind );
+	}
+	QuantizeLayout( map );
+	SimConfig config = TestConfig();
+	config.spawnLifetimeSeconds = 0;
+	Simulation sim( config, map );
+	Simulation follower( config, map );
+	sim.SetMotions( motions );
+	follower.SetMotions( motions );
+	follower.SetFollowsPhysics( true );
+	InputFrame f;
+	bool followed = true;
+	auto step = [&]( int n ) {
+		for ( int i = 0; i < n; ++i )
+		{
+			f.tick = sim.Tick();
+			sim.Step( f );
+			InputFrame given = f;
+			given.events.clear();
+			given.inputs = {};
+			given.pushers = sim.PhysicsMade().pushers;
+			given.physics = sim.PhysicsMade().physics;
+			follower.Step( given );
+			followed = followed && follower.PhysicsHash() == sim.PhysicsHash();
+			f.events.clear();
+			f.commands.clear();
+		}
+	};
+	f.events.push_back( { PlayerEventType::Join, 0 } );
+	step( 2 );
+	const uint32_t p0 = sim.PlayerNetId( 0 );
+	auto spawn = [&]( int kind, b3Vec3 at ) {
+		SimCommand c;
+		c.type = CommandType::Spawn;
+		c.value = kind;
+		c.a = { at.x, at.y, at.z };
+		c.target = p0;
+		c.index = uint16_t( 16384 * 3 ); // (its -Z along +X)
+		f.commands.push_back( c );
+	};
+	spawn( 0, { 0.0f, 0.2f, 5.0f } );
+	spawn( 1, { 3.0f, 0.2f, -3.0f } );
+	step( 30 );
+	std::vector<uint32_t> made;
+	for ( const auto& r : sim.Entities() )
+	{
+		made.push_back( flecs::entity( sim.World(), r.entity ).has<TemplateRef>() ? r.netId : 0u );
+	}
+	made.erase( std::remove( made.begin(), made.end(), 0u ), made.end() );
+	CHECK( made.size() == 2 );
+	if ( made.size() != 2 )
+	{
+		return;
+	}
+	const uint32_t thruster = made[0], button = made[1];
+	auto use = [&]() {
+		SimCommand c;
+		c.type = CommandType::Use;
+		c.target = p0;
+		c.other = button;
+		f.commands.push_back( c );
+	};
+	auto x = [&]() { return sim.EntityTransform( thruster )->position.x; };
+	const float before = x();
+	use();
+	step( 60 );
+	const float on = x() - before;
+	use();
+	step( 2 );
+	const float v = b3Body_GetLinearVelocity( sim.BodyOf( sim.FindEntity( thruster ).get<PhysicsBody>() ) ).x;
+	step( 60 );
+	const float v2 = b3Body_GetLinearVelocity( sim.BodyOf( sim.FindEntity( thruster ).get<PhysicsBody>() ) ).x;
+	std::printf( "    the button used: its owner's thruster went %.2f m (%.1f m/s); used again, it slowed to %.1f m/s; the follower the same "
+				 "throughout %d\n",
+				 double( on ), double( v ), double( v2 ), int( followed ) );
+	CHECK( on > 2.0f && v2 < v && followed );
+}
+
 // A ragdoll is one entity of eleven bodies: each part a body of its own (its id the NetId after the
 // ragdoll's, RagdollPartId), what a line finds, holds, freezes, welds and lets go of; the ragdoll is what
 // a line finds as an entity and what despawn removes whole. Its own joints stay through an unjoin. The
@@ -18547,6 +18679,7 @@ int main( int argc, char** argv )
 		{ "mod_kinds", TestModKinds },
 		{ "undo", TestUndo },
 		{ "entity_sheets", TestEntitySheets },
+		{ "entity_use", TestEntityUse },
 		{ "ragdoll_parts", TestRagdollParts },
 		{ "players_and_characters", TestPlayersAndCharacters },
 		{ "map_joints", TestMapJoints },

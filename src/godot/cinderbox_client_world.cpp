@@ -387,6 +387,7 @@ Node3D* CinderboxClient::CreateBody( uint64_t visual, const present::Visual& v )
 	// it (M305.3: cinderbox_person.h); the viewer's own and a character with effects stay in it.
 	auto* node = memnew( CbPerson );
 	node->set_name( EntityName( v ) );
+	node->set_meta( "cb_net_id", int64_t( v.netId ) ); // (a CbPrompt in its look finds its entity by it)
 	m_nodes[visual] = node->get_instance_id();
 	m_stateHashes.erase( visual );
 	Director()->add_entity( node, String( KindName( v.kind, v.slot ) ), TemplateName( v.templateIndex ), int64_t( v.netId ) );
@@ -515,6 +516,7 @@ Node3D* CinderboxClient::CreateNode( uint64_t visual, const present::Visual& v )
 		node = memnew( Node3D );
 	}
 	node->set_name( EntityName( v ) );
+	node->set_meta( "cb_net_id", int64_t( v.netId ) ); // (a CbPrompt in its look finds its entity by it)
 	if ( v.kind == present::VisualKind::Item && v.holder == 0 )
 	{
 		LeanItem( node ); // (before it is in the tree: what is about a holder never registers)

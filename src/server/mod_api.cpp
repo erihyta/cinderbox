@@ -1948,6 +1948,49 @@ std::vector<WorldItem> Context::ItemsNear( b3Vec3 point, float radius ) const
 	return out;
 }
 
+std::vector<WorldPrompt> Context::PromptsNear( b3Vec3 point, float radius ) const
+{
+	std::vector<WorldPrompt> out;
+	constexpr uint32_t kPrompt = Fnv32( "Prompt" );
+	const std::vector<EntityTemplate>& kinds = m_sim.Map().templates;
+	for ( const Simulation::EntityRef& r : m_sim.Entities() )
+	{
+		const flecs::entity e( m_sim.World(), r.entity );
+		const TemplateRef* kind = e.try_get<TemplateRef>();
+		const Transform* t = e.try_get<Transform>();
+		if ( kind == nullptr || t == nullptr || kind->index >= kinds.size() || kinds[kind->index].Find( kPrompt ) == nullptr )
+		{
+			continue;
+		}
+		const EntityTemplate& k = kinds[kind->index];
+		const Shape* shape = e.try_get<Shape>();
+		const float scale = shape != nullptr ? shape->scale : 1.0f;
+		const b3Vec3 offset = TemplateVec3( k, kPrompt, Fnv32( "offset" ), b3Vec3{} );
+		WorldPrompt one;
+		one.netId = r.netId;
+		one.position = b3Add( t->position, b3RotateVector( t->rotation, b3MulSV( scale, offset ) ) );
+		one.distance = b3Length( b3Sub( one.position, point ) );
+		one.reach = TemplateFloat( k, kPrompt, Fnv32( "distance" ), 2.5f );
+		one.look = TemplateBool( k, kPrompt, Fnv32( "look" ), true );
+		one.hold = TemplateFloat( k, kPrompt, Fnv32( "hold" ), 0.0f );
+		if ( one.distance <= radius )
+		{
+			out.push_back( one );
+		}
+	}
+	std::stable_sort( out.begin(), out.end(), []( const WorldPrompt& a, const WorldPrompt& b ) { return a.distance < b.distance; } );
+	return out;
+}
+
+void Context::Use( uint32_t target, uint32_t entity )
+{
+	SimCommand c;
+	c.type = CommandType::Use;
+	c.target = target;
+	c.other = entity;
+	Add( c );
+}
+
 void Context::SpawnWorldItem( ItemKindHandle kind, b3Vec3 grip, b3Quat rotation, b3Vec3 velocity )
 {
 	if ( kind.Valid() == false )

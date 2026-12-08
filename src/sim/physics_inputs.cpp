@@ -554,6 +554,9 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 		case PhysicsEventType::EntityKey:
 			RunEntityMotions( int( event.kind ), event.mode == 1, event.owner );
 			break;
+		case PhysicsEventType::Used:
+			RunEntityUsed( event.netId );
+			break;
 		case PhysicsEventType::Spawn:
 			if ( event.mode == 0 )
 			{
@@ -752,17 +755,18 @@ void Simulation::RunEntityMotions( int key, bool down, uint32_t owner )
 	{
 		return;
 	}
-	m_scratch.clear();
+	// (A list of its own: an ability that presses its owner's key runs this again, inside.)
+	std::vector<EntityRef> run;
 	for ( const EntityRef& r : m_entities )
 	{
 		const flecs::entity e( m_world, r.entity );
 		const TemplateRef* kind = e.try_get<TemplateRef>();
 		if ( kind != nullptr && kind->index < m_entityMotions.size() && m_entityMotions[kind->index].empty() == false && PhysicsSide( e ) )
 		{
-			m_scratch.push_back( r );
+			run.push_back( r );
 		}
 	}
-	for ( const EntityRef& r : m_scratch )
+	for ( const EntityRef& r : run )
 	{
 		const flecs::entity e = FindEntity( r.netId );
 		if ( e.is_valid() == false )
@@ -783,6 +787,24 @@ void Simulation::RunEntityMotions( int key, bool down, uint32_t owner )
 			{
 				RunEntityMotion( FindEntity( r.netId ), m );
 			}
+		}
+	}
+}
+
+void Simulation::RunEntityUsed( uint32_t netId )
+{
+	const flecs::entity e = FindEntity( netId );
+	const TemplateRef* kind = e.is_valid() ? e.try_get<TemplateRef>() : nullptr;
+	if ( !m_motions || kind == nullptr || kind->index >= m_entityMotions.size() )
+	{
+		return;
+	}
+	for ( uint16_t index : std::vector<uint16_t>( m_entityMotions[kind->index] ) )
+	{
+		const Motion& m = m_motions->list[index];
+		if ( m.when == Motion::When::Used && FindEntity( netId ).is_valid() )
+		{
+			RunEntityMotion( FindEntity( netId ), m );
 		}
 	}
 }
@@ -895,14 +917,28 @@ void Simulation::RunEntityMotion( flecs::entity e, const Motion& m )
 			b3Body_ApplyLinearImpulseToCenter( body, b3MulSV( amount * mass, direction ), true );
 		}
 	}
+	// Its owner's keys, pressed or let go of (a button): its owner's entities hear them, as they hear
+	// the owner's own (never deeper than a few: a key that presses a key).
+	const Spawned* made = e.try_get<Spawned>();
+	static thread_local int deep = 0;
+	for ( const MotionEffect& effect : step.effects )
+	{
+		if ( effect.kind == MotionEffect::Kind::OwnerKey && effect.known && MotionGuardHolds( slot, effect.guard ) && made != nullptr && made->owner != 0 &&
+			 deep < 3 )
+		{
+			deep += 1;
+			RunEntityMotions( int( effect.itemKind ), effect.to, made->owner );
+			deep -= 1;
+		}
+	}
 	bool remove = false;
 	for ( int8_t guard : step.removes )
 	{
 		remove = remove || MotionGuardHolds( slot, guard );
 	}
-	if ( remove )
+	if ( remove && FindEntity( netId ).is_valid() )
 	{
-		DestroyEntity( e );
+		DestroyEntity( FindEntity( netId ) );
 	}
 }
 

@@ -24,6 +24,8 @@ item toolgun.gun
 #  10 thruster      a thruster on the face you click, standing out of it, welded: it pushes what it
 #                   is on away from its side while you hold Y (the props mod's)
 #  11 balloon       a balloon where you look, welded to what you clicked: it lifts it, for ever
+#  12 button        a button where you look, welded: anyone's E on it presses your Y (your thrusters
+#                   fire), the next lets go of it (the props mod's)
 #
 # [Z], gun in hand or not (the mod's key, not this sheet's): the newest thing you made undone, one a
 # press: a joint, a copy, a body you spawned.
@@ -48,8 +50,11 @@ item toolgun.gun
 #     whose         a remover that takes only what its player spawned (prop protection: a server's
 #                   rule, its C++; a sheet reading b.owner would let a tool keep to its own)
 
+from pickup: blocks
+
 tuning
-	reach 60 m   elastic 3   grow 1.25   shrink 0.8   tools 11
+	blocks 1   # E is the wheel's while it is in the hand: nothing is picked up or used
+	reach 60 m   elastic 3   grow 1.25   shrink 0.8   tools 12
 
 state of owner
 	mode     int = 1     # the tool
@@ -89,9 +94,9 @@ ability Wheel
 		pointer_x = clamp(pointer_x + mouse.x, -30, 30)
 		pointer_y = clamp(pointer_y + mouse.y, -30, 30)
 		# (Each tool its slice of the circle, the first at the top, then clockwise.)
-		pick_a = near * (1 * (0.282 * pointer_y - 0.959 * pointer_x >= 0) * (0.959 * pointer_x + 0.282 * pointer_y > 0) + 2 * (0.756 * pointer_y - 0.655 * pointer_x >= 0) * (0.959 * pointer_x - 0.282 * pointer_y > 0) + 3 * (0.99 * pointer_y - 0.142 * pointer_x >= 0) * (0.655 * pointer_x - 0.756 * pointer_y > 0) + 4 * (0.91 * pointer_y + 0.415 * pointer_x >= 0) * (0.142 * pointer_x - 0.99 * pointer_y > 0))
-		pick_b = near * (5 * (0.541 * pointer_y + 0.841 * pointer_x >= 0) * (-0.415 * pointer_x - 0.91 * pointer_y > 0) + 6 * (0 * pointer_y + 1 * pointer_x >= 0) * (-0.841 * pointer_x - 0.541 * pointer_y > 0) + 7 * (-0.541 * pointer_y + 0.841 * pointer_x >= 0) * (-1 * pointer_x - 0 * pointer_y > 0) + 8 * (-0.91 * pointer_y + 0.415 * pointer_x >= 0) * (-0.841 * pointer_x + 0.541 * pointer_y > 0))
-		pick_c = near * (9 * (-0.99 * pointer_y - 0.142 * pointer_x >= 0) * (-0.415 * pointer_x + 0.91 * pointer_y > 0) + 10 * (-0.756 * pointer_y - 0.655 * pointer_x >= 0) * (0.142 * pointer_x + 0.99 * pointer_y > 0) + 11 * (-0.282 * pointer_y - 0.959 * pointer_x >= 0) * (0.655 * pointer_x + 0.756 * pointer_y > 0))
+		pick_a = near * (1 * (0.259 * pointer_y - 0.966 * pointer_x >= 0) * (0.966 * pointer_x + 0.259 * pointer_y > 0) + 2 * (0.707 * pointer_y - 0.707 * pointer_x >= 0) * (0.966 * pointer_x - 0.259 * pointer_y > 0) + 3 * (0.966 * pointer_y - 0.259 * pointer_x >= 0) * (0.707 * pointer_x - 0.707 * pointer_y > 0) + 4 * (0.966 * pointer_y + 0.259 * pointer_x >= 0) * (0.259 * pointer_x - 0.966 * pointer_y > 0))
+		pick_b = near * (5 * (0.707 * pointer_y + 0.707 * pointer_x >= 0) * (-0.259 * pointer_x - 0.966 * pointer_y > 0) + 6 * (0.259 * pointer_y + 0.966 * pointer_x >= 0) * (-0.707 * pointer_x - 0.707 * pointer_y > 0) + 7 * (-0.259 * pointer_y + 0.966 * pointer_x >= 0) * (-0.966 * pointer_x - 0.259 * pointer_y > 0) + 8 * (-0.707 * pointer_y + 0.707 * pointer_x >= 0) * (-0.966 * pointer_x + 0.259 * pointer_y > 0))
+		pick_c = near * (9 * (-0.966 * pointer_y + 0.259 * pointer_x >= 0) * (-0.707 * pointer_x + 0.707 * pointer_y > 0) + 10 * (-0.966 * pointer_y - 0.259 * pointer_x >= 0) * (-0.259 * pointer_x + 0.966 * pointer_y > 0) + 11 * (-0.707 * pointer_y - 0.707 * pointer_x >= 0) * (0.259 * pointer_x + 0.966 * pointer_y > 0) + 12 * (-0.259 * pointer_y - 0.966 * pointer_x >= 0) * (0.707 * pointer_x + 0.707 * pointer_y > 0))
 	on end
 		# (Each back to nothing for the next time: every tick reads them as the tick found them, so an
 		# on start that set them would be undone on its own tick.)
@@ -191,7 +196,8 @@ ability Paste
 		spawn copy of copied at aim, within reach
 		emit used
 
-# The thruster and the balloon: the props mod's kinds with sheets of their own, welded where you look.
+# The thruster, the balloon and the button: the props mod's kinds with sheets of their own, welded
+# where you look.
 ability Thruster
 	starts when use pressed and mode == 10
 	do
@@ -202,6 +208,12 @@ ability Balloon
 	starts when use pressed and mode == 11
 	do
 		spawn props.balloon at aim, within reach, welded
+		emit used
+
+ability Button
+	starts when use pressed and mode == 12
+	do
+		spawn props.button at aim, within reach, welded
 		emit used
 
 # R: every joint of what is under the crosshair let go.

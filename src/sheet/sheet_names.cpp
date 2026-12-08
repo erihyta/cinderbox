@@ -344,8 +344,11 @@ void Motion( const Names& names, const Rule& rule, const Found& found )
 	{
 		Named( names, Holds::Action, p.At( "action" ), "action", rule.line, found );
 	}
-	// ("on expired": the item's own time being up, "<kind>.expired": the simulation's word.)
-	if ( p.Has( "event" ) && p.At( "event" ).AsString() != "expired" )
+	// ("on expired": the item's own time being up, "<kind>.expired": the simulation's word; "on used": an
+	// entity's prompt used, the simulation's too.)
+	const bool engines = p.Has( "event" ) && ( p.At( "event" ).AsString() == "expired" ||
+											   ( p.At( "event" ).AsString() == "used" && p.Get( "owner", "player" ).AsString() == "entity" ) );
+	if ( p.Has( "event" ) && engines == false )
 	{
 		Named( names, Holds::Event, p.At( "event" ), "event", rule.line, found );
 	}

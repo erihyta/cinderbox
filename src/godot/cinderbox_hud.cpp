@@ -216,6 +216,11 @@ PackedStringArray CbPromptLabel::_get_configuration_warnings() const
 	return names::Problems( this );
 }
 
+CinderboxClient* CbPromptLabel::Client()
+{
+	return FindClient( this, m_client );
+}
+
 void CbPromptLabel::_ready()
 {
 	set_process( InGame() );
@@ -228,8 +233,13 @@ void CbPromptLabel::_process( double )
 	{
 		return; // leaving: its reaction has moved on to another target this frame
 	}
-	// Upright above whatever it is about, however that lies (a bat on its side).
-	if ( auto* parent = Object::cast_to<Node3D>( get_parent() ) )
+	if ( Shown() == false )
+	{
+		set_visible( false );
+		return;
+	}
+	// Upright above whatever it is about, however that lies (a bat on its side); a prompt where it is.
+	if ( auto* parent = Object::cast_to<Node3D>( get_parent() ); parent != nullptr && m_inPlace == false )
 	{
 		set_global_transform( Transform3D( Basis(), parent->get_global_position() + Vector3( 0, float( m_height ), 0 ) ) );
 	}

@@ -651,9 +651,10 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kindOf, int use, 
 		{
 			return fail( "on wants one event" );
 		}
-		// "expired": the item's own time being up ("<kind>.expired", said by the simulation).
+		// "expired": the item's own time being up ("<kind>.expired", said by the simulation); "used": an
+		// entity's prompt used (no event: the simulation runs it).
 		const std::string event = word( "event" ) == "expired" && kind.empty() == false ? kind + ".expired" : word( "event" );
-		text += "when\tevent\t" + event + "\n";
+		text += ownerEntity && event == "used" ? std::string( "when\tused\n" ) : "when\tevent\t" + event + "\n";
 	}
 	else if ( trigger == "while" || trigger == "when" )
 	{
@@ -860,7 +861,8 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kindOf, int use, 
 				text += "end\n";
 			}
 			else if ( what == "pick" || what == "freeze" || what == "unfreeze" || what == "setkeep" || what == "setdrop" || what == "spin" || what == "place" ||
-					  what == "orient" || what == "scale" || what == "join" || what == "unjoin" || what == "despawn" || what == "spawn" )
+					  what == "orient" || what == "scale" || what == "join" || what == "unjoin" || what == "despawn" || what == "spawn" ||
+					  what == "ownerkey" )
 			{
 				const std::string rest = Strip( statement.Get( "text", "" ).AsString() );
 				if ( Plain( rest ) == false || rest.empty() )

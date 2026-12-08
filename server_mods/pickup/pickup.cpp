@@ -1,8 +1,14 @@
-// Pickup: items lying in the world can be picked up, dropped and thrown.
+// Pickup: items lying in the world can be picked up, dropped and thrown; things with a prompt (a
+// CbPrompt: a button, a door) can be used.
 //
 // Near an item (within reach of the chest, and not behind the player), its NetId is on the
 // player's board as "pickup.target"; the mod's look turns that into a prompt above the item
-// ("[E] Pick up Bat"). E takes it; G throws what the right hand holds.
+// ("[E] Pick up Bat"). E takes it; G throws what the right hand holds. A thing with a prompt is
+// the target too when the player is within its prompt's distance (and looks at it, if the prompt
+// says so): "pickup.prompt" is 1 then, and its CbPrompt draws "[E] Press Button"; E uses it (its
+// sheet's `starts on used`, on every machine), and "pickup.used" is said at it (B: the user). What
+// the player looks at comes first, then the nearest. An item in the hand whose kind says
+// "pickup.blocks" keeps E for itself (the tool gun's wheel): nothing is picked up or used then.
 //
 // Where a taken item goes is the inventory mod's when it runs: this mod only makes the player
 // carry it (stowed), and the inventory puts it in its slot and into the hand. Without an inventory
@@ -40,10 +46,14 @@ constexpr float kAbove = 0.8f;		// and above it
 constexpr float kBehind = -0.3f;	// how far behind (cosine of the angle to where it looks) still counts
 constexpr float kThrowSpeed = 5.0f; // m/s along the aim, when thrown
 constexpr float kDropSpeed = 1.0f;	// when it slips from a hand (picked up something else, died)
+constexpr float kLooked = 0.96f;	// looked at: the cosine of the angle from the look to it (about 16 degrees)
+constexpr float kPromptSearch = 20.0f; // the farthest a prompt may be used from (its own distance says how near)
 
 struct Picker
 {
 	uint32_t target = 0; // what "pickup.target" says
+	bool prompt = false; // ... and "pickup.prompt": a thing to use, not an item
+	float promptHold = 0.0f; // its prompt's hold
 	bool dead = false;
 	uint32_t holding = 0;	// the item E is being held on (0: none)
 	uint32_t holdStart = 0; // the tick that began
@@ -71,6 +81,10 @@ public:
 		m_drop = declare.Action( "drop", "G" );
 		// The NetId of the item the player can pick up now (0: none): what the prompt shows.
 		m_target = declare.Field( "pickup.target", BoardType::Int );
+		// 1 while the target is a thing to use (its prompt), not an item: its CbPrompt draws it.
+		m_prompt = declare.Field( "pickup.prompt", BoardType::Int );
+		// Said at a thing used (A), by whom (B).
+		m_used = declare.Event( "pickup.used" );
 		// How long E must be held for it, in seconds (0: a tap), and the tick a hold on it began (0: none).
 		m_hold = declare.Field( "pickup.hold", BoardType::Float );
 		m_since = declare.Field( "pickup.since", BoardType::Int );
@@ -125,12 +139,32 @@ public:
 			}
 			p.dead = false;
 
-			// What is in reach: the nearest item, unless it is behind the player.
+			// What is in reach: an item (unless it is behind the player), or a thing with a prompt near
+			// enough (looked at, if its prompt says so). What the player looks at first, then the nearest.
 			b3Vec3 aim = ctx.AimDirection( slot );
 			b3Vec3 flatAim = b3Normalize( b3Vec3{ aim.x, 0.0f, aim.z } );
-			uint32_t near = 0;
-			float nearest = kReach;
-			for ( const WorldItem& item : ctx.ItemsNear( body->position, kReach + kBelow ) )
+			const b3Vec3 eye = ctx.ViewPosition( slot );
+			auto looked = [&]( b3Vec3 at ) {
+				const b3Vec3 to = b3Sub( at, eye );
+				const float length = b3Length( to );
+				return length < 0.001f || b3Dot( b3MulSV( 1.0f / length, to ), aim ) >= kLooked;
+			};
+			struct Choice
+			{
+				uint32_t netId = 0;
+				bool prompt = false, seen = false;
+				float distance = 1.0e9f, hold = 0.0f;
+			};
+			Choice best;
+			auto consider = [&]( const Choice& one ) {
+				if ( best.netId == 0 || one.seen != best.seen ? one.seen || best.netId == 0 : one.distance < best.distance )
+				{
+					best = one;
+				}
+			};
+			// (An item in the hand that keeps E for itself: the tool gun's wheel.)
+			const bool blocked = inHand != 0 && ctx.ItemProperty( ctx.ItemKindOf( inHand ), "pickup.blocks", 0.0f ) != 0.0f;
+			for ( const WorldItem& item : blocked ? std::vector<WorldItem>{} : ctx.ItemsNear( body->position, kReach + kBelow ) )
 			{
 				b3Vec3 to = b3Sub( item.position, body->position );
 				float rise = to.y;
@@ -138,17 +172,24 @@ public:
 				float length = b3Length( to );
 				bool facing = length < 0.5f || b3Dot( b3MulSV( 1.0f / length, to ), flatAim ) >= kBehind;
 				// (A kind may say it is not for picking up: a thrown grenade, "pickup.never".)
-				if ( rise >= -kBelow && rise <= kAbove && length <= nearest && facing &&
+				if ( rise >= -kBelow && rise <= kAbove && length <= kReach && facing &&
 					 ctx.ItemProperty( ctx.ItemKindOf( item.netId ), "pickup.never", 0.0f ) == 0.0f )
 				{
-					nearest = length;
-					near = item.netId;
+					consider( { item.netId, false, looked( item.position ), length, HoldSeconds( ctx, item.netId ) } );
 				}
 			}
-			SetTarget( ctx, target, p, near );
+			for ( const WorldPrompt& prompt : blocked ? std::vector<WorldPrompt>{} : ctx.PromptsNear( eye, kPromptSearch ) )
+			{
+				const bool seen = looked( prompt.position );
+				if ( prompt.distance <= prompt.reach && ( seen || prompt.look == false ) )
+				{
+					consider( { prompt.netId, true, seen, prompt.distance, prompt.hold } );
+				}
+			}
+			SetTarget( ctx, target, p, best.netId, best.prompt, best.hold );
 
-			// E: a press starts on the item in reach; it counts while E stays down on that same item.
-			float seconds = p.target != 0 ? HoldSeconds( ctx, p.target ) : 0.0f;
+			// E: a press starts on what is in reach; it counts while E stays down on that same thing.
+			float seconds = p.target == 0 ? 0.0f : p.prompt ? p.promptHold : HoldSeconds( ctx, p.target );
 			if ( c->frozen == 0 && ctx.Pressed( slot, m_pickup ) && p.target != 0 )
 			{
 				p.holding = p.target;
@@ -165,7 +206,14 @@ public:
 			{
 				continue;
 			}
-			if ( take && inventory )
+			if ( take && p.prompt )
+			{
+				// Used: its sheet's `starts on used`, on every machine; said, for mods.
+				ctx.Use( target, p.holding );
+				ctx.Emit( m_used, p.holding, netId, 0, body->position );
+				p.holding = 0;
+			}
+			else if ( take && inventory )
 			{
 				// Carried from now on: the engine finds its slot and takes it out.
 				ctx.PickUpStowed( target, p.holding );
@@ -190,13 +238,16 @@ public:
 	}
 
 private:
-	void SetTarget( Context& ctx, uint32_t target, Picker& p, uint32_t item )
+	void SetTarget( Context& ctx, uint32_t target, Picker& p, uint32_t netId, bool prompt = false, float hold = 0.0f )
 	{
-		if ( item != p.target )
+		if ( netId != p.target || prompt != p.prompt )
 		{
-			p.target = item;
-			ctx.Set( target, m_target, int32_t( item ) );
-			ctx.SetFloat( target, m_hold, item != 0 ? HoldSeconds( ctx, item ) : 0.0f );
+			p.target = netId;
+			p.prompt = prompt;
+			p.promptHold = hold;
+			ctx.Set( target, m_target, int32_t( netId ) );
+			ctx.Set( target, m_prompt, prompt ? 1 : 0 );
+			ctx.SetFloat( target, m_hold, netId != 0 ? ( prompt ? hold : HoldSeconds( ctx, netId ) ) : 0.0f );
 		}
 	}
 
@@ -252,6 +303,8 @@ private:
 	ActionHandle m_pickup;
 	ActionHandle m_drop;
 	FieldHandle m_target;
+	FieldHandle m_prompt;
+	EventHandle m_used;
 	FieldHandle m_hold;
 	FieldHandle m_since;
 	float m_holdSeconds = 0.0f;

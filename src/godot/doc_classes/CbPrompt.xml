@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="CbPrompt" inherits="CbPromptLabel" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<brief_description>
+		What a player near a thing may use with E (a button, a door): a proximity prompt.
+	</brief_description>
+	<description>
+		Put it on an entity: under a [CbEntity] (a map's, or a mod's kind's scene), where the prompt shows and where its distance is measured from. The bake writes its numbers into the entity's kind; the pickup mod finds the one the player may use (what the player looks at first, then the nearest), and E uses it: the entity's sheet's [code]starts on used[/code] runs on every machine. In the game it draws [code][E]  Press Button[/code] where it is while it is the local player's to use, with the hold's bar. One prompt an entity.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="action_text" type="String" setter="set_action_text" getter="get_action_text" default="&quot;Use&quot;">
+			What E does: [code]Press[/code], [code]Open[/code].
+		</member>
+		<member name="object_text" type="String" setter="set_object_text" getter="get_object_text" default="&quot;&quot;">
+			To what: [code]Button[/code], [code]Door[/code].
+		</member>
+		<member name="distance" type="float" setter="set_distance" getter="get_distance" default="2.5">
+			How near a player's eyes must be, in metres from the prompt.
+		</member>
+		<member name="look" type="bool" setter="set_look" getter="get_look" default="true">
+			On: the player must also look at it (within about 16 degrees). Off: being near is enough.
+		</member>
+		<member name="hold_seconds" type="float" setter="set_hold_seconds" getter="get_hold_seconds" default="0.0">
+			How long E is held to use it (0: a press). The bar fills meanwhile.
+		</member>
+	</members>
+</class>

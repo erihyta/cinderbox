@@ -424,8 +424,11 @@ enum class CommandType : uint8_t
 	// target (a player): what it made taken away (an Undo physics event, decided here: whose reads the
 	// characters): mode 0 the newest one thing (a body it spawned, a joint it made), 1 all of it.
 	Undo = 25,
+	// target (a player) uses the entity `other` (its prompt: a button, a door): a Used physics event,
+	// on every machine.
+	Use = 26,
 };
-inline constexpr uint8_t kLastCommandType = uint8_t( CommandType::Undo );
+inline constexpr uint8_t kLastCommandType = uint8_t( CommandType::Use );
 
 enum ImpulseMode : uint8_t
 {
@@ -590,6 +593,8 @@ enum class PhysicsEventType : uint8_t
 	// `owner` (a player's NetId) pressed (`mode` 1) or let go of (0) the action `kind` (its bit):
 	// the entities it made whose sheets start on that key run those abilities (RunEntityMotions).
 	EntityKey = 17,
+	// `owner` (a player's NetId) used `netId` (its prompt): its sheet's `starts on used` abilities run.
+	Used = 18,
 };
 
 // How two bodies are joined (a sheet's weld, rope, spring, hinge, pivot, nocollide).

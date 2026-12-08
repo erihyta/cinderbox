@@ -1,0 +1,10 @@
+cinderbox_motions	3
+motion	Press
+when	used
+owner	entity
+guard	( props.down )
+change	props.down	=	0
+ownerkey	release	thrust
+guard	not ( props.down )
+change	props.down	=	1
+ownerkey	press	thrust

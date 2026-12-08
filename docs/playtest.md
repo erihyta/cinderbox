@@ -88,7 +88,7 @@ shook against the wall".
 
 | # | Do | Expect |
 |---|---|---|
-| 2c.1 | A: the gun out, [E] a few times | the HUD names each tool: weld, rope, elastic, axis, ball socket, no-collide, inflator, remover, duplicator, thruster, balloon, then weld again |
+| 2c.1 | A: the gun out, [E] a few times | the HUD names each tool: weld, rope, elastic, axis, ball socket, no-collide, inflator, remover, duplicator, thruster, balloon, button, then weld again |
 | 2c.1b | A: hold [E], move the mouse toward a tool, let go | a ring of the tools in the middle of the screen while E is held (a tap shows none), the one pointed at yellow, the view still; letting go takes it; let go without moving: the tool stays |
 | 2c.2 | A, weld: click a crate, then another | the second click joins them; push one (the physics gun): the other comes with it, as they were, on both screens |
 | 2c.3 | A, rope: click a crate, then the ceiling or a wall high up | the crate hangs from where you clicked, by the point you clicked it at; pull it away: the rope holds it |
@@ -102,6 +102,7 @@ shook against the wall".
 | 2c.11 | A: a crate made bigger (the inflator) and frozen (the physics gun: held, its [RMB]); duplicator: [RMB] at it, then [LMB] at the floor, a wall, the top of another crate | a copy each time, a round trip after the click, on both screens: as big, frozen, resting on what you looked at (not in it); the ten oldest kept (`--spawns-per-player`), each gone after the server's lifetime, 20 s (`-ServerExtra --spawn-lifetime,0`: for ever) |
 | 2c.12 | A: weld two crates, copy one with the duplicator, then [Z] three times (any tool, or none in hand) | the copy goes, then the weld (the crates fall apart); the third takes what A made before (a ball its F threw), never the map's crates nor B's things |
 | 2c.13 | A, thruster (tool 10): at a crate's side (it stands out of the face), then hold Y, then one on another crate's top (it stands up); balloon (tool 11): two at another crate's top | the crate goes away from the thruster's side (away from where you stood) while Y is held; the one on top pushes its crate down, on both screens (B's Y moves none of A's); the ballooned crate rises and floats off; Z takes the newest |
+| 2c.14 | A, thruster on a crate's side; button (tool 12) on another crate. A: put the gun away (another slot), look at the button from near; then B does the same | with the gun in hand no prompt shows over anything; put away, `[E]  Press Button` shows on the button while A looks at it from within 2.5 m (gone when A looks away or steps back); E: A's thruster fires until the next E; B's E on A's button does the same (it is A's key) |
 
 ## 2d. A mod's kinds
 
