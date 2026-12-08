@@ -125,7 +125,7 @@ test "a balloon welded to a crate lifts it"
 	expect spawned == 1 at 0.5
 	expect made_up > 2 at 2.5
 
-test "a thruster welded to a crate pushes it away while T is held, its owner's"
+test "a thruster welded to a crate pushes it away while Y is held, its owner's"
 	mods toolgun
 	item toolgun.gun in hand
 	crate ahead 3

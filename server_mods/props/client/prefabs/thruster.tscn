@@ -2,7 +2,7 @@
 
 ; A thruster: a kind of the props mod's (props.thruster) with a sheet of its own (thruster.cbsheet:
 ; entity props.thruster). It pushes along its forward (-Z: away from its nozzle) while its owner
-; holds T. The tool gun's thruster tool puts one where you look, welded to what you clicked.
+; holds Y. The tool gun's thruster tool puts one where you look, welded to what you clicked.
 
 [sub_resource type="StandardMaterial3D" id="Metal"]
 albedo_color = Color(0.55, 0.57, 0.6, 1)

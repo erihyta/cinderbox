@@ -98,7 +98,7 @@ rule CbFieldBinding line 25 head 0
   conditions: texts
     - "toolgun.mode == 10"
   hides: bool false
-  text_format: text "[LMB] a thruster, welded where you look (hold T: it pushes)  ·  [E] next tool"
+  text_format: text "[LMB] a thruster, welded where you look (hold Y: it pushes)  ·  [E] next tool"
   target: text "Help"
 rule CbFieldBinding line 26 head 0
   conditions: texts

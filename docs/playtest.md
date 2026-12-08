@@ -100,7 +100,7 @@ shook against the wall".
 | 2c.10 | A, rope: a dead B's hand, then the ceiling; then remover at its leg | the body hangs by its hand; the remover takes the whole body |
 | 2c.11 | A: a crate made bigger (the inflator) and frozen (the physics gun: held, its [RMB]); duplicator: [RMB] at it, then [LMB] at the floor, a wall, the top of another crate | a copy each time, a round trip after the click, on both screens: as big, frozen, resting on what you looked at (not in it); the ten oldest kept (`--spawns-per-player`), each gone after the server's lifetime, 20 s (`-ServerExtra --spawn-lifetime,0`: for ever) |
 | 2c.12 | A: weld two crates, copy one with the duplicator, then [Z] three times (any tool, or none in hand) | the copy goes, then the weld (the crates fall apart); the third takes what A made before (a ball its F threw), never the map's crates nor B's things |
-| 2c.13 | A, thruster (tool 10): at a crate's side, then hold T; balloon (tool 11): two at another crate's top | the crate goes away from where you stood while T is held, on both screens (B's T moves none of A's); the ballooned crate rises and floats off; Z takes the newest |
+| 2c.13 | A, thruster (tool 10): at a crate's side, then hold Y; balloon (tool 11): two at another crate's top | the crate goes away from where you stood while Y is held, on both screens (B's Y moves none of A's); the ballooned crate rises and floats off; Z takes the newest |
 
 ## 2d. A mod's kinds
 
