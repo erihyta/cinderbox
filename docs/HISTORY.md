@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M325.1.1: fix: the physics gun holds a body where it grabbed it (`FIELD.distance`; a field's steer by its grab point) | done |
 | M325.1: use: `CbPrompt` (Roblox's proximity prompt), E uses what you look at, `starts on used`, a button that is its owner's key | done |
 | M325.0.4: fix: a HUD's `text "…" if` with nothing after the if threw (found by the mutations) | done |
 | M325.0.3: the tool gun's wheel: hold E, point, let go (its sheet and HUD alone, no engine change) | done |
@@ -784,6 +785,16 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M325.1.1** (done, the owner's ask): **fix: the physics gun holds a body where it grabbed it**. It
+brought every body it grabbed to 5 m (its sheet started there), pulling a far one in and pushing a
+near one out; GMod's holds it where it is. A sheet now reads how far a field's body is
+(`holding.distance`: from where the aim starts to where its line met it), and `steer` brings a
+field's body by that point, not its centre, so it stays under the crosshair as it was grabbed. The
+gun's distance is 0 until the wheel turns (the grab's first tick reads the board as it was, so a
+line setting it on start would be undone that tick). **Checked**: `physics_gun_holds` (grabbed 8 m
+off, held with the look still it moves 0 mm; the look raised, it follows at 8 m; the wheel); the
+physics gun's sheet test (a crate 3 m off held at 3.2 m, not 5); 222 tests; the reference hashes.
 
 **M325.1** (done; [step 6d](step6d-plan.md#6-sheets-on-entities-decided-2026-12-07)): **use**.
 - **Decided by the owner (2026-12-08)**: E is use (as for items; the tool gun keeps E while it is in

@@ -101,7 +101,8 @@ and `routine`s, abilities, `reactions`. A `reactions` file has its reactions alo
 
 - **A dot means "inside"**, as in Luau: a mod's name (`combat.hurt`, `brawl.tk.struck`), an
   entity's field (`target.health`), an ability's state (`Hold.active`), an event's field
-  (`shot.hit`), a value a query gives what it found (`b.distance`).
+  (`shot.hit`), a value a query gives what it found (`b.distance`), how far a field's body is
+  (`holding.distance`: from where the aim starts to where its line met it).
 - A bare name is the file's mod's: in the gun mod `rounds` is `gun.rounds`, `capacity` is
   `gun.capacity`. What the mod's C++ reads is the same name. It may always be written whole
   (`flight.on`), and must be when its bare form is a word of the language (`on`, `push`, `release`,
@@ -374,7 +375,7 @@ Every line says whom it acts on.
 | `push WHO along DIR to V, horizontal\|vertical` | sets that part of its velocity | `impulse … replace horizontal` |
 | `push WHO away by momentum M, max V` | adds, as a blast pushes: a heavier body less | `impulse … kind momentum top V` |
 | `force WHO along DIR by A [, max V] [, ramp T]` | adds A (m/s²) every tick while it lasts | `force` |
-| `steer WHO toward PLACE, speed V, accel A [, for T]` | brings its velocity to V toward a place | `steer … speed V strength A` |
+| `steer WHO toward PLACE, speed V, accel A [, for T]` | brings its velocity to V toward a place (a field's body: the point where its line met it, else its centre) | `steer … speed V strength A` |
 | `movement WHAT V, … [, for T]` | its movement, while it lasts: `walk 7 m/s`, `sprint 12 m/s`, `jump 0 m/s`, `gravity 0 m/s²`, `air control 0.6`, `friction 0`, `max fall 2.5 m/s`, `airborne`, `along camera` | `move` |
 | `launch carried\|new KIND along aim, speed V, lift V, ahead D, lives T` | an item thrown: sets the speed it leaves with | `launch` |
 | `throw WHO along DIR, speed V, marking EVENT for T` | a body thrown (its speed set); the first other player it strikes within T has EVENT said at them | `throw … marks EVENT for S` |
@@ -723,10 +724,12 @@ One and a set side by side, as the physics gun keeps them (`server_mods/physgun/
 ```
 state of owner
     holding     body?                       # what it holds: one, or none
-    distance    float = grab_distance       # how far out
+    distance    float                       # how far out (0: as far as it was grabbed)
     frozen      bodies, max 16              # what its player froze: kept when the gun is dropped
 
-define anchor = point distance along aim, stopped by level
+define grabbed_at = holding.distance if holding.distance > 0 else grab_distance
+define held_at = distance if distance > 0 else grabbed_at    # (the grab's first tick reads 0)
+define anchor = point held_at along aim, stopped by level
 
 ability Pick                                # the press finds; Grab carries it from the next tick
     starts when use pressed
@@ -741,12 +744,12 @@ ability Grab
         frozen -= holding
         emit grabbed
     every tick
-        distance = clamp(distance + wheel * notch, near, far)              # notches: no rate
-        steer holding toward anchor, speed follow_speed, accel follow_accel
+        distance = clamp(held_at + wheel * notch, near, far)               # notches: no rate
+        steer holding toward anchor, speed follow_speed, accel follow_accel   # by where it was grabbed
         turn holding by mouse, max turn_speed       # no mouse: no turning, it keeps the way it faces
     on end
         holding = none
-        distance = grab_distance
+        distance = 0 m
 
 ability Rotate                              # E: the mouse turns what is held, the view holds still
     runs while rotate held and Grab.active
@@ -1103,3 +1106,4 @@ Choices made in writing this, any of which can go another way:
 | M323.1 | `spawn MOD.KIND`: a mod's kind (`props.crate`) |
 | M325 | `entity MOD.KIND` (an entity's sheet), `self`; `spawn …, welded` |
 | M325.1 | an entity's `starts on used`, `press KEY`, `release KEY` |
+| M325.1.1 | `FIELD.distance`: how far a field's body is; `steer FIELD` brings it by where its line met it |

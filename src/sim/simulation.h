@@ -973,6 +973,10 @@ private:
 					 const AnimGraphInputs& values, uint32_t id, const Blackboard& board );
 	// What an expression reads of a body (AnimExpr::VarKind::BodyScale, BodyStatic): `user` the simulation.
 	static float BodyValue( const void* user, uint8_t kind, uint32_t netId );
+	// Where a point of a loose body is now: `local` in its own frame, null its centre (AnimGraphInputs::bodyPoint).
+	static bool BodyPoint( const void* user, uint32_t netId, const float* local, float out[3] );
+	// Where a field's line met its body, now (its FIELD.at slots), else its centre; false for none.
+	bool FieldPoint( const MotionTarget& target, const Blackboard& board, b3Vec3& out ) const;
 	bool IsFrozen( b3BodyId body ) const;
 	// What is first along a line from the player (its look, or level along its facing), out to
 	// `range`, if it is of the kinds `holds` names (kProbeHolds bits): its NetId, or 0.

@@ -199,6 +199,26 @@ private:
 			}
 			return;
 		}
+		if ( name.rfind( "distance:", 0 ) == 0 )
+		{
+			// How far a body a field of the player's names is, at where its line met it.
+			const std::string whose = name.substr( 9 );
+			const BoardField* field = m_schema.FindField( whose );
+			const bool known = field != nullptr && field->scope == BoardScope::Entity && field->type == BoardType::Int;
+			step.kind = known ? AnimExpr::VarKind::BodyDistance : AnimExpr::VarKind::Zero;
+			step.index = known ? field->slot : 0;
+			const char* const axes[] = { ".at.x", ".at.y", ".at.z" };
+			for ( int k = 0; k < 3; ++k )
+			{
+				const BoardField* at = m_schema.FindField( whose + axes[k] );
+				step.at[k] = at != nullptr && at->scope == BoardScope::Entity && at->type == BoardType::Float ? int16_t( at->slot ) : int16_t( -1 );
+			}
+			if ( known == false && m_warnings.find( "'" + name + "'" ) == std::string::npos )
+			{
+				m_warnings += "'" + name + "': no mod declares the field, a whole number of the player's (it reads as 0); ";
+			}
+			return;
+		}
 		if ( name.rfind( "remaining.", 0 ) == 0 )
 		{
 			const int status = m_schema.FindStatus( name.substr( 10 ) );
@@ -484,6 +504,29 @@ float ReadVar( const AnimExpr::Step& step, const AnimGraphInputs& in, float stat
 								   : in.board != nullptr && size_t( step.index ) < in.board->size() ? uint32_t( ( *in.board )[size_t( step.index )] )
 																									: 0u;
 			return in.body != nullptr && netId != 0 ? in.body( in.bodyUser, uint8_t( step.kind ), netId ) : 0.0f;
+		}
+		case AnimExpr::VarKind::BodyDistance:
+		{
+			const size_t size = in.board != nullptr ? in.board->size() : 0;
+			const uint32_t netId = size_t( step.index ) < size ? uint32_t( ( *in.board )[size_t( step.index )] ) : 0u;
+			if ( netId == 0 || in.bodyPoint == nullptr || in.hasAimFrom == false )
+			{
+				return 0.0f;
+			}
+			float local[3] = {};
+			bool kept = true;
+			for ( int k = 0; k < 3; ++k )
+			{
+				kept = kept && step.at[k] >= 0 && size_t( step.at[k] ) < size;
+				local[k] = kept ? BoardToFloat( ( *in.board )[size_t( step.at[k] )] ) : 0.0f;
+			}
+			float point[3] = {};
+			if ( in.bodyPoint( in.bodyUser, netId, kept ? local : nullptr, point ) == false )
+			{
+				return 0.0f;
+			}
+			const float dx = point[0] - in.aimFrom[0], dy = point[1] - in.aimFrom[1], dz = point[2] - in.aimFrom[2];
+			return std::sqrt( dx * dx + dy * dy + dz * dz );
 		}
 		case AnimExpr::VarKind::MotionReady:
 		case AnimExpr::VarKind::MotionCooldown:

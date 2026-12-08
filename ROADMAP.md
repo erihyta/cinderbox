@@ -803,6 +803,16 @@ naming it, a sheet's "the level" as one thing, saving a map's state.
 | A body's id able to be an entity's part (`RagdollPartId`, `PartOf`, `BodyById`) | the level's pieces become its parts as a ragdoll's are |
 | Nothing owns, spawns or despawns a static piece (despawn and the remover take loose bodies only) | nothing to undo when the level becomes one entity |
 
+**A key each, set as it is placed** (the owner, 2026-12-08, skipped from [step 6d](docs/step6d-plan.md#6-sheets-on-entities-decided-2026-12-07)):
+GMod's numpad keys, a wheel's or a thruster's own (8 forward, 5 back), so a contraption is driven
+without sitting in it. Cars are driven from a seat instead (M325.3). Comes back if the owner wants
+it.
+
+| Keep | Why |
+|---|---|
+| An entity's keys its sheet's inputs, forwarded as `EntityKey` events by action (M325) | a key set at placing is then a field of the entity that picks the action |
+| The tool gun's spawn a sheet line (`spawn KIND at aim, …`) | a setting given at placing is one more word on it |
+
 ## Before launch
 
 | What | Why | State |

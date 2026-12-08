@@ -118,6 +118,10 @@ struct AnimExpr
 		// loose body. Only a motion reads them (AnimGraphInputs::body).
 		BodyScale,
 		BodyStatic,
+		// "distance:physgun.holding" (a sheet's holding.distance): how far the point where the field's
+		// line met its body (its FIELD.at slots, Step::at; else its centre) is from where the player's aim
+		// starts (index: board slot). 0 for none. Only a player's motion reads it.
+		BodyDistance,
 	};
 	static constexpr uint16_t kTargetBody = 0xFFFF;
 	enum Builtin : uint8_t
@@ -168,6 +172,7 @@ struct AnimExpr
 		BoardType type = BoardType::Int;
 		uint16_t index = 0;
 		float value = 0.0f;
+		int16_t at[3] = { -1, -1, -1 }; // (BodyDistance: the board slots of FIELD.at.x, .y, .z; -1: none)
 	};
 	std::vector<Step> steps; // empty: always true (conditions) or 0 (inputs)
 	std::string text;
@@ -394,6 +399,11 @@ struct AnimGraphInputs
 	float ( *body )( const void* user, uint8_t kind, uint32_t netId ) = nullptr;
 	const void* bodyUser = nullptr;
 	uint32_t targetNetId = 0;
+	// Where a point of a loose body is now (VarKind::BodyDistance): `local` in its own frame (null: its
+	// centre); false for no loose body. And where the player's aim starts (a player's motion's alone).
+	bool ( *bodyPoint )( const void* user, uint32_t netId, const float* local, float out[3] ) = nullptr;
+	bool hasAimFrom = false;
+	float aimFrom[3] = {};
 };
 
 float EvaluateAnimExpr( const AnimExpr& expr, const AnimGraphInputs& inputs, float stateTime );
