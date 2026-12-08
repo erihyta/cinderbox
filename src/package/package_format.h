@@ -258,6 +258,7 @@ enum class PartKind : uint8_t
 	Rules = 7,	 // a CbRules: its sheet, by its path (a sheet chunk of the package) (M302)
 	Player = 8,	 // an AnimationPlayer and its animations' value tracks (M302)
 	Link = 9,	 // a CbLinkLook: what a motion's line looks like (its motion, its scene, the socket it starts at) (M305)
+	Prompt = 10, // a CbPrompt: what E does to its entity, said where it is ("Press" "Button") (M325.1)
 };
 
 // An emitter's gradient (its colour over its life) and curve (its scale over its life) (M302).
@@ -337,6 +338,8 @@ struct Part
 	// Link (M305): the motion whose line it draws ("set/Motion", "": any), its scene (res://...tscn,
 	// a look of the package) and the socket it starts at ("": the chest).
 	std::string linkMotion, linkScene, linkFrom;
+	// Prompt (M325.1): what E does, to what ("Press", "Button").
+	std::string promptAction, promptObject;
 	bool operator==( const Part& ) const = default;
 };
 inline constexpr uint16_t kNoChunk = 0xFFFF;

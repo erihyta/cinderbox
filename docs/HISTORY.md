@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M325.1: use: `CbPrompt` (Roblox's proximity prompt), E uses what you look at, `starts on used`, a button that is its owner's key | done |
 | M325.0.4: fix: a HUD's `text "…" if` with nothing after the if threw (found by the mutations) | done |
 | M325.0.3: the tool gun's wheel: hold E, point, let go (its sheet and HUD alone, no engine change) | done |
 | M325.0.2: fix: a welded spawn stands out of the face it is put on (the thruster pushed toward you, and was never upright) | done |
@@ -783,6 +784,33 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M325.1** (done; [step 6d](step6d-plan.md#6-sheets-on-entities-decided-2026-12-07)): **use**.
+- **Decided by the owner (2026-12-08)**: E is use (as for items; the tool gun keeps E while it is in
+  the hand, for its wheel), anyone may use a thing, and a button is its owner's key.
+- **`CbPrompt`** (as Roblox's ProximityPrompt): on an entity, a map's or a kind's; `action_text`,
+  `object_text`, `distance`, `look` (looked at too, or near is enough), `hold_seconds`. The bake puts
+  its numbers in the kind (a `Prompt` component); its words go in the cooked look (a prompt part), and
+  it draws `[E]  Press Button` where it is while it is the player's to use.
+- **The pickup mod** picks among items and prompts: what the player looks at first, then the nearest
+  (`ctx.PromptsNear`); `pickup.prompt` says the target is a thing to use; E uses it (`ctx.Use`: a `Use`
+  command, a `Used` physics event, so every machine runs it) and says `pickup.used`. An item property
+  `pickup.blocks` keeps E for the item in the hand.
+- **The sheet**: an entity's `starts on used`; `press KEY` and `release KEY` its owner's key, for its
+  owner's things (three deep at most).
+- **`props.button`** toggles its owner's Y: its thrusters fire until the next use. The tool gun's tool
+  12 puts one, welded; its wheel has twelve slices.
+- **Dropped**: raising the cooked package's engine version for the new part (no game of an older
+  build reads these packages); a button that holds the key only while E is held (a toggle is what a
+  sandbox's button does, and needs no hold).
+- **Checked**: `entity_use` (a use presses its owner's thruster and the next lets go, the follower the
+  same); the tool gun's sheet tests (the button put on a thruster on a crate; with the gun in the
+  hand nothing is the target; dropped, E on the button fires the thruster: the crate goes 22 m);
+  `check_prompt` (its numbers and place baked into the kind); the button cooked and built back at
+  publish; 221 tests; the Godot checks (97); the reference hashes; an unattended playtest with the
+  tool gun (0 desyncs, no errors).
+- **Left**: a prompt's look when it is not the player's (Roblox shows a faded one); a map's own
+  prompt is untested in a map (the kind's is the same bake).
 
 **M325.0.4** (done): **fix: a HUD's text line whose `if` has nothing after it** (at the line's end, or
 right before its `else`) read past the line's words and threw, where it should have said the line

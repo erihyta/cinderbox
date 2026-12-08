@@ -3,6 +3,7 @@
 #include "cinderbox_body.h"
 #include "cinderbox_entity_nodes.h"
 #include "cinderbox_item_look.h"
+#include "cinderbox_prompt.h"
 #include "kind_file.h"
 #include "sheet_motions.h"
 
@@ -602,6 +603,38 @@ bool BodyTemplate( CbBody* body, const Transform3D& frame, const CbEntity* entit
 			AuthoredComponent pushable;
 			pushable.id = Fnv32( "Pushable" );
 			t.components.push_back( pushable );
+		}
+	}
+	// Its prompt (a CbPrompt on its entity or its body): what a player near it may use (E), and where.
+	const Node* holder = entity != nullptr ? static_cast<const Node*>( entity ) : static_cast<const Node*>( body );
+	const TypedArray<Node> prompts = debris ? TypedArray<Node>() : holder->find_children( "*", "CbPrompt", true, false );
+	if ( const auto* prompt = prompts.is_empty() ? nullptr : Object::cast_to<CbPrompt>( prompts[0] ) )
+	{
+		Transform3D chain;
+		for ( const Node* n = prompt; n != nullptr && n != holder; n = n->get_parent() )
+		{
+			if ( const auto* spatial = Object::cast_to<Node3D>( n ) )
+			{
+				chain = spatial->get_transform() * chain;
+			}
+		}
+		// (In its entity's frame, its own scale in, as its shapes have it.)
+		const Vector3 at = holder == body ? frame.xform( chain.origin ) : ( frame * body->get_transform().affine_inverse() ).xform( chain.origin );
+		AuthoredComponent made = MakeComponent( "Prompt", { { "distance", prompt->get_distance() }, { "hold", prompt->get_hold_seconds() } } );
+		AuthoredField look;
+		look.id = Fnv32( "look" );
+		look.raw[0] = prompt->get_look() ? 1 : 0;
+		made.fields.push_back( look );
+		AuthoredField offset;
+		offset.id = Fnv32( "offset" );
+		offset.raw[0] = MapQuantize( float( at.x ), kMapPositionScale );
+		offset.raw[1] = MapQuantize( float( at.y ), kMapPositionScale );
+		offset.raw[2] = MapQuantize( float( at.z ), kMapPositionScale );
+		made.fields.push_back( offset );
+		t.components.push_back( made );
+		if ( prompts.size() > 1 )
+		{
+			ctx.warnings.push_back( holder->get_name() + String( ": one prompt an entity; the first is used" ) );
 		}
 	}
 	t.shapes = AddShapeSet( ctx, std::move( set ) );

@@ -76,6 +76,18 @@ std::vector<ComponentDef> BuildRegistry()
 				   "are stopped by it, and only skills and blasts move it.";
 	registry.push_back( pushable );
 
+	ComponentDef prompt;
+	prompt.name = "Prompt";
+	prompt.doc = "What a player near it may use (a CbPrompt: a button, a door): E, within `distance` of `offset`, looking at it if `look`, "
+				 "held `hold` seconds. Its sheet's `starts on used` runs then.";
+	prompt.fields = {
+		{ "distance", FieldType::Float, { 2.5f, 0.0f, 0.0f }, 0.5f, 20.0f, nullptr, "metres from where it is" },
+		{ "look", FieldType::Bool, { 1.0f, 0.0f, 0.0f }, 0.0f, 1.0f, nullptr, "the player must look at it (else near is enough)" },
+		{ "hold", FieldType::Float, { 0.0f, 0.0f, 0.0f }, 0.0f, 10.0f, nullptr, "seconds E is held (0: a press)" },
+		{ "offset", FieldType::Vec3, { 0.0f, 0.0f, 0.0f }, -100.0f, 100.0f, nullptr, "where it is, in its entity's frame" },
+	};
+	registry.push_back( prompt );
+
 	ComponentDef container;
 	container.name = "Container";
 	container.doc = "Slots of its own: a chest. A player looking at it within reach opens it with the inventory, and moves items to and from it.";

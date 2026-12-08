@@ -125,8 +125,19 @@ public:
 
 protected:
 	static void _bind_methods();
+	// (A CbPrompt: drawn where it is put, not above its parent; shown only when it says so.)
+	void SetInPlace( bool v )
+	{
+		m_inPlace = v;
+	}
+	virtual bool Shown()
+	{
+		return true;
+	}
+	CinderboxClient* Client();
 
 private:
+	bool m_inPlace = false;
 	godot::String m_format = "[{key:pickup}]  Pick up {look:pickup.target}";
 	double m_height = 0.35;
 	godot::String m_progressField;

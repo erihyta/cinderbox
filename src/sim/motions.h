@@ -172,6 +172,10 @@ struct MotionEffect
 		// map's, `mapKind`; a mod's item, `itemKind`), or a copy of the target's body (`copy`). The
 		// player's (the server's caps); gone after `seconds` (`lives`; else the server's lifetime).
 		Spawn = 17,
+		// An entity's own (M325.1): its owner's key (`itemKind`: the action) pressed (`to`) or let go
+		// of: the entities its owner made whose sheets start on that key run those abilities (a button
+		// is a key).
+		OwnerKey = 18,
 	};
 	enum class Replace : uint8_t
 	{
@@ -517,6 +521,8 @@ struct Motion
 		Release = 4,
 		Tap = 5,
 		Hold = 6,
+		// An entity's (M325.1): a player used it (its prompt: a Used event).
+		Used = 7,
 	};
 	using ChangeOp = MotionStep::ChangeOp;
 	using Change = MotionStep::Change;

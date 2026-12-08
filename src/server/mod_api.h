@@ -244,6 +244,17 @@ struct WorldItem
 	float distance = 0.0f;
 };
 
+// What a player near it may use (its kind's CbPrompt), as PromptsNear finds it.
+struct WorldPrompt
+{
+	uint32_t netId = 0;	  // its entity
+	b3Vec3 position = {}; // where the prompt is
+	float distance = 0.0f;
+	float reach = 2.5f;	  // how near a player must be (metres from `position`)
+	bool look = true;	  // ... and look at it
+	float hold = 0.0f;	  // seconds E is held (0: a press)
+};
+
 // A loose body near a point, as BodiesNear finds it: a prop, an item lying in the world, a ragdoll.
 struct NearBody
 {
@@ -969,6 +980,10 @@ public:
 	// Items lying in the world within `radius` of `point` (their bodies' centres), nearest first
 	// (ties by NetId).
 	std::vector<WorldItem> ItemsNear( b3Vec3 point, float radius ) const;
+	// The entities with a prompt (a CbPrompt: a button, a door) within `radius` of a point, nearest first.
+	std::vector<WorldPrompt> PromptsNear( b3Vec3 point, float radius ) const;
+	// A player (its target) uses an entity with a prompt: on every machine, its sheet's `starts on used`.
+	void Use( uint32_t target, uint32_t entity );
 
 	// Items in the world. `grip` is where the item's grip goes, `rotation` how it is turned (the item
 	// points along its -Z); it gets its kind's body and falls from there.

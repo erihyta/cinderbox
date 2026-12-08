@@ -282,8 +282,28 @@ mod's crate, beach ball and plank).
 | Baked | saving it, or publishing the mod: its body to `res://kinds/<kind>.cfg` (the map's words: its shapes, what it weighs, how it grips) |
 | On a server | when the mod runs, its kinds join the map's (one the map has by that name stays the map's), so every player gets them with the map; each is drawn as its scene, cooked in the mod's package |
 | Made | `spawn props.crate at aim, within 30 m` in a sheet; `ctx.SpawnKind` by its place in `ctx.Map().templates` in C++ |
-| Its sheet | a `CbRules` in the scene whose sheet is `entity MOD.KIND` ([sheets](sheets.md#an-entitys-sheet)): each entity of the kind runs it (the props mod's thruster and balloon). Its abilities are baked with it (`motions/<kind>.cfg`) |
+| Its sheet | a `CbRules` in the scene whose sheet is `entity MOD.KIND` ([sheets](sheets.md#an-entitys-sheet)): each entity of the kind runs it (the props mod's thruster, balloon and button). Its abilities are baked with it (`motions/<kind>.cfg`) |
+| Its prompt | a `CbPrompt` in the scene ([below](#a-prompt)): E uses it |
 | Not yet | one that breaks; a scene's name that another mod's prefab has too (the game draws one of the two) |
+
+### A prompt
+
+A `CbPrompt` on an entity (a map's or a mod's kind's) is what a player near it may use with E, as
+Roblox's ProximityPrompt: a button, a door. It draws `[E]  Press Button` where it is while it is the
+player's to use.
+
+| On the prompt | Means |
+|---|---|
+| `action_text`, `object_text` | what E does, to what: `Press`, `Button` |
+| `distance` | how near the player's eyes must be (metres from the prompt; 2.5) |
+| `look` | on: the player must also look at it (about 16 degrees); off: near is enough |
+| `hold_seconds` | how long E is held (0: a press); a bar fills meanwhile |
+
+- Where it is put counts: the distance is measured from there, and it is drawn there.
+- Used: the entity's sheet's `starts on used` runs on every machine ([sheets](sheets.md#an-entitys-sheet)).
+- The pickup mod chooses: what the player looks at first (an item or a prompt), then the nearest. An
+  item in the hand may keep E for itself (`pickup.blocks`: the tool gun's wheel).
+- One prompt an entity.
 
 Kinds are part of the map, so they travel to clients with it and the server can spawn them at
 runtime. They are initial values only: a kind says what an entity starts as, never how it behaves.

@@ -469,10 +469,12 @@ ability Thrust
 | `state` | its own fields, on its board; they start as said, the first time it runs |
 | `inputs` | keys of its owner's (who spawned it): every one of a player's thrusters on Y. The server sends the press and the release to every machine as an event |
 | `starts when KEY pressed`, `starts when KEY released` | once, on its owner's press or release |
+| `starts on used` | once, when a player uses it: E on its prompt (a `CbPrompt` in its scene, [maps](maps.md#a-prompt)). Anyone may |
+| `press KEY`, `release KEY` | its owner's key, for its owner's things that start on it: a button (`props.button`) presses Y, and its owner's thrusters fire until it lets go |
 | `runs while C` | every tick C holds on its own fields (`runs while true`: always) |
 | `self` | the entity itself: `force self along facing\|up\|down by A` (`facing`: its own forward, -Z of its scene: into the face it was welded to), `push self ...`; `NAME = V`, `emit EVENT` |
 
-Not yet: a use (`starts on used`, M325.1), a joint's motor (M325.2), its driver's keys (M325.3),
+Not yet: a joint's motor (M325.2), its driver's keys (M325.3),
 `reactions` (it shows only its look), `starts when C` on its fields, other lines.
 
 ## `reactions`
@@ -1100,3 +1102,4 @@ Choices made in writing this, any of which can go another way:
 | M323 | `spawn KIND at aim`, `spawn copy of BODY at aim` |
 | M323.1 | `spawn MOD.KIND`: a mod's kind (`props.crate`) |
 | M325 | `entity MOD.KIND` (an entity's sheet), `self`; `spawn …, welded` |
+| M325.1 | an entity's `starts on used`, `press KEY`, `release KEY` |

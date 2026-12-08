@@ -4,6 +4,7 @@
 #include "cinderbox_track_player.h"
 #include "cinderbox_entity_nodes.h"
 #include "cinderbox_hud.h"
+#include "cinderbox_prompt.h"
 #include "cinderbox_text.h"
 #include "cinderbox_map_nodes.h"
 #include "cinderbox_body.h"
@@ -182,6 +183,7 @@ void InitializeCinderbox( ModuleInitializationLevel level )
 	GDREGISTER_CLASS( cb::gd::CbDrag );
 	GDREGISTER_CLASS( cb::gd::CbItemIcon );
 	GDREGISTER_CLASS( cb::gd::CbPromptLabel );
+	GDREGISTER_CLASS( cb::gd::CbPrompt );
 }
 
 void UninitializeCinderbox( ModuleInitializationLevel level )

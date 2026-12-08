@@ -1,0 +1,32 @@
+rule motion line 15 head 0
+  name: text "Press"
+  trigger: text "event"
+  event: text "used"
+  owner: text "entity"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "props.down = 0"
+              guard: text "( props.down )"
+              line: int 18
+          - dict
+              verb: text "ownerkey"
+              kind: text "ownerkey"
+              text: text "release thrust"
+              guard: text "( props.down )"
+              line: int 19
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "props.down = 1"
+              guard: text "not ( props.down )"
+              line: int 21
+          - dict
+              verb: text "ownerkey"
+              kind: text "ownerkey"
+              text: text "press thrust"
+              guard: text "not ( props.down )"
+              line: int 22

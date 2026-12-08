@@ -1,0 +1,22 @@
+cbsheet 2
+entity props.button
+
+# A button: anyone's E on it (its prompt: look at it, within reach) presses its owner's thrust key
+# (Y) for its owner's things, and the next use lets go of it: a switch for thrusters. Every machine
+# runs it, in the physics world: the use reaches it as the server's event.
+
+state
+	down bool
+
+inputs
+	thrust = key Y   # its owner's
+
+ability Press
+	starts on used
+	do
+		if down
+			down = false
+			release thrust
+		else
+			down = true
+			press thrust

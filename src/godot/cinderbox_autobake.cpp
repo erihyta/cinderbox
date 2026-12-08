@@ -37,7 +37,7 @@ namespace
 const char* const kOfferedNodes[] = {
 	"CbRules",	"CbPrediction", "CbItem",	"CbLinkLook", "CbMotionSet",	 "CbFieldLabel", "CbFieldBinding", "CbList",
 	"CbKey",		"CbClick",		"CbPromptLabel", "CbCharacter", "CbAnimPack",	   "CbHitbox",	"CbSocket",	   "CbEntity",
-	"CbBody",		"CbJoint",		"CbSpawn",
+	"CbBody",		"CbJoint",		"CbSpawn",		"CbPrompt",
 };
 
 // Offered before M243, and taken out of the favorites again: the motion nodes (a motion is a sheet's
