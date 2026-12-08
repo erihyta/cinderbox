@@ -817,7 +817,8 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
   sits, 1.4 m from the seat; W drives the car 5.5 m along the seat's front, W and D turn it 67 degrees
   right, jump stands the player up and lets the seat go; the follower the same); the tool gun's sheet
   tests (a seat on a crate's top: E sits you down, jump stands you up; fourteen tools); the reference
-  hashes regenerated (the character's size); protocol 117.
+  hashes regenerated (the character's size); 224 tests; the Godot checks (97); GCC; an unattended
+  playtest with the tool gun (0 desyncs); protocol 117.
 
 **M325.2** (done; [step 6d](step6d-plan.md#6-sheets-on-entities-decided-2026-12-07)): **a wheel**.
 - **`spawn …, on axle`**: put where the aim meets something, standing out of that face (as `welded`), on
