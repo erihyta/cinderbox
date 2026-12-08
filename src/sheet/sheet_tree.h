@@ -65,6 +65,11 @@ struct Line
 };
 
 // A line and the lines under it.
+// How many lines a block may have inside one another (an if in an if ...): what reads a block calls
+// itself for each, so one deeper is a mistake, not read (the fuzzer's: a thousand nested ifs overflowed
+// the stack).
+inline constexpr size_t kMaxBlockNesting = 32;
+
 struct Node
 {
 	Line line;

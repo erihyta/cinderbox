@@ -416,7 +416,8 @@ std::string DropUnits( const std::string& text )
 
 // --- A file's lines as a tree ---------------------------------------------------------------------
 
-std::vector<Node> ForestOf( const std::vector<Line>& lines )
+// (`tooDeep`: the first line deeper than kMaxBlockNesting blocks, left out; 0: none.)
+std::vector<Node> ForestOf( const std::vector<Line>& lines, int& tooDeep )
 {
 	std::vector<Node> out;
 	std::vector<Node*> open;
@@ -425,6 +426,11 @@ std::vector<Node> ForestOf( const std::vector<Line>& lines )
 		while ( open.empty() == false && open.back()->line.column >= line.column )
 		{
 			open.pop_back();
+		}
+		if ( open.size() > kMaxBlockNesting )
+		{
+			tooDeep = tooDeep != 0 ? tooDeep : line.number;
+			continue;
 		}
 		Node one;
 		one.line = line;
@@ -675,7 +681,13 @@ bool Reader::ReadFile( const std::string& text, File& file )
 			lines.push_back( Line{ file.offset + int( k + 1 ), Column( raw[k] ), code } );
 		}
 	}
-	std::vector<Node> forest = ForestOf( lines );
+	int tooDeep = 0;
+	std::vector<Node> forest = ForestOf( lines, tooDeep );
+	if ( tooDeep != 0 )
+	{
+		Fail( tooDeep, "nested too deeply (more than " + std::to_string( kMaxBlockNesting ) + " blocks inside one another)" );
+		return false;
+	}
 	if ( forest.empty() )
 	{
 		return false;

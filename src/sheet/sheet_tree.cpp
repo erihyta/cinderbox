@@ -219,7 +219,8 @@ std::string WithoutUnits( const std::string& line, const std::function<void( con
 
 // The tree of one block's lines under its first: each line under the nearest line before it that
 // starts less far in.
-Node BlockOf( const std::vector<Line>& lines, size_t first, size_t end )
+// (`tooDeep`: the first line deeper than kMaxBlockNesting, left out; 0: none.)
+Node BlockOf( const std::vector<Line>& lines, size_t first, size_t end, int& tooDeep )
 {
 	Node block;
 	block.line = lines[first];
@@ -229,6 +230,11 @@ Node BlockOf( const std::vector<Line>& lines, size_t first, size_t end )
 		while ( open.size() > 1 && open.back()->line.column >= lines[k].column )
 		{
 			open.pop_back();
+		}
+		if ( open.size() > kMaxBlockNesting )
+		{
+			tooDeep = tooDeep != 0 ? tooDeep : lines[k].number;
+			continue;
 		}
 		Node one;
 		one.line = lines[k];
@@ -561,7 +567,13 @@ Tree ReadTree( const std::string& text, Strings& errors )
 		}
 		else if ( verb == "motion" || verb == "use" || verb == "react" || verb == "predict" || verb == "hud" )
 		{
-			tree.blocks.push_back( BlockOf( read, i, end ) );
+			int tooDeep = 0;
+			tree.blocks.push_back( BlockOf( read, i, end, tooDeep ) );
+			if ( tooDeep != 0 )
+			{
+				errors.push_back( source.Mistake( tooDeep, "nested too deeply (more than " + std::to_string( kMaxBlockNesting ) +
+																" blocks inside one another)" ) );
+			}
 			const std::vector<Word> w = WordsOf( head.code );
 			if ( verb == "motion" && w.size() >= 2 )
 			{

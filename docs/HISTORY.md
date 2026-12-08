@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M325.3.1: fix: blocks nested past 32 inside one another are a mistake (a thousand overflowed the stack: the fuzzer's) | done |
 | M325.3: a seat: E sits you down, W A S D drive the wheels joined to it, jump stands you up; `props.seat`, the tool gun's tool 14 | done |
 | M325.2: a wheel: `spawn …, on axle`, an entity's `motor self at S, torque T`, `props.wheel`, the tool gun's tool 13 | done |
 | M325.1.3: fix: a body the physics gun holds no longer trembles (a steer never overshoots in a tick) | done |
@@ -789,6 +790,13 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M325.3.1** (done): **fix: blocks nested too deeply**. CI's fuzzer found, after M325.3's merge, a
+sheet of a thousand blocks inside one another (ifs in ifs) that overflowed the stack: reading a block
+calls itself for each block inside it. More than 32 inside one another is now a mistake, said at the
+first line too deep, and the sheet is not read; the old sheet reader's blocks the same. It was there
+before M325.3 (its new sheets gave the fuzzer other seeds). Checked in `sheet_names` (30 deep read,
+200 said).
 
 **M325.3** (done; [step 6d](step6d-plan.md#6-sheets-on-entities-decided-2026-12-07)): **a seat, and a car**.
 - **Decided by the owner (2026-12-08)**: a car is driven from a seat, not by possession: the character
