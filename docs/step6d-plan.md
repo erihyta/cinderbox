@@ -104,6 +104,7 @@ The owner chose the proposals as they stand: four steps, the sheet names the key
 | M325.1 (done) | use: E on a `CbPrompt` (near, or near and looked at); `starts on used`; `press KEY` for its owner; `props.button` and the tool gun's button. Decided 2026-12-08: E is use (the tool gun keeps it while in the hand), anyone may use, a button is its owner's key |
 | M325.1.1 (done) | fix: the physics gun holds a body where it grabbed it |
 | M325.1.2 (done) | what the tool gun makes is kept (until undone or removed); F's props keep 20 s, the props mod's; caps raised to 100 a player, 512 a server |
+| M325.1.3 (done) | fix: a body the physics gun holds no longer trembles |
 | M325.2 | a wheel: a kind with a motor on its axle, put with the tool gun; driven from a seat (M325.3) |
 | M325.3 | a seat: E sits you down (your character rides along, sitting); your WASD and mouse drive what is joined to the seat (its wheels: W and S, A and D steering) |
 

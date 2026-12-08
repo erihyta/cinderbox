@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M325.1.3: fix: a body the physics gun holds no longer trembles (a steer never overshoots in a tick) | done |
 | M325.1.2: what the tool gun makes stays; the spawn button's props keep 20 s; caps 100 a player, 512 a server | done |
 | M325.1.1: fix: the physics gun holds a body where it grabbed it (`FIELD.distance`; a field's steer by its grab point) | done |
 | M325.1: use: `CbPrompt` (Roblox's proximity prompt), E uses what you look at, `starts on used`, a button that is its owner's key | done |
@@ -786,6 +787,16 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M325.1.3** (done, found by the owner): **fix: a held body trembled**. A body the physics gun held
+in the air shook 4 cm up and down, a tick at a time, on every machine alike (the simulation's, not
+the network's). A `steer` toward a point brought the velocity to as fast as it could still stop
+there (√(2·a·d)), which near the point is faster than reaches it in a tick: it overshot each tick,
+and gravity kept it going. It is no faster than reaches the point this tick now. **Kept**: the
+held body dynamic, not kinematic: it still collides, is stopped by the level and pushes what it
+meets, and two holders still tug it (R2 of the 6c review). **Checked**: `physics_gun_holds` (held a
+second in the air: 0 mm up and down; it was 39 mm and 1.1 m travelled); the telekinesis's pull and
+hold as before; the reference hashes unchanged.
 
 **M325.1.2** (done, the owner's ask): **what the tool gun makes stays**. Everything a player spawned
 went after the server's 20 s (`--spawn-lifetime`), the tool gun's thrusters, balloons, buttons and

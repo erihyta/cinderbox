@@ -8697,8 +8697,8 @@ void TestPhysicsGun()
 
 // The physics gun holds a body where it grabbed it: its distance starts at how far the point its line
 // met is (`holding.distance`), and it is steered by that point, not its centre. Grabbed 8 m off and
-// held with the look still, it does not move; the look then raised, that point follows it at 8 m.
-// The wheel moves it as before. A simulation that follows the first one's physics agrees.
+// held with the look still, it does not move; the look then raised, that point follows it at 8 m,
+// and held there in the air it keeps still (it does not tremble). The wheel moves it as before. A simulation that follows the first one's physics agrees.
 void TestPhysicsGunHoldsWhereGrabbed()
 {
 	ModSchema schema;
@@ -8821,6 +8821,21 @@ void TestPhysicsGunHoldsWhereGrabbed()
 	step( 90 );
 	std::printf( "    the look level: %.2f m ahead of the chest, %.2f m above it\n", double( position().z - chest.z ), double( position().y - chest.y ) );
 	CHECK( std::fabs( position().z - chest.z - grabbedAt ) < 0.5f && std::fabs( position().y - chest.y ) < 0.5f );
+	{
+		float low = 1e9f, high = -1e9f, path = 0.0f;
+		b3Vec3 last = position();
+		for ( int i = 0; i < 60; ++i )
+		{
+			step( 1 );
+			low = std::min( low, position().y );
+			high = std::max( high, position().y );
+			path += b3Distance( position(), last );
+			last = position();
+		}
+		// (It trembled 4 cm up and down, the steer overshooting each tick, until M325.1.3.)
+		std::printf( "    held in the air a second: up and down %.4f m, %.4f m travelled\n", double( high - low ), double( path ) );
+		CHECK( high - low < 0.002f && path < 0.01f );
+	}
 	// The wheel, two notches nearer.
 	f.inputs[0].wheel = -2;
 	step( 60 );
