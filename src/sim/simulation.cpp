@@ -7430,9 +7430,10 @@ void Simulation::ApplyForce( const Motion& m, const MotionEffect& effect, const 
 	{
 		// Toward a point (M290): the whole velocity is brought to the speed toward it, no faster than
 		// it can still stop there (at its rate), so what it pulls arrives and stays instead of
-		// swinging past and round.
+		// swinging past and round; and no faster than reaches it this tick, so near it, it does not
+		// overshoot each tick and tremble (a body the physics gun holds still did, 4 cm up and down).
 		const float rate = std::fabs( strength ) * ramp * dt;
-		const float speed = std::min( std::fabs( top ), std::sqrt( 2.0f * std::fabs( strength ) * toward ) );
+		const float speed = std::min( { std::fabs( top ), std::sqrt( 2.0f * std::fabs( strength ) * toward ), toward / dt } );
 		b3Vec3 change = b3Sub( b3MulSV( speed, direction ), EndVelocity( target, c ) );
 		const float size = b3Length( change );
 		change = size > rate && size > 0.0f ? b3MulSV( rate / size, change ) : change;

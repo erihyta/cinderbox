@@ -70,7 +70,7 @@ shook against the wall".
 
 | # | Do | Expect |
 |---|---|---|
-| 2b.1 | A: the gun out, hold the left button at a crate near, then at one far off; turn while holding | grabbed, it stays where it is (not pulled in or pushed out), held by the point the crosshair was on; it follows the crosshair at that distance, smoothly, on both screens (a little behind it: bodies move by the server's events), never jumping |
+| 2b.1 | A: the gun out, hold the left button at a crate near, then at one far off; turn while holding | grabbed, it stays where it is (not pulled in or pushed out), held by the point the crosshair was on; it follows the crosshair at that distance, smoothly, on both screens (a little behind it: bodies move by the server's events), never jumping; held still in the air, it does not tremble |
 | 2b.2 | A, holding: the wheel up and down | it goes further and comes nearer (1.5 m to 40 m); the camera does not zoom meanwhile |
 | 2b.3 | A, holding: hold E and move the mouse | the crate turns with the mouse (left, right, up, down) and the view holds still; let go of E: the view turns again, the crate keeps the way it faces |
 | 2b.4 | A, holding: the right button | the crate stays where it is, in the air, on both screens; A holds nothing (still holding the left button: the wheel zooms again; pressed again, it grabs); walking into it, a blast, a bat: it does not move |
