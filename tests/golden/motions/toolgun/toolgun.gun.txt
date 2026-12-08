@@ -1,10 +1,30 @@
 cinderbox_motions	3
+motion	Wheel
+item	toolgun.gun	hand
+when	while
+if	( held.next_tool ) and ( toolgun.gun )
+entities	toolgun.first	toolgun.sized	toolgun.loose	toolgun.marked	toolgun.copied
+takes	pointer
+change	toolgun.opened	+=	1
+every	tick
+change	toolgun.pointer_x	=	((toolgun.pointer_x + mouse_x) + ((-30) - (toolgun.pointer_x + mouse_x)) * ((toolgun.pointer_x + mouse_x) < (-30)) + (30 - (toolgun.pointer_x + mouse_x)) * ((toolgun.pointer_x + mouse_x) > 30))
+change	toolgun.pointer_y	=	((toolgun.pointer_y + mouse_y) + ((-30) - (toolgun.pointer_y + mouse_y)) * ((toolgun.pointer_y + mouse_y) < (-30)) + (30 - (toolgun.pointer_y + mouse_y)) * ((toolgun.pointer_y + mouse_y) > 30))
+change	toolgun.pick_a	=	(toolgun.pointer_x * toolgun.pointer_x + toolgun.pointer_y * toolgun.pointer_y > 36) * (1 * (0.282 * toolgun.pointer_y - 0.959 * toolgun.pointer_x >= 0) * (0.959 * toolgun.pointer_x + 0.282 * toolgun.pointer_y > 0) + 2 * (0.756 * toolgun.pointer_y - 0.655 * toolgun.pointer_x >= 0) * (0.959 * toolgun.pointer_x - 0.282 * toolgun.pointer_y > 0) + 3 * (0.99 * toolgun.pointer_y - 0.142 * toolgun.pointer_x >= 0) * (0.655 * toolgun.pointer_x - 0.756 * toolgun.pointer_y > 0) + 4 * (0.91 * toolgun.pointer_y + 0.415 * toolgun.pointer_x >= 0) * (0.142 * toolgun.pointer_x - 0.99 * toolgun.pointer_y > 0))
+change	toolgun.pick_b	=	(toolgun.pointer_x * toolgun.pointer_x + toolgun.pointer_y * toolgun.pointer_y > 36) * (5 * (0.541 * toolgun.pointer_y + 0.841 * toolgun.pointer_x >= 0) * (-0.415 * toolgun.pointer_x - 0.91 * toolgun.pointer_y > 0) + 6 * (0 * toolgun.pointer_y + 1 * toolgun.pointer_x >= 0) * (-0.841 * toolgun.pointer_x - 0.541 * toolgun.pointer_y > 0) + 7 * (-0.541 * toolgun.pointer_y + 0.841 * toolgun.pointer_x >= 0) * (-1 * toolgun.pointer_x - 0 * toolgun.pointer_y > 0) + 8 * (-0.91 * toolgun.pointer_y + 0.415 * toolgun.pointer_x >= 0) * (-0.841 * toolgun.pointer_x + 0.541 * toolgun.pointer_y > 0))
+change	toolgun.pick_c	=	(toolgun.pointer_x * toolgun.pointer_x + toolgun.pointer_y * toolgun.pointer_y > 36) * (9 * (-0.99 * toolgun.pointer_y - 0.142 * toolgun.pointer_x >= 0) * (-0.415 * toolgun.pointer_x + 0.91 * toolgun.pointer_y > 0) + 10 * (-0.756 * toolgun.pointer_y - 0.655 * toolgun.pointer_x >= 0) * (0.142 * toolgun.pointer_x + 0.99 * toolgun.pointer_y > 0) + 11 * (-0.282 * toolgun.pointer_y - 0.959 * toolgun.pointer_x >= 0) * (0.655 * toolgun.pointer_x + 0.756 * toolgun.pointer_y > 0))
+atend
+change	toolgun.opened	=	0
+change	toolgun.pointer_x	=	0
+change	toolgun.pointer_y	=	0
+change	toolgun.pick_a	=	0
+change	toolgun.pick_b	=	0
+change	toolgun.pick_c	=	0
 motion	Next
 item	toolgun.gun	hand
-when	press	next_tool
+when	release	next_tool
 if	( toolgun.gun )
 entities	toolgun.first	toolgun.sized	toolgun.loose	toolgun.marked	toolgun.copied
-change	toolgun.mode	=	((1 - (not (toolgun.mode >= 11))) * (1) + (not (toolgun.mode >= 11)) * (toolgun.mode + 1))
+change	toolgun.mode	=	((1 - (not ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) > 0))) * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c)) + (not ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) > 0)) * (((1 - (not (toolgun.opened > 0.25))) * (toolgun.mode) + (not (toolgun.opened > 0.25)) * (((1 - (not (toolgun.mode >= 11))) * (1) + (not (toolgun.mode >= 11)) * (toolgun.mode + 1))))))
 change	toolgun.first	=	0
 emit	toolgun.switched
 motion	First

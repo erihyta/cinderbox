@@ -1,7 +1,8 @@
 cbsheet 2
 item toolgun.gun
 
-# The tool gun: one gun, many tools, a physics sandbox's. [E] the next tool (the HUD says which).
+# The tool gun: one gun, many tools, a physics sandbox's. [E] the next tool (the HUD says which);
+# hold [E] for the wheel of tools: move the mouse toward one, let go of E.
 # [LMB] uses the tool on what is under the crosshair. A tool that joins two things takes two clicks:
 # the first thing, then the second, or the level (a rope from a ceiling); each is held where the
 # crosshair met it. [RMB] forgets the first click (the inflator: smaller). [R] lets go of every joint
@@ -58,6 +59,12 @@ state of owner
 	loose    body?       # what R found
 	marked   body?       # what the remover found
 	copied   body?       # what the duplicator copies
+	opened     float     # how long E has been held: the wheel shows after a moment
+	pointer_x  float     # where the mouse has gone while it is held (degrees, right and up)
+	pointer_y  float
+	pick_a     int       # the tool it points at (one of the three is it; 0: none, near the middle)
+	pick_b     int
+	pick_c     int
 
 inputs
 	next_tool = key E
@@ -69,10 +76,36 @@ events
 	missed
 	switched
 
+# E: a tap the next tool; held, the wheel (the HUD draws it): the mouse points at a tool, your view
+# holds still, and letting go of E takes it.
+define near = pointer_x * pointer_x + pointer_y * pointer_y > 36
+define picked = pick_a + pick_b + pick_c
+
+ability Wheel
+	runs while next_tool held
+	captures mouse
+	every tick
+		opened += 1 per second
+		pointer_x = clamp(pointer_x + mouse.x, -30, 30)
+		pointer_y = clamp(pointer_y + mouse.y, -30, 30)
+		# (Each tool its slice of the circle, the first at the top, then clockwise.)
+		pick_a = near * (1 * (0.282 * pointer_y - 0.959 * pointer_x >= 0) * (0.959 * pointer_x + 0.282 * pointer_y > 0) + 2 * (0.756 * pointer_y - 0.655 * pointer_x >= 0) * (0.959 * pointer_x - 0.282 * pointer_y > 0) + 3 * (0.99 * pointer_y - 0.142 * pointer_x >= 0) * (0.655 * pointer_x - 0.756 * pointer_y > 0) + 4 * (0.91 * pointer_y + 0.415 * pointer_x >= 0) * (0.142 * pointer_x - 0.99 * pointer_y > 0))
+		pick_b = near * (5 * (0.541 * pointer_y + 0.841 * pointer_x >= 0) * (-0.415 * pointer_x - 0.91 * pointer_y > 0) + 6 * (0 * pointer_y + 1 * pointer_x >= 0) * (-0.841 * pointer_x - 0.541 * pointer_y > 0) + 7 * (-0.541 * pointer_y + 0.841 * pointer_x >= 0) * (-1 * pointer_x - 0 * pointer_y > 0) + 8 * (-0.91 * pointer_y + 0.415 * pointer_x >= 0) * (-0.841 * pointer_x + 0.541 * pointer_y > 0))
+		pick_c = near * (9 * (-0.99 * pointer_y - 0.142 * pointer_x >= 0) * (-0.415 * pointer_x + 0.91 * pointer_y > 0) + 10 * (-0.756 * pointer_y - 0.655 * pointer_x >= 0) * (0.142 * pointer_x + 0.99 * pointer_y > 0) + 11 * (-0.282 * pointer_y - 0.959 * pointer_x >= 0) * (0.655 * pointer_x + 0.756 * pointer_y > 0))
+	on end
+		# (Each back to nothing for the next time: every tick reads them as the tick found them, so an
+		# on start that set them would be undone on its own tick.)
+		opened = 0
+		pointer_x = 0
+		pointer_y = 0
+		pick_a = 0
+		pick_b = 0
+		pick_c = 0
+
 ability Next
-	starts when next_tool pressed
+	starts when next_tool released
 	do
-		mode = 1 if mode >= tools else mode + 1
+		mode = picked if picked > 0 else mode if opened > 0.25 else 1 if mode >= tools else mode + 1
 		first = none
 		emit switched
 

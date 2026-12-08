@@ -10,6 +10,18 @@ font_size = 18
 outline_size = 4
 outline_color = Color(0, 0, 0, 0.75)
 
+[sub_resource type="StyleBoxFlat" id="Ring"]
+bg_color = Color(0.04, 0.05, 0.06, 0.6)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 1, 1, 0.25)
+corner_radius_top_left = 180
+corner_radius_top_right = 180
+corner_radius_bottom_right = 180
+corner_radius_bottom_left = 180
+
 [node name="ToolgunHud" type="CanvasLayer" unique_id=1818113101]
 
 [node name="Tool" type="Label" parent="." unique_id=1818113104]
@@ -37,6 +49,131 @@ offset_right = -24.0
 offset_bottom = -124.0
 label_settings = SubResource("Small")
 horizontal_alignment = 2
+
+[node name="Wheel" type="Control" parent="."]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+mouse_filter = 2
+
+[node name="Ring" type="Panel" parent="Wheel"]
+offset_left = -180.0
+offset_top = -180.0
+offset_right = 180.0
+offset_bottom = 180.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("Ring")
+
+[node name="Hint" type="Label" parent="Wheel"]
+offset_left = -90.0
+offset_top = -12.0
+offset_right = 90.0
+offset_bottom = 12.0
+text = "let go of E"
+label_settings = SubResource("Small")
+horizontal_alignment = 1
+
+[node name="T1" type="Label" parent="Wheel"]
+offset_left = -70.0
+offset_top = -142.0
+offset_right = 70.0
+offset_bottom = -118.0
+text = "WELD"
+label_settings = SubResource("Small")
+horizontal_alignment = 1
+
+[node name="T2" type="Label" parent="Wheel"]
+offset_left = 0.3
+offset_top = -121.4
+offset_right = 140.3
+offset_bottom = -97.4
+text = "ROPE"
+label_settings = SubResource("Small")
+horizontal_alignment = 1
+
+[node name="T3" type="Label" parent="Wheel"]
+offset_left = 48.3
+offset_top = -66.0
+offset_right = 188.3
+offset_bottom = -42.0
+text = "ELASTIC"
+label_settings = SubResource("Small")
+horizontal_alignment = 1
+
+[node name="T4" type="Label" parent="Wheel"]
+offset_left = 58.7
+offset_top = 6.5
+offset_right = 198.7
+offset_bottom = 30.5
+text = "AXIS"
+label_settings = SubResource("Small")
+horizontal_alignment = 1
+
+[node name="T5" type="Label" parent="Wheel"]
+offset_left = 28.2
+offset_top = 73.1
+offset_right = 168.2
+offset_bottom = 97.1
+text = "BALL SOCKET"
+label_settings = SubResource("Small")
+horizontal_alignment = 1
+
+[node name="T6" type="Label" parent="Wheel"]
+offset_left = -33.4
+offset_top = 112.7
+offset_right = 106.6
+offset_bottom = 136.7
+text = "NO-COLLIDE"
+label_settings = SubResource("Small")
+horizontal_alignment = 1
+
+[node name="T7" type="Label" parent="Wheel"]
+offset_left = -106.6
+offset_top = 112.7
+offset_right = 33.4
+offset_bottom = 136.7
+text = "INFLATOR"
+label_settings = SubResource("Small")
+horizontal_alignment = 1
+
+[node name="T8" type="Label" parent="Wheel"]
+offset_left = -168.2
+offset_top = 73.1
+offset_right = -28.2
+offset_bottom = 97.1
+text = "REMOVER"
+label_settings = SubResource("Small")
+horizontal_alignment = 1
+
+[node name="T9" type="Label" parent="Wheel"]
+offset_left = -198.7
+offset_top = 6.5
+offset_right = -58.7
+offset_bottom = 30.5
+text = "DUPLICATOR"
+label_settings = SubResource("Small")
+horizontal_alignment = 1
+
+[node name="T10" type="Label" parent="Wheel"]
+offset_left = -188.3
+offset_top = -66.0
+offset_right = -48.3
+offset_bottom = -42.0
+text = "THRUSTER"
+label_settings = SubResource("Small")
+horizontal_alignment = 1
+
+[node name="T11" type="Label" parent="Wheel"]
+offset_left = -140.3
+offset_top = -121.4
+offset_right = -0.3
+offset_bottom = -97.4
+text = "BALLOON"
+label_settings = SubResource("Small")
+horizontal_alignment = 1
 
 [node name="Rules" type="CbRules" parent="." unique_id=1818113103]
 sheet = "res://ui/toolgun_hud.cbsheet"

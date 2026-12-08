@@ -2,7 +2,9 @@ cbsheet 2
 hud toolgun.toolgun_hud
 
 # The tool gun's tool, what a click does now, and its keys.
-from toolgun: mode, first, copied
+from toolgun: mode, first, copied, opened, pick_a, pick_b, pick_c
+
+define picked = pick_a + pick_b + pick_c
 
 control Tool
 	text "TOOL  WELD" if mode == 1
@@ -18,10 +20,45 @@ control Tool
 	text "TOOL  BALLOON" if mode == 11
 control Help
 	text "[LMB] the second, or the level  ·  [RMB] forget the first" if first
-	text "[LMB] bigger  ·  [RMB] smaller  ·  [E] next tool  ·  [R] let go of its joints" if mode == 7
-	text "[LMB] remove it  ·  [E] next tool" if mode == 8
-	text "[LMB] a copy where you look  ·  [RMB] copy another  ·  [E] next tool" if mode == 9 and copied
-	text "[RMB] copy what you look at  ·  [E] next tool" if mode == 9 and not copied
-	text "[LMB] a thruster, welded where you look (hold Y: it pushes)  ·  [E] next tool" if mode == 10
-	text "[LMB] a balloon, welded where you look  ·  [E] next tool" if mode == 11
-	text "[LMB] the first  ·  [E] next tool  ·  [R] let go of its joints" if mode < 7 and not first
+	text "[LMB] bigger  ·  [RMB] smaller  ·  [E] next tool (hold: all)  ·  [R] let go of its joints" if mode == 7
+	text "[LMB] remove it  ·  [E] next tool (hold: all)" if mode == 8
+	text "[LMB] a copy where you look  ·  [RMB] copy another  ·  [E] next tool (hold: all)" if mode == 9 and copied
+	text "[RMB] copy what you look at  ·  [E] next tool (hold: all)" if mode == 9 and not copied
+	text "[LMB] a thruster, welded where you look (hold Y: it pushes)  ·  [E] next tool (hold: all)" if mode == 10
+	text "[LMB] a balloon, welded where you look  ·  [E] next tool (hold: all)" if mode == 11
+	text "[LMB] the first  ·  [E] next tool (hold: all)  ·  [R] let go of its joints" if mode < 7 and not first
+control Wheel
+	show if opened > 0.15
+control Wheel/T1
+	bind modulate:b to 1 - 0.85 * (picked == 1)
+	bind modulate:g to 1 - 0.15 * (picked == 1)
+control Wheel/T2
+	bind modulate:b to 1 - 0.85 * (picked == 2)
+	bind modulate:g to 1 - 0.15 * (picked == 2)
+control Wheel/T3
+	bind modulate:b to 1 - 0.85 * (picked == 3)
+	bind modulate:g to 1 - 0.15 * (picked == 3)
+control Wheel/T4
+	bind modulate:b to 1 - 0.85 * (picked == 4)
+	bind modulate:g to 1 - 0.15 * (picked == 4)
+control Wheel/T5
+	bind modulate:b to 1 - 0.85 * (picked == 5)
+	bind modulate:g to 1 - 0.15 * (picked == 5)
+control Wheel/T6
+	bind modulate:b to 1 - 0.85 * (picked == 6)
+	bind modulate:g to 1 - 0.15 * (picked == 6)
+control Wheel/T7
+	bind modulate:b to 1 - 0.85 * (picked == 7)
+	bind modulate:g to 1 - 0.15 * (picked == 7)
+control Wheel/T8
+	bind modulate:b to 1 - 0.85 * (picked == 8)
+	bind modulate:g to 1 - 0.15 * (picked == 8)
+control Wheel/T9
+	bind modulate:b to 1 - 0.85 * (picked == 9)
+	bind modulate:g to 1 - 0.15 * (picked == 9)
+control Wheel/T10
+	bind modulate:b to 1 - 0.85 * (picked == 10)
+	bind modulate:g to 1 - 0.15 * (picked == 10)
+control Wheel/T11
+	bind modulate:b to 1 - 0.85 * (picked == 11)
+	bind modulate:g to 1 - 0.15 * (picked == 11)

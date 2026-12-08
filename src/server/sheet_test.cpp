@@ -33,6 +33,7 @@
 //                                     back, left, right, a mod's action by its name (use2, reload), or an
 //                                     item kind the tester carries (its slot's key: brawl.slam)
 //   hold ACTION from T to T2          down from T until T2
+//   mouse DX DY from T to T2          the mouse moved DX right and DY up (degrees) every tick then
 //   expect event EVENT at T [within S]          said between T and T + S (0.2)
 //   expect no event EVENT [from T to T2]        never said then (the whole test without a span)
 //   expect NAME [of item|of other|of world] OP N at T    after the tick at T: a field, a status (1
@@ -99,6 +100,7 @@ struct Input
 {
 	std::string action;
 	uint32_t from = 0, to = 0; // ticks from the start: down while from <= tick < to
+	float mouseX = 0.0f, mouseY = 0.0f; // "mouse": degrees a tick, right and up
 };
 
 struct Expect
@@ -284,6 +286,17 @@ bool ParseTests( const std::string& path, const std::string& text, std::vector<T
 			t.inputs.push_back( { w[1], TicksOf( a ), TicksOf( a ) + 1 } );
 			t.last = std::max( t.last, TicksOf( a ) );
 		}
+		else if ( verb == "mouse" && w.size() == 7 && w[3] == "from" && w[5] == "to" && Number( w[4], a ) && Number( w[6], b ) && b > a )
+		{
+			// mouse DX DY from T to T2: the mouse moved DX right, DY up (degrees) every tick
+			Input moved{ "mouse", TicksOf( a ), TicksOf( b ) };
+			if ( Number( w[1], moved.mouseX ) == false || Number( w[2], moved.mouseY ) == false )
+			{
+				return fail( "mouse DX DY from T to T2 (degrees a tick, right and up)" );
+			}
+			t.inputs.push_back( moved );
+			t.last = std::max( t.last, TicksOf( b ) );
+		}
 		else if ( verb == "hold" && w.size() == 6 && w[2] == "from" && w[4] == "to" && Number( w[3], a ) && Number( w[5], b ) && b > a )
 		{
 			t.inputs.push_back( { w[1], TicksOf( a ), TicksOf( b ) } );
@@ -351,7 +364,7 @@ bool ParseTests( const std::string& path, const std::string& text, std::vector<T
 		}
 		else
 		{
-			return fail( "\"" + code + "\": not a line of a test (mods, option, item, set, other, crate, look, press, hold, expect)" );
+			return fail( "\"" + code + "\": not a line of a test (mods, option, item, set, other, crate, look, press, hold, mouse, expect)" );
 		}
 	}
 	if ( tests.empty() )
@@ -574,6 +587,8 @@ private:
 		in.moveForward = 0;
 		in.moveRight = 0;
 		in.cameraYaw = 0;
+		in.pointerX = 0;
+		in.pointerY = 0;
 		in.cameraPitch = int16_t( std::lround( m_run.test->pitch / 360.0f * 65536.0f ) );
 		for ( const Input& i : m_run.test->inputs )
 		{
@@ -581,7 +596,12 @@ private:
 			{
 				continue;
 			}
-			if ( i.action == "use" )
+			if ( i.action == "mouse" )
+			{
+				in.pointerX = int16_t( std::lround( i.mouseX / 360.0f * 65536.0f ) );
+				in.pointerY = int16_t( std::lround( i.mouseY / 360.0f * 65536.0f ) );
+			}
+			else if ( i.action == "use" )
 			{
 				in.buttons |= BtnUse;
 			}
