@@ -5905,6 +5905,12 @@ void TestSheetNames()
 			std::printf( "    64 deep, line %d: %.120s\n", line, why.c_str() );
 		}
 		CHECK( at64.empty() );
+		// A HUD's text line whose if has nothing after it: said, not thrown (the mutations found it).
+		for ( const char* line : { "\ttext \"x\" if\n", "\ttext \"x\" if else \"y\"\n" } )
+		{
+			const auto said = sheet::SheetProblems( std::string( "cbsheet 2\nhud x.bar\ncontrol Bar\n" ) + line, none );
+			CHECK( said.empty() == false );
+		}
 		const auto at65 = sheet::SheetProblems( sheetOf( expr::kMaxNesting + 1 ), none );
 		const auto hud65 = sheet::SheetProblems( hudOf( expr::kMaxNesting + 1 ), none );
 		auto deepAt = [&]( int line ) {
