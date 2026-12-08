@@ -5907,6 +5907,20 @@ void TestSheetNames()
 			std::printf( "    64 deep, line %d: %.120s\n", line, why.c_str() );
 		}
 		CHECK( at64.empty() );
+		// Blocks inside one another: 30 are read; 200 are said, not read (the fuzzer's stack overflow).
+		auto nested = [&]( int levels ) {
+			std::string text = "cbsheet 2\nitem x.thing\nevents\n\ta\nability Go\n\tstarts when use pressed\n\tdo\n";
+			for ( int k = 0; k < levels; ++k )
+			{
+				text += std::string( size_t( k ) + 2, '\t' ) + "if true\n";
+			}
+			return text + std::string( size_t( levels ) + 2, '\t' ) + "emit a\n";
+		};
+		const auto at30 = sheet::SheetProblems( nested( 30 ), none );
+		const auto at200 = sheet::SheetProblems( nested( 200 ), none );
+		const bool saidDeep = std::any_of( at200.begin(), at200.end(), []( const auto& p ) { return p.second.find( "nested too deeply" ) != std::string::npos; } );
+		std::printf( "    30 blocks deep: %zu mistakes; 200: said %d\n", at30.size(), int( saidDeep ) );
+		CHECK( at30.empty() && saidDeep );
 		// A HUD's text line whose if has nothing after it: said, not thrown (the mutations found it).
 		for ( const char* line : { "\ttext \"x\" if\n", "\ttext \"x\" if else \"y\"\n" } )
 		{
