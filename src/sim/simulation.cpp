@@ -5120,10 +5120,24 @@ void Simulation::SpawnByMotion( flecs::entity e, const Character& c, const Trans
 		}
 		event.mode = 1;
 		event.kind = uint16_t( kind );
-		event.turn[0] = facing.v.x;
-		event.turn[1] = facing.v.y;
-		event.turn[2] = facing.v.z;
-		event.turn[3] = facing.s;
+		// Welded: standing on the face it is put on, its back (+Z of its scene) out along the face's
+		// normal, its forward (-Z) into what it is on (a thruster pushes that away from its side, as a
+		// sandbox's does); upright on a wall, its top toward the look on a floor or a ceiling. Else
+		// turned as the player looks.
+		b3Quat turn = facing;
+		if ( event.made != 0 && b3LengthSquared( normal ) > 0.25f )
+		{
+			const b3Vec3 z = b3Normalize( normal );
+			const b3Vec3 ahead = detmath::YawForward( detmath::YawToRadians( in.cameraYaw ) );
+			const b3Vec3 up = std::fabs( z.y ) < 0.95f ? b3Vec3{ 0.0f, 1.0f, 0.0f } : ahead;
+			const b3Vec3 x = b3Normalize( b3Cross( up, z ) );
+			const b3Matrix3 axes = { x, b3Cross( z, x ), z };
+			turn = b3MakeQuatFromMatrix( &axes );
+		}
+		event.turn[0] = turn.v.x;
+		event.turn[1] = turn.v.y;
+		event.turn[2] = turn.v.z;
+		event.turn[3] = turn.s;
 	}
 	event.at = { at.x, at.y, at.z };
 	event.hitVector = { normal.x, normal.y, normal.z };

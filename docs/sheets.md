@@ -397,7 +397,7 @@ Every line says whom it acts on.
 | `nocollide BODY with B` | they pass through each other | none |
 | `unjoin BODY` | every joint it has let go (a glued wall's welds too) | none |
 | `despawn BODY` | gone (its joints with it; a field naming it is emptied) | none |
-| `spawn KIND at aim, within D[, lives T][, welded]` | one of a kind where the aim meets something within D, resting on it (else D along the aim), turned as the owner looks: a word names one of the map's kinds (`crate`), `MOD.KIND` a mod's item (`melee.bat`: lying there) or a mod's kind (`props.crate`); `welded`: to what the aim met, where they touch (a thruster on a crate; its weld goes with it) | none |
+| `spawn KIND at aim, within D[, lives T][, welded]` | one of a kind where the aim meets something within D, resting on it (else D along the aim), turned as the owner looks: a word names one of the map's kinds (`crate`), `MOD.KIND` a mod's item (`melee.bat`: lying there) or a mod's kind (`props.crate`); `welded`: to what the aim met, where they touch, standing out of that face (its scene's +Z along the face's normal, so its forward, -Z, points into it: a thruster on a crate's back pushes it ahead, one on its top stands up; its weld goes with it) | none |
 | `spawn copy of BODY at aim, within D[, lives T]` | a copy of a field's body there: its kind (else its plain shape), its size, frozen if it is, turned as it is | none |
 | `follow PATH over T` | carried along a `Path3D` of the scene | the same |
 
@@ -470,7 +470,7 @@ ability Thrust
 | `inputs` | keys of its owner's (who spawned it): every one of a player's thrusters on Y. The server sends the press and the release to every machine as an event |
 | `starts when KEY pressed`, `starts when KEY released` | once, on its owner's press or release |
 | `runs while C` | every tick C holds on its own fields (`runs while true`: always) |
-| `self` | the entity itself: `force self along facing\|up\|down by A` (`facing`: its own forward, -Z of its scene), `push self ...`; `NAME = V`, `emit EVENT` |
+| `self` | the entity itself: `force self along facing\|up\|down by A` (`facing`: its own forward, -Z of its scene: into the face it was welded to), `push self ...`; `NAME = V`, `emit EVENT` |
 
 Not yet: a use (`starts on used`, M325.1), a joint's motor (M325.2), its driver's keys (M325.3),
 `reactions` (it shows only its look), `starts when C` on its fields, other lines.

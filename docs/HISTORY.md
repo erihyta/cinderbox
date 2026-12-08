@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M325.0.2: fix: a welded spawn stands out of the face it is put on (the thruster pushed toward you, and was never upright) | done |
 | M325.0.1: fix: the thruster's key is Y (T opens the chat, so the key never reached the game) | done |
 | M325: an entity's sheet (`entity MOD.KIND`), run on every machine; the props mod's thruster and balloon; `spawn …, welded`; the tool gun's tools 10 and 11 | done |
 | M324: undo: what a player made (its spawned bodies, its joints), newest first; the tool gun mod's Z; `ctx.Undo`, `ctx.Cleanup` | done |
@@ -780,6 +781,17 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M325.0.2** (done): **fix: a welded spawn stands out of the face it is put on** (found by the
+owner). It was turned as the player looked, its heading alone: the thruster's forward (its scene's
+-Z) pointed back at the player, so it pulled the crate toward you, and it was never upright. Now a
+welded spawn stands on the face the aim met, its +Z out along the face's normal (as a sandbox's
+thruster): on a crate's back it pushes it ahead, on its top it stands up and pushes it down. A spawn
+not welded (a crate) is still turned by the heading alone, upright. Nothing else turned by the
+heading alone needs the pitch: what is thrown flies along the whole aim (the cannon's balls, the
+grenades), the gun's shots go along it, the physics gun turns a body as you look, a copy keeps its
+body's turn. The sheet test's `made_up` is above the tester's real feet now (it was 0.45 m off), and
+`made_ahead` is new: the thruster's test passed while it pulled (the crate went past the tester).
 
 **M325.0.1** (done): **fix: the thruster's key is Y**. T opens the chat (its text entry takes the key
 first), so a held T typed into the chat and no thruster fired; the sheet tests press the action by

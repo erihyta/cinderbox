@@ -132,6 +132,15 @@ test "a thruster welded to a crate pushes it away while Y is held, its owner's"
 	look -30
 	set toolgun.mode = 10
 	press use at 0.2
-	expect made_away < 3.5 at 0.6
+	expect made_ahead < 3.5 at 0.6
 	hold thrust from 0.8 to 1.8
-	expect made_away > 6 at 2.0
+	expect made_ahead > 6 at 2.0
+
+test "a thruster put on a crate's top stands up on it"
+	mods toolgun
+	item toolgun.gun in hand
+	crate ahead 2 size 1
+	look -20
+	set toolgun.mode = 10
+	press use at 0.2
+	expect made_up > 1.15 at 0.6

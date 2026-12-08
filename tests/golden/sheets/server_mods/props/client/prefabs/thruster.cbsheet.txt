@@ -1,4 +1,4 @@
-rule motion line 18 head 0
+rule motion line 19 head 0
   name: text "Start"
   trigger: text "press"
   action: text "thrust"
@@ -11,8 +11,8 @@ rule motion line 18 head 0
               kind: text "change"
               text: text "props.firing = 1"
               guard: text ""
-              line: int 20
-rule motion line 23 head 0
+              line: int 21
+rule motion line 24 head 0
   name: text "Stop"
   trigger: text "release"
   action: text "thrust"
@@ -25,8 +25,8 @@ rule motion line 23 head 0
               kind: text "change"
               text: text "props.firing = 0"
               guard: text ""
-              line: int 25
-rule motion line 28 head 0
+              line: int 26
+rule motion line 29 head 0
   name: text "Thrust"
   trigger: text "while"
   expression: text "props.firing"
@@ -43,4 +43,4 @@ rule motion line 28 head 0
                   strength: float 160
                   frame: int 2
               guard: text ""
-              line: int 30
+              line: int 31

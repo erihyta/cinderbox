@@ -1,9 +1,10 @@
 cbsheet 2
 entity props.thruster
 
-# A thruster: welded to a contraption (the tool gun's thruster tool), it pushes along its own
-# forward (where its nozzle does not point) while its owner holds Y (T is the chat's). Every machine runs it, in the
-# physics world: its owner's press and release reach it as the server's events.
+# A thruster: welded to a contraption (the tool gun's thruster tool), standing out of the face it is
+# on, it pushes along its own forward (into that face: away from its nozzle) while its owner holds Y
+# (T is the chat's). Every machine runs it, in the physics world: its owner's press and release reach
+# it as the server's events.
 
 tuning
 	power 160 m/s²   # its own kilogram's: 160 newtons
