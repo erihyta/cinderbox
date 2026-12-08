@@ -493,7 +493,7 @@ void TestMapSync()
 		SerializeMap( h.server.Sim().Map(), served );
 		CHECK( b.client->MapHash() == MapHash( served.data(), served.size() ) && b.client->MapHash() != MapHash( bytes.data(), bytes.size() ) );
 		// Templates travel with the map, so clients can create the same entities the server does.
-		CHECK( b.client->Map().templates.size() == 8 && b.client->Map().templates[1].name == "chest" &&
+		CHECK( b.client->Map().templates.size() == 9 && b.client->Map().templates[1].name == "chest" &&
 			   b.client->Map().templates[2].name.rfind( "props.", 0 ) == 0 ); // (and the props mod's kinds)
 		CHECK( b.client->Map().templates[0].visual == "prop_bouncy" );
 		CHECK( b.client->Map().spawnTemplate == 0 );
@@ -7801,7 +7801,7 @@ void TestHybridSession()
 		propsMade += kind != nullptr && kind->index < server.Map().templates.size() && server.Map().templates[kind->index].name.rfind( "props.", 0 ) == 0;
 	}
 	std::printf( "    the props mod's kinds in the client's map: %u; made by its spawn button: %u of %u\n", ownKinds, propsMade, owned );
-	CHECK( ownKinds == 6 && propsMade == owned );
+	CHECK( ownKinds == 7 && propsMade == owned );
 
 	const GameServer::Stats& ss = h.server.GetStats();
 	std::printf( "    server: %llu states sent (%llu whole), %.0f bytes each, %.2f ms a tick on them; %llu frame batches\n",

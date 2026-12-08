@@ -571,7 +571,8 @@ enum class PhysicsEventType : uint8_t
 				  // (`kind`), 2 a copy of `netId`'s body (its kind or shape, its size, frozen if it is); at
 				  // `at`, turned `turn` (a copy: as its body is), resting on the face of normal `hitVector`
 				  // (zero: none); `owner`'s, gone after `ticks` (0: never); welded to the body `made` names
-				  // (a loose body, a piece of the level; 0: none), where it was put
+				  // (a loose body, a piece of the level; 0: none), where it was put; `count` 1: on an axle
+				  // on it instead (a hinge along the face's normal, through its centre: a wheel)
 	// (The physics gun's.)
 	Freeze = 9, // the body of `netId` made still where it is (`mode` 1: static, nothing moves it) or let go
 				// again (`mode` 0: dynamic, at rest)

@@ -428,6 +428,8 @@ public:
 	std::vector<std::pair<std::string, uint32_t>> StateComponents() const;
 
 	// Box3D handles for a PhysicsBody component.
+	// An entity's axle: the hinge it was put on (`spawn ..., on axle`), its motor; false: none.
+	bool AxleOf( b3BodyId body, b3JointId& out ) const;
 	b3BodyId BodyOf( const PhysicsBody& pb ) const;
 	// A ragdoll's part's body, live (its stored handle says the physics world as 0).
 	b3BodyId PartBody( const RagdollBodies& parts, int part ) const;

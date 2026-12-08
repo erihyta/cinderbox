@@ -79,7 +79,7 @@ const std::set<std::string>& NameWords()
 		"starts", "runs", "as", "blocked", "cancels", "cooldown", "group", "charges", "refill", "lasts", "ends", "do", "every", "tick", "start", "stop",
 		"end", "wait", "until", "if", "else", "for", "each", "let", "emit", "push", "force", "steer", "movement", "launch", "throw", "break", "link",
 		"give", "status", "remove", "release", "follow", "freeze", "unfreeze", "turn", "move", "captures", "mouse", "wheel", "weld", "rope",
-		"spring", "hinge", "pivot", "nocollide", "unjoin", "despawn", "spawn", "press", "release",
+		"spring", "hinge", "pivot", "nocollide", "unjoin", "despawn", "spawn", "press", "release", "motor",
 		// reactions and huds
 		"at", "beam", "after", "chance", "sound", "effect", "play", "set", "call", "shake", "flash", "predict", "seen", "server", "show", "text", "bind",
 		// small words
@@ -257,6 +257,7 @@ enum class Q
 	Momentum,
 	Loudness,
 	Damage,
+	Torque,
 };
 
 struct UnitWord
@@ -266,7 +267,7 @@ struct UnitWord
 };
 
 // Longest first: the first that matches is the unit.
-const UnitWord kUnits[] = { { "kg\xC2\xB7m/s", Q::Momentum }, { "m/s\xC2\xB2", Q::Accel }, { "\xC2\xB0/s", Q::Turn }, { "m/s", Q::Speed },
+const UnitWord kUnits[] = { { "N\xC2\xB7m", Q::Torque }, { "kg\xC2\xB7m/s", Q::Momentum }, { "m/s\xC2\xB2", Q::Accel }, { "\xC2\xB0/s", Q::Turn }, { "m/s", Q::Speed },
 							{ "deg", Q::Angle },				{ "kg", Q::Mass },			  { "dB", Q::Loudness },	   { "hp", Q::Damage },
 							{ "\xC2\xB0", Q::Angle },			{ "m", Q::Distance },		  { "s", Q::Time } };
 
@@ -307,6 +308,8 @@ const char* QName( Q q )
 			return "a loudness (dB)";
 		case Q::Damage:
 			return "damage (hp)";
+		case Q::Torque:
+			return "a torque (N\xC2\xB7m)";
 		case Q::None:
 			break;
 	}
@@ -337,6 +340,8 @@ const char* QExample( Q q )
 			return "dB";
 		case Q::Damage:
 			return "hp";
+		case Q::Torque:
+			return "N\xC2\xB7m";
 		case Q::None:
 			break;
 	}
@@ -1478,8 +1483,8 @@ int Reader::PartOf( const Node& node ) const
 		}
 		return out;
 	}
-	if ( verb == "steer" || verb == "force" || verb == "movement" || verb == "link" || ( verb == "turn" && Contains( node.line.code, " by mouse" ) ) ||
-		 EndsWith( node.line.code, " per second" ) )
+	if ( verb == "steer" || verb == "force" || verb == "movement" || verb == "link" || verb == "motor" ||
+		 ( verb == "turn" && Contains( node.line.code, " by mouse" ) ) || EndsWith( node.line.code, " per second" ) )
 	{
 		return 1;
 	}
@@ -4016,6 +4021,28 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		}
 		return;
 	}
+	if ( verb == "motor" )
+	{
+		// motor self at S, torque T: its axle (an entity's: a wheel on the axle it was put on) driven at S
+		// about its own +Z, relative to what it is on, with up to T, the ticks the line acts.
+		const Strings parts = CommaParts( code );
+		const std::vector<Word> p = WordsOf( parts[0] );
+		std::string speed, torque;
+		bool ok = m_kind == "entity" && p.size() >= 4 && p[1].text == "self" && p[2].text == "at" &&
+				  Amount( From( parts[0], p, 3 ), Q::Turn, ctx, at, speed );
+		for ( size_t k = 1; ok && k < parts.size(); ++k )
+		{
+			const std::vector<Word> o = WordsOf( parts[k] );
+			ok = o.size() >= 2 && o[0].text == "torque" && Amount( From( parts[k], o, 1 ), Q::Torque, ctx, at, torque );
+		}
+		if ( ok == false || torque.empty() )
+		{
+			Fail( at, m_kind != "entity" ? "motor is an entity's (its axle: a wheel)" : "motor self at S (\xC2\xB0/s), torque T (N\xC2\xB7m)" );
+			return;
+		}
+		Emit( depth, "motor " + bracketed( speed ) + " " + bracketed( torque ), at );
+		return;
+	}
 	if ( verb == "press" || verb == "release" )
 	{
 		// press KEY, release KEY: its owner's key (an entity's: a button is a key), for its owner's
@@ -4036,7 +4063,7 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		// aim); spawn copy of BODY at aim, within D [, lives T]: a copy of a field's body (its kind, its
 		// size, frozen if it is). On every machine, from the server (its spawner's too, a round trip
 		// later); the owner's, against the server's caps; gone after T (unsaid: the server's lifetime).
-		const std::string usage = "spawn KIND at aim, within D[, lives T][, welded], or spawn copy of BODY at aim, within D[, lives T][, welded]";
+		const std::string usage = "spawn KIND at aim, within D[, lives T][, welded | , on axle], or spawn copy of BODY at aim, within D[, lives T][, welded]";
 		const Strings parts = CommaParts( code );
 		const std::vector<Word> p = WordsOf( parts[0] );
 		const bool copy = p.size() == 6 && p[1].text == "copy" && p[2].text == "of";
@@ -4067,7 +4094,7 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 			what = kind;
 		}
 		std::string within, lives;
-		bool welded = false;
+		bool welded = false, axle = false;
 		for ( size_t k = 1; k < parts.size(); ++k )
 		{
 			const std::vector<Word> o = WordsOf( parts[k] );
@@ -4077,9 +4104,14 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 				welded = true; // (to what the aim met, as it is put there: a thruster on a crate)
 				continue;
 			}
+			if ( o.size() == 2 && word == "on" && o[1].text == "axle" && copy == false )
+			{
+				axle = true; // (on an axle on what the aim met: a wheel, free to turn about its +Z)
+				continue;
+			}
 			if ( o.size() < 2 || ( word != "within" && word != "lives" ) )
 			{
-				Fail( at, "\"" + parts[k] + "\" is not something spawn takes: within D, lives T, welded" );
+				Fail( at, "\"" + parts[k] + "\" is not something spawn takes: within D, lives T, welded, on axle" );
 				return;
 			}
 			if ( Amount( From( parts[k], o, 1 ), word == "within" ? Q::Distance : Q::Time, ctx, at, word == "within" ? within : lives ) == false )
@@ -4092,7 +4124,14 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 			Fail( at, "spawn ... at aim, within D: how far the aim reaches" );
 			return;
 		}
-		Emit( depth, "spawn " + what + " aim " + within + ( lives.empty() ? std::string() : " seconds " + bracketed( lives ) ) + ( welded ? " welded" : "" ), at );
+		if ( welded && axle )
+		{
+			Fail( at, "spawn ...: welded or on axle, not both" );
+			return;
+		}
+		Emit( depth, "spawn " + what + " aim " + within + ( lives.empty() ? std::string() : " seconds " + bracketed( lives ) ) + ( welded ? " welded" : "" ) +
+						 ( axle ? " axle" : "" ),
+			  at );
 		return;
 	}
 	if ( verb == "follow" )

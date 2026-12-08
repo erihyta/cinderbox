@@ -282,7 +282,7 @@ mod's crate, beach ball and plank).
 | Baked | saving it, or publishing the mod: its body to `res://kinds/<kind>.cfg` (the map's words: its shapes, what it weighs, how it grips) |
 | On a server | when the mod runs, its kinds join the map's (one the map has by that name stays the map's), so every player gets them with the map; each is drawn as its scene, cooked in the mod's package |
 | Made | `spawn props.crate at aim, within 30 m` in a sheet; `ctx.SpawnKind` by its place in `ctx.Map().templates` in C++ |
-| Its sheet | a `CbRules` in the scene whose sheet is `entity MOD.KIND` ([sheets](sheets.md#an-entitys-sheet)): each entity of the kind runs it (the props mod's thruster, balloon and button). Its abilities are baked with it (`motions/<kind>.cfg`) |
+| Its sheet | a `CbRules` in the scene whose sheet is `entity MOD.KIND` ([sheets](sheets.md#an-entitys-sheet)): each entity of the kind runs it (the props mod's thruster, balloon and button; its wheel has none yet). Its abilities are baked with it (`motions/<kind>.cfg`) |
 | Its prompt | a `CbPrompt` in the scene ([below](#a-prompt)): E uses it |
 | Not yet | one that breaks; a scene's name that another mod's prefab has too (the game draws one of the two) |
 

@@ -862,7 +862,7 @@ std::string BakeSheetMotion( const Dict& p, const std::string& kindOf, int use, 
 			}
 			else if ( what == "pick" || what == "freeze" || what == "unfreeze" || what == "setkeep" || what == "setdrop" || what == "spin" || what == "place" ||
 					  what == "orient" || what == "scale" || what == "join" || what == "unjoin" || what == "despawn" || what == "spawn" ||
-					  what == "ownerkey" )
+					  what == "ownerkey" || what == "motor" )
 			{
 				const std::string rest = Strip( statement.Get( "text", "" ).AsString() );
 				if ( Plain( rest ) == false || rest.empty() )

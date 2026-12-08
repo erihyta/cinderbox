@@ -19,6 +19,7 @@ control Tool
 	text "TOOL  THRUSTER" if mode == 10
 	text "TOOL  BALLOON" if mode == 11
 	text "TOOL  BUTTON" if mode == 12
+	text "TOOL  WHEEL" if mode == 13
 control Help
 	text "[LMB] the second, or the level  ·  [RMB] forget the first" if first
 	text "[LMB] bigger  ·  [RMB] smaller  ·  [E] next tool (hold: all)  ·  [R] let go of its joints" if mode == 7
@@ -28,6 +29,7 @@ control Help
 	text "[LMB] a thruster, welded where you look (hold Y: it pushes)  ·  [E] next tool (hold: all)" if mode == 10
 	text "[LMB] a balloon, welded where you look  ·  [E] next tool (hold: all)" if mode == 11
 	text "[LMB] a button, welded where you look (E on it: your Y, on and off)  ·  [E] next tool (hold: all)" if mode == 12
+	text "[LMB] a wheel on an axle where you look (it turns free)  ·  [E] next tool (hold: all)" if mode == 13
 	text "[LMB] the first  ·  [E] next tool (hold: all)  ·  [R] let go of its joints" if mode < 7 and not first
 control Wheel
 	show if opened > 0.15
@@ -67,3 +69,6 @@ control Wheel/T11
 control Wheel/T12
 	bind modulate:b to 1 - 0.85 * (picked == 12)
 	bind modulate:g to 1 - 0.15 * (picked == 12)
+control Wheel/T13
+	bind modulate:b to 1 - 0.85 * (picked == 13)
+	bind modulate:g to 1 - 0.15 * (picked == 13)
