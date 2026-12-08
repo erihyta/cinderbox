@@ -1,0 +1,14 @@
+rule motion line 13 head 0
+  name: text "Drive"
+  trigger: text "while"
+  expression: text "driven"
+  owner: text "entity"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "motor"
+              kind: text "motor"
+              text: text "(900 * wheel_ahead * ((drive_forward - drive_right * wheel_side) + ((-1) - (drive_forward - drive_right * wheel_side)) * ((drive_forward - drive_right * wheel_side) < (-1)) + (1 - (drive_forward - drive_right * wheel_side)) * ((drive_forward - drive_right * wheel_side) > 1))) 150"
+              guard: text ""
+              line: int 15

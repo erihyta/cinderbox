@@ -398,7 +398,7 @@ Every line says whom it acts on.
 | `nocollide BODY with B` | they pass through each other | none |
 | `unjoin BODY` | every joint it has let go (a glued wall's welds too) | none |
 | `despawn BODY` | gone (its joints with it; a field naming it is emptied) | none |
-| `spawn KIND at aim, within D[, lives T][, welded \| , on axle]` | one of a kind where the aim meets something within D, resting on it (else D along the aim), turned as the owner looks: a word names one of the map's kinds (`crate`), `MOD.KIND` a mod's item (`melee.bat`: lying there) or a mod's kind (`props.crate`); `welded`: to what the aim met, where they touch, standing out of that face (its scene's +Z along the face's normal, so its forward, -Z, points into it: a thruster on a crate's back pushes it ahead, one on its top stands up; its weld goes with it); `on axle`: standing out of that face the same way, on an axle along the face's normal through its centre, free to turn (a wheel) | none |
+| `spawn KIND at aim, within D[, lives T][, welded \| , on axle][, upright]` | one of a kind where the aim meets something within D, resting on it (else D along the aim), turned as the owner looks: a word names one of the map's kinds (`crate`), `MOD.KIND` a mod's item (`melee.bat`: lying there) or a mod's kind (`props.crate`); `welded`: to what the aim met, where they touch, standing out of that face (its scene's +Z along the face's normal, so its forward, -Z, points into it: a thruster on a crate's back pushes it ahead, one on its top stands up; its weld goes with it); `on axle`: standing out of that face the same way, on an axle along the face's normal through its centre, free to turn (a wheel); `upright`: its up the world's and its front (-Z) toward where the player looks, welded or not (a seat) | none |
 | `spawn copy of BODY at aim, within D[, lives T]` | a copy of a field's body there: its kind (else its plain shape), its size, frozen if it is, turned as it is | none |
 | `follow PATH over T` | carried along a `Path3D` of the scene | the same |
 
@@ -474,9 +474,12 @@ ability Thrust
 | `press KEY`, `release KEY` | its owner's key, for its owner's things that start on it: a button (`props.button`) presses Y, and its owner's thrusters fire until it lets go |
 | `runs while C` | every tick C holds on its own fields (`runs while true`: always) |
 | `self` | the entity itself: `force self along facing\|up\|down by A` (`facing`: its own forward, -Z of its scene: into the face it was welded to), `push self ...`; `NAME = V`, `emit EVENT` |
+| `seat user` | in a `starts on used` ability: the player who used it sits in it, if nobody does (a seat). Sitting, the player is carried by it (its feet where its origin is, facing its front, -Z), pushes nothing, and its movement keys go to what is joined to it; jump stands it up, as do death and the seat going |
+| `driven`, `drive_forward`, `drive_right` | someone sits in a seat it is joined to (by welds, axles, ropes: its contraption), and the keys they hold: -1, 0, 1 (S or W, A or D) |
+| `wheel_ahead`, `wheel_side` | a wheel's: which way turning it about its +Z moves it along its seat's front (1, -1; 0: neither), and which side of the seat it is on (1 right, -1 left). The props mod's wheel: `motor self at top * wheel_ahead * clamp(drive_forward - drive_right * wheel_side, -1, 1), torque power` |
 | `motor self at S, torque T` | its axle (the one it was put on: `spawn …, on axle`) driven at S (°/s) about its own +Z, relative to what it is on, with up to T (N·m), every tick the line acts; the ticks none does, it turns free |
 
-Not yet: its driver's keys (M325.3: a seat drives the wheels),
+Not yet: a key each, set as it is placed (skipped: [kept open](../ROADMAP.md#postponed-kept-open)),
 `reactions` (it shows only its look), `starts when C` on its fields, other lines.
 
 ## `reactions`
@@ -965,7 +968,7 @@ test "a press fires, an empty magazine clicks and reloads"
 | `mouse DX DY from T to T2` | the mouse moved DX right and DY up (degrees) every tick then: `mouse.x`, `mouse.y` of an ability that `captures mouse` |
 | `expect event EVENT at T [within S]` | said between T and T + S (0.2) |
 | `expect no event EVENT [from T to T2]` | never said (then) |
-| `expect NAME [of item\|of other\|of world] OP N at T` | after the tick at T: a field, a status (1 or 0), `distance` (tester to other), `speed`, `spawned` (how many the tester made), `made_up`, `made_away`, `made_ahead` (where the newest of them is: above the tester's feet, along the ground, ahead); `==`, `!=`, `<`, `<=`, `>`, `>=` |
+| `expect NAME [of item\|of other\|of world] OP N at T` | after the tick at T: a field, a status (1 or 0), `distance` (tester to other), `speed`, `seated` (1 while the tester sits in a seat), `spawned` (how many the tester made), `made_up`, `made_away`, `made_ahead` (where the newest of them is: above the tester's feet, along the ground, ahead); `==`, `!=`, `<`, `<=`, `>`, `>=` |
 
 Times are seconds from when the script starts (everything placed, the item in hand, half a second
 to settle).
@@ -1110,3 +1113,4 @@ Choices made in writing this, any of which can go another way:
 | M325.1 | an entity's `starts on used`, `press KEY`, `release KEY` |
 | M325.1.1 | `FIELD.distance`: how far a field's body is; `steer FIELD` brings it by where its line met it |
 | M325.2 | `spawn …, on axle`; an entity's `motor self at S, torque T`; the unit `N·m` |
+| M325.3 | `seat user`; `driven`, `drive_forward`, `drive_right`, `wheel_ahead`, `wheel_side`; `spawn …, upright`; a field named as an engine value is refused |

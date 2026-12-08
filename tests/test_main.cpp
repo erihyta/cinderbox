@@ -10261,10 +10261,10 @@ void TestWheelMotor()
 	ModSchema schema;
 	schema.actions.push_back( { "put", 0, "Q" } );
 	schema.actions.push_back( { "go", 1, "G" } );
-	const std::string wheelSheet = "cbsheet 2\nentity t.wheel\nstate\n\tdriven bool\ninputs\n\tgo = key G\n"
-								   "ability Start\n\tstarts when go pressed\n\tdo\n\t\tdriven = true\n"
-								   "ability Stop\n\tstarts when go released\n\tdo\n\t\tdriven = false\n"
-								   "ability Drive\n\truns while driven\n\tevery tick\n\t\tmotor self at 360 \xC2\xB0/s, torque 40 N\xC2\xB7m\n";
+	const std::string wheelSheet = "cbsheet 2\nentity t.wheel\nstate\n\tspinning bool\ninputs\n\tgo = key G\n"
+								   "ability Start\n\tstarts when go pressed\n\tdo\n\t\tspinning = true\n"
+								   "ability Stop\n\tstarts when go released\n\tdo\n\t\tspinning = false\n"
+								   "ability Drive\n\truns while spinning\n\tevery tick\n\t\tmotor self at 360 \xC2\xB0/s, torque 40 N\xC2\xB7m\n";
 	const std::string playerSheet = "cbsheet 2\nplayer t.moves\ninputs\n\tput = key Q\n"
 									"ability Put\n\tstarts when put pressed\n\tdo\n\t\tspawn t.wheel at aim, within 10 m, on axle\n";
 	std::string errors;
@@ -10364,6 +10364,189 @@ void TestWheelMotor()
 				 "same throughout %d\n",
 				 int( onAxle ), double( up.y ), double( still ), double( driven ), 6.2832, double( free ), int( followed ) );
 	CHECK( onAxle && up.y > 0.99f && std::fabs( still ) < 0.05f && std::fabs( driven - 6.2832f ) < 0.2f && free > 5.0f && followed );
+}
+
+// A car (M325.3): a chassis, four wheels on axles on its long sides and a seat on top, put from a
+// player's sheet as the tool gun puts them. The player uses the seat (a Use: its sheet's `seat user`)
+// and sits: carried by it, the mover off. Its movement keys reach the seat as the server's events, and
+// the wheels' sheet drives them (driven, drive_forward, drive_right; wheel_ahead and wheel_side: which
+// way each turns, which side it is on): W drives the car along the seat's front, D turns it right,
+// jump stands the player up and the wheels turn free. A simulation that follows the first one's
+// physics agrees.
+void TestCar()
+{
+	ModSchema schema;
+	schema.actions.push_back( { "put_wheel", 0, "Q" } );
+	schema.actions.push_back( { "put_seat", 1, "F" } );
+	const std::string wheelSheet = "cbsheet 2\nentity t.wheel\ntuning\n\ttop 540 \xC2\xB0/s   power 120 N\xC2\xB7m\n"
+								   "ability Drive\n\truns while driven\n\tevery tick\n"
+								   "\t\tmotor self at top * wheel_ahead * clamp(drive_forward - drive_right * wheel_side, -1, 1), torque power\n";
+	const std::string seatSheet = "cbsheet 2\nentity t.seat\nability Sit\n\tstarts on used\n\tdo\n\t\tseat user\n";
+	const std::string playerSheet = "cbsheet 2\nplayer t.moves\ninputs\n\tput_wheel = key Q\n\tput_seat = key F\n"
+									"ability PutWheel\n\tstarts when put_wheel pressed\n\tdo\n\t\tspawn t.wheel at aim, within 10 m, on axle\n"
+									"ability PutSeat\n\tstarts when put_seat pressed\n\tdo\n\t\tspawn t.seat at aim, within 10 m, welded, upright\n";
+	std::string errors;
+	const std::string wheelText = SheetMotionsText( wheelSheet, errors );
+	const std::string seatText = SheetMotionsText( seatSheet, errors );
+	const std::string playerText = SheetMotionsText( playerSheet, errors );
+	if ( errors.empty() == false )
+	{
+		std::printf( "    %s\n", errors.c_str() );
+	}
+	CHECK( errors.empty() && seatText.find( "seat\tuser" ) != std::string::npos && playerText.find( "upright" ) != std::string::npos );
+	schema.motionSets.push_back( { "t", "t.wheel", wheelText } );
+	schema.motionSets.push_back( { "t", "t.seat", seatText } );
+	schema.motionSets.push_back( { "t", "t.moves", playerText } );
+	std::string warnings;
+	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
+	CHECK( motions != nullptr );
+	if ( motions == nullptr )
+	{
+		std::printf( "    %s\n", warnings.c_str() );
+		return;
+	}
+	LevelLayout map = FlatMap();
+	EntityTemplate wheelKind;
+	wheelKind.name = "t.wheel";
+	wheelKind.components.push_back( MakeIntComponent( "Shape", { { "kind", int32_t( ShapeKind::Sphere ) } } ) );
+	wheelKind.components[0].fields.push_back( MakeComponent( "Shape", { { "radius", 0.35f } } ).fields[0] );
+	wheelKind.components.push_back( MakeComponent( "Material", { { "mass", 5.0f }, { "friction", 1.2f } } ) );
+	map.templates.push_back( wheelKind );
+	EntityTemplate seatKind;
+	seatKind.name = "t.seat";
+	seatKind.components.push_back( MakeIntComponent( "Shape", { { "kind", int32_t( ShapeKind::Box ) } } ) );
+	AuthoredField size;
+	size.id = Fnv32( "size" );
+	size.raw[0] = size.raw[2] = MapQuantize( 0.5f, kMapPositionScale );
+	size.raw[1] = MapQuantize( 0.1f, kMapPositionScale );
+	seatKind.components[0].fields.push_back( size );
+	seatKind.components.push_back( MakeComponent( "Material", { { "mass", 4.0f } } ) );
+	map.templates.push_back( seatKind );
+	QuantizeLayout( map );
+	SimConfig config = TestConfig();
+	Simulation sim( config, map );
+	Simulation follower( config, map );
+	sim.SetMotions( motions );
+	follower.SetMotions( motions );
+	follower.SetFollowsPhysics( true );
+	InputFrame f;
+	bool followed = true;
+	auto step = [&]( int n ) {
+		for ( int i = 0; i < n; ++i )
+		{
+			f.tick = sim.Tick();
+			sim.Step( f );
+			InputFrame given = f;
+			given.events.clear();
+			given.inputs = {};
+			given.pushers = sim.PhysicsMade().pushers;
+			given.physics = sim.PhysicsMade().physics;
+			follower.Step( given );
+			followed = followed && follower.PhysicsHash() == sim.PhysicsHash();
+			f.events.clear();
+			f.commands.clear();
+		}
+	};
+	f.events.push_back( { PlayerEventType::Join, 0 } );
+	step( 2 );
+	const uint32_t p0 = sim.PlayerNetId( 0 );
+	// The chassis: 2 m long along X, 1.2 m wide, 0.6 m tall.
+	SimCommand chassis;
+	chassis.type = CommandType::Spawn;
+	chassis.mode = uint8_t( ShapeKind::Box );
+	chassis.value = -1;
+	chassis.a = { 0.0f, 0.4f, 5.0f };
+	chassis.c = { 1.0f, 0.3f, 0.6f };
+	chassis.target = p0;
+	f.commands.push_back( chassis );
+	step( 60 );
+	// The player put at `from`, looking at `to`, presses `key`.
+	auto put = [&]( b3Vec3 from, b3Vec3 to, ActionBits key ) {
+		SimCommand place;
+		place.type = CommandType::Respawn;
+		place.target = p0;
+		place.mode = 1;
+		place.a = { from.x, from.y, from.z };
+		f.commands.push_back( place );
+		step( 2 );
+		const b3Vec3 eye = sim.ViewPivot( sim.FindEntity( p0 ), sim.EntityTransform( p0 )->position );
+		const b3Vec3 d = b3Sub( to, eye );
+		const float yaw = std::atan2( d.x, d.z );
+		const float pitch = std::atan2( d.y, std::sqrt( d.x * d.x + d.z * d.z ) );
+		f.inputs[0].cameraYaw = uint16_t( int32_t( std::lround( yaw * 65536.0f / 6.2831853f ) ) & 0xFFFF );
+		f.inputs[0].cameraPitch = int16_t( std::lround( pitch * 65536.0f / 6.2831853f ) );
+		f.inputs[0].actions = key;
+		step( 2 );
+		f.inputs[0].actions = 0;
+		step( 20 );
+	};
+	for ( float x : { -0.65f, 0.65f } )
+	{
+		put( { x, 1.0f, 1.5f }, { x, 0.35f, 4.4f }, 1 );
+		put( { x, 1.0f, 8.5f }, { x, 0.35f, 5.6f }, 1 );
+	}
+	put( { -4.0f, 1.0f, 5.0f }, { -0.2f, 0.7f, 5.0f }, 2 );
+	uint32_t body = 0, seat = 0;
+	int wheels = 0;
+	for ( const auto& r : sim.Entities() )
+	{
+		const flecs::entity e( sim.World(), r.entity );
+		const TemplateRef* kind = e.try_get<TemplateRef>();
+		wheels += kind != nullptr && kind->index == 0 ? 1 : 0;
+		seat = kind != nullptr && kind->index == 1 ? r.netId : seat;
+		body = e.has<Spawned>() && kind == nullptr && e.has<Character>() == false ? r.netId : body;
+	}
+	CHECK( wheels == 4 && seat != 0 && body != 0 );
+	if ( wheels != 4 || seat == 0 || body == 0 )
+	{
+		std::printf( "    wheels %d, seat %u, chassis %u\n", wheels, seat, body );
+		return;
+	}
+	auto where = [&]( uint32_t id ) { return sim.EntityTransform( id )->position; };
+	step( 60 );
+	const b3Vec3 parked = where( body );
+	// Sat down: carried by the seat.
+	SimCommand use;
+	use.type = CommandType::Use;
+	use.target = p0;
+	use.other = seat;
+	f.commands.push_back( use );
+	step( 10 );
+	const uint32_t sits = sim.FindEntity( p0 ).get<Character>().seat;
+	const float onSeat = b3Distance( where( p0 ), where( seat ) );
+	// W: along the seat's front (+X, where it was put looking).
+	f.inputs[0].moveForward = 127;
+	step( 120 );
+	f.inputs[0].moveForward = 0;
+	const b3Vec3 driven = where( body );
+	const float carried = b3Distance( where( p0 ), where( seat ) );
+	step( 30 );
+	// D: turns right (its nose from +X toward +Z, the seat's right: the left wheels drive, the right
+	// ones hold back).
+	const b3Quat before = sim.EntityTransform( body )->rotation;
+	f.inputs[0].moveForward = 127;
+	f.inputs[0].moveRight = 127;
+	step( 90 );
+	f.inputs[0].moveForward = 0;
+	f.inputs[0].moveRight = 0;
+	const b3Quat after = sim.EntityTransform( body )->rotation;
+	const b3Vec3 headingBefore = b3RotateVector( before, b3Vec3{ 1.0f, 0.0f, 0.0f } );
+	const b3Vec3 headingAfter = b3RotateVector( after, b3Vec3{ 1.0f, 0.0f, 0.0f } );
+	const float turned = std::atan2( b3Cross( headingBefore, headingAfter ).y, b3Dot( headingBefore, headingAfter ) ) * 57.2958f;
+	step( 30 );
+	// Jump: stood up, the car let go of (its wheels turn free).
+	f.inputs[0].buttons = BtnJump;
+	step( 2 );
+	f.inputs[0].buttons = 0;
+	step( 30 );
+	const uint32_t afterJump = sim.FindEntity( p0 ).get<Character>().seat;
+	const SeatState* left = sim.FindEntity( seat ).try_get<SeatState>();
+	std::printf( "    sat %d (%.2f m from the seat); W: the car went %.2f m along X, %.2f along Z (the player %.2f m from the seat); "
+				 "W and D: it turned %.0f degrees; jump: seated %d, the seat's driver %u; the follower the same throughout %d\n",
+				 int( sits == seat ), double( onSeat ), double( driven.x - parked.x ), double( driven.z - parked.z ), double( carried ),
+				 double( turned ), int( afterJump != 0 ), left != nullptr ? left->driver : 0u, int( followed ) );
+	CHECK( sits == seat && onSeat < 1.5f && driven.x - parked.x > 2.0f && std::fabs( driven.z - parked.z ) < 1.0f && carried < 1.5f );
+	CHECK( turned < -20.0f && afterJump == 0 && ( left == nullptr || left->driver == 0 ) && followed );
 }
 
 // A ragdoll is one entity of eleven bodies: each part a body of its own (its id the NetId after the
@@ -18948,6 +19131,7 @@ int main( int argc, char** argv )
 		{ "entity_sheets", TestEntitySheets },
 		{ "entity_use", TestEntityUse },
 		{ "wheel_motor", TestWheelMotor },
+		{ "car", TestCar },
 		{ "ragdoll_parts", TestRagdollParts },
 		{ "players_and_characters", TestPlayersAndCharacters },
 		{ "map_joints", TestMapJoints },

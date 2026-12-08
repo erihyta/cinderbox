@@ -79,7 +79,7 @@ const std::set<std::string>& NameWords()
 		"starts", "runs", "as", "blocked", "cancels", "cooldown", "group", "charges", "refill", "lasts", "ends", "do", "every", "tick", "start", "stop",
 		"end", "wait", "until", "if", "else", "for", "each", "let", "emit", "push", "force", "steer", "movement", "launch", "throw", "break", "link",
 		"give", "status", "remove", "release", "follow", "freeze", "unfreeze", "turn", "move", "captures", "mouse", "wheel", "weld", "rope",
-		"spring", "hinge", "pivot", "nocollide", "unjoin", "despawn", "spawn", "press", "release", "motor",
+		"spring", "hinge", "pivot", "nocollide", "unjoin", "despawn", "spawn", "press", "release", "motor", "seat",
 		// reactions and huds
 		"at", "beam", "after", "chance", "sound", "effect", "play", "set", "call", "shake", "flash", "predict", "seen", "server", "show", "text", "bind",
 		// small words
@@ -127,7 +127,7 @@ bool IsEngineValue( const std::string& w )
 {
 	static const std::set<std::string> words = { "grounded", "speed",	  "forward_speed", "vertical_speed", "airborne_time", "jumped",		 "aiming",
 												 "backward", "state_time", "move_forward",	"move_right",	  "linked",		   "link_distance", "time",
-												 "local",	 "first_person" };
+												 "local",	 "first_person", "driven", "drive_forward", "drive_right", "wheel_ahead", "wheel_side" };
 	return words.count( w ) != 0;
 }
 
@@ -1140,9 +1140,10 @@ void Reader::Section( const File& file, const Node& node )
 				Fail( one.line, "state: NAME int|float|bool|timer [shared|private] [= VALUE] (a number, true, false, or a tuning name)" );
 				continue;
 			}
-			if ( IsWord( one.name ) )
+			if ( IsWord( one.name ) || IsEngineValue( one.name ) )
 			{
-				Fail( one.line, "\"" + one.name + "\" is a word of the language: write it whole (" + m_mod + "." + one.name + ")" );
+				Fail( one.line, "\"" + one.name + "\" is " + ( IsWord( one.name ) ? "a word of the language" : "a value the engine says" ) +
+									": write it whole (" + m_mod + "." + one.name + ")" );
 				continue;
 			}
 			one.whole = DeclaredWhole( one.name );
@@ -4021,6 +4022,18 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		}
 		return;
 	}
+	if ( verb == "seat" )
+	{
+		// seat user: the player who used it (its `starts on used`) sits in it, if nobody does (an
+		// entity's: a seat).
+		if ( m_kind != "entity" || w.size() != 2 || w[1].text != "user" )
+		{
+			Fail( at, m_kind != "entity" ? "seat user is an entity's (a seat)" : "seat user: the player who used it sits in it" );
+			return;
+		}
+		Emit( depth, "seat user", at );
+		return;
+	}
 	if ( verb == "motor" )
 	{
 		// motor self at S, torque T: its axle (an entity's: a wheel on the axle it was put on) driven at S
@@ -4063,7 +4076,7 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 		// aim); spawn copy of BODY at aim, within D [, lives T]: a copy of a field's body (its kind, its
 		// size, frozen if it is). On every machine, from the server (its spawner's too, a round trip
 		// later); the owner's, against the server's caps; gone after T (unsaid: the server's lifetime).
-		const std::string usage = "spawn KIND at aim, within D[, lives T][, welded | , on axle], or spawn copy of BODY at aim, within D[, lives T][, welded]";
+		const std::string usage = "spawn KIND at aim, within D[, lives T][, welded | , on axle][, upright], or spawn copy of BODY at aim, within D[, lives T][, welded]";
 		const Strings parts = CommaParts( code );
 		const std::vector<Word> p = WordsOf( parts[0] );
 		const bool copy = p.size() == 6 && p[1].text == "copy" && p[2].text == "of";
@@ -4094,7 +4107,7 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 			what = kind;
 		}
 		std::string within, lives;
-		bool welded = false, axle = false;
+		bool welded = false, axle = false, upright = false;
 		for ( size_t k = 1; k < parts.size(); ++k )
 		{
 			const std::vector<Word> o = WordsOf( parts[k] );
@@ -4109,9 +4122,14 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 				axle = true; // (on an axle on what the aim met: a wheel, free to turn about its +Z)
 				continue;
 			}
+			if ( o.size() == 1 && word == "upright" && copy == false )
+			{
+				upright = true; // (its up the world's, its front toward the look: a seat)
+				continue;
+			}
 			if ( o.size() < 2 || ( word != "within" && word != "lives" ) )
 			{
-				Fail( at, "\"" + parts[k] + "\" is not something spawn takes: within D, lives T, welded, on axle" );
+				Fail( at, "\"" + parts[k] + "\" is not something spawn takes: within D, lives T, welded, on axle, upright" );
 				return;
 			}
 			if ( Amount( From( parts[k], o, 1 ), word == "within" ? Q::Distance : Q::Time, ctx, at, word == "within" ? within : lives ) == false )
@@ -4130,7 +4148,7 @@ void Reader::Act( const Node& node, int depth, const Ctx& ctx )
 			return;
 		}
 		Emit( depth, "spawn " + what + " aim " + within + ( lives.empty() ? std::string() : " seconds " + bracketed( lives ) ) + ( welded ? " welded" : "" ) +
-						 ( axle ? " axle" : "" ),
+						 ( axle ? " axle" : "" ) + ( upright ? " upright" : "" ),
 			  at );
 		return;
 	}

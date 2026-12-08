@@ -780,6 +780,13 @@ SheetTestResult RunOne( const std::string& path, const std::string& root, const 
 				found = c != nullptr;
 				v = found ? b3Length( c->velocity ) : 0.0f;
 			}
+			else if ( e.name == "seated" )
+			{
+				// (1 while it sits in a seat: M325.3)
+				const Character* c = entity.is_valid() ? entity.try_get<Character>() : nullptr;
+				found = c != nullptr;
+				v = found && c->seat != 0 ? 1.0f : 0.0f;
+			}
 			else if ( e.name == "spawned" )
 			{
 				for ( const Simulation::EntityRef& r : sim.Entities() )

@@ -1069,7 +1069,7 @@ bool ReadPhysicsEvent( ByteReader& r, PhysicsEvent& e )
 	e.phase = r.Read<uint8_t>();
 	e.after = r.Read<uint16_t>();
 	const uint32_t fields = r.Read<uint32_t>();
-	if ( r.Ok() == false || type > uint8_t( PhysicsEventType::Used ) || e.phase > 2 || fields >= ( PeLast << 1 ) )
+	if ( r.Ok() == false || type > uint8_t( PhysicsEventType::Seat ) || e.phase > 2 || fields >= ( PeLast << 1 ) )
 	{
 		return false;
 	}

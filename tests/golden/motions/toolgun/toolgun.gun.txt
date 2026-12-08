@@ -9,9 +9,9 @@ change	toolgun.opened	+=	1
 every	tick
 change	toolgun.pointer_x	=	((toolgun.pointer_x + mouse_x) + ((-30) - (toolgun.pointer_x + mouse_x)) * ((toolgun.pointer_x + mouse_x) < (-30)) + (30 - (toolgun.pointer_x + mouse_x)) * ((toolgun.pointer_x + mouse_x) > 30))
 change	toolgun.pointer_y	=	((toolgun.pointer_y + mouse_y) + ((-30) - (toolgun.pointer_y + mouse_y)) * ((toolgun.pointer_y + mouse_y) < (-30)) + (30 - (toolgun.pointer_y + mouse_y)) * ((toolgun.pointer_y + mouse_y) > 30))
-change	toolgun.pick_a	=	(toolgun.pointer_x * toolgun.pointer_x + toolgun.pointer_y * toolgun.pointer_y > 36) * (1 * (0.239 * toolgun.pointer_y - 0.971 * toolgun.pointer_x >= 0) * (0.971 * toolgun.pointer_x + 0.239 * toolgun.pointer_y > 0) + 2 * (0.663 * toolgun.pointer_y - 0.749 * toolgun.pointer_x >= 0) * (0.971 * toolgun.pointer_x - 0.239 * toolgun.pointer_y > 0) + 3 * (0.935 * toolgun.pointer_y - 0.355 * toolgun.pointer_x >= 0) * (0.749 * toolgun.pointer_x - 0.663 * toolgun.pointer_y > 0) + 4 * (0.993 * toolgun.pointer_y + 0.121 * toolgun.pointer_x >= 0) * (0.355 * toolgun.pointer_x - 0.935 * toolgun.pointer_y > 0))
-change	toolgun.pick_b	=	(toolgun.pointer_x * toolgun.pointer_x + toolgun.pointer_y * toolgun.pointer_y > 36) * (5 * (0.823 * toolgun.pointer_y + 0.568 * toolgun.pointer_x >= 0) * (-0.121 * toolgun.pointer_x - 0.993 * toolgun.pointer_y > 0) + 6 * (0.465 * toolgun.pointer_y + 0.885 * toolgun.pointer_x >= 0) * (-0.568 * toolgun.pointer_x - 0.823 * toolgun.pointer_y > 0) + 7 * (0 * toolgun.pointer_y + 1 * toolgun.pointer_x >= 0) * (-0.885 * toolgun.pointer_x - 0.465 * toolgun.pointer_y > 0) + 8 * (-0.465 * toolgun.pointer_y + 0.885 * toolgun.pointer_x >= 0) * (-1 * toolgun.pointer_x - 0 * toolgun.pointer_y > 0))
-change	toolgun.pick_c	=	(toolgun.pointer_x * toolgun.pointer_x + toolgun.pointer_y * toolgun.pointer_y > 36) * (9 * (-0.823 * toolgun.pointer_y + 0.568 * toolgun.pointer_x >= 0) * (-0.885 * toolgun.pointer_x + 0.465 * toolgun.pointer_y > 0) + 10 * (-0.993 * toolgun.pointer_y + 0.121 * toolgun.pointer_x >= 0) * (-0.568 * toolgun.pointer_x + 0.823 * toolgun.pointer_y > 0) + 11 * (-0.935 * toolgun.pointer_y - 0.355 * toolgun.pointer_x >= 0) * (-0.121 * toolgun.pointer_x + 0.993 * toolgun.pointer_y > 0) + 12 * (-0.663 * toolgun.pointer_y - 0.749 * toolgun.pointer_x >= 0) * (0.355 * toolgun.pointer_x + 0.935 * toolgun.pointer_y > 0) + 13 * (-0.239 * toolgun.pointer_y - 0.971 * toolgun.pointer_x >= 0) * (0.749 * toolgun.pointer_x + 0.663 * toolgun.pointer_y > 0))
+change	toolgun.pick_a	=	(toolgun.pointer_x * toolgun.pointer_x + toolgun.pointer_y * toolgun.pointer_y > 36) * (1 * (0.223 * toolgun.pointer_y - 0.975 * toolgun.pointer_x >= 0) * (0.975 * toolgun.pointer_x + 0.223 * toolgun.pointer_y > 0) + 2 * (0.623 * toolgun.pointer_y - 0.782 * toolgun.pointer_x >= 0) * (0.975 * toolgun.pointer_x - 0.223 * toolgun.pointer_y > 0) + 3 * (0.901 * toolgun.pointer_y - 0.434 * toolgun.pointer_x >= 0) * (0.782 * toolgun.pointer_x - 0.623 * toolgun.pointer_y > 0) + 4 * (1 * toolgun.pointer_y - 0 * toolgun.pointer_x >= 0) * (0.434 * toolgun.pointer_x - 0.901 * toolgun.pointer_y > 0))
+change	toolgun.pick_b	=	(toolgun.pointer_x * toolgun.pointer_x + toolgun.pointer_y * toolgun.pointer_y > 36) * (5 * (0.901 * toolgun.pointer_y + 0.434 * toolgun.pointer_x >= 0) * (0 * toolgun.pointer_x - 1 * toolgun.pointer_y > 0) + 6 * (0.623 * toolgun.pointer_y + 0.782 * toolgun.pointer_x >= 0) * (-0.434 * toolgun.pointer_x - 0.901 * toolgun.pointer_y > 0) + 7 * (0.223 * toolgun.pointer_y + 0.975 * toolgun.pointer_x >= 0) * (-0.782 * toolgun.pointer_x - 0.623 * toolgun.pointer_y > 0) + 8 * (-0.223 * toolgun.pointer_y + 0.975 * toolgun.pointer_x >= 0) * (-0.975 * toolgun.pointer_x - 0.223 * toolgun.pointer_y > 0))
+change	toolgun.pick_c	=	(toolgun.pointer_x * toolgun.pointer_x + toolgun.pointer_y * toolgun.pointer_y > 36) * (9 * (-0.623 * toolgun.pointer_y + 0.782 * toolgun.pointer_x >= 0) * (-0.975 * toolgun.pointer_x + 0.223 * toolgun.pointer_y > 0) + 10 * (-0.901 * toolgun.pointer_y + 0.434 * toolgun.pointer_x >= 0) * (-0.782 * toolgun.pointer_x + 0.623 * toolgun.pointer_y > 0) + 11 * (-1 * toolgun.pointer_y + 0 * toolgun.pointer_x >= 0) * (-0.434 * toolgun.pointer_x + 0.901 * toolgun.pointer_y > 0) + 12 * (-0.901 * toolgun.pointer_y - 0.434 * toolgun.pointer_x >= 0) * (0 * toolgun.pointer_x + 1 * toolgun.pointer_y > 0) + 13 * (-0.623 * toolgun.pointer_y - 0.782 * toolgun.pointer_x >= 0) * (0.434 * toolgun.pointer_x + 0.901 * toolgun.pointer_y > 0) + 14 * (-0.223 * toolgun.pointer_y - 0.975 * toolgun.pointer_x >= 0) * (0.782 * toolgun.pointer_x + 0.623 * toolgun.pointer_y > 0))
 atend
 change	toolgun.opened	=	0
 change	toolgun.pointer_x	=	0
@@ -24,7 +24,7 @@ item	toolgun.gun	hand
 when	release	next_tool
 if	( toolgun.gun )
 entities	toolgun.first	toolgun.sized	toolgun.loose	toolgun.marked	toolgun.copied
-change	toolgun.mode	=	((1 - (not ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) > 0))) * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c)) + (not ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) > 0)) * (((1 - (not (toolgun.opened > 0.25))) * (toolgun.mode) + (not (toolgun.opened > 0.25)) * (((1 - (not (toolgun.mode >= 13))) * (1) + (not (toolgun.mode >= 13)) * (toolgun.mode + 1))))))
+change	toolgun.mode	=	((1 - (not ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) > 0))) * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c)) + (not ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) > 0)) * (((1 - (not (toolgun.opened > 0.25))) * (toolgun.mode) + (not (toolgun.opened > 0.25)) * (((1 - (not (toolgun.mode >= 14))) * (1) + (not (toolgun.mode >= 14)) * (toolgun.mode + 1))))))
 change	toolgun.first	=	0
 emit	toolgun.switched
 motion	First
@@ -143,6 +143,13 @@ when	event	toolgun.gun.used
 if	( toolgun.mode == 13 )
 entities	toolgun.first	toolgun.sized	toolgun.loose	toolgun.marked	toolgun.copied
 spawn	props.wheel	aim	60	axle
+emit	toolgun.used
+motion	PutSeat
+item	toolgun.gun	hand
+when	event	toolgun.gun.used
+if	( toolgun.mode == 14 )
+entities	toolgun.first	toolgun.sized	toolgun.loose	toolgun.marked	toolgun.copied
+spawn	props.seat	aim	60	welded	upright
 emit	toolgun.used
 motion	Find
 item	toolgun.gun	hand

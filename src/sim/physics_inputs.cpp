@@ -57,9 +57,9 @@ void Simulation::MakePusherPlaces( std::vector<PusherPlace>& out )
 	{
 		flecs::entity e( m_world, r.entity );
 		const Character* c = e.try_get<Character>();
-		if ( c == nullptr || c->dead || e.has<Downed>() || e.has<PhysicsBody>() == false || StandsIn( e ) )
+		if ( c == nullptr || c->dead || c->seat != 0 || e.has<Downed>() || e.has<PhysicsBody>() == false || StandsIn( e ) )
 		{
-			continue;
+			continue; // (one in a seat is carried: it pushes nothing, not its seat)
 		}
 		float radius = 0.0f, halfHeight = 0.0f;
 		if ( const DrivenProp* driven = e.try_get<DrivenProp>() )
@@ -555,8 +555,22 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 			RunEntityMotions( int( event.kind ), event.mode == 1, event.owner );
 			break;
 		case PhysicsEventType::Used:
-			RunEntityUsed( event.netId );
+			RunEntityUsed( event.netId, event.owner );
 			break;
+		case PhysicsEventType::Seat:
+		{
+			// Who sits in a seat, and the keys they hold: what is joined to it reads them.
+			const flecs::entity seat = FindEntity( event.netId );
+			if ( seat.is_valid() && event.owner != 0 )
+			{
+				seat.set<SeatState>( { event.owner, int8_t( int( event.mode & 3 ) - 1 ), int8_t( int( ( event.mode >> 2 ) & 3 ) - 1 ), 0 } );
+			}
+			else if ( seat.is_valid() && seat.has<SeatState>() )
+			{
+				seat.remove<SeatState>();
+			}
+			break;
+		}
 		case PhysicsEventType::Spawn:
 			if ( event.mode == 0 )
 			{
@@ -783,6 +797,11 @@ void Simulation::RunEntityMotions( int key, bool down, uint32_t owner )
 			run.push_back( r );
 		}
 	}
+	// Each tick: what is joined to a seat someone sits in (a wheel reads its driver's keys).
+	if ( key < 0 )
+	{
+		FindDriven();
+	}
 	// Each tick (its while abilities'): an axle's motor turns only the ticks a line drives it, so it
 	// is let go of first, and turns free unless one does.
 	for ( const EntityRef& r : key < 0 ? run : std::vector<EntityRef>{} )
@@ -820,7 +839,91 @@ void Simulation::RunEntityMotions( int key, bool down, uint32_t owner )
 	}
 }
 
-void Simulation::RunEntityUsed( uint32_t netId )
+void Simulation::SeatEvent( uint32_t seat, uint32_t driver, int forward, int right )
+{
+	PhysicsEvent event;
+	event.type = PhysicsEventType::Seat;
+	event.netId = seat;
+	event.owner = driver;
+	event.mode = uint8_t( ( std::clamp( forward, -1, 1 ) + 1 ) | ( ( std::clamp( right, -1, 1 ) + 1 ) << 2 ) );
+	m_physicsQueue.push_back( std::move( event ) );
+}
+
+void Simulation::FindDriven()
+{
+	// Every body joined to a seat someone sits in, by joints through loose bodies (not through the
+	// level: everything welded to the world would be one contraption).
+	m_driven.clear();
+	std::vector<b3BodyId> stack;
+	std::vector<b3JointId> joints;
+	for ( const EntityRef& r : m_entities )
+	{
+		const flecs::entity e( m_world, r.entity );
+		const SeatState* seat = e.try_get<SeatState>();
+		const PhysicsBody* pb = seat != nullptr && seat->driver != 0 ? e.try_get<PhysicsBody>() : nullptr;
+		if ( pb == nullptr || b3Body_IsValid( BodyOf( *pb ) ) == false )
+		{
+			continue;
+		}
+		const size_t first = m_driven.size();
+		stack.assign( 1, BodyOf( *pb ) );
+		m_driven.push_back( { BodyOf( *pb ), r.netId } );
+		while ( stack.empty() == false )
+		{
+			const b3BodyId body = stack.back();
+			stack.pop_back();
+			joints.resize( size_t( std::max( b3Body_GetJointCount( body ), 0 ) ) );
+			const int count = joints.empty() ? 0 : b3Body_GetJoints( body, joints.data(), int( joints.size() ) );
+			for ( int j = 0; j < count; ++j )
+			{
+				const b3BodyId a = b3Joint_GetBodyA( joints[size_t( j )] );
+				const b3BodyId other = B3_ID_EQUALS( a, body ) ? b3Joint_GetBodyB( joints[size_t( j )] ) : a;
+				const bool seen = std::any_of( m_driven.begin() + std::ptrdiff_t( first ), m_driven.end(),
+											   [&]( const std::pair<b3BodyId, uint32_t>& d ) { return B3_ID_EQUALS( d.first, other ); } );
+				if ( seen == false && b3Body_GetType( other ) != b3_staticBody )
+				{
+					m_driven.push_back( { other, r.netId } );
+					stack.push_back( other );
+				}
+			}
+		}
+	}
+}
+
+void Simulation::DrivenValues( b3BodyId body, AnimGraphInputs& values ) const
+{
+	for ( const auto& [joined, seatId] : m_driven )
+	{
+		if ( B3_ID_EQUALS( joined, body ) == false )
+		{
+			continue;
+		}
+		const flecs::entity seat = FindEntity( seatId );
+		const SeatState* state = seat.is_valid() ? seat.try_get<SeatState>() : nullptr;
+		const PhysicsBody* pb = seat.is_valid() ? seat.try_get<PhysicsBody>() : nullptr;
+		if ( state == nullptr || pb == nullptr )
+		{
+			return;
+		}
+		values.builtins[AnimExpr::Driven] = 1.0f;
+		values.builtins[AnimExpr::DriveForward] = float( state->forward );
+		values.builtins[AnimExpr::DriveRight] = float( state->right );
+		// A wheel: turning about its +Z at w moves its centre along (+Z x up) w r, rolling; which way
+		// that is along the seat's forward, and which side of the seat it is.
+		const b3WorldTransform seatAt = b3Body_GetTransform( BodyOf( *pb ) );
+		const b3WorldTransform at = b3Body_GetTransform( body );
+		const b3Vec3 forward = b3RotateVector( seatAt.q, b3Vec3{ 0.0f, 0.0f, -1.0f } );
+		const b3Vec3 up = b3RotateVector( seatAt.q, b3Vec3{ 0.0f, 1.0f, 0.0f } );
+		const b3Vec3 right = b3RotateVector( seatAt.q, b3Vec3{ 1.0f, 0.0f, 0.0f } );
+		const b3Vec3 axle = b3RotateVector( at.q, b3Vec3{ 0.0f, 0.0f, 1.0f } );
+		const float rolls = b3Dot( b3Cross( axle, up ), forward );
+		values.builtins[AnimExpr::WheelAhead] = rolls > 0.3f ? 1.0f : rolls < -0.3f ? -1.0f : 0.0f;
+		values.builtins[AnimExpr::WheelSide] = b3Dot( b3Sub( at.p, seatAt.p ), right ) >= 0.0f ? 1.0f : -1.0f;
+		return;
+	}
+}
+
+void Simulation::RunEntityUsed( uint32_t netId, uint32_t user )
 {
 	const flecs::entity e = FindEntity( netId );
 	const TemplateRef* kind = e.is_valid() ? e.try_get<TemplateRef>() : nullptr;
@@ -833,7 +936,9 @@ void Simulation::RunEntityUsed( uint32_t netId )
 		const Motion& m = m_motions->list[index];
 		if ( m.when == Motion::When::Used && FindEntity( netId ).is_valid() )
 		{
+			m_entityUser = user;
 			RunEntityMotion( FindEntity( netId ), m );
+			m_entityUser = 0;
 		}
 	}
 }
@@ -875,6 +980,7 @@ void Simulation::RunEntityMotion( flecs::entity e, const Motion& m )
 	}
 	const b3BodyId body = BodyOf( *pb );
 	values.builtins[AnimExpr::Speed] = b3Length( b3Body_GetLinearVelocity( body ) );
+	DrivenValues( body, values ); // (a wheel's: its seat's driver)
 	if ( m.when == Motion::When::While && m.condition.Empty() == false && EvaluateAnimExpr( m.condition, values, 0.0f ) == 0.0f )
 	{
 		return;
@@ -944,6 +1050,27 @@ void Simulation::RunEntityMotion( flecs::entity e, const Motion& m )
 		else
 		{
 			b3Body_ApplyLinearImpulseToCenter( body, b3MulSV( amount * mass, direction ), true );
+		}
+	}
+	// A seat's: the player who used it sits in it, if nobody does (on every machine, its seat's side;
+	// the server sits the player down, if it can sit: else the seat is let go of on its next tick).
+	for ( const MotionEffect& effect : step.effects )
+	{
+		const SeatState* taken = e.try_get<SeatState>();
+		if ( effect.kind != MotionEffect::Kind::Sit || MotionGuardHolds( slot, effect.guard ) == false || m_entityUser == 0 ||
+			 ( taken != nullptr && taken->driver != 0 ) )
+		{
+			continue;
+		}
+		e.set<SeatState>( { m_entityUser, 0, 0, 0 } );
+		const flecs::entity who = m_followsPhysics ? flecs::entity{} : FindEntity( m_entityUser );
+		const Character* sitter = who.is_valid() ? who.try_get<Character>() : nullptr;
+		if ( sitter != nullptr && sitter->dead == 0 && sitter->seat == 0 && who.has<DrivenProp>() == false && who.has<Downed>() == false )
+		{
+			Character c = *sitter;
+			c.seat = netId;
+			c.velocity = {};
+			who.set<Character>( c );
 		}
 	}
 	// Its axle's motor (a wheel's): about its own +Z, relative to what it is on, at the speed its line

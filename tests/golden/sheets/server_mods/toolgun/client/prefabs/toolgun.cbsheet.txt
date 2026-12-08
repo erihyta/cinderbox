@@ -1,4 +1,4 @@
-rule motion line 91 head 0
+rule motion line 92 head 0
   name: text "Wheel"
   trigger: text "while"
   expression: text "held.next_tool"
@@ -18,43 +18,43 @@ rule motion line 91 head 0
               kind: text "change"
               text: text "toolgun.opened += 1"
               guard: text ""
-              line: int 94
+              line: int 95
           - dict
               kind: text "every"
               verb: text "every"
               seconds: float 0
-              line: int 93
+              line: int 94
               guard: text ""
           - dict
               verb: text "change"
               kind: text "change"
               text: text "toolgun.pointer_x = ((toolgun.pointer_x + mouse_x) + ((-30) - (toolgun.pointer_x + mouse_x)) * ((toolgun.pointer_x + mouse_x) < (-30)) + (30 - (toolgun.pointer_x + mouse_x)) * ((toolgun.pointer_x + mouse_x) > 30))"
               guard: text ""
-              line: int 95
+              line: int 96
           - dict
               verb: text "change"
               kind: text "change"
               text: text "toolgun.pointer_y = ((toolgun.pointer_y + mouse_y) + ((-30) - (toolgun.pointer_y + mouse_y)) * ((toolgun.pointer_y + mouse_y) < (-30)) + (30 - (toolgun.pointer_y + mouse_y)) * ((toolgun.pointer_y + mouse_y) > 30))"
               guard: text ""
-              line: int 96
+              line: int 97
           - dict
               verb: text "change"
               kind: text "change"
-              text: text "toolgun.pick_a = (toolgun.pointer_x * toolgun.pointer_x + toolgun.pointer_y * toolgun.pointer_y > 36) * (1 * (0.239 * toolgun.pointer_y - 0.971 * toolgun.pointer_x >= 0) * (0.971 * toolgun.pointer_x + 0.239 * toolgun.pointer_y > 0) + 2 * (0.663 * toolgun.pointer_y - 0.749 * toolgun.pointer_x >= 0) * (0.971 * toolgun.pointer_x - 0.239 * toolgun.pointer_y > 0) + 3 * (0.935 * toolgun.pointer_y - 0.355 * toolgun.pointer_x >= 0) * (0.749 * toolgun.pointer_x - 0.663 * toolgun.pointer_y > 0) + 4 * (0.993 * toolgun.pointer_y + 0.121 * toolgun.pointer_x >= 0) * (0.355 * toolgun.pointer_x - 0.935 * toolgun.pointer_y > 0))"
-              guard: text ""
-              line: int 98
-          - dict
-              verb: text "change"
-              kind: text "change"
-              text: text "toolgun.pick_b = (toolgun.pointer_x * toolgun.pointer_x + toolgun.pointer_y * toolgun.pointer_y > 36) * (5 * (0.823 * toolgun.pointer_y + 0.568 * toolgun.pointer_x >= 0) * (-0.121 * toolgun.pointer_x - 0.993 * toolgun.pointer_y > 0) + 6 * (0.465 * toolgun.pointer_y + 0.885 * toolgun.pointer_x >= 0) * (-0.568 * toolgun.pointer_x - 0.823 * toolgun.pointer_y > 0) + 7 * (0 * toolgun.pointer_y + 1 * toolgun.pointer_x >= 0) * (-0.885 * toolgun.pointer_x - 0.465 * toolgun.pointer_y > 0) + 8 * (-0.465 * toolgun.pointer_y + 0.885 * toolgun.pointer_x >= 0) * (-1 * toolgun.pointer_x - 0 * toolgun.pointer_y > 0))"
+              text: text "toolgun.pick_a = (toolgun.pointer_x * toolgun.pointer_x + toolgun.pointer_y * toolgun.pointer_y > 36) * (1 * (0.223 * toolgun.pointer_y - 0.975 * toolgun.pointer_x >= 0) * (0.975 * toolgun.pointer_x + 0.223 * toolgun.pointer_y > 0) + 2 * (0.623 * toolgun.pointer_y - 0.782 * toolgun.pointer_x >= 0) * (0.975 * toolgun.pointer_x - 0.223 * toolgun.pointer_y > 0) + 3 * (0.901 * toolgun.pointer_y - 0.434 * toolgun.pointer_x >= 0) * (0.782 * toolgun.pointer_x - 0.623 * toolgun.pointer_y > 0) + 4 * (1 * toolgun.pointer_y - 0 * toolgun.pointer_x >= 0) * (0.434 * toolgun.pointer_x - 0.901 * toolgun.pointer_y > 0))"
               guard: text ""
               line: int 99
           - dict
               verb: text "change"
               kind: text "change"
-              text: text "toolgun.pick_c = (toolgun.pointer_x * toolgun.pointer_x + toolgun.pointer_y * toolgun.pointer_y > 36) * (9 * (-0.823 * toolgun.pointer_y + 0.568 * toolgun.pointer_x >= 0) * (-0.885 * toolgun.pointer_x + 0.465 * toolgun.pointer_y > 0) + 10 * (-0.993 * toolgun.pointer_y + 0.121 * toolgun.pointer_x >= 0) * (-0.568 * toolgun.pointer_x + 0.823 * toolgun.pointer_y > 0) + 11 * (-0.935 * toolgun.pointer_y - 0.355 * toolgun.pointer_x >= 0) * (-0.121 * toolgun.pointer_x + 0.993 * toolgun.pointer_y > 0) + 12 * (-0.663 * toolgun.pointer_y - 0.749 * toolgun.pointer_x >= 0) * (0.355 * toolgun.pointer_x + 0.935 * toolgun.pointer_y > 0) + 13 * (-0.239 * toolgun.pointer_y - 0.971 * toolgun.pointer_x >= 0) * (0.749 * toolgun.pointer_x + 0.663 * toolgun.pointer_y > 0))"
+              text: text "toolgun.pick_b = (toolgun.pointer_x * toolgun.pointer_x + toolgun.pointer_y * toolgun.pointer_y > 36) * (5 * (0.901 * toolgun.pointer_y + 0.434 * toolgun.pointer_x >= 0) * (0 * toolgun.pointer_x - 1 * toolgun.pointer_y > 0) + 6 * (0.623 * toolgun.pointer_y + 0.782 * toolgun.pointer_x >= 0) * (-0.434 * toolgun.pointer_x - 0.901 * toolgun.pointer_y > 0) + 7 * (0.223 * toolgun.pointer_y + 0.975 * toolgun.pointer_x >= 0) * (-0.782 * toolgun.pointer_x - 0.623 * toolgun.pointer_y > 0) + 8 * (-0.223 * toolgun.pointer_y + 0.975 * toolgun.pointer_x >= 0) * (-0.975 * toolgun.pointer_x - 0.223 * toolgun.pointer_y > 0))"
               guard: text ""
               line: int 100
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "toolgun.pick_c = (toolgun.pointer_x * toolgun.pointer_x + toolgun.pointer_y * toolgun.pointer_y > 36) * (9 * (-0.623 * toolgun.pointer_y + 0.782 * toolgun.pointer_x >= 0) * (-0.975 * toolgun.pointer_x + 0.223 * toolgun.pointer_y > 0) + 10 * (-0.901 * toolgun.pointer_y + 0.434 * toolgun.pointer_x >= 0) * (-0.782 * toolgun.pointer_x + 0.623 * toolgun.pointer_y > 0) + 11 * (-1 * toolgun.pointer_y + 0 * toolgun.pointer_x >= 0) * (-0.434 * toolgun.pointer_x + 0.901 * toolgun.pointer_y > 0) + 12 * (-0.901 * toolgun.pointer_y - 0.434 * toolgun.pointer_x >= 0) * (0 * toolgun.pointer_x + 1 * toolgun.pointer_y > 0) + 13 * (-0.623 * toolgun.pointer_y - 0.782 * toolgun.pointer_x >= 0) * (0.434 * toolgun.pointer_x + 0.901 * toolgun.pointer_y > 0) + 14 * (-0.223 * toolgun.pointer_y - 0.975 * toolgun.pointer_x >= 0) * (0.782 * toolgun.pointer_x + 0.623 * toolgun.pointer_y > 0))"
+              guard: text ""
+              line: int 101
     - dict
         statements: list
           - dict
@@ -62,40 +62,40 @@ rule motion line 91 head 0
               kind: text "change"
               text: text "toolgun.opened = 0"
               guard: text ""
-              line: int 104
+              line: int 105
           - dict
               verb: text "change"
               kind: text "change"
               text: text "toolgun.pointer_x = 0"
               guard: text ""
-              line: int 105
+              line: int 106
           - dict
               verb: text "change"
               kind: text "change"
               text: text "toolgun.pointer_y = 0"
               guard: text ""
-              line: int 106
+              line: int 107
           - dict
               verb: text "change"
               kind: text "change"
               text: text "toolgun.pick_a = 0"
               guard: text ""
-              line: int 107
+              line: int 108
           - dict
               verb: text "change"
               kind: text "change"
               text: text "toolgun.pick_b = 0"
               guard: text ""
-              line: int 108
+              line: int 109
           - dict
               verb: text "change"
               kind: text "change"
               text: text "toolgun.pick_c = 0"
               guard: text ""
-              line: int 109
-        line: int 101
+              line: int 110
+        line: int 102
         atend: bool true
-rule motion line 112 head 0
+rule motion line 113 head 0
   name: text "Next"
   trigger: text "release"
   action: text "next_tool"
@@ -111,22 +111,22 @@ rule motion line 112 head 0
           - dict
               verb: text "change"
               kind: text "change"
-              text: text "toolgun.mode = ((1 - (not ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) > 0))) * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c)) + (not ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) > 0)) * (((1 - (not (toolgun.opened > 0.25))) * (toolgun.mode) + (not (toolgun.opened > 0.25)) * (((1 - (not (toolgun.mode >= 13))) * (1) + (not (toolgun.mode >= 13)) * (toolgun.mode + 1))))))"
+              text: text "toolgun.mode = ((1 - (not ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) > 0))) * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c)) + (not ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) > 0)) * (((1 - (not (toolgun.opened > 0.25))) * (toolgun.mode) + (not (toolgun.opened > 0.25)) * (((1 - (not (toolgun.mode >= 14))) * (1) + (not (toolgun.mode >= 14)) * (toolgun.mode + 1))))))"
               guard: text ""
-              line: int 114
+              line: int 115
           - dict
               verb: text "change"
               kind: text "change"
               text: text "toolgun.first = 0"
               guard: text ""
-              line: int 115
+              line: int 116
           - dict
               verb: text "emit"
               kind: text "emit"
               text: text "toolgun.switched"
               guard: text ""
-              line: int 116
-rule motion line 121 head 0
+              line: int 117
+rule motion line 122 head 0
   name: text "First"
   trigger: text "use"
   use: text "pressed"
@@ -146,8 +146,8 @@ rule motion line 121 head 0
               kind: text "pick"
               text: text "@toolgun.first 60 look bodies"
               guard: text ""
-              line: int 123
-rule motion line 126 head 0
+              line: int 124
+rule motion line 127 head 0
   name: text "Took"
   trigger: text "when"
   expression: text "toolgun.first"
@@ -165,8 +165,8 @@ rule motion line 126 head 0
               kind: text "emit"
               text: text "toolgun.used"
               guard: text ""
-              line: int 128
-rule motion line 131 head 0
+              line: int 129
+rule motion line 132 head 0
   name: text "Join"
   trigger: text "use"
   use: text "pressed"
@@ -186,50 +186,50 @@ rule motion line 131 head 0
               kind: text "join"
               text: text "weld @toolgun.first aim 60"
               guard: text "( toolgun.mode == 1 )"
-              line: int 134
+              line: int 135
           - dict
               verb: text "join"
               kind: text "join"
               text: text "rope @toolgun.first aim 60"
               guard: text "( toolgun.mode == 2 )"
-              line: int 136
+              line: int 137
           - dict
               verb: text "join"
               kind: text "join"
               text: text "spring @toolgun.first aim 60 stiffness 3"
               guard: text "( toolgun.mode == 3 )"
-              line: int 138
+              line: int 139
           - dict
               verb: text "join"
               kind: text "join"
               text: text "hinge @toolgun.first aim 60 around look"
               guard: text "( toolgun.mode == 4 )"
-              line: int 140
+              line: int 141
           - dict
               verb: text "join"
               kind: text "join"
               text: text "pivot @toolgun.first aim 60"
               guard: text "( toolgun.mode == 5 )"
-              line: int 142
+              line: int 143
           - dict
               verb: text "join"
               kind: text "join"
               text: text "nocollide @toolgun.first aim 60"
               guard: text "( toolgun.mode == 6 )"
-              line: int 144
+              line: int 145
           - dict
               verb: text "change"
               kind: text "change"
               text: text "toolgun.first = 0"
               guard: text ""
-              line: int 145
+              line: int 146
           - dict
               verb: text "emit"
               kind: text "emit"
               text: text "toolgun.used"
               guard: text ""
-              line: int 146
-rule motion line 149 head 0
+              line: int 147
+rule motion line 150 head 0
   name: text "Forget"
   trigger: text "press"
   action: text "alternate"
@@ -249,14 +249,14 @@ rule motion line 149 head 0
               kind: text "change"
               text: text "toolgun.first = 0"
               guard: text ""
-              line: int 151
+              line: int 152
           - dict
               verb: text "emit"
               kind: text "emit"
               text: text "toolgun.missed"
               guard: text ""
-              line: int 152
-rule motion line 156 head 0
+              line: int 153
+rule motion line 157 head 0
   name: text "Bigger"
   trigger: text "use"
   use: text "pressed"
@@ -276,14 +276,14 @@ rule motion line 156 head 0
               kind: text "change"
               text: text "toolgun.factor = 1.25"
               guard: text ""
-              line: int 158
+              line: int 159
           - dict
               verb: text "pick"
               kind: text "pick"
               text: text "@toolgun.sized 60 look bodies"
               guard: text ""
-              line: int 159
-rule motion line 162 head 0
+              line: int 160
+rule motion line 163 head 0
   name: text "Smaller"
   trigger: text "press"
   action: text "alternate"
@@ -303,14 +303,14 @@ rule motion line 162 head 0
               kind: text "change"
               text: text "toolgun.factor = 0.8"
               guard: text ""
-              line: int 164
+              line: int 165
           - dict
               verb: text "pick"
               kind: text "pick"
               text: text "@toolgun.sized 60 look bodies"
               guard: text ""
-              line: int 165
-rule motion line 168 head 0
+              line: int 166
+rule motion line 169 head 0
   name: text "Inflate"
   trigger: text "when"
   expression: text "toolgun.sized"
@@ -328,20 +328,20 @@ rule motion line 168 head 0
               kind: text "scale"
               text: text "@toolgun.sized (scale:toolgun.sized * toolgun.factor)"
               guard: text ""
-              line: int 170
+              line: int 171
           - dict
               verb: text "change"
               kind: text "change"
               text: text "toolgun.sized = 0"
               guard: text ""
-              line: int 171
+              line: int 172
           - dict
               verb: text "emit"
               kind: text "emit"
               text: text "toolgun.used"
               guard: text ""
-              line: int 172
-rule motion line 176 head 0
+              line: int 173
+rule motion line 177 head 0
   name: text "Mark"
   trigger: text "use"
   use: text "pressed"
@@ -361,8 +361,8 @@ rule motion line 176 head 0
               kind: text "pick"
               text: text "@toolgun.marked 60 look bodies"
               guard: text ""
-              line: int 178
-rule motion line 181 head 0
+              line: int 179
+rule motion line 182 head 0
   name: text "Remove"
   trigger: text "when"
   expression: text "toolgun.marked"
@@ -380,20 +380,20 @@ rule motion line 181 head 0
               kind: text "despawn"
               text: text "@toolgun.marked"
               guard: text ""
-              line: int 183
+              line: int 184
           - dict
               verb: text "change"
               kind: text "change"
               text: text "toolgun.marked = 0"
               guard: text ""
-              line: int 184
+              line: int 185
           - dict
               verb: text "emit"
               kind: text "emit"
               text: text "toolgun.used"
               guard: text ""
-              line: int 185
-rule motion line 189 head 0
+              line: int 186
+rule motion line 190 head 0
   name: text "Copy"
   trigger: text "press"
   action: text "alternate"
@@ -413,14 +413,14 @@ rule motion line 189 head 0
               kind: text "pick"
               text: text "@toolgun.copied 60 look bodies"
               guard: text ""
-              line: int 191
+              line: int 192
           - dict
               verb: text "emit"
               kind: text "emit"
               text: text "toolgun.switched"
               guard: text ""
-              line: int 192
-rule motion line 195 head 0
+              line: int 193
+rule motion line 196 head 0
   name: text "Paste"
   trigger: text "use"
   use: text "pressed"
@@ -440,14 +440,14 @@ rule motion line 195 head 0
               kind: text "spawn"
               text: text "copy @toolgun.copied aim 60"
               guard: text ""
-              line: int 197
+              line: int 198
           - dict
               verb: text "emit"
               kind: text "emit"
               text: text "toolgun.used"
               guard: text ""
-              line: int 198
-rule motion line 203 head 0
+              line: int 199
+rule motion line 204 head 0
   name: text "Thruster"
   trigger: text "use"
   use: text "pressed"
@@ -467,14 +467,14 @@ rule motion line 203 head 0
               kind: text "spawn"
               text: text "props.thruster aim 60 welded"
               guard: text ""
-              line: int 205
+              line: int 206
           - dict
               verb: text "emit"
               kind: text "emit"
               text: text "toolgun.used"
               guard: text ""
-              line: int 206
-rule motion line 209 head 0
+              line: int 207
+rule motion line 210 head 0
   name: text "Balloon"
   trigger: text "use"
   use: text "pressed"
@@ -494,14 +494,14 @@ rule motion line 209 head 0
               kind: text "spawn"
               text: text "props.balloon aim 60 welded"
               guard: text ""
-              line: int 211
+              line: int 212
           - dict
               verb: text "emit"
               kind: text "emit"
               text: text "toolgun.used"
               guard: text ""
-              line: int 212
-rule motion line 215 head 0
+              line: int 213
+rule motion line 216 head 0
   name: text "Button"
   trigger: text "use"
   use: text "pressed"
@@ -521,14 +521,14 @@ rule motion line 215 head 0
               kind: text "spawn"
               text: text "props.button aim 60 welded"
               guard: text ""
-              line: int 217
+              line: int 218
           - dict
               verb: text "emit"
               kind: text "emit"
               text: text "toolgun.used"
               guard: text ""
-              line: int 218
-rule motion line 221 head 0
+              line: int 219
+rule motion line 222 head 0
   name: text "PutWheel"
   trigger: text "use"
   use: text "pressed"
@@ -548,14 +548,41 @@ rule motion line 221 head 0
               kind: text "spawn"
               text: text "props.wheel aim 60 axle"
               guard: text ""
-              line: int 223
+              line: int 224
           - dict
               verb: text "emit"
               kind: text "emit"
               text: text "toolgun.used"
               guard: text ""
-              line: int 224
+              line: int 225
 rule motion line 228 head 0
+  name: text "PutSeat"
+  trigger: text "use"
+  use: text "pressed"
+  conditions: texts
+    - "toolgun.mode == 14"
+  entities: texts
+    - "toolgun.first"
+    - "toolgun.sized"
+    - "toolgun.loose"
+    - "toolgun.marked"
+    - "toolgun.copied"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "spawn"
+              kind: text "spawn"
+              text: text "props.seat aim 60 welded upright"
+              guard: text ""
+              line: int 230
+          - dict
+              verb: text "emit"
+              kind: text "emit"
+              text: text "toolgun.used"
+              guard: text ""
+              line: int 231
+rule motion line 235 head 0
   name: text "Find"
   trigger: text "press"
   action: text "clear"
@@ -573,8 +600,8 @@ rule motion line 228 head 0
               kind: text "pick"
               text: text "@toolgun.loose 60 look bodies"
               guard: text ""
-              line: int 230
-rule motion line 233 head 0
+              line: int 237
+rule motion line 240 head 0
   name: text "Clear"
   trigger: text "when"
   expression: text "toolgun.loose"
@@ -592,20 +619,20 @@ rule motion line 233 head 0
               kind: text "unjoin"
               text: text "@toolgun.loose"
               guard: text ""
-              line: int 235
+              line: int 242
           - dict
               verb: text "change"
               kind: text "change"
               text: text "toolgun.loose = 0"
               guard: text ""
-              line: int 236
+              line: int 243
           - dict
               verb: text "emit"
               kind: text "emit"
               text: text "toolgun.used"
               guard: text ""
-              line: int 237
-rule CbReaction line 240 head 240
+              line: int 244
+rule CbReaction line 247 head 247
   when: int 0
   event: text "toolgun.used"
   subject: text "^^"
@@ -615,7 +642,7 @@ rule CbReaction line 240 head 240
   volume_db: float -12
   pitch_scale: float 2.2
   max_distance: float 25
-rule CbReaction line 241 head 241
+rule CbReaction line 248 head 248
   when: int 0
   event: text "toolgun.missed"
   subject: text "^^"
@@ -625,7 +652,7 @@ rule CbReaction line 241 head 241
   volume_db: float -14
   pitch_scale: float 1.2
   max_distance: float 20
-rule CbReaction line 242 head 242
+rule CbReaction line 249 head 249
   when: int 0
   event: text "toolgun.switched"
   subject: text "^^"
@@ -635,7 +662,7 @@ rule CbReaction line 242 head 242
   volume_db: float -16
   pitch_scale: float 2.5
   max_distance: float 10
-rule CbReaction line 244 head 243
+rule CbReaction line 251 head 250
   when: int 1
   conditions: texts
     - "toolgun.first"

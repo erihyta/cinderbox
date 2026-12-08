@@ -163,6 +163,15 @@ struct AnimExpr
 		// Inside a find's lines: what it found is a character (a player's, an NPC's); `player` above is
 		// one a person drives. Elsewhere 0.
 		Character,
+		// An entity's (M325.3): someone sits in a seat it is joined to (0 or 1); the keys they hold (-1,
+		// 0, 1: back or forward, left or right); and for a wheel, which way turning it about its +Z
+		// moves it along the seat's forward (1, -1; 0: neither), and which side of the seat it is on
+		// (1 right, -1 left). Elsewhere 0.
+		Driven,
+		DriveForward,
+		DriveRight,
+		WheelAhead,
+		WheelSide,
 		BuiltinCount,
 	};
 	struct Step

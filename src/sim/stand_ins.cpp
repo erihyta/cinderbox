@@ -85,8 +85,8 @@ Transform Rounded( const Transform& t )
 struct EntityRecord
 {
 	uint32_t netId = 0;
-	uint32_t mask = 0;
-	const uint8_t* components[32] = {};
+	uint64_t mask = 0;
+	const uint8_t* components[64] = {};
 	// Its bodies' description (null: none).
 	const uint8_t* bodies = nullptr;
 	uint32_t bodiesSize = 0;
@@ -97,7 +97,7 @@ struct EntityRecord
 template <typename T>
 bool RecordValue( const EntityRecord& record, int index, T& out )
 {
-	if ( index < 0 || ( record.mask & ( uint32_t( 1 ) << index ) ) == 0 || record.components[index] == nullptr )
+	if ( index < 0 || ( record.mask & ( uint64_t( 1 ) << index ) ) == 0 || record.components[index] == nullptr )
 	{
 		return false;
 	}
@@ -490,16 +490,16 @@ void Simulation::SaveState( std::vector<uint8_t>& out, bool compact, uint32_t on
 		Put( out, ref.netId );
 		const size_t sizeAt = out.size();
 		Put( out, uint32_t( 0 ) );
-		uint32_t mask = 0;
+		uint64_t mask = 0;
 		for ( size_t i = 0; i < m_snapComponents.size(); ++i )
 		{
-			mask |= ecs_has_id( world, ref.entity, m_snapComponents[i].id ) ? uint32_t( 1 ) << i : 0;
+			mask |= ecs_has_id( world, ref.entity, m_snapComponents[i].id ) ? uint64_t( 1 ) << i : 0;
 		}
 		Put( out, mask );
 		for ( size_t i = 0; i < m_snapComponents.size(); ++i )
 		{
 			const SnapComponent& sc = m_snapComponents[i];
-			if ( ( mask & ( uint32_t( 1 ) << i ) ) && sc.size > 0 )
+			if ( ( mask & ( uint64_t( 1 ) << i ) ) && sc.size > 0 )
 			{
 				const auto* p = static_cast<const uint8_t*>( ecs_get_id( world, ref.entity, sc.id ) );
 				const size_t at = out.size();
@@ -570,14 +570,14 @@ bool Simulation::ApplyState( const uint8_t* data, size_t size, PlayerSlot own, S
 			return false;
 		}
 		ByteReader er( record, recordSize );
-		rec.mask = er.Read<uint32_t>();
-		if ( m_snapComponents.size() < 32 && ( rec.mask >> m_snapComponents.size() ) != 0 )
+		rec.mask = er.Read<uint64_t>();
+		if ( m_snapComponents.size() < 64 && ( rec.mask >> m_snapComponents.size() ) != 0 )
 		{
 			return false;
 		}
 		for ( size_t i = 0; i < m_snapComponents.size(); ++i )
 		{
-			if ( ( rec.mask & ( uint32_t( 1 ) << i ) ) && m_snapComponents[i].size > 0 )
+			if ( ( rec.mask & ( uint64_t( 1 ) << i ) ) && m_snapComponents[i].size > 0 )
 			{
 				rec.components[i] = er.Take( m_snapComponents[i].size );
 			}
@@ -612,13 +612,13 @@ bool Simulation::ApplyState( const uint8_t* data, size_t size, PlayerSlot own, S
 	const int transformIndex = SnapIndex( IdOf<Transform>() );
 	const int velocityIndex = SnapIndex( IdOf<Velocity>() );
 	// A puppet's (M253): what its client keeps of its own (PuppetView), by snapshot index.
-	uint32_t puppetLocal = 0;
+	uint64_t puppetLocal = 0;
 	for ( const flecs::entity_t id : { IdOf<Transform>(), IdOf<Velocity>(), IdOf<Character>(),
 									   m_animId, m_motionId, IdOf<MoveOverrides>(), IdOf<MoveEffects>(),
 									   IdOf<MoveValues>(), IdOf<ModDriven>() } )
 	{
 		const int i = SnapIndex( id );
-		puppetLocal |= i >= 0 ? uint32_t( 1 ) << i : 0;
+		puppetLocal |= i >= 0 ? uint64_t( 1 ) << i : 0;
 	}
 	auto isPuppet = [&]( uint32_t netId ) {
 		if ( puppets == nullptr || netId == 0 )
@@ -710,7 +710,7 @@ bool Simulation::ApplyState( const uint8_t* data, size_t size, PlayerSlot own, S
 			continue;
 		}
 		// (A stand-in that is here keeps what a puppet's client moves itself.)
-		const uint32_t keep = puppet && had && e.has<StandIn>() ? puppetLocal : 0;
+		const uint64_t keep = puppet && had && e.has<StandIn>() ? puppetLocal : 0;
 		if ( puppet == false )
 		{
 			e.remove<PuppetState>();
@@ -725,12 +725,12 @@ bool Simulation::ApplyState( const uint8_t* data, size_t size, PlayerSlot own, S
 			}
 			// (Kept: what it has of those, and the record has too. One it lacks, it gets as the record
 			// has it, until ApplyPuppets: a body nobody drove has no character yet.)
-			if ( ( keep & ( uint32_t( 1 ) << i ) ) != 0 && ( rec.mask & ( uint32_t( 1 ) << i ) ) != 0 && ecs_has_id( world, e.id(), m_snapComponents[i].id ) )
+			if ( ( keep & ( uint64_t( 1 ) << i ) ) != 0 && ( rec.mask & ( uint64_t( 1 ) << i ) ) != 0 && ecs_has_id( world, e.id(), m_snapComponents[i].id ) )
 			{
 				continue;
 			}
 			const SnapComponent& sc = m_snapComponents[i];
-			if ( rec.mask & ( uint32_t( 1 ) << i ) )
+			if ( rec.mask & ( uint64_t( 1 ) << i ) )
 			{
 				if ( sc.size > 0 )
 				{

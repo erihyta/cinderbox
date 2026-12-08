@@ -1081,6 +1081,18 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 			e.guard = guard;
 			step.effects.push_back( e );
 		}
+		else if ( key == "seat" )
+		{
+			// seat user: the player who used it (its `starts on used`) sits in it, if it is free.
+			MotionEffect e;
+			e.kind = MotionEffect::Kind::Sit;
+			if ( w.size() != 2 || w[1] != "user" )
+			{
+				return fail( "seat wants user" );
+			}
+			e.guard = guard;
+			step.effects.push_back( e );
+		}
 		else if ( key == "motor" )
 		{
 			// motor <speed> <torque>: an entity's axle driven at so many degrees a second, with up to
@@ -1122,9 +1134,9 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 			}
 			for ( size_t k = aim + 2; ok && k < w.size(); )
 			{
-				if ( w[k] == "welded" || w[k] == "axle" )
+				if ( w[k] == "welded" || w[k] == "axle" || w[k] == "upright" )
 				{
-					( w[k] == "welded" ? e.welded : e.axle ) = true;
+					( w[k] == "welded" ? e.welded : w[k] == "axle" ? e.axle : e.upright ) = true;
 					k += 1;
 				}
 				else
