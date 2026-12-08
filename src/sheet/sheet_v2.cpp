@@ -4787,7 +4787,9 @@ void Reader::Control( const Node& node )
 				elseAt = t[k].text == "else" ? k : elseAt;
 			}
 			const bool quoted = t.size() >= 2 && BeginsWith( t[1].text, "\"" );
-			if ( quoted == false || ( ifAt != 2 && ifAt != t.size() ) || ( elseAt != t.size() && ( ifAt == t.size() || elseAt + 2 != t.size() ) ) )
+			// (An if with no condition after it, before its else or at the line's end, is no text line.)
+			const bool noCondition = ifAt < t.size() && ( ifAt + 1 >= t.size() || ( elseAt < t.size() && elseAt <= ifAt + 1 ) );
+			if ( quoted == false || noCondition || ( ifAt != 2 && ifAt != t.size() ) || ( elseAt != t.size() && ( ifAt == t.size() || elseAt + 2 != t.size() ) ) )
 			{
 				Fail( at, "text \"FORMAT\" [if CONDITION [else \"FORMAT\"]]" );
 				continue;

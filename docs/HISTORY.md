@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M325.0.4: fix: a HUD's `text "…" if` with nothing after the if threw (found by the mutations) | done |
 | M325.0.3: the tool gun's wheel: hold E, point, let go (its sheet and HUD alone, no engine change) | done |
 | M325.0.2: fix: a welded spawn stands out of the face it is put on (the thruster pushed toward you, and was never upright) | done |
 | M325.0.1: fix: the thruster's key is Y (T opens the chat, so the key never reached the game) | done |
@@ -782,6 +783,11 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M325.0.4** (done): **fix: a HUD's text line whose `if` has nothing after it** (at the line's end, or
+right before its `else`) read past the line's words and threw, where it should have said the line
+is wrong. The mutation test found it on CI after the tool gun's sheets grew (a different run of
+mutations); twenty times its runs here find nothing more. Checked in `sheet_names`.
 
 **M325.0.3** (done, the owner's ask): **the tool gun's wheel**, made of its sheet and HUD alone, no
 engine change. Held, E opens a ring of the eleven tools (as GTA V's weapon wheel): its ability
