@@ -411,7 +411,7 @@ parts, and a part keeps its size. `BODY.static` and `BODY.scale` read back in an
 none), as the tick found them: a line that changes one is read changed the next tick.
 
 What a `spawn` makes is the owner's: it counts against the server's caps on what a player makes (the
-oldest goes first) and lasts T, else the server's lifetime for it (`--spawn-lifetime`, 0: for ever).
+oldest goes first) and lasts T, else as long as its kind says, else for ever (until undone or removed).
 The server makes it and every machine gets it as a physics event, the spawner too, a round trip
 later (a sound at once hides it, as the tool gun's). A kind no map nor running mod has spawns nothing
 (the server says so when it starts). A mod's kinds join every map's ([maps](maps.md#a-mods-kinds)). A copy

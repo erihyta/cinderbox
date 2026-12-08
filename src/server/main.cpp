@@ -546,7 +546,7 @@ bool ParseArgs( int argc, char** argv, cb::ServerOptions& o, std::vector<std::st
 		else if ( arg == "--substeps" )
 			o.config.subSteps = uint32_t( v );
 		else if ( arg == "--spawn-lifetime" )
-			o.config.spawnLifetimeSeconds = uint32_t( v );
+			o.config.spawnLifetimeSeconds = uint32_t( v ); // (the spawn button's props: the props mod's)
 		else if ( arg == "--spawns-per-player" )
 			o.config.spawnsPerPlayer = uint32_t( v );
 		else if ( arg == "--spawns-global" )

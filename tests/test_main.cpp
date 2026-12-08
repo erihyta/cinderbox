@@ -3711,7 +3711,9 @@ void TestStress()
 
 void TestGameplaySanity()
 {
-	Simulation sim( TestConfig() );
+	SimConfig config = TestConfig();
+	config.spawnsPerPlayer = 10; // (the server's is 100: ten are enough to see the cap)
+	Simulation sim( config );
 	InputFrame f;
 	auto step = [&]( int n ) {
 		for ( int i = 0; i < n; ++i )

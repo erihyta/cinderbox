@@ -199,3 +199,13 @@ test "a button on a thruster: the tool gun keeps E; dropped, E on the button fir
 	press pickup at 2.0
 	expect event pickup.used at 2.0
 	expect made_ahead > 5 at 3.5
+
+test "what the tool gun makes stays: the thruster is still there after the spawn button's 20 s"
+	mods toolgun
+	item toolgun.gun in hand
+	crate ahead 3
+	look -30
+	set toolgun.mode = 10
+	press use at 0.2
+	expect spawned == 1 at 0.5
+	expect spawned == 1 at 25

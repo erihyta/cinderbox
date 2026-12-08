@@ -41,7 +41,7 @@ param(
 	[double]$Autoplay = 0,        # seconds the games play by themselves (0: by hand)
 	[switch]$Headless,            # with -Autoplay: no windows, nothing drawn (crashes, desyncs and errors still show)
 	[string[]]$Extra = @(),       # more for each game, after "--" (--spam-use=1)
-	[string[]]$ServerExtra = @(), # more for the server, its words with commas (--spawn-lifetime,0: what players make lasts for ever)
+	[string[]]$ServerExtra = @(), # more for the server, its words with commas (--spawn-lifetime,0: the spawn button's props last for ever)
 	[string]$Out = "",            # where the recordings and logs go
 	[string]$Godot = ""
 )

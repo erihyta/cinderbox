@@ -676,9 +676,12 @@ struct SimConfig
 	uint32_t subSteps = 4;
 	uint64_t seed = 0xC1DEB0C5ull;
 
+	// How long the spawn button's props last (the props mod reads it; nothing else expires by it: what
+	// a sheet or a mod spawns lasts as long as it says, else its kind's lifetime, else for ever).
 	uint32_t spawnLifetimeSeconds = 20;
-	uint32_t spawnsPerPlayer = 10;
-	uint32_t spawnsGlobal = 256;
+	// What a player may leave in the world, and everyone together: the oldest go first.
+	uint32_t spawnsPerPlayer = 100;
+	uint32_t spawnsGlobal = 512;
 	float killY = -20.0f;
 
 	// Memory reserved for Box3D. Only the used part is copied per snapshot.

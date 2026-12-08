@@ -4948,12 +4948,12 @@ void Simulation::SpawnFromCommand( const SimCommand& command )
 	if ( command.value >= 0 )
 	{
 		flecs::entity e = CreateFromTemplate( uint32_t( command.value ), position, rotation, velocity, owner );
-		// Whatever the template says, something a player spawned expires and counts against
-		// the caps; otherwise a mod could let players fill the world.
-		if ( e.is_valid() && owner != 0 && ( e.has<Spawned>() == false || e.get<Spawned>().despawnTick == 0 ) )
+		// Something a player spawned counts against the caps (so no mod lets players fill the world);
+		// it lasts as long as its spawner says, else as its kind says, else for ever.
+		if ( e.is_valid() && owner != 0 )
 		{
-			uint32_t ticks = lifetime > 0 ? lifetime : m_config.SpawnLifetimeTicks();
-			e.set<Spawned>( { owner, m_globals.tick, ticks > 0 ? m_globals.tick + ticks : 0u } );
+			const uint32_t own = e.has<Spawned>() ? e.get<Spawned>().despawnTick : 0u;
+			e.set<Spawned>( { owner, m_globals.tick, lifetime > 0 ? m_globals.tick + lifetime : own } );
 		}
 		return;
 	}
@@ -5006,8 +5006,10 @@ void Simulation::SpawnFromEvent( const PhysicsEvent& event )
 	{
 		return;
 	}
-	// The spawner's, for its caps, and for as long as the server said.
-	made.set<Spawned>( { event.owner, m_globals.tick, event.ticks > 0 ? m_globals.tick + event.ticks : 0u } );
+	// The spawner's, for its caps, and for as long as the server said (none: its kind's lifetime, else
+	// for ever).
+	const uint32_t own = made.has<Spawned>() ? made.get<Spawned>().despawnTick : 0u;
+	made.set<Spawned>( { event.owner, m_globals.tick, event.ticks > 0 ? m_globals.tick + event.ticks : own } );
 	const b3BodyId body = BodyOf( *pb );
 	if ( scale != 1.0f )
 	{
@@ -5105,7 +5107,8 @@ void Simulation::SpawnByMotion( flecs::entity e, const Character& c, const Trans
 		at = b3MulAdd( ViewPivot( e, t.position ), effect.range, MotionDirection( MotionFrame::Look, {}, c, in ) );
 	}
 	const float seconds = effect.lives ? MotionAmount( m, effect.seconds, effect.secondsExpr, values, 0.0f, 3600.0f ) : 0.0f;
-	const uint32_t ticks = effect.lives ? std::max<uint32_t>( 1, uint32_t( seconds * float( m_config.tickRate ) + 0.5f ) ) : m_config.SpawnLifetimeTicks();
+	// (No `lives`: kept, until undone or removed; or as long as its kind says.)
+	const uint32_t ticks = effect.lives ? std::max<uint32_t>( 1, uint32_t( seconds * float( m_config.tickRate ) + 0.5f ) ) : 0u;
 	// One of a kind turned as the player looks (its heading); a copy as its body is.
 	const b3Quat facing = detmath::YawRotation( detmath::YawToRadians( in.cameraYaw ) );
 	if ( effect.copy )
