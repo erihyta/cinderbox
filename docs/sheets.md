@@ -955,9 +955,10 @@ test "a press fires, an empty magazine clicks and reloads"
 | `other ahead D [right R]` / `crate ahead D [right R] [up U] [size S]` | a second player facing the tester; a loose box |
 | `look PITCH` | degrees up (down: negative); the tester faces ahead |
 | `press ACTION at T` / `hold ACTION from T to T2` | `use`, `jump`, `sprint`, `forward`, `back`, `left`, `right`, a mod's action (`use2`, `reload`), or a carried item's kind (its slot's key: `brawl.slam`) |
+| `mouse DX DY from T to T2` | the mouse moved DX right and DY up (degrees) every tick then: `mouse.x`, `mouse.y` of an ability that `captures mouse` |
 | `expect event EVENT at T [within S]` | said between T and T + S (0.2) |
 | `expect no event EVENT [from T to T2]` | never said (then) |
-| `expect NAME [of item\|of other\|of world] OP N at T` | after the tick at T: a field, a status (1 or 0), `distance` (tester to other), `speed`; `==`, `!=`, `<`, `<=`, `>`, `>=` |
+| `expect NAME [of item\|of other\|of world] OP N at T` | after the tick at T: a field, a status (1 or 0), `distance` (tester to other), `speed`, `spawned` (how many the tester made), `made_up`, `made_away`, `made_ahead` (where the newest of them is: above the tester's feet, along the ground, ahead); `==`, `!=`, `<`, `<=`, `>`, `>=` |
 
 Times are seconds from when the script starts (everything placed, the item in hand, half a second
 to settle).

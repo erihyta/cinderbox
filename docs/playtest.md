@@ -88,7 +88,8 @@ shook against the wall".
 
 | # | Do | Expect |
 |---|---|---|
-| 2c.1 | A: the gun out, [E] a few times | the HUD names each tool: weld, rope, elastic, axis, ball socket, no-collide, inflator, remover, duplicator, then weld again |
+| 2c.1 | A: the gun out, [E] a few times | the HUD names each tool: weld, rope, elastic, axis, ball socket, no-collide, inflator, remover, duplicator, thruster, balloon, then weld again |
+| 2c.1b | A: hold [E], move the mouse toward a tool, let go | a ring of the tools in the middle of the screen while E is held (a tap shows none), the one pointed at yellow, the view still; letting go takes it; let go without moving: the tool stays |
 | 2c.2 | A, weld: click a crate, then another | the second click joins them; push one (the physics gun): the other comes with it, as they were, on both screens |
 | 2c.3 | A, rope: click a crate, then the ceiling or a wall high up | the crate hangs from where you clicked, by the point you clicked it at; pull it away: the rope holds it |
 | 2c.4 | A, elastic: a crate to another | pulled apart, they spring back |
