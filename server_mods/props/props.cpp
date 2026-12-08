@@ -4,8 +4,9 @@
 // A press with empty hands throws a prop in front of the player: the map's spawnable kind if it has
 // one, otherwise one of this mod's plain kinds (its look's: props.crate, props.beach_ball, props.plank,
 // which join every map's kinds, so a sheet spawns them too; its thruster and balloon are the tool
-// gun's to put), otherwise a random box or sphere. The engine
-// still owns the budget (per-player and global caps, lifetimes); this mod only decides when and what.
+// gun's to put), otherwise a random box or sphere. What it throws lasts the server's
+// `--spawn-lifetime` (20 s): this mod's rule (what the tool gun makes stays). The engine owns the
+// caps (per player and in all).
 
 #include "mod_api.h"
 
