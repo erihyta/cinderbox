@@ -803,7 +803,8 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
   to go forward depends on its side, so the seat says it (M325.3).
 - **Checked**: `wheel_motor` (put on the floor from a player's sheet: on an axle standing up; driven at
   6.28 rad/s by its owner's key, then let go it turns on, free; the follower the same); the tool gun's
-  sheet tests (a wheel on a crate's side; thirteen tools; the slices at their middles); protocol 116.
+  sheet tests (a wheel on a crate's side; thirteen tools; the slices at their middles); 223 tests;
+  the Godot checks (97); an unattended playtest with the tool gun (0 desyncs); protocol 116.
 
 **M325.1.3** (done, found by the owner): **fix: a held body trembled**. A body the physics gun held
 in the air shook 4 cm up and down, a tick at a time, on every machine alike (the simulation's, not
