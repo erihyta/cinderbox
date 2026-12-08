@@ -88,7 +88,7 @@ shook against the wall".
 
 | # | Do | Expect |
 |---|---|---|
-| 2c.1 | A: the gun out, [E] a few times | the HUD names each tool: weld, rope, elastic, axis, ball socket, no-collide, inflator, remover, duplicator, thruster, balloon, button, wheel, then weld again |
+| 2c.1 | A: the gun out, [E] a few times | the HUD names each tool: weld, rope, elastic, axis, ball socket, no-collide, inflator, remover, duplicator, thruster, balloon, button, wheel, seat, then weld again |
 | 2c.1b | A: hold [E], move the mouse toward a tool, let go | a ring of the tools in the middle of the screen while E is held (a tap shows none), the one pointed at yellow, the view still; letting go takes it; let go without moving: the tool stays |
 | 2c.2 | A, weld: click a crate, then another | the second click joins them; push one (the physics gun): the other comes with it, as they were, on both screens |
 | 2c.3 | A, rope: click a crate, then the ceiling or a wall high up | the crate hangs from where you clicked, by the point you clicked it at; pull it away: the rope holds it |
@@ -103,7 +103,8 @@ shook against the wall".
 | 2c.12 | A: weld two crates, copy one with the duplicator, then [Z] three times (any tool, or none in hand) | the copy goes, then the weld (the crates fall apart); the third takes what A made before (a ball its F threw), never the map's crates nor B's things |
 | 2c.13 | A, thruster (tool 10): at a crate's side (it stands out of the face), then hold Y, then one on another crate's top (it stands up); balloon (tool 11): two at another crate's top | the crate goes away from the thruster's side (away from where you stood) while Y is held; the one on top pushes its crate down, on both screens (B's Y moves none of A's); the ballooned crate rises and floats off; Z takes the newest |
 | 2c.14 | A, thruster on a crate's side; button (tool 12) on another crate. A: put the gun away (another slot), look at the button from near; then B does the same | with the gun in hand no prompt shows over anything; put away, `[E]  Press Button` shows on the button while A looks at it from within 2.5 m (gone when A looks away or steps back); E: A's thruster fires until the next E; B's E on A's button does the same (it is A's key) |
-| 2c.15 | A, wheel (tool 13): two on each long side of a crate (or a plank), low on the side | each stands out of the side, turning about the side's normal; the crate stands on them; pushed (the physics gun, a walk into it), it rolls along on them, on both screens; Z takes the newest wheel |
+| 2c.15 | A, wheel (tool 13): two on each long side of a crate (or a plank), low on the side | each stands out of the side, turning about the side's normal; the crate stands on them; pushed (the physics gun, a walk into it), it rolls along on them (nobody sits in a seat on it), on both screens; Z takes the newest wheel |
+| 2c.16 | A, a car: a plank (or a crate), four wheels low on its long sides (tool 13), a seat on top (tool 14, facing along the plank). A: put the gun away, E on the seat; then W, S, A, D; then jump. B: E on the seat while A sits | A sits on the seat and rides with it; W drives the car toward the seat's front, S back, A and D turn it (the wheels on one side drive, the others hold back), no key: it holds still; on both screens; jump: A stands on top of the seat and the wheels turn free; B cannot sit while A does |
 
 ## 2d. A mod's kinds
 

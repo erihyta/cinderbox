@@ -24,7 +24,9 @@ test "E goes through the tools, and round again"
 	press next_tool at 3.2
 	expect toolgun.mode == 13 at 3.4
 	press next_tool at 3.6
-	expect toolgun.mode == 1 at 3.8
+	expect toolgun.mode == 14 at 3.8
+	press next_tool at 4.0
+	expect toolgun.mode == 1 at 4.2
 
 test "a first click at a crate keeps it; the right button forgets it"
 	mods toolgun
@@ -166,21 +168,21 @@ test "held E a moment, the mouse still: the tool stays; a tap is the next"
 	press next_tool at 1.2
 	expect toolgun.mode == 2 at 1.4
 
-test "the wheel's slices: up the first, down a little right the seventh, left a little down the tenth, up and left the thirteenth"
+test "the wheel's slices: up the first, down the eighth, down and left the tenth, up and left the fourteenth"
 	mods toolgun
 	item toolgun.gun in hand
 	hold next_tool from 0.2 to 0.7
 	mouse 0 2 from 0.3 to 0.5
 	hold next_tool from 1.0 to 1.5
-	mouse 0.48 -1.94 from 1.1 to 1.3
+	mouse 0 -2 from 1.1 to 1.3
 	hold next_tool from 1.8 to 2.3
-	mouse -1.87 -0.71 from 1.9 to 2.1
+	mouse -1.56 -1.25 from 1.9 to 2.1
 	hold next_tool from 2.6 to 3.1
-	mouse -0.93 1.77 from 2.7 to 2.9
+	mouse -0.87 1.8 from 2.7 to 2.9
 	expect toolgun.mode == 1 at 0.9
-	expect toolgun.mode == 7 at 1.7
+	expect toolgun.mode == 8 at 1.7
 	expect toolgun.mode == 10 at 2.5
-	expect toolgun.mode == 13 at 3.3
+	expect toolgun.mode == 14 at 3.3
 
 test "a button on a thruster: the tool gun keeps E; dropped, E on the button fires the thruster, its owner's"
 	mods toolgun, pickup
@@ -221,3 +223,18 @@ test "a wheel put on a crate's side: on an axle out of that face, it turns free"
 	press use at 0.2
 	expect spawned == 1 at 0.6
 	expect made_ahead < 3 at 0.6
+
+test "a seat on a crate's top, upright: E on it sits you down, jump stands you up"
+	mods toolgun, pickup
+	item toolgun.gun in hand
+	crate ahead 2 size 1
+	look -35
+	set toolgun.mode = 14
+	press use at 0.2
+	expect spawned == 1 at 0.6
+	press drop at 0.8
+	expect pickup.prompt == 1 at 1.4
+	press pickup at 1.6
+	expect seated == 1 at 1.9
+	press jump at 2.4
+	expect seated == 0 at 2.7

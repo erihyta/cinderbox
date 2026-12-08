@@ -955,11 +955,20 @@ private:
 	void RunEntityMotions( int key = -1, bool down = false, uint32_t owner = 0 );
 	void RunEntityMotion( flecs::entity e, const Motion& m );
 	// Its `starts on used` abilities (a player used its prompt: M325.1).
-	void RunEntityUsed( uint32_t netId );
+	void RunEntityUsed( uint32_t netId, uint32_t user );
+	// The seats someone sits in, and what is joined to each (M325.3): made each tick before the
+	// entities' sheets run, for a wheel's driven, drive_forward, ... (body, its seat's NetId).
+	void FindDriven();
+	// Its seat's reads for an entity's sheet (AnimExpr::Driven ... WheelSide), from FindDriven's.
+	void DrivenValues( b3BodyId body, AnimGraphInputs& values ) const;
+	// A seat's driver stands up, or sits (M325.3): the server's events, on every machine.
+	void SeatEvent( uint32_t seat, uint32_t driver, int forward, int right );
 	// The motions of each kind of the map (its index) run by its entities (M325); and the actions
 	// they start on, their owners' keys (sent as EntityKey events).
 	std::vector<std::vector<uint16_t>> m_entityMotions;
 	ActionBits m_entityKeys = 0;
+	uint32_t m_entityUser = 0; // (who used the entity whose `starts on used` runs: a seat's `seat user`)
+	std::vector<std::pair<b3BodyId, uint32_t>> m_driven; // (FindDriven's: a body joined to a seat someone sits in)
 	// A loose body made `scale` times as big as it was made (PhysicsEventType::Scale; Shape::scale).
 	void ScaleBody( flecs::entity e, b3BodyId body, float scale );
 	// A body's welds made again, after its type changed, with a static body first (Box3D's rule).

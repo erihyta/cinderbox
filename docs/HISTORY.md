@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M325.3: a seat: E sits you down, W A S D drive the wheels joined to it, jump stands you up; `props.seat`, the tool gun's tool 14 | done |
 | M325.2: a wheel: `spawn …, on axle`, an entity's `motor self at S, torque T`, `props.wheel`, the tool gun's tool 13 | done |
 | M325.1.3: fix: a body the physics gun holds no longer trembles (a steer never overshoots in a tick) | done |
 | M325.1.2: what the tool gun makes stays; the spawn button's props keep 20 s; caps 100 a player, 512 a server | done |
@@ -788,6 +789,35 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M325.3** (done; [step 6d](step6d-plan.md#6-sheets-on-entities-decided-2026-12-07)): **a seat, and a car**.
+- **Decided by the owner (2026-12-08)**: a car is driven from a seat, not by possession: the character
+  keeps its body and sits; the seat gives its keys to what is joined to it (the driver gives input
+  only, §3). No keys of a wheel's own (skipped, kept open).
+- **Sitting**: a seat's sheet says `seat user` in its `starts on used` (E on its prompt). The player is
+  carried by it, its feet where the seat's origin is, facing its front; the mover is off and it pushes
+  nothing; jump stands it up on top of the seat (as do death, leaving, and the seat going). A
+  character's `seat` (the character's side, the server's: a client's own is its state's) and the seat's
+  `SeatState` (the physics world's: who sits, the keys they hold), which the server's `Seat` events
+  set on every machine when they change; a seat whose driver no longer sits in it is let go of.
+- **Driving**: an entity's sheet reads `driven`, `drive_forward`, `drive_right` (its contraption: the
+  bodies joined to the seat, through loose bodies, not through the level) and, a wheel's,
+  `wheel_ahead` and `wheel_side`. The props mod's wheel: W and S toward the seat's front or back, A and
+  D a tank's turn (the far side drives, the near side holds back), no key a brake; nobody sitting,
+  it turns free. All of it the wheel's sheet: the engine says only who sits and how things lie.
+- **`props.seat`** (a cushion and a back, its origin on the cushion) and the tool gun's tool 14 (`spawn
+  props.seat at aim, within reach, welded, upright`: upright, facing where you look); fourteen slices.
+- **Found on the way**: the simulation's image held at most 32 kinds of component, and had 32; its
+  mask is 64 bits now ('CBS2'). A sheet's field named as one of the engine's values (`speed`) was read
+  as the engine's in expressions: refused now (the word list sheet's `speed` was one: `pace`).
+- **Not yet**: the sitting pose (a seated character stands on the seat); the driver's other keys for
+  what is joined to the seat (its thrusters still fire on their owner's Y); steering wheels (a car
+  turns as a tank does).
+- **Checked**: `car` (a chassis, four wheels and a seat put from a player's sheet; used, the player
+  sits, 1.4 m from the seat; W drives the car 5.5 m along the seat's front, W and D turn it 67 degrees
+  right, jump stands the player up and lets the seat go; the follower the same); the tool gun's sheet
+  tests (a seat on a crate's top: E sits you down, jump stands you up; fourteen tools); the reference
+  hashes regenerated (the character's size); protocol 117.
 
 **M325.2** (done; [step 6d](step6d-plan.md#6-sheets-on-entities-decided-2026-12-07)): **a wheel**.
 - **`spawn …, on axle`**: put where the aim meets something, standing out of that face (as `welded`), on

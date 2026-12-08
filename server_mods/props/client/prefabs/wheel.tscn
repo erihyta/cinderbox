@@ -1,8 +1,8 @@
 [gd_scene format=3]
 
 ; A wheel: a kind of the props mod's (props.wheel). The tool gun's wheel tool puts one on an axle on
-; the face you click (its +Z out along the face's normal, the axle through its centre): it turns free.
-; A seat will drive it (M325.3: its sheet's `motor self at S, torque T`).
+; the face you click (its +Z out along the face's normal, the axle through its centre): it turns free,
+; and someone in a seat joined to it drives it (its sheet, wheel.cbsheet).
 
 [sub_resource type="StandardMaterial3D" id="Tyre"]
 albedo_color = Color(0.08, 0.08, 0.09, 1)
@@ -59,3 +59,6 @@ mesh = SubResource("HubMesh")
 [node name="Mark" type="MeshInstance3D" parent="Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.17, 0)
 mesh = SubResource("MarkMesh")
+
+[node name="Rules" type="CbRules" parent="."]
+sheet = "res://prefabs/wheel.cbsheet"

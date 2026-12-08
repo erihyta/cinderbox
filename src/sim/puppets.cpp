@@ -206,16 +206,16 @@ void Simulation::PuppetViewTo( const uint8_t* record, uint32_t size, uint8_t* to
 {
 	// What a puppet's client keeps of its own (sim/puppet.h): zeros here, so they never change.
 	std::memcpy( to, record, size );
-	if ( size < 4 )
+	if ( size < 8 )
 	{
 		return;
 	}
-	uint32_t mask = 0;
-	std::memcpy( &mask, record, 4 );
-	size_t at = 4;
+	uint64_t mask = 0;
+	std::memcpy( &mask, record, 8 );
+	size_t at = 8;
 	for ( size_t i = 0; i < m_snapComponents.size() && i < m_viewKinds.size() && at <= size; ++i )
 	{
-		if ( ( mask & ( uint32_t( 1 ) << i ) ) == 0 || m_snapComponents[i].size == 0 )
+		if ( ( mask & ( uint64_t( 1 ) << i ) ) == 0 || m_snapComponents[i].size == 0 )
 		{
 			continue;
 		}

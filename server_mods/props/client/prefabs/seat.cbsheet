@@ -1,0 +1,11 @@
+cbsheet 2
+entity props.seat
+
+# A seat: E on it (its prompt) sits you down, if nobody sits in it: carried by it, facing its front,
+# your W, A, S and D drive what is joined to it (its wheels' sheets read them), jump stands you up.
+# Every machine runs it, in the physics world: the use reaches it as the server's event.
+
+ability Sit
+	starts on used
+	do
+		seat user

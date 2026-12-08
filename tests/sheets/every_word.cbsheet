@@ -24,7 +24,7 @@ state
 	loaded        bool = true
 state of owner
 	count         int
-	speed         float shared
+	pace          float shared
 	secret        bool private
 	left          timer
 	grabbed       body?
@@ -89,7 +89,7 @@ ability Holding
 	on start
 		emit said
 	every tick
-		speed -= 30 per second
+		pace -= 30 per second
 		force owner up by 26 m/s²
 		movement air control 0.8, gravity 3 m/s², max fall 2.5 m/s
 	on end
@@ -208,7 +208,7 @@ ability Physics
 		if held_ones is not full
 			held_ones += grabbed
 	every tick
-		speed = clamp(speed + wheel * 0.5 + mouse.x * 0.01 + mouse.y * 0.01, 0, 9 if linked else 4)
+		pace = clamp(pace + wheel * 0.5 + mouse.x * 0.01 + mouse.y * 0.01, 0, 9 if linked else 4)
 		turn grabbed by mouse, max 360 °/s
 	on end
 		grabbed.static = true

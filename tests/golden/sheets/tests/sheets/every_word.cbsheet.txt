@@ -145,7 +145,7 @@ rule motion line 88 head 0
           - dict
               verb: text "change"
               kind: text "change"
-              text: text "cov.speed -= 30"
+              text: text "cov.pace -= 30"
               guard: text ""
               line: int 92
           - dict
@@ -962,7 +962,7 @@ rule motion line 204 head 0
           - dict
               verb: text "change"
               kind: text "change"
-              text: text "cov.speed = ((speed + wheel * 0.5 + mouse_x * 0.01 + mouse_y * 0.01) + (0 - (speed + wheel * 0.5 + mouse_x * 0.01 + mouse_y * 0.01)) * ((speed + wheel * 0.5 + mouse_x * 0.01 + mouse_y * 0.01) < 0) + ((((1 - (not (linked))) * (9) + (not (linked)) * (4))) - (speed + wheel * 0.5 + mouse_x * 0.01 + mouse_y * 0.01)) * ((speed + wheel * 0.5 + mouse_x * 0.01 + mouse_y * 0.01) > (((1 - (not (linked))) * (9) + (not (linked)) * (4)))))"
+              text: text "cov.pace = ((cov.pace + wheel * 0.5 + mouse_x * 0.01 + mouse_y * 0.01) + (0 - (cov.pace + wheel * 0.5 + mouse_x * 0.01 + mouse_y * 0.01)) * ((cov.pace + wheel * 0.5 + mouse_x * 0.01 + mouse_y * 0.01) < 0) + ((((1 - (not (linked))) * (9) + (not (linked)) * (4))) - (cov.pace + wheel * 0.5 + mouse_x * 0.01 + mouse_y * 0.01)) * ((cov.pace + wheel * 0.5 + mouse_x * 0.01 + mouse_y * 0.01) > (((1 - (not (linked))) * (9) + (not (linked)) * (4)))))"
               guard: text ""
               line: int 211
     - dict

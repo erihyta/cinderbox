@@ -99,6 +99,9 @@ struct Character
 	// Times this character fell below the kill plane and was put back. Mods watch it to count the
 	// fall as a death; the engine only rescues the character.
 	uint32_t fallCount = 0;
+	// The seat it sits in (M325.3: its NetId; 0: none): carried by it, the mover off; its movement
+	// keys drive what is joined to the seat. Jump stands it up.
+	uint32_t seat = 0;
 };
 
 // An entity made in the game, not the map (or the map's, with a lifetime): who made it and when it
@@ -417,6 +420,17 @@ struct ThrownMarks
 	ThrownMark list[8] = {};
 };
 
+// A seat someone sits in (M325.3), in the physics world: who, and the movement keys they hold (-1,
+// 0, 1: back or forward, left or right), from the server's events. What is joined to it reads them
+// (a wheel's sheet: driven, drive_forward, drive_right).
+struct SeatState
+{
+	uint32_t driver = 0;
+	int8_t forward = 0;
+	int8_t right = 0;
+	uint16_t reserved = 0;
+};
+
 // Tag: part of the static level.
 struct StaticGeometry
 {
@@ -600,7 +614,7 @@ CB_CHECK_COMPONENT( Transform, 28 );
 CB_CHECK_COMPONENT( Velocity, 24 );
 CB_CHECK_COMPONENT( Shape, 20 );
 CB_CHECK_COMPONENT( PhysicsBody, 16 );
-CB_CHECK_COMPONENT( Character, 52 );
+CB_CHECK_COMPONENT( Character, 56 );
 CB_CHECK_COMPONENT( Spawned, 12 );
 CB_CHECK_COMPONENT( AnimGraphLayerState, 40 );
 CB_CHECK_COMPONENT( TemplateRef, 4 );
@@ -624,6 +638,7 @@ CB_CHECK_COMPONENT( MotionSlot, 28 );
 CB_CHECK_COMPONENT( MotionHold, 48 );
 CB_CHECK_COMPONENT( MotionGrab, 44 );
 CB_CHECK_COMPONENT( ThrownMarks, 12 * 8 );
+CB_CHECK_COMPONENT( SeatState, 8 );
 
 #undef CB_CHECK_COMPONENT
 

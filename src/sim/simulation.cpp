@@ -43,7 +43,7 @@ constexpr float kStepMinSpeed = 0.5f;
 // Collisions approaching slower than this never become impacts.
 constexpr float kImpactThreshold = 1.5f;
 
-constexpr uint32_t kSnapMagic = 0x43425331u; // 'CBS1'
+constexpr uint32_t kSnapMagic = 0x43425332u; // 'CBS2' (a 64-bit component mask since M325.3)
 // A shape of the characters' world in the shape lookup (indices are each world's own).
 constexpr uint32_t kCharacterShapeBit = 0x80000000u;
 
@@ -408,12 +408,13 @@ void Simulation::RegisterComponents()
 	RegisterSnapComponent<Tossed>();
 	RegisterSnapComponent<MotionGrab>(); // (M290)
 	RegisterSnapComponent<ThrownMarks>();
+	RegisterSnapComponent<SeatState>(); // (M325.3)
 	// (Not in snapshots, used by the hybrid's states: registered here, once, not when first used.)
 	m_world.component<StandIn>();
 	m_world.component<StateBody>();
 	m_world.component<PuppetState>();
 
-	if ( m_snapComponents.size() > 32 )
+	if ( m_snapComponents.size() > 64 )
 	{
 		std::fprintf( stderr, "Simulation: too many snapshot components\n" );
 		std::abort();
@@ -2624,6 +2625,7 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 		{
 			// Held buttons are still tracked, so a jump held through the respawn is not a press.
 			c.prevButtons = in.buttons;
+			c.seat = 0; // (out of its seat: its seat is let go of below)
 			e.set<Character>( c );
 			// What was on when it went down ends now, once, with its end's lines (a grab let go of: the
 			// motions below, which start nothing); after that, a dead player's motions do not run.
@@ -2948,8 +2950,59 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 		}
 		const b3Vec3 moveStart = t.position;
 		const float yawStart = c.facingYaw;
-		mover::Move( moving, MoveOf( e ), m_config.TimeStep(), m_globals.tick, c.frozen ? still : in, c.frozen ? uint8_t( 0 ) : pressed, c, t,
-					 driven != nullptr ? nullptr : &out.target );
+		// In a seat (M325.3): carried, its feet where the seat's origin is, facing its front (-Z), the
+		// mover off. Jump stands it up (it jumps from on top of the seat), as do death and the seat
+		// going. The server sends its movement keys to the seat when they change, for what is joined
+		// to it (a wheel's sheet).
+		bool seated = false;
+		if ( c.seat != 0 )
+		{
+			const flecs::entity seat = FindEntity( c.seat );
+			const PhysicsBody* sp = seat.is_valid() ? seat.try_get<PhysicsBody>() : nullptr;
+			const b3BodyId sb = sp != nullptr ? BodyOf( *sp ) : b3BodyId{};
+			const bool there = sp != nullptr && b3Body_IsValid( sb ) && seat.has<Character>() == false;
+			const float feet = mover::FeetBelowCenter( moving.radius, moving.halfHeight );
+			const b3WorldTransform xf = there ? b3Body_GetTransform( sb ) : b3WorldTransform{ t.position, b3Quat_identity };
+			const b3Vec3 up = b3RotateVector( xf.q, b3Vec3{ 0.0f, 1.0f, 0.0f } );
+			if ( there && ( pressed & BtnJump ) == 0 && c.dead == 0 )
+			{
+				const b3Vec3 ahead = b3RotateVector( xf.q, b3Vec3{ 0.0f, 0.0f, -1.0f } );
+				t.position = b3MulAdd( xf.p, feet, up );
+				c.facingYaw = std::fabs( ahead.x ) + std::fabs( ahead.z ) > 0.01f ? detmath::Atan2( ahead.x, ahead.z ) : c.facingYaw;
+				c.velocity = {};
+				c.grounded = 1;
+				out.target = { t.position, b3Quat_identity };
+				seated = true;
+				if ( m_followsPhysics == false )
+				{
+					const SeatState* state = seat.try_get<SeatState>();
+					const int forward = in.moveForward > 0 ? 1 : in.moveForward < 0 ? -1 : 0;
+					const int right = in.moveRight > 0 ? 1 : in.moveRight < 0 ? -1 : 0;
+					if ( state == nullptr || state->driver != netId || state->forward != forward || state->right != right )
+					{
+						SeatEvent( c.seat, netId, forward, right );
+					}
+				}
+			}
+			else
+			{
+				if ( there )
+				{
+					t.position = b3MulAdd( b3MulAdd( xf.p, 0.6f, up ), feet, b3Vec3{ 0.0f, 1.0f, 0.0f } );
+					c.velocity = b3Body_GetLinearVelocity( sb );
+				}
+				if ( m_followsPhysics == false && there )
+				{
+					SeatEvent( c.seat, 0, 0, 0 );
+				}
+				c.seat = 0;
+			}
+		}
+		if ( seated == false )
+		{
+			mover::Move( moving, MoveOf( e ), m_config.TimeStep(), m_globals.tick, c.frozen ? still : in, c.frozen ? uint8_t( 0 ) : pressed, c, t,
+						 driven != nullptr ? nullptr : &out.target );
+		}
 		if ( driven != nullptr )
 		{
 			HoldBackProp( e, *driven, moveStart, yawStart, t, c );
@@ -3010,7 +3063,8 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 	m_movingApart.clear();
 	for ( size_t d = 0; d < m_drivers.size(); ++d )
 	{
-		if ( moving[d] != 0 && FindEntity( m_drivers[d].netId ).has<DrivenProp>() == false )
+		const flecs::entity who = FindEntity( m_drivers[d].netId );
+		if ( moving[d] != 0 && who.has<DrivenProp>() == false && who.get<Character>().seat == 0 )
 		{
 			m_movingApart.push_back( uint32_t( d ) );
 		}
@@ -3035,9 +3089,9 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 		}
 		const uint32_t netId = m_drivers[d].netId;
 		flecs::entity e = FindEntity( netId );
-		if ( e.has<DrivenProp>() )
+		if ( e.has<DrivenProp>() || e.get<Character>().seat != 0 )
 		{
-			move( d ); // (its body driven there)
+			move( d ); // (its body driven there; one in a seat reads its seat's)
 		}
 		else
 		{
@@ -3062,6 +3116,25 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 		e.set<Velocity>( { out.c.velocity, { 0.0f, 0.0f, 0.0f } } );
 	}
 	spentOn( m_profile.animNs );
+	// A seat whose driver does not sit in it (it stood up, died, left, or could not sit down when it
+	// used the seat) is let go of: the server's word, on every machine (M325.3).
+	if ( m_followsPhysics == false )
+	{
+		for ( const EntityRef& r : m_entities )
+		{
+			const SeatState* state = flecs::entity( m_world, r.entity ).try_get<SeatState>();
+			if ( state == nullptr || state->driver == 0 )
+			{
+				continue;
+			}
+			const flecs::entity driver = FindEntity( state->driver );
+			const Character* c = driver.is_valid() ? driver.try_get<Character>() : nullptr;
+			if ( c == nullptr || c->seat != r.netId || c->dead != 0 )
+			{
+				SeatEvent( r.netId, 0, 0, 0 );
+			}
+		}
+	}
 	CreateLaunched();
 }
 
@@ -3846,12 +3919,12 @@ void Simulation::SerializeEcs( std::vector<uint8_t>& out ) const
 	ecs_world_t* world = m_world.c_ptr();
 	for ( const EntityRef& r : m_entities )
 	{
-		uint32_t mask = 0;
+		uint64_t mask = 0;
 		for ( size_t i = 0; i < m_snapComponents.size(); ++i )
 		{
 			if ( ecs_has_id( world, r.entity, m_snapComponents[i].id ) )
 			{
-				mask |= uint32_t( 1 ) << i;
+				mask |= uint64_t( 1 ) << i;
 			}
 		}
 
@@ -3860,7 +3933,7 @@ void Simulation::SerializeEcs( std::vector<uint8_t>& out ) const
 		for ( size_t i = 0; i < m_snapComponents.size(); ++i )
 		{
 			const SnapComponent& sc = m_snapComponents[i];
-			if ( ( mask & ( uint32_t( 1 ) << i ) ) && sc.size > 0 )
+			if ( ( mask & ( uint64_t( 1 ) << i ) ) && sc.size > 0 )
 			{
 				AppendBytes( out, ecs_get_id( world, r.entity, sc.id ), sc.size );
 			}
@@ -3878,12 +3951,12 @@ bool Simulation::EcsImageFits( const uint8_t* data, size_t size ) const
 	rd.Take( sizeof( SimGlobals ) );
 	rd.Take( size_t( m_config.globalFields ) * 4 );
 	const uint32_t count = rd.Read<uint32_t>();
-	const uint32_t known = m_snapComponents.size() < 32 ? ( uint32_t( 1 ) << m_snapComponents.size() ) - 1 : ~uint32_t( 0 );
+	const uint64_t known = m_snapComponents.size() < 64 ? ( uint64_t( 1 ) << m_snapComponents.size() ) - 1 : ~uint64_t( 0 );
 	uint32_t last = 0;
 	for ( uint32_t n = 0; n < count && rd.ok; ++n )
 	{
 		const uint32_t netId = rd.Read<uint32_t>();
-		const uint32_t mask = rd.Read<uint32_t>();
+		const uint64_t mask = rd.Read<uint64_t>();
 		if ( ( n > 0 && netId <= last ) || ( mask & ~known ) != 0 )
 		{
 			return false;
@@ -3891,7 +3964,7 @@ bool Simulation::EcsImageFits( const uint8_t* data, size_t size ) const
 		last = netId;
 		for ( size_t i = 0; i < m_snapComponents.size(); ++i )
 		{
-			if ( ( mask & ( uint32_t( 1 ) << i ) ) && m_snapComponents[i].size > 0 )
+			if ( ( mask & ( uint64_t( 1 ) << i ) ) && m_snapComponents[i].size > 0 )
 			{
 				rd.Take( m_snapComponents[i].size );
 			}
@@ -3921,7 +3994,7 @@ bool Simulation::DeserializeEcs( const std::vector<uint8_t>& in )
 	for ( uint32_t n = 0; n < count; ++n )
 	{
 		uint32_t netId = rd.Read<uint32_t>();
-		uint32_t mask = rd.Read<uint32_t>();
+		uint64_t mask = rd.Read<uint64_t>();
 
 		// Both lists are sorted: delete live entities that the snapshot does not have.
 		while ( existing < m_entities.size() && m_entities[existing].netId < netId )
@@ -3944,7 +4017,7 @@ bool Simulation::DeserializeEcs( const std::vector<uint8_t>& in )
 		for ( size_t i = 0; i < m_snapComponents.size(); ++i )
 		{
 			const SnapComponent& sc = m_snapComponents[i];
-			if ( mask & ( uint32_t( 1 ) << i ) )
+			if ( mask & ( uint64_t( 1 ) << i ) )
 			{
 				if ( sc.size > 0 )
 				{
@@ -5154,8 +5227,9 @@ void Simulation::SpawnByMotion( flecs::entity e, const Character& c, const Trans
 		// normal, its forward (-Z) into what it is on (a thruster pushes that away from its side, as a
 		// sandbox's does); upright on a wall, its top toward the look on a floor or a ceiling. Else
 		// turned as the player looks.
-		b3Quat turn = facing;
-		if ( event.made != 0 && b3LengthSquared( normal ) > 0.25f )
+		// Upright (a seat): its front (-Z of its scene) toward where the player looks, welded or not.
+		b3Quat turn = effect.upright ? detmath::YawRotation( detmath::YawToRadians( in.cameraYaw ) + 3.14159265f ) : facing;
+		if ( event.made != 0 && b3LengthSquared( normal ) > 0.25f && effect.upright == false )
 		{
 			const b3Vec3 z = b3Normalize( normal );
 			const b3Vec3 ahead = detmath::YawForward( detmath::YawToRadians( in.cameraYaw ) );

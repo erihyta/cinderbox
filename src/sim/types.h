@@ -596,6 +596,9 @@ enum class PhysicsEventType : uint8_t
 	EntityKey = 17,
 	// `owner` (a player's NetId) used `netId` (its prompt): its sheet's `starts on used` abilities run.
 	Used = 18,
+	// The seat `netId`: `owner` sits in it (0: nobody does), holding its movement keys `mode`: bits
+	// 0-1 forward + 1 (0 back, 1 none, 2 forward), bits 2-3 right + 1 (M325.3).
+	Seat = 19,
 };
 
 // How two bodies are joined (a sheet's weld, rope, spring, hinge, pivot, nocollide).

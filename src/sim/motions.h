@@ -180,6 +180,8 @@ struct MotionEffect
 		// `speed` degrees a second about its own +Z, relative to what it is on, with up to `strength`
 		// newton-metres, the ticks its line acts; the others it turns free.
 		Motor = 19,
+		// An entity's own (M325.3, a seat's `seat user`): the player who used it sits in it, if it is free.
+		Sit = 20,
 	};
 	enum class Replace : uint8_t
 	{
@@ -282,6 +284,7 @@ struct MotionEffect
 	bool lives = false;
 	bool welded = false; // (to what the aim met, as it is put there)
 	bool axle = false;	 // (on an axle instead: a hinge along the face's normal, through its centre: a wheel)
+	bool upright = false; // (welded, but upright and turned as the player looks: a seat)
 };
 
 // A direction turned as an effect says (MotionEffect::turned).
