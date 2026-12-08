@@ -14,13 +14,13 @@ unfreeze	@physgun.holding
 setdrop	physgun.frozen	@physgun.holding
 emit	physgun.grabbed
 force	@physgun.holding	move	velocity	150	30	0	0
-toward	look	physgun.distance
+toward	look	((((1 - (not (physgun.distance > 0))) * (physgun.distance) + (not (physgun.distance > 0)) * ((((1 - (not (distance:physgun.holding > 0))) * (distance:physgun.holding) + (not (distance:physgun.holding > 0)) * (5)))))))
 spin	@physgun.holding	360
 every	tick
-change	physgun.distance	=	((physgun.distance + wheel * 0.5) + (1.5 - (physgun.distance + wheel * 0.5)) * ((physgun.distance + wheel * 0.5) < 1.5) + (40 - (physgun.distance + wheel * 0.5)) * ((physgun.distance + wheel * 0.5) > 40))
+change	physgun.distance	=	(((((1 - (not (physgun.distance > 0))) * (physgun.distance) + (not (physgun.distance > 0)) * ((((1 - (not (distance:physgun.holding > 0))) * (distance:physgun.holding) + (not (distance:physgun.holding > 0)) * (5)))))) + wheel * 0.5) + (1.5 - ((((1 - (not (physgun.distance > 0))) * (physgun.distance) + (not (physgun.distance > 0)) * ((((1 - (not (distance:physgun.holding > 0))) * (distance:physgun.holding) + (not (distance:physgun.holding > 0)) * (5)))))) + wheel * 0.5)) * (((((1 - (not (physgun.distance > 0))) * (physgun.distance) + (not (physgun.distance > 0)) * ((((1 - (not (distance:physgun.holding > 0))) * (distance:physgun.holding) + (not (distance:physgun.holding > 0)) * (5)))))) + wheel * 0.5) < 1.5) + (40 - ((((1 - (not (physgun.distance > 0))) * (physgun.distance) + (not (physgun.distance > 0)) * ((((1 - (not (distance:physgun.holding > 0))) * (distance:physgun.holding) + (not (distance:physgun.holding > 0)) * (5)))))) + wheel * 0.5)) * (((((1 - (not (physgun.distance > 0))) * (physgun.distance) + (not (physgun.distance > 0)) * ((((1 - (not (distance:physgun.holding > 0))) * (distance:physgun.holding) + (not (distance:physgun.holding > 0)) * (5)))))) + wheel * 0.5) > 40))
 atend
 change	physgun.holding	=	0
-change	physgun.distance	=	5
+change	physgun.distance	=	0
 motion	Release
 item	physgun.gun	hand
 when	release	use

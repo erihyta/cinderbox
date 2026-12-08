@@ -1,9 +1,10 @@
 cbsheet 2
 item physgun.gun
 
-# The physics gun. Hold the left button at a loose body to grab it: it comes to a point
-# along your look (5 m out at first) and follows it; the wheel brings it nearer or pushes it away; hold
-# E and move the mouse to turn it (your view holds still meanwhile); nothing else turns it while held.
+# The physics gun. Hold the left button at a loose body to grab it: it stays where it is, held by
+# the point you grabbed, and follows your look at that distance; the wheel brings it nearer or pushes it
+# away; hold E and move the mouse to turn it (your view holds still meanwhile); nothing else turns it
+# while held.
 # The right button freezes it where it is: nothing moves it, not even gravity, until it is unfrozen.
 # R unfreezes the one under the crosshair; R twice quickly, every one you froze. Let go, it keeps its
 # speed: a flick throws it. Players cannot be grabbed; a dead one's arm can (the body hangs from it).
@@ -17,7 +18,7 @@ tuning
 state of owner
 	holding     body?                        # what it holds
 	aimed_at    body?                        # what R found under the crosshair
-	distance    float = grab_distance        # how far out it holds it
+	distance    float                        # how far out it holds it (0: as far as it was grabbed)
 	frozen      bodies, max 16               # what this player froze: R twice lets them all go
 	last_unpin  timer                        # (R's double press)
 
@@ -31,7 +32,11 @@ events
 	froze
 	unfroze
 
-define anchor = point distance along aim, stopped by level
+# How far out it holds it: as far as the point it was grabbed by is, until the wheel moves it (read
+# so on the grab's first tick too, before its lines have set the distance).
+define grabbed_at = holding.distance if holding.distance > 0 else grab_distance
+define held_at = distance if distance > 0 else grabbed_at
+define anchor = point held_at along aim, stopped by level
 
 # The left button: its press finds what is under the crosshair, Grab carries it from the next tick
 # while the button stays down, and the release lets it go. A miss carries nothing (the wheel still
@@ -49,14 +54,14 @@ ability Grab
 		frozen -= holding
 		emit grabbed
 	every tick
-		distance = clamp(distance + wheel * notch, near, far)
+		distance = clamp(held_at + wheel * notch, near, far)
 		steer holding toward anchor, speed follow_speed, accel follow_accel
 		# As far as the mouse would have turned your view, while Rotate captures it; else not at all,
 		# so it keeps the way it faces.
 		turn holding by mouse, max turn_speed
 	on end
 		holding = none
-		distance = grab_distance
+		distance = 0 m
 
 # (A click too short for Grab to start lets go too.)
 ability Release

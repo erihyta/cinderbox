@@ -2787,6 +2787,13 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 				values.globalBoard = &m_globalBoard;
 				values.body = &Simulation::BodyValue; // (a body's scale and whether it is frozen)
 				values.bodyUser = this;
+				// (How far a body is: from where the aim starts, as a point along it is.)
+				values.bodyPoint = &Simulation::BodyPoint;
+				const b3Vec3 aimFrom = ViewPivot( e, t.position );
+				values.hasAimFrom = true;
+				values.aimFrom[0] = aimFrom.x;
+				values.aimFrom[1] = aimFrom.y;
+				values.aimFrom[2] = aimFrom.z;
 				values.events = m_globals.modEvents;
 				values.eventCount = m_globals.modEventCount;
 				values.tick = m_globals.tick;
@@ -6157,6 +6164,42 @@ float Simulation::BodyValue( const void* user, uint8_t kind, uint32_t netId )
 	return shape != nullptr ? shape->scale : 1.0f;
 }
 
+bool Simulation::BodyPoint( const void* user, uint32_t netId, const float* local, float out[3] )
+{
+	const Simulation& sim = *static_cast<const Simulation*>( user );
+	b3BodyId body;
+	if ( netId == 0 || sim.FreezableBody( netId, body ) == false )
+	{
+		return false;
+	}
+	const b3Vec3 at = local != nullptr ? b3Body_GetWorldPoint( body, b3Vec3{ local[0], local[1], local[2] } ) : b3Body_GetWorldCenter( body );
+	out[0] = at.x;
+	out[1] = at.y;
+	out[2] = at.z;
+	return true;
+}
+
+bool Simulation::FieldPoint( const MotionTarget& target, const Blackboard& board, b3Vec3& out ) const
+{
+	const uint32_t netId = target.kind == MotionTarget::Kind::Field && target.known && target.slot < board.values.size()
+							   ? uint32_t( board.values[target.slot] )
+							   : 0u;
+	const bool kept = target.at[0] >= 0 && target.at[1] >= 0 && target.at[2] >= 0 &&
+					  size_t( std::max( { target.at[0], target.at[1], target.at[2] } ) ) < board.values.size();
+	float local[3] = {};
+	for ( int k = 0; k < 3 && kept; ++k )
+	{
+		local[k] = BoardToFloat( board.values[size_t( target.at[k] )] );
+	}
+	float point[3] = {};
+	if ( BodyPoint( this, netId, kept ? local : nullptr, point ) == false )
+	{
+		return false;
+	}
+	out = { point[0], point[1], point[2] };
+	return true;
+}
+
 bool Simulation::AimHit( flecs::entity e, const Transform& t, const PlayerInput& in, float range, bool facing, RayHit& out )
 {
 	// As a line a motion throws at once (AttachHold): along the camera's look from where it passes the
@@ -8141,7 +8184,14 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 			}
 			else if ( effect.frame == MotionFrame::Toward )
 			{
-				if ( TowardOf( e, t, in, m, effect, values, self, target, direction, toward ) == false )
+				// A field's body is brought there by where its line met it (the physics gun holds a body
+				// where it grabbed it), else by its centre.
+				MotionEnd by = target;
+				if ( effect.target.kind == MotionTarget::Kind::Field && target.kind == MotionEnd::Kind::Body )
+				{
+					FieldPoint( effect.target, board, by.point );
+				}
+				if ( TowardOf( e, t, in, m, effect, values, self, by, direction, toward ) == false )
 				{
 					continue;
 				}

@@ -93,7 +93,7 @@ player slot; more triggers; "use what you look at" for more than a chest.
 | Where its sheet is | the kind's scene: a mod's kind (`props.thruster`, M323.1) with a `CbRules`, its sheet `entity props.thruster` (as an item's is `item KIND`) |
 | Where it runs | on every machine, in the physics world, as the grenade's `as item` blast does: it reads only what the physics world has (its body, its own fields, events said at it). What only the server knows (a player's key, a use) reaches it as a physics event. Nothing it does is sent each tick ("never stream physics") |
 | What it says | its fields (`state of entity`), tuning; `starts on EVENT`, `starts when C`, `runs while C` on its own fields; lines on itself: `force self along up\|forward by A` (every tick), `push`, `NAME = V`, `emit`, `despawn self`; later a joint's motor (a wheel) |
-| Whose keys | its owner's (who spawned it): its sheet names the key (`inputs thrust = key Y`); every one of a player's thrusters fires on Y. A key each, set when it is placed (GMod's numpad), later |
+| Whose keys | its owner's (who spawned it): its sheet names the key (`inputs thrust = key Y`); every one of a player's thrusters fires on Y. A key each, set when it is placed (GMod's numpad): skipped, 2026-12-08 ([kept open](../ROADMAP.md#postponed-kept-open)) |
 | How it is placed | as a kind: the tool gun spawns it where you look, welded to what you clicked (`spawn props.thruster at aim, within reach, welded`), so undo takes it |
 
 The owner chose the proposals as they stand: four steps, the sheet names the key, spawned and welded.
@@ -102,5 +102,13 @@ The owner chose the proposals as they stand: four steps, the sheet names the key
 |---|---|
 | M325 (done) | entity sheets on every machine; `props.balloon` (always lifts), `props.thruster` (its owner's key); the tool gun's thruster and balloon (`spawn … welded`) |
 | M325.1 (done) | use: E on a `CbPrompt` (near, or near and looked at); `starts on used`; `press KEY` for its owner; `props.button` and the tool gun's button. Decided 2026-12-08: E is use (the tool gun keeps it while in the hand), anyone may use, a button is its owner's key |
-| M325.2 | a joint's motor: a wheel turns while its owner's key is held (a car of wheels and a seat) |
-| M325.3 | driving by a sheet: its driver's keys (§3: a car, a turret) |
+| M325.1.1 (done) | fix: the physics gun holds a body where it grabbed it |
+| M325.1.2 | what the tool gun makes is kept (until undone or removed); F's props keep 20 s, the props mod's; caps raised to 100 a player, 512 a server |
+| M325.2 | a wheel: a kind with a motor on its axle, put with the tool gun; driven from a seat (M325.3) |
+| M325.3 | a seat: E sits you down (your character rides along, sitting); your WASD and mouse drive what is joined to the seat (its wheels: W and S, A and D steering) |
+
+Decided by the owner (2026-12-08): what the tool gun makes stays; a car is driven from a **seat**,
+not by possession (the character keeps its body and sits; the seat routes its keys to the
+contraption: "the driver gives input only", §3). Possession stays for creatures and NPCs.
+**Skipped** (the owner may take it up again): a wheel's own keys when nobody sits (GMod's numpad
+keys, set as it is placed): see ROADMAP, Postponed, kept open.

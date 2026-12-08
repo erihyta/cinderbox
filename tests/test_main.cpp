@@ -8693,6 +8693,140 @@ void TestPhysicsGun()
 	CHECK( followed && frozen( follower ) == false );
 }
 
+// The physics gun holds a body where it grabbed it: its distance starts at how far the point its line
+// met is (`holding.distance`), and it is steered by that point, not its centre. Grabbed 8 m off and
+// held with the look still, it does not move; the look then raised, that point follows it at 8 m.
+// The wheel moves it as before. A simulation that follows the first one's physics agrees.
+void TestPhysicsGunHoldsWhereGrabbed()
+{
+	ModSchema schema;
+	schema.actions.push_back( { "grab", 0, "Q" } );
+	const std::string sheetText = "cbsheet 2\n"
+								  "player t.moves\n"
+								  "tuning\n"
+								  "\treach 30 m   near 1.5 m   far 30 m   grab_distance 5 m   notch 0.5 m\n"
+								  "state of owner\n"
+								  "\tholding body?\n"
+								  "\tdistance float\n"
+								  "inputs\n"
+								  "\tgrab = key Q\n"
+								  "define grabbed_at = holding.distance if holding.distance > 0 else grab_distance\n"
+								  "define held_at = distance if distance > 0 else grabbed_at\n"
+								  "define anchor = point held_at along aim, stopped by level\n"
+								  "ability Pick\n"
+								  "\tstarts when grab pressed\n"
+								  "\tdo\n"
+								  "\t\tholding = first body along aim, within reach\n"
+								  "ability Grab\n"
+								  "\truns while grab held and holding\n"
+								  "\tcaptures wheel\n"
+								  "\tevery tick\n"
+								  "\t\tdistance = clamp(held_at + wheel * notch, near, far)\n"
+								  "\t\tsteer holding toward anchor, speed 30 m/s, accel 150 m/s\xC2\xB2\n"
+								  "\ton end\n"
+								  "\t\tholding = none\n"
+								  "\t\tdistance = 0 m\n";
+	std::string errors;
+	const std::string text = SheetMotionsText( sheetText, errors );
+	sheet::Strings ignoredErrors;
+	for ( const sheet::Declaration& d : sheet::ReadDeclarations( sheetText, ignoredErrors ) )
+	{
+		if ( d.kind == sheet::Declaration::Kind::Field )
+		{
+			schema.fields.push_back( { d.name, d.type == "float" ? BoardType::Float : BoardType::Int, BoardScope::Entity, uint16_t( schema.fields.size() ) } );
+		}
+	}
+	const BoardField* distanceField = schema.FindField( "t.distance" );
+	CHECK( errors.empty() && text.find( "distance:t.holding" ) != std::string::npos && schema.FindField( "t.holding.at.x" ) != nullptr &&
+		   distanceField != nullptr );
+	schema.motionSets.push_back( { "t", "t.moves", text } );
+	std::string warnings;
+	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
+	if ( motions == nullptr || warnings.empty() == false || errors.empty() == false )
+	{
+		std::printf( "    %s %s\n%s\n", errors.c_str(), warnings.c_str(), text.c_str() );
+	}
+	CHECK( motions != nullptr && warnings.empty() );
+	if ( motions == nullptr || distanceField == nullptr )
+	{
+		return;
+	}
+	Simulation sim( TestConfig(), FlatMap() );
+	Simulation follower( TestConfig(), FlatMap() );
+	sim.SetMotions( motions );
+	follower.SetFollowsPhysics( true );
+	InputFrame f;
+	bool followed = true;
+	auto step = [&]( int n ) {
+		for ( int i = 0; i < n; ++i )
+		{
+			f.tick = sim.Tick();
+			sim.Step( f );
+			InputFrame given = f;
+			given.events.clear();
+			given.inputs = {};
+			given.pushers = sim.PhysicsMade().pushers;
+			given.physics = sim.PhysicsMade().physics;
+			follower.Step( given );
+			followed = followed && follower.PhysicsHash() == sim.PhysicsHash();
+			f.events.clear();
+			f.commands.clear();
+			f.inputs[0].wheel = 0;
+		}
+	};
+	f.events.push_back( { PlayerEventType::Join, 0 } );
+	step( 2 );
+	const uint32_t p0 = sim.PlayerNetId( 0 );
+	SimCommand place;
+	place.type = CommandType::Respawn;
+	place.target = p0;
+	place.mode = 1;
+	place.a = { 0.0f, 1.0f, 0.0f };
+	f.commands.push_back( place );
+	SimCommand crate;
+	crate.type = CommandType::Spawn;
+	crate.mode = uint8_t( ShapeKind::Box );
+	crate.value = -1;
+	crate.a = { 0.0f, 0.3f, 8.0f };
+	crate.c = { 0.3f, 0.3f, 0.3f };
+	f.commands.push_back( crate );
+	step( 60 );
+	uint32_t box = 0;
+	for ( const auto& r : sim.Entities() )
+	{
+		box = flecs::entity( sim.World(), r.entity ).has<Spawned>() ? r.netId : box;
+	}
+	CHECK( box != 0 );
+	if ( box == 0 )
+	{
+		return;
+	}
+	auto position = [&]() { return sim.EntityTransform( box )->position; };
+	const b3Vec3 chest = sim.ViewPivot( sim.FindEntity( p0 ), sim.EntityTransform( p0 )->position );
+	const b3Vec3 lying = position();
+	// Looking down at it (its near face), grabbed and held with the look still: it stays.
+	f.inputs[0].cameraPitch = int16_t( -std::atan2( chest.y - 0.3f, lying.z - 0.3f - chest.z ) * 65536.0f / 6.2831853f );
+	f.inputs[0].actions = 1;
+	step( 90 );
+	const b3Vec3 held = position();
+	const float grabbedAt = BoardToFloat( sim.BoardValue( p0, distanceField->slot ) );
+	const float moved = b3Distance( held, lying );
+	std::printf( "    grabbed %.2f m off (distance %.2f); held 1.5 s with the look still, it moved %.3f m\n",
+				 double( b3Distance( chest, lying ) ), double( grabbedAt ), double( moved ) );
+	CHECK( uint32_t( sim.BoardValue( p0, schema.FindField( "t.holding" )->slot ) ) == box && grabbedAt > 7.0f && grabbedAt < 8.5f && moved < 0.05f );
+	// The look raised to level: the point it was grabbed by follows the look, as far out.
+	f.inputs[0].cameraPitch = 0;
+	step( 90 );
+	std::printf( "    the look level: %.2f m ahead of the chest, %.2f m above it\n", double( position().z - chest.z ), double( position().y - chest.y ) );
+	CHECK( std::fabs( position().z - chest.z - grabbedAt ) < 0.5f && std::fabs( position().y - chest.y ) < 0.5f );
+	// The wheel, two notches nearer.
+	f.inputs[0].wheel = -2;
+	step( 60 );
+	std::printf( "    the wheel, two notches in: distance %.2f; the follower the same throughout %d\n",
+				 double( BoardToFloat( sim.BoardValue( p0, distanceField->slot ) ) ), int( followed ) );
+	CHECK( std::fabs( BoardToFloat( sim.BoardValue( p0, distanceField->slot ) ) - ( grabbedAt - 1.0f ) ) < 0.01f && followed );
+}
+
 // A loose body's authority, every line a sheet has for it, on a crate a key each: static or
 // dynamic (X.static = true|false, read back), moved (move X up by D, move X to a point), turned (turn X
 // by A around up, turn X to facing), sized (X.scale = 2 * X.scale: its shapes, its mass, read back),
@@ -18671,6 +18805,7 @@ int main( int argc, char** argv )
 		{ "motion_version2", TestMotionVersion2 },
 		{ "motion_death", TestMotionDeath },
 		{ "physics_gun", TestPhysicsGun },
+		{ "physics_gun_holds", TestPhysicsGunHoldsWhereGrabbed },
 		{ "body_authority", TestBodyAuthority },
 		{ "glued_freeze", TestGluedFreeze },
 		{ "field_starts", TestFieldStarts },

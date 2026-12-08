@@ -6,7 +6,7 @@ test "held at a crate, it grabs it; the right button freezes it; R lets it go"
 	item physgun.gun in hand
 	crate ahead 3
 	look -30
-	expect physgun.distance == 5 at 0
+	expect physgun.distance == 0 at 0
 	hold use from 0 to 1
 	expect event physgun.grabbed at 0
 	expect physgun.holding != 0 at 0.3
@@ -55,3 +55,13 @@ test "R at a loose crate that is not frozen says nothing"
 	press unpin at 0.5
 	expect no event physgun.unfroze from 0.4 to 1.2
 	expect physgun.aimed_at == 0 at 1
+
+test "a grabbed crate stays where it is: held as far out as it was grabbed, until the wheel moves it"
+	mods physgun
+	item physgun.gun in hand
+	crate ahead 3
+	look -30
+	hold use from 0.2 to 2
+	expect physgun.distance > 2.8 at 1
+	expect physgun.distance < 3.5 at 1
+	expect physgun.distance == 0 at 2.2

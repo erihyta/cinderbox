@@ -1975,6 +1975,17 @@ std::string Reader::NameIn( const std::string& id, const Ctx& ctx, int line )
 		}
 		return parts.back() + " " + ability;
 	}
+	if ( rest == "distance" && parts.size() == 2 && EntityFieldOf( first ) != nullptr && SetOf( first ) == nullptr &&
+		 ( ( ctx.in != Ctx::In::Find && ctx.in != Ctx::In::Cast ) || first != ctx.loop ) )
+	{
+		// A body a field holds: how far where its line met it is, from where the aim starts.
+		if ( ctx.in != Ctx::In::Ability )
+		{
+			Fail( line, id + ": an ability reads how far a body is" );
+			return "0";
+		}
+		return "distance:" + EntityFieldOf( first )->whole;
+	}
 	if ( ( rest == "scale" || rest == "static" ) && parts.size() == 2 &&
 		 ( ( ctx.in == Ctx::In::Find && first == ctx.loop ) || EntityFieldOf( first ) != nullptr || SetOf( first ) != nullptr ) )
 	{
