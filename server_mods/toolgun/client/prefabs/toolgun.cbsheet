@@ -20,8 +20,8 @@ item toolgun.gun
 #   9 duplicator    [RMB] copies what is under the crosshair; [LMB] a copy of it where you look,
 #                   resting on what is there (its kind, its size; frozen if it is). Yours: the
 #                   server's caps and lifetime for what players make
-#  10 thruster      a thruster where you look, welded to what you clicked: it pushes along its
-#                   forward (away from you as you put it) while you hold Y (the props mod's)
+#  10 thruster      a thruster on the face you click, standing out of it, welded: it pushes what it
+#                   is on away from its side while you hold Y (the props mod's)
 #  11 balloon       a balloon where you look, welded to what you clicked: it lifts it, for ever
 #
 # [Z], gun in hand or not (the mod's key, not this sheet's): the newest thing you made undone, one a
