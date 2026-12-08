@@ -398,7 +398,7 @@ Every line says whom it acts on.
 | `nocollide BODY with B` | they pass through each other | none |
 | `unjoin BODY` | every joint it has let go (a glued wall's welds too) | none |
 | `despawn BODY` | gone (its joints with it; a field naming it is emptied) | none |
-| `spawn KIND at aim, within D[, lives T][, welded]` | one of a kind where the aim meets something within D, resting on it (else D along the aim), turned as the owner looks: a word names one of the map's kinds (`crate`), `MOD.KIND` a mod's item (`melee.bat`: lying there) or a mod's kind (`props.crate`); `welded`: to what the aim met, where they touch, standing out of that face (its scene's +Z along the face's normal, so its forward, -Z, points into it: a thruster on a crate's back pushes it ahead, one on its top stands up; its weld goes with it) | none |
+| `spawn KIND at aim, within D[, lives T][, welded \| , on axle]` | one of a kind where the aim meets something within D, resting on it (else D along the aim), turned as the owner looks: a word names one of the map's kinds (`crate`), `MOD.KIND` a mod's item (`melee.bat`: lying there) or a mod's kind (`props.crate`); `welded`: to what the aim met, where they touch, standing out of that face (its scene's +Z along the face's normal, so its forward, -Z, points into it: a thruster on a crate's back pushes it ahead, one on its top stands up; its weld goes with it); `on axle`: standing out of that face the same way, on an axle along the face's normal through its centre, free to turn (a wheel) | none |
 | `spawn copy of BODY at aim, within D[, lives T]` | a copy of a field's body there: its kind (else its plain shape), its size, frozen if it is, turned as it is | none |
 | `follow PATH over T` | carried along a `Path3D` of the scene | the same |
 
@@ -474,8 +474,9 @@ ability Thrust
 | `press KEY`, `release KEY` | its owner's key, for its owner's things that start on it: a button (`props.button`) presses Y, and its owner's thrusters fire until it lets go |
 | `runs while C` | every tick C holds on its own fields (`runs while true`: always) |
 | `self` | the entity itself: `force self along facing\|up\|down by A` (`facing`: its own forward, -Z of its scene: into the face it was welded to), `push self ...`; `NAME = V`, `emit EVENT` |
+| `motor self at S, torque T` | its axle (the one it was put on: `spawn …, on axle`) driven at S (°/s) about its own +Z, relative to what it is on, with up to T (N·m), every tick the line acts; the ticks none does, it turns free |
 
-Not yet: a joint's motor (M325.2), its driver's keys (M325.3),
+Not yet: its driver's keys (M325.3: a seat drives the wheels),
 `reactions` (it shows only its look), `starts when C` on its fields, other lines.
 
 ## `reactions`
@@ -543,6 +544,7 @@ two `text … if` lines for one choice.*
 |---|---|
 | distance, size | `m` |
 | speed | `m/s`; turning `°/s` |
+| torque | `N·m` |
 | acceleration, gravity | `m/s²` |
 | time | `s` |
 | mass, momentum | `kg`, `kg·m/s` |
@@ -1107,3 +1109,4 @@ Choices made in writing this, any of which can go another way:
 | M325 | `entity MOD.KIND` (an entity's sheet), `self`; `spawn …, welded` |
 | M325.1 | an entity's `starts on used`, `press KEY`, `release KEY` |
 | M325.1.1 | `FIELD.distance`: how far a field's body is; `steer FIELD` brings it by where its line met it |
+| M325.2 | `spawn …, on axle`; an entity's `motor self at S, torque T`; the unit `N·m` |

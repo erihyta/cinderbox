@@ -10251,6 +10251,121 @@ void TestEntityUse()
 	CHECK( on > 2.0f && v2 < v && followed );
 }
 
+// A wheel (M325.2): put on an axle on what the aim meets (`spawn ..., on axle`: a hinge along the
+// face's normal, through its centre), it turns free; its sheet's `motor self at S, torque T` drives
+// its axle about its own +Z while the line acts, and lets it turn free again when it stops. Here, put
+// on the floor, it is a turntable: its owner's key drives it at 360 degrees a second, and let go it
+// keeps turning (not braked). A simulation that follows the first one's physics agrees.
+void TestWheelMotor()
+{
+	ModSchema schema;
+	schema.actions.push_back( { "put", 0, "Q" } );
+	schema.actions.push_back( { "go", 1, "G" } );
+	const std::string wheelSheet = "cbsheet 2\nentity t.wheel\nstate\n\tdriven bool\ninputs\n\tgo = key G\n"
+								   "ability Start\n\tstarts when go pressed\n\tdo\n\t\tdriven = true\n"
+								   "ability Stop\n\tstarts when go released\n\tdo\n\t\tdriven = false\n"
+								   "ability Drive\n\truns while driven\n\tevery tick\n\t\tmotor self at 360 \xC2\xB0/s, torque 40 N\xC2\xB7m\n";
+	const std::string playerSheet = "cbsheet 2\nplayer t.moves\ninputs\n\tput = key Q\n"
+									"ability Put\n\tstarts when put pressed\n\tdo\n\t\tspawn t.wheel at aim, within 10 m, on axle\n";
+	std::string errors;
+	const std::string wheelText = SheetMotionsText( wheelSheet, errors );
+	const std::string playerText = SheetMotionsText( playerSheet, errors );
+	if ( errors.empty() == false )
+	{
+		std::printf( "    %s\n", errors.c_str() );
+	}
+	CHECK( errors.empty() && wheelText.find( "motor\t360\t40" ) != std::string::npos && playerText.find( "axle" ) != std::string::npos );
+	sheet::Strings ignoredErrors;
+	for ( const sheet::Declaration& d : sheet::ReadDeclarations( wheelSheet, ignoredErrors ) )
+	{
+		if ( d.kind == sheet::Declaration::Kind::Field )
+		{
+			schema.fields.push_back( { d.name, BoardType::Bool, BoardScope::Entity, uint16_t( schema.fields.size() ) } );
+		}
+	}
+	schema.motionSets.push_back( { "t", "t.wheel", wheelText } );
+	schema.motionSets.push_back( { "t", "t.moves", playerText } );
+	std::string warnings;
+	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
+	CHECK( motions != nullptr );
+	if ( motions == nullptr )
+	{
+		std::printf( "    %s\n", warnings.c_str() );
+		return;
+	}
+	LevelLayout map = FlatMap();
+	EntityTemplate kind;
+	kind.name = "t.wheel";
+	kind.components.push_back( MakeIntComponent( "Shape", { { "kind", int32_t( ShapeKind::Box ) } } ) );
+	AuthoredField size;
+	size.id = Fnv32( "size" );
+	size.raw[0] = size.raw[1] = MapQuantize( 0.8f, kMapPositionScale );
+	size.raw[2] = MapQuantize( 0.2f, kMapPositionScale );
+	kind.components[0].fields.push_back( size );
+	kind.components.push_back( MakeComponent( "Material", { { "mass", 4.0f } } ) );
+	map.templates.push_back( kind );
+	QuantizeLayout( map );
+	Simulation sim( TestConfig(), map );
+	Simulation follower( TestConfig(), map );
+	sim.SetMotions( motions );
+	follower.SetMotions( motions );
+	follower.SetFollowsPhysics( true );
+	InputFrame f;
+	bool followed = true;
+	auto step = [&]( int n ) {
+		for ( int i = 0; i < n; ++i )
+		{
+			f.tick = sim.Tick();
+			sim.Step( f );
+			InputFrame given = f;
+			given.events.clear();
+			given.inputs = {};
+			given.pushers = sim.PhysicsMade().pushers;
+			given.physics = sim.PhysicsMade().physics;
+			follower.Step( given );
+			followed = followed && follower.PhysicsHash() == sim.PhysicsHash();
+			f.events.clear();
+			f.commands.clear();
+		}
+	};
+	f.events.push_back( { PlayerEventType::Join, 0 } );
+	step( 2 );
+	// Looking down at the floor ahead: Q puts a wheel there, on an axle standing up out of the floor.
+	f.inputs[0].cameraPitch = -8192;
+	f.inputs[0].actions = 1;
+	step( 2 );
+	f.inputs[0].actions = 0;
+	step( 30 );
+	uint32_t wheel = 0;
+	for ( const auto& r : sim.Entities() )
+	{
+		wheel = flecs::entity( sim.World(), r.entity ).has<TemplateRef>() ? r.netId : wheel;
+	}
+	CHECK( wheel != 0 );
+	if ( wheel == 0 )
+	{
+		return;
+	}
+	auto body = [&]() { return sim.BodyOf( sim.FindEntity( wheel ).get<PhysicsBody>() ); };
+	b3JointId axle;
+	const bool onAxle = sim.AxleOf( body(), axle );
+	const b3Vec3 up = b3RotateVector( b3Body_GetRotation( body() ), b3Vec3{ 0.0f, 0.0f, 1.0f } );
+	auto spin = [&]() { return b3Dot( b3Body_GetAngularVelocity( body() ), up ); };
+	const float still = spin();
+	// G held: driven about its +Z (up), at 360 degrees a second.
+	f.inputs[0].actions = 2;
+	step( 60 );
+	const float driven = spin();
+	// Let go: it turns on, free.
+	f.inputs[0].actions = 0;
+	step( 30 );
+	const float free = spin();
+	std::printf( "    a wheel on an axle %d, its +Z up %.2f; still %.2f rad/s, driven %.2f (2 pi: %.2f), let go %.2f; the follower the "
+				 "same throughout %d\n",
+				 int( onAxle ), double( up.y ), double( still ), double( driven ), 6.2832, double( free ), int( followed ) );
+	CHECK( onAxle && up.y > 0.99f && std::fabs( still ) < 0.05f && std::fabs( driven - 6.2832f ) < 0.2f && free > 5.0f && followed );
+}
+
 // A ragdoll is one entity of eleven bodies: each part a body of its own (its id the NetId after the
 // ragdoll's, RagdollPartId), what a line finds, holds, freezes, welds and lets go of; the ragdoll is what
 // a line finds as an entity and what despawn removes whole. Its own joints stay through an unjoin. The
@@ -18832,6 +18947,7 @@ int main( int argc, char** argv )
 		{ "undo", TestUndo },
 		{ "entity_sheets", TestEntitySheets },
 		{ "entity_use", TestEntityUse },
+		{ "wheel_motor", TestWheelMotor },
 		{ "ragdoll_parts", TestRagdollParts },
 		{ "players_and_characters", TestPlayersAndCharacters },
 		{ "map_joints", TestMapJoints },

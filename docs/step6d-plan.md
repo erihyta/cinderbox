@@ -105,7 +105,7 @@ The owner chose the proposals as they stand: four steps, the sheet names the key
 | M325.1.1 (done) | fix: the physics gun holds a body where it grabbed it |
 | M325.1.2 (done) | what the tool gun makes is kept (until undone or removed); F's props keep 20 s, the props mod's; caps raised to 100 a player, 512 a server |
 | M325.1.3 (done) | fix: a body the physics gun holds no longer trembles |
-| M325.2 | a wheel: a kind with a motor on its axle, put with the tool gun; driven from a seat (M325.3) |
+| M325.2 (done) | a wheel: a kind on an axle (`spawn …, on axle`), put with the tool gun; an entity's `motor`; it turns free until a seat drives it (M325.3) |
 | M325.3 | a seat: E sits you down (your character rides along, sitting); your WASD and mouse drive what is joined to the seat (its wheels: W and S, A and D steering) |
 
 Decided by the owner (2026-12-08): what the tool gun makes stays; a car is driven from a **seat**,

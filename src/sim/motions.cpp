@@ -1081,6 +1081,20 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 			e.guard = guard;
 			step.effects.push_back( e );
 		}
+		else if ( key == "motor" )
+		{
+			// motor <speed> <torque>: an entity's axle driven at so many degrees a second, with up to
+			// so many newton-metres (an entity's own: a wheel), the ticks the line acts.
+			MotionEffect e;
+			e.kind = MotionEffect::Kind::Motor;
+			if ( w.size() != 3 || amount( m, w[1], -36000.0f, 36000.0f, e.speed, e.speedExpr ) == false ||
+				 amount( m, w[2], 0.0f, 1.0e6f, e.strength, e.strengthExpr ) == false )
+			{
+				return fail( "motor wants a speed (degrees a second) and a torque (newton-metres)" );
+			}
+			e.guard = guard;
+			step.effects.push_back( e );
+		}
 		else if ( key == "spawn" )
 		{
 			// spawn <kind> aim <D> [seconds <S>]: one of a kind (a mod's item; else the map's, a mod's kind among them);
@@ -1088,7 +1102,7 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 			MotionEffect e;
 			e.kind = MotionEffect::Kind::Spawn;
 			const char* usage = "spawn wants a kind (the map's: crate; an item: mod.kind) or copy and a field (@field), then aim and how far, "
-								"then seconds S (how long it lasts), welded (to what the aim met)";
+								"then seconds S (how long it lasts), welded (to what the aim met) or axle (on an axle on it)";
 			e.copy = w.size() >= 2 && w[1] == "copy";
 			const size_t aim = e.copy ? 3 : 2;
 			bool ok = w.size() >= aim + 2 && w[aim] == "aim" && Number( w[aim + 1], 0.5f, 500.0f, e.range );
@@ -1108,9 +1122,9 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 			}
 			for ( size_t k = aim + 2; ok && k < w.size(); )
 			{
-				if ( w[k] == "welded" )
+				if ( w[k] == "welded" || w[k] == "axle" )
 				{
-					e.welded = true;
+					( w[k] == "welded" ? e.welded : e.axle ) = true;
 					k += 1;
 				}
 				else

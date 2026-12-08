@@ -176,6 +176,10 @@ struct MotionEffect
 		// of: the entities its owner made whose sheets start on that key run those abilities (a button
 		// is a key).
 		OwnerKey = 18,
+		// An entity's own (M325.2): its axle (the hinge it was put on: `spawn ..., on axle`) driven at
+		// `speed` degrees a second about its own +Z, relative to what it is on, with up to `strength`
+		// newton-metres, the ticks its line acts; the others it turns free.
+		Motor = 19,
 	};
 	enum class Replace : uint8_t
 	{
@@ -277,6 +281,7 @@ struct MotionEffect
 	bool copy = false;
 	bool lives = false;
 	bool welded = false; // (to what the aim met, as it is put there)
+	bool axle = false;	 // (on an axle instead: a hinge along the face's normal, through its centre: a wheel)
 };
 
 // A direction turned as an effect says (MotionEffect::turned).

@@ -70,181 +70,203 @@ rule CbFieldBinding line 21 head 0
   hides: bool false
   text_format: text "TOOL  BUTTON"
   target: text "Tool"
-rule CbFieldBinding line 23 head 0
+rule CbFieldBinding line 22 head 0
+  conditions: texts
+    - "toolgun.mode == 13"
+  hides: bool false
+  text_format: text "TOOL  WHEEL"
+  target: text "Tool"
+rule CbFieldBinding line 24 head 0
   conditions: texts
     - "toolgun.first"
   hides: bool false
   text_format: text "[LMB] the second, or the level  ·  [RMB] forget the first"
   target: text "Help"
-rule CbFieldBinding line 24 head 0
+rule CbFieldBinding line 25 head 0
   conditions: texts
     - "toolgun.mode == 7"
   hides: bool false
   text_format: text "[LMB] bigger  ·  [RMB] smaller  ·  [E] next tool (hold: all)  ·  [R] let go of its joints"
   target: text "Help"
-rule CbFieldBinding line 25 head 0
+rule CbFieldBinding line 26 head 0
   conditions: texts
     - "toolgun.mode == 8"
   hides: bool false
   text_format: text "[LMB] remove it  ·  [E] next tool (hold: all)"
   target: text "Help"
-rule CbFieldBinding line 26 head 0
+rule CbFieldBinding line 27 head 0
   conditions: texts
     - "toolgun.mode == 9 and toolgun.copied"
   hides: bool false
   text_format: text "[LMB] a copy where you look  ·  [RMB] copy another  ·  [E] next tool (hold: all)"
   target: text "Help"
-rule CbFieldBinding line 27 head 0
+rule CbFieldBinding line 28 head 0
   conditions: texts
     - "toolgun.mode == 9 and not toolgun.copied"
   hides: bool false
   text_format: text "[RMB] copy what you look at  ·  [E] next tool (hold: all)"
   target: text "Help"
-rule CbFieldBinding line 28 head 0
+rule CbFieldBinding line 29 head 0
   conditions: texts
     - "toolgun.mode == 10"
   hides: bool false
   text_format: text "[LMB] a thruster, welded where you look (hold Y: it pushes)  ·  [E] next tool (hold: all)"
   target: text "Help"
-rule CbFieldBinding line 29 head 0
+rule CbFieldBinding line 30 head 0
   conditions: texts
     - "toolgun.mode == 11"
   hides: bool false
   text_format: text "[LMB] a balloon, welded where you look  ·  [E] next tool (hold: all)"
   target: text "Help"
-rule CbFieldBinding line 30 head 0
+rule CbFieldBinding line 31 head 0
   conditions: texts
     - "toolgun.mode == 12"
   hides: bool false
   text_format: text "[LMB] a button, welded where you look (E on it: your Y, on and off)  ·  [E] next tool (hold: all)"
   target: text "Help"
-rule CbFieldBinding line 31 head 0
+rule CbFieldBinding line 32 head 0
+  conditions: texts
+    - "toolgun.mode == 13"
+  hides: bool false
+  text_format: text "[LMB] a wheel on an axle where you look (it turns free)  ·  [E] next tool (hold: all)"
+  target: text "Help"
+rule CbFieldBinding line 33 head 0
   conditions: texts
     - "toolgun.mode < 7 and not toolgun.first"
   hides: bool false
   text_format: text "[LMB] the first  ·  [E] next tool (hold: all)  ·  [R] let go of its joints"
   target: text "Help"
-rule CbFieldBinding line 33 head 0
+rule CbFieldBinding line 35 head 0
   conditions: texts
     - "toolgun.opened > 0.15"
   target: text "Wheel"
-rule CbFieldBinding line 35 head 0
+rule CbFieldBinding line 37 head 0
   hides: bool false
   property: text "modulate:b"
   field: text "1 - 0.85 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 1)"
   target: text "Wheel/T1"
-rule CbFieldBinding line 36 head 0
+rule CbFieldBinding line 38 head 0
   hides: bool false
   property: text "modulate:g"
   field: text "1 - 0.15 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 1)"
   target: text "Wheel/T1"
-rule CbFieldBinding line 38 head 0
+rule CbFieldBinding line 40 head 0
   hides: bool false
   property: text "modulate:b"
   field: text "1 - 0.85 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 2)"
   target: text "Wheel/T2"
-rule CbFieldBinding line 39 head 0
+rule CbFieldBinding line 41 head 0
   hides: bool false
   property: text "modulate:g"
   field: text "1 - 0.15 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 2)"
   target: text "Wheel/T2"
-rule CbFieldBinding line 41 head 0
+rule CbFieldBinding line 43 head 0
   hides: bool false
   property: text "modulate:b"
   field: text "1 - 0.85 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 3)"
   target: text "Wheel/T3"
-rule CbFieldBinding line 42 head 0
+rule CbFieldBinding line 44 head 0
   hides: bool false
   property: text "modulate:g"
   field: text "1 - 0.15 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 3)"
   target: text "Wheel/T3"
-rule CbFieldBinding line 44 head 0
+rule CbFieldBinding line 46 head 0
   hides: bool false
   property: text "modulate:b"
   field: text "1 - 0.85 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 4)"
   target: text "Wheel/T4"
-rule CbFieldBinding line 45 head 0
+rule CbFieldBinding line 47 head 0
   hides: bool false
   property: text "modulate:g"
   field: text "1 - 0.15 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 4)"
   target: text "Wheel/T4"
-rule CbFieldBinding line 47 head 0
+rule CbFieldBinding line 49 head 0
   hides: bool false
   property: text "modulate:b"
   field: text "1 - 0.85 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 5)"
   target: text "Wheel/T5"
-rule CbFieldBinding line 48 head 0
+rule CbFieldBinding line 50 head 0
   hides: bool false
   property: text "modulate:g"
   field: text "1 - 0.15 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 5)"
   target: text "Wheel/T5"
-rule CbFieldBinding line 50 head 0
+rule CbFieldBinding line 52 head 0
   hides: bool false
   property: text "modulate:b"
   field: text "1 - 0.85 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 6)"
   target: text "Wheel/T6"
-rule CbFieldBinding line 51 head 0
+rule CbFieldBinding line 53 head 0
   hides: bool false
   property: text "modulate:g"
   field: text "1 - 0.15 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 6)"
   target: text "Wheel/T6"
-rule CbFieldBinding line 53 head 0
+rule CbFieldBinding line 55 head 0
   hides: bool false
   property: text "modulate:b"
   field: text "1 - 0.85 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 7)"
   target: text "Wheel/T7"
-rule CbFieldBinding line 54 head 0
+rule CbFieldBinding line 56 head 0
   hides: bool false
   property: text "modulate:g"
   field: text "1 - 0.15 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 7)"
   target: text "Wheel/T7"
-rule CbFieldBinding line 56 head 0
+rule CbFieldBinding line 58 head 0
   hides: bool false
   property: text "modulate:b"
   field: text "1 - 0.85 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 8)"
   target: text "Wheel/T8"
-rule CbFieldBinding line 57 head 0
+rule CbFieldBinding line 59 head 0
   hides: bool false
   property: text "modulate:g"
   field: text "1 - 0.15 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 8)"
   target: text "Wheel/T8"
-rule CbFieldBinding line 59 head 0
+rule CbFieldBinding line 61 head 0
   hides: bool false
   property: text "modulate:b"
   field: text "1 - 0.85 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 9)"
   target: text "Wheel/T9"
-rule CbFieldBinding line 60 head 0
+rule CbFieldBinding line 62 head 0
   hides: bool false
   property: text "modulate:g"
   field: text "1 - 0.15 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 9)"
   target: text "Wheel/T9"
-rule CbFieldBinding line 62 head 0
+rule CbFieldBinding line 64 head 0
   hides: bool false
   property: text "modulate:b"
   field: text "1 - 0.85 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 10)"
   target: text "Wheel/T10"
-rule CbFieldBinding line 63 head 0
+rule CbFieldBinding line 65 head 0
   hides: bool false
   property: text "modulate:g"
   field: text "1 - 0.15 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 10)"
   target: text "Wheel/T10"
-rule CbFieldBinding line 65 head 0
+rule CbFieldBinding line 67 head 0
   hides: bool false
   property: text "modulate:b"
   field: text "1 - 0.85 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 11)"
   target: text "Wheel/T11"
-rule CbFieldBinding line 66 head 0
+rule CbFieldBinding line 68 head 0
   hides: bool false
   property: text "modulate:g"
   field: text "1 - 0.15 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 11)"
   target: text "Wheel/T11"
-rule CbFieldBinding line 68 head 0
+rule CbFieldBinding line 70 head 0
   hides: bool false
   property: text "modulate:b"
   field: text "1 - 0.85 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 12)"
   target: text "Wheel/T12"
-rule CbFieldBinding line 69 head 0
+rule CbFieldBinding line 71 head 0
   hides: bool false
   property: text "modulate:g"
   field: text "1 - 0.15 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 12)"
   target: text "Wheel/T12"
+rule CbFieldBinding line 73 head 0
+  hides: bool false
+  property: text "modulate:b"
+  field: text "1 - 0.85 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 13)"
+  target: text "Wheel/T13"
+rule CbFieldBinding line 74 head 0
+  hides: bool false
+  property: text "modulate:g"
+  field: text "1 - 0.15 * ((toolgun.pick_a + toolgun.pick_b + toolgun.pick_c) == 13)"
+  target: text "Wheel/T13"

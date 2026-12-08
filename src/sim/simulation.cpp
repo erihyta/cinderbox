@@ -5020,18 +5020,22 @@ void Simulation::SpawnFromEvent( const PhysicsEvent& event )
 		b3Body_SetType( body, b3_staticBody );
 	}
 	RestOn( made, body, at, ToVec( event.hitVector ) );
-	// Welded to what the aim met, where they touch: its own joint (nobody's: its undo takes it with it).
+	// Welded to what the aim met, where they touch, or on an axle on it (a hinge along the face's normal
+	// through its centre: a wheel, free to turn): its own joint (nobody's: its undo takes it with it).
 	b3BodyId other;
 	if ( event.made != 0 && JoinableBody( event.made, other ) && b3Body_IsValid( other ) )
 	{
-		PhysicsEvent weld;
-		weld.type = PhysicsEventType::Join;
-		weld.mode = uint8_t( BodyJoint::Weld );
-		const b3Vec3 mine = b3Body_GetLocalPoint( body, at );
-		const b3Vec3 theirs = b3Body_GetLocalPoint( other, at );
-		weld.at = { mine.x, mine.y, mine.z };
-		weld.hitAt = { theirs.x, theirs.y, theirs.z };
-		MakeJoint( weld, body, other );
+		PhysicsEvent join;
+		join.type = PhysicsEventType::Join;
+		const bool axle = event.count == 1 && b3LengthSquared( ToVec( event.hitVector ) ) > 0.25f;
+		join.mode = uint8_t( axle ? BodyJoint::Hinge : BodyJoint::Weld );
+		const b3Vec3 point = axle ? b3Body_GetWorldCenter( body ) : at;
+		const b3Vec3 mine = b3Body_GetLocalPoint( body, point );
+		const b3Vec3 theirs = b3Body_GetLocalPoint( other, point );
+		join.at = { mine.x, mine.y, mine.z };
+		join.hitAt = { theirs.x, theirs.y, theirs.z };
+		join.vector = axle ? Float3{ event.hitVector.x, event.hitVector.y, event.hitVector.z } : Float3{};
+		MakeJoint( join, body, other );
 	}
 	IndexesStale();
 }
@@ -5100,7 +5104,8 @@ void Simulation::SpawnByMotion( flecs::entity e, const Character& c, const Trans
 		// Welded to what it met (a body, or the level), as it is put there; not a player.
 		b3BodyId joinable;
 		const uint32_t met = hit.body != 0 ? hit.body : hit.netId;
-		event.made = effect.welded && met != 0 && JoinableBody( met, joinable ) ? met : 0u;
+		event.made = ( effect.welded || effect.axle ) && met != 0 && JoinableBody( met, joinable ) ? met : 0u;
+		event.count = event.made != 0 && effect.axle ? 1 : 0;
 	}
 	else
 	{

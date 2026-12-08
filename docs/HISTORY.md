@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M325.2: a wheel: `spawn …, on axle`, an entity's `motor self at S, torque T`, `props.wheel`, the tool gun's tool 13 | done |
 | M325.1.3: fix: a body the physics gun holds no longer trembles (a steer never overshoots in a tick) | done |
 | M325.1.2: what the tool gun makes stays; the spawn button's props keep 20 s; caps 100 a player, 512 a server | done |
 | M325.1.1: fix: the physics gun holds a body where it grabbed it (`FIELD.distance`; a field's steer by its grab point) | done |
@@ -787,6 +788,22 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M325.2** (done; [step 6d](step6d-plan.md#6-sheets-on-entities-decided-2026-12-07)): **a wheel**.
+- **`spawn …, on axle`**: put where the aim meets something, standing out of that face (as `welded`), on
+  an axle along the face's normal through its centre (a Box3D hinge, made with the spawn on every
+  machine), free to turn. Undo, the remover and R take it as they take a weld.
+- **`motor self at S, torque T`** (an entity's): its axle driven at S (°/s) about its own +Z, relative
+  to what it is on, with up to T; a new unit, `N·m`. A lasting line: the ticks no line drives it,
+  the axle turns free (each tick its motor is let go of first).
+- **`props.wheel`**: a tyre 0.8 m across (a 16-sided hull), 6 kg, gripping (friction 1.2). The tool gun's
+  tool 13 puts one; the wheel of tools has thirteen slices.
+- **Not yet**: driving. Decided 2026-12-08: a car is driven from a seat (M325.3), not by each wheel's own
+  keys (skipped, kept open). So the wheel has no sheet yet: it rolls when pushed. Which way a wheel turns
+  to go forward depends on its side, so the seat says it (M325.3).
+- **Checked**: `wheel_motor` (put on the floor from a player's sheet: on an axle standing up; driven at
+  6.28 rad/s by its owner's key, then let go it turns on, free; the follower the same); the tool gun's
+  sheet tests (a wheel on a crate's side; thirteen tools; the slices at their middles); protocol 116.
 
 **M325.1.3** (done, found by the owner): **fix: a held body trembled**. A body the physics gun held
 in the air shook 4 cm up and down, a tick at a time, on every machine alike (the simulation's, not

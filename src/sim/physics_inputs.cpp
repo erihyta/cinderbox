@@ -749,6 +749,23 @@ void Simulation::MakeJoint( const PhysicsEvent& event, b3BodyId a, b3BodyId b )
 	}
 }
 
+bool Simulation::AxleOf( b3BodyId body, b3JointId& out ) const
+{
+	// (The first hinge it has: the one it was put on.)
+	const int count = b3Body_IsValid( body ) ? b3Body_GetJointCount( body ) : 0;
+	std::vector<b3JointId> joints( size_t( std::max( count, 0 ) ) );
+	const int got = count > 0 ? b3Body_GetJoints( body, joints.data(), count ) : 0;
+	for ( int i = 0; i < got; ++i )
+	{
+		if ( b3Joint_GetType( joints[size_t( i )] ) == b3_revoluteJoint )
+		{
+			out = joints[size_t( i )];
+			return true;
+		}
+	}
+	return false;
+}
+
 void Simulation::RunEntityMotions( int key, bool down, uint32_t owner )
 {
 	if ( !m_motions || m_entityMotions.empty() )
@@ -764,6 +781,18 @@ void Simulation::RunEntityMotions( int key, bool down, uint32_t owner )
 		if ( kind != nullptr && kind->index < m_entityMotions.size() && m_entityMotions[kind->index].empty() == false && PhysicsSide( e ) )
 		{
 			run.push_back( r );
+		}
+	}
+	// Each tick (its while abilities'): an axle's motor turns only the ticks a line drives it, so it
+	// is let go of first, and turns free unless one does.
+	for ( const EntityRef& r : key < 0 ? run : std::vector<EntityRef>{} )
+	{
+		const flecs::entity e( m_world, r.entity );
+		const PhysicsBody* pb = e.try_get<PhysicsBody>();
+		b3JointId axle;
+		if ( pb != nullptr && AxleOf( BodyOf( *pb ), axle ) && b3RevoluteJoint_IsMotorEnabled( axle ) )
+		{
+			b3RevoluteJoint_EnableMotor( axle, false );
 		}
 	}
 	for ( const EntityRef& r : run )
@@ -916,6 +945,28 @@ void Simulation::RunEntityMotion( flecs::entity e, const Motion& m )
 		{
 			b3Body_ApplyLinearImpulseToCenter( body, b3MulSV( amount * mass, direction ), true );
 		}
+	}
+	// Its axle's motor (a wheel's): about its own +Z, relative to what it is on, at the speed its line
+	// says (degrees a second), with up to its torque.
+	for ( const MotionEffect& effect : step.effects )
+	{
+		b3JointId axle;
+		if ( effect.kind != MotionEffect::Kind::Motor || MotionGuardHolds( slot, effect.guard ) == false || AxleOf( body, axle ) == false )
+		{
+			continue;
+		}
+		// (Box3D drives B's turn relative to A's about the joint's axis: its sign from which end this is and
+		// which way that axis points against its +Z.)
+		const bool isA = B3_ID_EQUALS( b3Joint_GetBodyA( axle ), body );
+		const b3Transform frame = isA ? b3Joint_GetLocalFrameA( axle ) : b3Joint_GetLocalFrameB( axle );
+		const b3Vec3 jointAxis = b3RotateVector( frame.q, b3Vec3{ 0.0f, 0.0f, 1.0f } );
+		const float along = jointAxis.z >= 0.0f ? 1.0f : -1.0f;
+		const float degrees = MotionAmount( m, effect.speed, effect.speedExpr, values, -36000.0f, 36000.0f );
+		const float torque = MotionAmount( m, effect.strength, effect.strengthExpr, values, 0.0f, 1.0e6f );
+		b3RevoluteJoint_SetMotorSpeed( axle, ( isA ? -1.0f : 1.0f ) * along * degrees * ( 3.14159265f / 180.0f ) );
+		b3RevoluteJoint_SetMaxMotorTorque( axle, torque );
+		b3RevoluteJoint_EnableMotor( axle, true );
+		b3Body_SetAwake( body, true );
 	}
 	// Its owner's keys, pressed or let go of (a button): its owner's entities hear them, as they hear
 	// the owner's own (never deeper than a few: a key that presses a key).
