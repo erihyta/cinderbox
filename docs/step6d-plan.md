@@ -93,7 +93,7 @@ player slot; more triggers; "use what you look at" for more than a chest.
 | Where its sheet is | the kind's scene: a mod's kind (`props.thruster`, M323.1) with a `CbRules`, its sheet `entity props.thruster` (as an item's is `item KIND`) |
 | Where it runs | on every machine, in the physics world, as the grenade's `as item` blast does: it reads only what the physics world has (its body, its own fields, events said at it). What only the server knows (a player's key, a use) reaches it as a physics event. Nothing it does is sent each tick ("never stream physics") |
 | What it says | its fields (`state of entity`), tuning; `starts on EVENT`, `starts when C`, `runs while C` on its own fields; lines on itself: `force self along up\|forward by A` (every tick), `push`, `NAME = V`, `emit`, `despawn self`; later a joint's motor (a wheel) |
-| Whose keys | its owner's (who spawned it): its sheet names the key (`inputs fire = key T`); every one of a player's thrusters fires on T. A key each, set when it is placed (GMod's numpad), later |
+| Whose keys | its owner's (who spawned it): its sheet names the key (`inputs thrust = key Y`); every one of a player's thrusters fires on Y. A key each, set when it is placed (GMod's numpad), later |
 | How it is placed | as a kind: the tool gun spawns it where you look, welded to what you clicked (`spawn props.thruster at aim, within reach, welded`), so undo takes it |
 
 The owner chose the proposals as they stand: four steps, the sheet names the key, spawned and welded.

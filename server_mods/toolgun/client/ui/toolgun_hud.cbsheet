@@ -22,6 +22,6 @@ control Help
 	text "[LMB] remove it  ·  [E] next tool" if mode == 8
 	text "[LMB] a copy where you look  ·  [RMB] copy another  ·  [E] next tool" if mode == 9 and copied
 	text "[RMB] copy what you look at  ·  [E] next tool" if mode == 9 and not copied
-	text "[LMB] a thruster, welded where you look (hold T: it pushes)  ·  [E] next tool" if mode == 10
+	text "[LMB] a thruster, welded where you look (hold Y: it pushes)  ·  [E] next tool" if mode == 10
 	text "[LMB] a balloon, welded where you look  ·  [E] next tool" if mode == 11
 	text "[LMB] the first  ·  [E] next tool  ·  [R] let go of its joints" if mode < 7 and not first

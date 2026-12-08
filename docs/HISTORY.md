@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M325.0.1: fix: the thruster's key is Y (T opens the chat, so the key never reached the game) | done |
 | M325: an entity's sheet (`entity MOD.KIND`), run on every machine; the props mod's thruster and balloon; `spawn …, welded`; the tool gun's tools 10 and 11 | done |
 | M324: undo: what a player made (its spawned bodies, its joints), newest first; the tool gun mod's Z; `ctx.Undo`, `ctx.Cleanup` | done |
 | M323.1: a mod's own kinds: a `CbEntity` scene in a mod's prefabs, added to every map's kinds; `spawn MOD.KIND`; the `props` mod's crate, beach ball and plank | done |
@@ -779,6 +780,11 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M325.0.1** (done): **fix: the thruster's key is Y**. T opens the chat (its text entry takes the key
+first), so a held T typed into the chat and no thruster fired; the sheet tests press the action by
+name, past the keyboard, and did not see it. Y is no screen's nor action's. The flight mod's `fly`
+is on T too (off by default), said to the owner, left as it is.
 
 **M325** (done; [step 6d](step6d-plan.md#6-sheets-on-entities-decided-2026-12-07)): **an entity's sheet**.
 - **Decided by the owner (2026-12-07)**: four steps (this one a thruster and a balloon; then a button,

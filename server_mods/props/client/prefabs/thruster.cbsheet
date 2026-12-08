@@ -2,7 +2,7 @@ cbsheet 2
 entity props.thruster
 
 # A thruster: welded to a contraption (the tool gun's thruster tool), it pushes along its own
-# forward (where its nozzle does not point) while its owner holds T. Every machine runs it, in the
+# forward (where its nozzle does not point) while its owner holds Y (T is the chat's). Every machine runs it, in the
 # physics world: its owner's press and release reach it as the server's events.
 
 tuning
@@ -12,7 +12,7 @@ state
 	firing bool
 
 inputs
-	thrust = key T
+	thrust = key Y
 
 ability Start
 	starts when thrust pressed

@@ -453,7 +453,7 @@ tuning
 state
     firing bool                  # its own (no "of": an entity's sheet has no other)
 inputs
-    thrust = key T               # its owner's: who spawned it
+    thrust = key Y               # its owner's: who spawned it
 ability Start
     starts when thrust pressed
     do
@@ -467,7 +467,7 @@ ability Thrust
 | | |
 |---|---|
 | `state` | its own fields, on its board; they start as said, the first time it runs |
-| `inputs` | keys of its owner's (who spawned it): every one of a player's thrusters on T. The server sends the press and the release to every machine as an event |
+| `inputs` | keys of its owner's (who spawned it): every one of a player's thrusters on Y. The server sends the press and the release to every machine as an event |
 | `starts when KEY pressed`, `starts when KEY released` | once, on its owner's press or release |
 | `runs while C` | every tick C holds on its own fields (`runs while true`: always) |
 | `self` | the entity itself: `force self along facing\|up\|down by A` (`facing`: its own forward, -Z of its scene), `push self ...`; `NAME = V`, `emit EVENT` |
