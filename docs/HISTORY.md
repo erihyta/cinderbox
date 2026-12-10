@@ -814,7 +814,8 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
   (not needed: §7); the sitting pose.
 - **Checked**: `vehicle` (a car of these alone: W drives it 8 m along its seat's front, W and D steer it
   90 degrees right, a passenger's W moves it 5 cm; the follower the same); the tool gun's sheet tests
-  (its seat sits you with no sheet; the car whole, 7 things); protocol 119.
+  (its seat sits you with no sheet; the car whole, 7 things); 226 tests; the Godot checks (97); GCC;
+  an unattended playtest with the tool gun (0 desyncs); protocol 119.
 
 **M326.0.1** (done): **CI: Godot unzipped with Python**. M326's merge went red on the Godot checks
 before any check ran: the Windows runner's Git Bash had no `unzip` any more. The job unzips the
