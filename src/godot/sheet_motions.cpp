@@ -258,6 +258,16 @@ bool BakeSheetMotions( const Node* node, const String& kind, int use, std::strin
 		{
 			continue;
 		}
+		// (Not a part's: a kind of several bodies has other kinds under it, each with its own sheet.)
+		bool part = false;
+		for ( const Node* up = holder->get_parent(); up != nullptr && up != node && part == false; up = up->get_parent() )
+		{
+			part = up->get_class() == String( "CbEntity" );
+		}
+		if ( part )
+		{
+			continue;
+		}
 		const String path = holder->get_sheet();
 		// (A path that names no sheet is the bake's mistake, said: a file moved or renamed.)
 		if ( const String problem = holder->SheetProblem(); problem.is_empty() == false )

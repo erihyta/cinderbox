@@ -431,6 +431,13 @@ struct SeatState
 	uint16_t reserved = 0;
 };
 
+// A part of a kind of several bodies (M326: a car's wheel): made with its whole, `root` (its NetId),
+// and gone with it (undone, removed: the whole goes).
+struct PartOfWhole
+{
+	uint32_t root = 0;
+};
+
 // Tag: part of the static level.
 struct StaticGeometry
 {
@@ -639,6 +646,7 @@ CB_CHECK_COMPONENT( MotionHold, 48 );
 CB_CHECK_COMPONENT( MotionGrab, 44 );
 CB_CHECK_COMPONENT( ThrownMarks, 12 * 8 );
 CB_CHECK_COMPONENT( SeatState, 8 );
+CB_CHECK_COMPONENT( PartOfWhole, 4 );
 
 #undef CB_CHECK_COMPONENT
 

@@ -428,6 +428,12 @@ public:
 	std::vector<std::pair<std::string, uint32_t>> StateComponents() const;
 
 	// Box3D handles for a PhysicsBody component.
+	// A kind's parts and the joints between its bodies (M326), made with `root` (where it is now; its
+	// owner's, as long as it lasts): the parts, in its list's order (an invalid one for a part whose
+	// kind the map lacks).
+	std::vector<flecs::entity> MakeParts( flecs::entity root, uint32_t kind, uint32_t owner );
+	// An entity, and its whole if it is a part of one, or its parts if it is a whole: all of it goes.
+	void DestroyWhole( flecs::entity e );
 	// An entity's axle: the hinge it was put on (`spawn ..., on axle`), its motor; false: none.
 	bool AxleOf( b3BodyId body, b3JointId& out ) const;
 	b3BodyId BodyOf( const PhysicsBody& pb ) const;
@@ -877,7 +883,7 @@ private:
 	uint32_t KindNamed( uint32_t nameHash ) const;
 	// An entity just made put on the face of `normal` through `point`, not in it: moved out along the
 	// normal until its bounds touch the point. A zero normal: left where it is.
-	void RestOn( flecs::entity e, b3BodyId body, b3Vec3 point, b3Vec3 normal );
+	void RestOn( flecs::entity e, b3BodyId body, b3Vec3 point, b3Vec3 normal, const std::vector<flecs::entity>& parts = {} );
 	uint32_t ResolveTarget( uint32_t target ) const;
 	void ApplyImpulse( flecs::entity e, const SimCommand& command );
 	void KillPlayer( flecs::entity e, const SimCommand& command );

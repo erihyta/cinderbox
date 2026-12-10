@@ -607,7 +607,19 @@ bool BodyTemplate( CbBody* body, const Transform3D& frame, const CbEntity* entit
 	}
 	// Its prompt (a CbPrompt on its entity or its body): what a player near it may use (E), and where.
 	const Node* holder = entity != nullptr ? static_cast<const Node*>( entity ) : static_cast<const Node*>( body );
-	const TypedArray<Node> prompts = debris ? TypedArray<Node>() : holder->find_children( "*", "CbPrompt", true, false );
+	TypedArray<Node> prompts = debris ? TypedArray<Node>() : holder->find_children( "*", "CbPrompt", true, false );
+	for ( int64_t i = prompts.size() - 1; i >= 0; --i )
+	{
+		// (Not a part's: a kind of several bodies has other kinds under it, each with its own.)
+		for ( const Node* up = Object::cast_to<Node>( prompts[i] )->get_parent(); up != nullptr && up != holder; up = up->get_parent() )
+		{
+			if ( Object::cast_to<CbEntity>( up ) != nullptr )
+			{
+				prompts.remove_at( i );
+				break;
+			}
+		}
+	}
 	if ( const auto* prompt = prompts.is_empty() ? nullptr : Object::cast_to<CbPrompt>( prompts[0] ) )
 	{
 		Transform3D chain;
@@ -1596,6 +1608,88 @@ Dictionary BakeKind( CbEntity* root )
 	{
 		result["warnings"] = ctx.warnings;
 		return fail( "its body has no shape that can be used (see the warnings)" );
+	}
+	// Its parts (M326): its CbEntity children, each an instance of another kind's scene (a wheel, a
+	// seat), by its kind, where it is; and its CbJoint nodes between its bodies (its own: 0; a part's
+	// entity or its body: the part's number), where they hold.
+	std::vector<const Node*> partNodes;
+	for ( int i = 0; i < root->get_child_count(); ++i )
+	{
+		auto* part = Object::cast_to<CbEntity>( root->get_child( i ) );
+		if ( part == nullptr )
+		{
+			continue;
+		}
+		const String partKind = part->get_kind().strip_edges();
+		const PackedStringArray words = partKind.split( "." );
+		if ( words.size() != 2 || IsPlainName( words[0] ) == false || IsPlainName( words[1] ) == false || partKind == kind )
+		{
+			return fail( part->get_name() + String( ": a part is another kind's scene, its kind named MOD.NAME (props.wheel)" ) );
+		}
+		const Transform3D at = part->get_transform();
+		const Vector3 euler = at.basis.orthonormalized().get_euler( EULER_ORDER_YXZ );
+		TemplatePart made;
+		made.kind = std::string( partKind.utf8().get_data() );
+		made.position = ToSim( at.origin );
+		made.pitch = float( euler.x );
+		made.yaw = float( euler.y );
+		made.roll = float( euler.z );
+		t.parts.push_back( made );
+		partNodes.push_back( part );
+	}
+	const TypedArray<Node> jointNodes = root->find_children( "*", "CbJoint", true, false );
+	for ( int64_t j = 0; j < jointNodes.size(); ++j )
+	{
+		auto* joint = Object::cast_to<CbJoint>( jointNodes[j] );
+		Transform3D here;
+		bool inPart = false;
+		for ( const Node* up = joint; up != nullptr && up != root; up = up->get_parent() )
+		{
+			inPart = inPart || ( up != joint && Object::cast_to<CbEntity>( up ) != nullptr );
+			if ( const auto* spatial = Object::cast_to<Node3D>( up ) )
+			{
+				here = spatial->get_transform() * here;
+			}
+		}
+		if ( joint == nullptr || inPart )
+		{
+			continue; // (a part's own joints are its kind's)
+		}
+		auto end = [&]( const NodePath& path ) -> int {
+			const Node* named = path.is_empty() ? nullptr : joint->get_node_or_null( path );
+			if ( named == root || named == body )
+			{
+				return 0;
+			}
+			for ( size_t k = 0; k < partNodes.size(); ++k )
+			{
+				if ( named != nullptr && ( named == partNodes[k] || named->get_parent() == partNodes[k] ) )
+				{
+					return int( k + 1 );
+				}
+			}
+			return -1;
+		};
+		const int a = end( joint->get_body_a() ), b = end( joint->get_body_b() );
+		if ( a < 0 || b < 0 || a == b )
+		{
+			ctx.warnings.push_back( String( "skipped " ) + joint->get_name() + ": a joint is between two of its bodies (its own, a part's)" );
+			continue;
+		}
+		TemplateJoint made;
+		made.kind = uint8_t( std::clamp( joint->get_kind(), 0, int( BodyJoint::Count ) - 1 ) );
+		made.a = uint16_t( a );
+		made.b = uint16_t( b );
+		made.at = ToSim( here.origin );
+		made.to = ToSim( here.xform( joint->get_end() ) );
+		made.axis = ToSim( here.basis.get_column( 2 ).normalized() );
+		made.length = float( std::max( joint->get_length(), 0.0 ) );
+		made.stiffness = float( std::max( joint->get_stiffness(), 0.0 ) );
+		t.joints.push_back( made );
+	}
+	if ( t.parts.size() > kMaxTemplateParts || t.joints.size() > kMaxTemplateJoints )
+	{
+		return fail( "a kind has at most " + String::num_int64( kMaxTemplateParts ) + " parts and " + String::num_int64( kMaxTemplateJoints ) + " joints" );
 	}
 	LevelKind made;
 	// Its sheet's abilities, if it has any (an entity's own: M325), baked as the server will.

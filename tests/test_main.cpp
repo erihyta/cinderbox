@@ -10563,6 +10563,156 @@ void TestCar()
 	CHECK( turned < -20.0f && afterJump == 0 && ( left == nullptr || left->driver == 0 ) && followed );
 }
 
+// A kind of several bodies (M326): its parts (other kinds, by name, where they are in its frame) and the
+// joints between its bodies, in its kind file and in the map, read back as written. Spawned from a
+// sheet, it is made whole on every machine: its own body, its parts (each marked as the whole's), its
+// joints; resting as one on what the aim met (no wheel in the floor). Undone, all of it goes at once.
+void TestKindOfSeveralBodies()
+{
+	// The kind file: parts and joints read back.
+	LevelKind wheel;
+	wheel.kind.name = "t.wheel";
+	wheel.kind.visual = "wheel";
+	wheel.kind.components.push_back( MakeComponent( "Material", { { "mass", 4.0f } } ) );
+	LevelBox ball = {};
+	ball.kind = ShapeKind::Sphere;
+	ball.halfExtents = { 0.3f, 0.3f, 0.3f };
+	wheel.shapes.push_back( ball );
+	LevelKind car;
+	car.kind.name = "t.car";
+	car.kind.visual = "car";
+	car.kind.components.push_back( MakeComponent( "Material", { { "mass", 20.0f } } ) );
+	LevelBox box = {};
+	box.kind = ShapeKind::Box;
+	box.halfExtents = { 1.0f, 0.15f, 0.5f };
+	car.shapes.push_back( box );
+	for ( float x : { -1.2f, 1.2f } )
+	{
+		car.kind.parts.push_back( { "t.wheel", { x, -0.1f, 0.0f }, 0.0f, x > 0.0f ? 1.5707963f : -1.5707963f, 0.0f } );
+		TemplateJoint axle;
+		axle.kind = uint8_t( BodyJoint::Hinge );
+		axle.a = 0;
+		axle.b = uint16_t( car.kind.parts.size() );
+		axle.at = axle.to = { x, -0.1f, 0.0f };
+		axle.axis = { 1.0f, 0.0f, 0.0f };
+		car.kind.joints.push_back( axle );
+	}
+	std::string error;
+	LevelKind read;
+	const bool readBack = ReadKind( KindText( car, "res://prefabs/car.tscn" ), read, error );
+	if ( readBack == false )
+	{
+		std::printf( "    %s\n", error.c_str() );
+	}
+	CHECK( readBack && read.kind.parts.size() == 2 && read.kind.joints.size() == 2 && read.kind.parts[1].kind == "t.wheel" &&
+		   std::fabs( read.kind.parts[1].position.x - 1.2f ) < 1e-4f && read.kind.joints[1].kind == uint8_t( BodyJoint::Hinge ) &&
+		   read.kind.joints[1].b == 2 && std::fabs( read.kind.joints[1].axis.x - 1.0f ) < 1e-4f );
+	LevelKind wrong;
+	CHECK( ReadKind( "cinderbox_kind 1\nkind t.bad\nvisual bad\nshape box 0 0 0 1 1 1 0 0 0\njoint hinge 0 3 0 0 0 0 0 0 1 0 0 0 0\n", wrong, error ) == false );
+	// The map: both kinds; written and read back.
+	LevelLayout map = FlatMap();
+	AddKind( map, car );
+	AddKind( map, wheel );
+	QuantizeLayout( map );
+	std::vector<uint8_t> bytes;
+	SerializeMap( map, bytes );
+	LevelLayout again;
+	const bool mapBack = DeserializeMap( bytes.data(), bytes.size(), again, error );
+	const EntityTemplate* carKind = nullptr;
+	for ( const EntityTemplate& t : again.templates )
+	{
+		carKind = t.name == "t.car" ? &t : carKind;
+	}
+	CHECK( mapBack && carKind != nullptr && carKind->parts.size() == 2 && carKind->joints.size() == 2 && carKind->joints[0].b == 1 );
+	// Spawned whole, from a player's sheet.
+	ModSchema schema;
+	schema.actions.push_back( { "put", 0, "Q" } );
+	const std::string sheet = "cbsheet 2\nplayer t.moves\ninputs\n\tput = key Q\nability Put\n\tstarts when put pressed\n\tdo\n\t\tspawn t.car at aim, within 10 m, upright\n";
+	std::string errors;
+	schema.motionSets.push_back( { "t", "t.moves", SheetMotionsText( sheet, errors ) } );
+	std::string warnings;
+	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
+	CHECK( errors.empty() && motions != nullptr );
+	if ( motions == nullptr )
+	{
+		return;
+	}
+	Simulation sim( TestConfig(), map );
+	Simulation follower( TestConfig(), map );
+	sim.SetMotions( motions );
+	follower.SetMotions( motions );
+	follower.SetFollowsPhysics( true );
+	InputFrame f;
+	bool followed = true;
+	auto step = [&]( int n ) {
+		for ( int i = 0; i < n; ++i )
+		{
+			f.tick = sim.Tick();
+			sim.Step( f );
+			InputFrame given = f;
+			given.events.clear();
+			given.inputs = {};
+			given.pushers = sim.PhysicsMade().pushers;
+			given.physics = sim.PhysicsMade().physics;
+			follower.Step( given );
+			followed = followed && follower.PhysicsHash() == sim.PhysicsHash();
+			f.events.clear();
+			f.commands.clear();
+		}
+	};
+	f.events.push_back( { PlayerEventType::Join, 0 } );
+	step( 2 );
+	const uint32_t p0 = sim.PlayerNetId( 0 );
+	f.inputs[0].cameraPitch = -6000;
+	f.inputs[0].actions = 1;
+	step( 2 );
+	f.inputs[0].actions = 0;
+	step( 30 );
+	auto count = [&]( Simulation& s ) {
+		int whole = 0, parts = 0, hinges = 0;
+		float lowest = 1e9f;
+		for ( const auto& r : s.Entities() )
+		{
+			const flecs::entity e( s.World(), r.entity );
+			if ( e.has<TemplateRef>() == false )
+			{
+				continue;
+			}
+			if ( e.has<PartOfWhole>() )
+			{
+				parts += 1;
+				lowest = std::min( lowest, s.EntityTransform( r.netId )->position.y );
+			}
+			else
+			{
+				whole += 1;
+				const b3BodyId body = s.BodyOf( e.get<PhysicsBody>() );
+				std::vector<b3JointId> list( size_t( b3Body_GetJointCount( body ) ) );
+				list.resize( size_t( b3Body_GetJoints( body, list.data(), int( list.size() ) ) ) );
+				for ( b3JointId j : list )
+				{
+					hinges += b3Joint_GetType( j ) == b3_revoluteJoint ? 1 : 0;
+				}
+			}
+		}
+		return std::array<float, 4>{ float( whole ), float( parts ), float( hinges ), lowest };
+	};
+	const auto made = count( sim );
+	const auto followerMade = count( follower );
+	SimCommand undo;
+	undo.type = CommandType::Undo;
+	undo.target = p0;
+	f.commands.push_back( undo );
+	step( 3 );
+	const auto undone = count( sim );
+	std::printf( "    made: %.0f whole, %.0f parts, %.0f hinges, its wheels' centres %.2f m up (the follower %.0f and %.0f); undone once: %.0f "
+				 "and %.0f; the follower the same throughout %d\n",
+				 double( made[0] ), double( made[1] ), double( made[2] ), double( made[3] ), double( followerMade[0] ), double( followerMade[1] ),
+				 double( undone[0] ), double( undone[1] ), int( followed ) );
+	CHECK( made[0] == 1.0f && made[1] == 2.0f && made[2] == 2.0f && made[3] > 0.25f && followerMade[1] == 2.0f );
+	CHECK( undone[0] == 0.0f && undone[1] == 0.0f && followed );
+}
+
 // A ragdoll is one entity of eleven bodies: each part a body of its own (its id the NetId after the
 // ragdoll's, RagdollPartId), what a line finds, holds, freezes, welds and lets go of; the ragdoll is what
 // a line finds as an entity and what despawn removes whole. Its own joints stay through an unjoin. The
@@ -19146,6 +19296,7 @@ int main( int argc, char** argv )
 		{ "entity_use", TestEntityUse },
 		{ "wheel_motor", TestWheelMotor },
 		{ "car", TestCar },
+		{ "kind_of_several_bodies", TestKindOfSeveralBodies },
 		{ "ragdoll_parts", TestRagdollParts },
 		{ "players_and_characters", TestPlayersAndCharacters },
 		{ "map_joints", TestMapJoints },

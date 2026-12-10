@@ -6,6 +6,7 @@
 #include "cinderbox_item_look.h" // CbItem::CarryFrameUnder
 #include "cinderbox_skeleton.h"
 #include "cinderbox_motion.h"	 // CbMotionSet
+#include "cinderbox_map_nodes.h" // CbJoint
 #include "cinderbox_prompt.h"
 #include "cue_rules.h"
 #include "hud_cook.h"
@@ -552,12 +553,17 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 			left.push_back( path + String( " has a script" ) );
 			return;
 		}
+		// (A part of a kind of several bodies, another kind's scene under it: drawn as its own entity.)
+		if ( n != root && Object::cast_to<CbEntity>( n ) != nullptr )
+		{
+			return;
+		}
 		// (An item's body is only its shapes; a kind's has its meshes under it: a part, as a Node3D.)
 		const bool itemBody = n != root && Object::cast_to<CbBody>( n ) != nullptr && Object::cast_to<CbItem>( root ) != nullptr;
 		if ( Object::cast_to<CollisionShape3D>( n ) != nullptr || Object::cast_to<Area3D>( n ) != nullptr ||
-			 Object::cast_to<CbMotionSet>( n ) != nullptr || itemBody )
+			 Object::cast_to<CbMotionSet>( n ) != nullptr || Object::cast_to<CbJoint>( n ) != nullptr || itemBody )
 		{
-			return; // (the simulation's: its body, its shapes, its motions)
+			return; // (the simulation's: its body, its shapes, its motions, its joints)
 		}
 		package::Part part;
 		part.name = Utf8( n->get_name() );
@@ -1325,6 +1331,10 @@ PackedStringArray CompareLook( Node* root, const ItemLook& look, bool complete )
 	{
 		// What the scene shows that the look does not draw.
 		std::function<void( Node* )> walk = [&]( Node* n ) {
+			if ( n != root && Object::cast_to<CbEntity>( n ) != nullptr )
+			{
+				return; // (a part of a kind of several bodies: its own entity's look)
+			}
 			if ( auto* mi = Object::cast_to<MeshInstance3D>( n ); mi != nullptr && mi->get_mesh().is_valid() && ShownUnder( root, mi ) )
 			{
 				const String path = n == root ? String( "." ) : String( root->get_path_to( n ) );

@@ -30,6 +30,8 @@ item toolgun.gun
 #                   turns free; someone in a seat joined to it drives it (the props mod's)
 #  14 seat          a seat where you look, welded, upright, facing where you look: E on it sits you
 #                   down, W A S D drive its wheels, jump stands you up (the props mod's)
+#  15 car           a buggy where you look, facing where you look: one kind of several bodies (a
+#                   chassis, four wheels, a seat), undone and removed as one (the props mod's)
 #
 # [Z], gun in hand or not (the mod's key, not this sheet's): the newest thing you made undone, one a
 # press: a joint, a copy, a body you spawned.
@@ -56,7 +58,7 @@ from pickup: blocks
 
 tuning
 	blocks 1   # E is the wheel's while it is in the hand: nothing is picked up or used
-	reach 60 m   elastic 3   grow 1.25   shrink 0.8   tools 14
+	reach 60 m   elastic 3   grow 1.25   shrink 0.8   tools 15
 
 state of owner
 	mode     int = 1     # the tool
@@ -96,9 +98,9 @@ ability Wheel
 		pointer_x = clamp(pointer_x + mouse.x, -30, 30)
 		pointer_y = clamp(pointer_y + mouse.y, -30, 30)
 		# (Each tool its slice of the circle, the first at the top, then clockwise.)
-		pick_a = near * (1 * (0.223 * pointer_y - 0.975 * pointer_x >= 0) * (0.975 * pointer_x + 0.223 * pointer_y > 0) + 2 * (0.623 * pointer_y - 0.782 * pointer_x >= 0) * (0.975 * pointer_x - 0.223 * pointer_y > 0) + 3 * (0.901 * pointer_y - 0.434 * pointer_x >= 0) * (0.782 * pointer_x - 0.623 * pointer_y > 0) + 4 * (1 * pointer_y - 0 * pointer_x >= 0) * (0.434 * pointer_x - 0.901 * pointer_y > 0))
-		pick_b = near * (5 * (0.901 * pointer_y + 0.434 * pointer_x >= 0) * (0 * pointer_x - 1 * pointer_y > 0) + 6 * (0.623 * pointer_y + 0.782 * pointer_x >= 0) * (-0.434 * pointer_x - 0.901 * pointer_y > 0) + 7 * (0.223 * pointer_y + 0.975 * pointer_x >= 0) * (-0.782 * pointer_x - 0.623 * pointer_y > 0) + 8 * (-0.223 * pointer_y + 0.975 * pointer_x >= 0) * (-0.975 * pointer_x - 0.223 * pointer_y > 0))
-		pick_c = near * (9 * (-0.623 * pointer_y + 0.782 * pointer_x >= 0) * (-0.975 * pointer_x + 0.223 * pointer_y > 0) + 10 * (-0.901 * pointer_y + 0.434 * pointer_x >= 0) * (-0.782 * pointer_x + 0.623 * pointer_y > 0) + 11 * (-1 * pointer_y + 0 * pointer_x >= 0) * (-0.434 * pointer_x + 0.901 * pointer_y > 0) + 12 * (-0.901 * pointer_y - 0.434 * pointer_x >= 0) * (0 * pointer_x + 1 * pointer_y > 0) + 13 * (-0.623 * pointer_y - 0.782 * pointer_x >= 0) * (0.434 * pointer_x + 0.901 * pointer_y > 0) + 14 * (-0.223 * pointer_y - 0.975 * pointer_x >= 0) * (0.782 * pointer_x + 0.623 * pointer_y > 0))
+		pick_a = near * (1 * (0.208 * pointer_y - 0.978 * pointer_x >= 0) * (0.978 * pointer_x + 0.208 * pointer_y > 0) + 2 * (0.588 * pointer_y - 0.809 * pointer_x >= 0) * (0.978 * pointer_x - 0.208 * pointer_y > 0) + 3 * (0.866 * pointer_y - 0.5 * pointer_x >= 0) * (0.809 * pointer_x - 0.588 * pointer_y > 0) + 4 * (0.995 * pointer_y - 0.105 * pointer_x >= 0) * (0.5 * pointer_x - 0.866 * pointer_y > 0))
+		pick_b = near * (5 * (0.951 * pointer_y + 0.309 * pointer_x >= 0) * (0.105 * pointer_x - 0.995 * pointer_y > 0) + 6 * (0.743 * pointer_y + 0.669 * pointer_x >= 0) * (-0.309 * pointer_x - 0.951 * pointer_y > 0) + 7 * (0.407 * pointer_y + 0.914 * pointer_x >= 0) * (-0.669 * pointer_x - 0.743 * pointer_y > 0) + 8 * (0 * pointer_y + 1 * pointer_x >= 0) * (-0.914 * pointer_x - 0.407 * pointer_y > 0))
+		pick_c = near * (9 * (-0.407 * pointer_y + 0.914 * pointer_x >= 0) * (-1 * pointer_x - 0 * pointer_y > 0) + 10 * (-0.743 * pointer_y + 0.669 * pointer_x >= 0) * (-0.914 * pointer_x + 0.407 * pointer_y > 0) + 11 * (-0.951 * pointer_y + 0.309 * pointer_x >= 0) * (-0.669 * pointer_x + 0.743 * pointer_y > 0) + 12 * (-0.995 * pointer_y - 0.105 * pointer_x >= 0) * (-0.309 * pointer_x + 0.951 * pointer_y > 0) + 13 * (-0.866 * pointer_y - 0.5 * pointer_x >= 0) * (0.105 * pointer_x + 0.995 * pointer_y > 0) + 14 * (-0.588 * pointer_y - 0.809 * pointer_x >= 0) * (0.5 * pointer_x + 0.866 * pointer_y > 0) + 15 * (-0.208 * pointer_y - 0.978 * pointer_x >= 0) * (0.809 * pointer_x + 0.588 * pointer_y > 0))
 	on end
 		# (Each back to nothing for the next time: every tick reads them as the tick found them, so an
 		# on start that set them would be undone on its own tick.)
@@ -199,7 +201,7 @@ ability Paste
 		emit used
 
 # The thruster, the balloon and the button: the props mod's kinds with sheets of their own, welded
-# where you look; the wheel on an axle; the seat upright.
+# where you look; the wheel on an axle; the seat upright; the car whole.
 ability Thruster
 	starts when use pressed and mode == 10
 	do
@@ -228,6 +230,12 @@ ability PutSeat
 	starts when use pressed and mode == 14
 	do
 		spawn props.seat at aim, within reach, welded, upright
+		emit used
+
+ability PutCar
+	starts when use pressed and mode == 15
+	do
+		spawn props.buggy at aim, within reach, upright
 		emit used
 
 # R: every joint of what is under the crosshair let go.

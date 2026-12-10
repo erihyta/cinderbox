@@ -458,6 +458,29 @@ void SerializeMap( const LevelLayout& layout, std::vector<uint8_t>& out )
 			AppendU32( out, link.b );
 		}
 		AppendU32( out, uint32_t( std::clamp( t.glue, 0.0f, 1.0e9f ) + 0.5f ) );
+		AppendU32( out, uint32_t( t.parts.size() ) );
+		for ( const TemplatePart& part : t.parts )
+		{
+			AppendString( out, part.kind );
+			AppendPos( out, part.position );
+			AppendI32( out, MapQuantize( part.pitch, kMapAngleScale ) );
+			AppendI32( out, MapQuantize( part.yaw, kMapAngleScale ) );
+			AppendI32( out, MapQuantize( part.roll, kMapAngleScale ) );
+		}
+		AppendU32( out, uint32_t( t.joints.size() ) );
+		for ( const TemplateJoint& joint : t.joints )
+		{
+			AppendU32( out, joint.kind );
+			AppendU32( out, joint.a );
+			AppendU32( out, joint.b );
+			AppendPos( out, joint.at );
+			AppendPos( out, joint.to );
+			AppendI32( out, MapQuantize( joint.axis.x, kMapAngleScale ) );
+			AppendI32( out, MapQuantize( joint.axis.y, kMapAngleScale ) );
+			AppendI32( out, MapQuantize( joint.axis.z, kMapAngleScale ) );
+			AppendI32( out, MapQuantize( joint.length, kMapPositionScale ) );
+			AppendI32( out, MapQuantize( joint.stiffness, kMapPositionScale ) );
+		}
 	}
 
 	AppendU32( out, uint32_t( layout.instances.size() ) );
@@ -856,6 +879,62 @@ bool DeserializeMap( const uint8_t* data, size_t size, LevelLayout& out, std::st
 			if ( version >= 11 )
 			{
 				t.glue = float( rd.U32() );
+			}
+		}
+		if ( version >= 15 )
+		{
+			// Its parts (other kinds, by name) and the joints between its bodies.
+			const uint32_t parts = rd.U32();
+			if ( rd.ok == false || parts > kMaxTemplateParts )
+			{
+				error = "a template has too many parts";
+				return false;
+			}
+			for ( uint32_t p = 0; p < parts; ++p )
+			{
+				TemplatePart part;
+				part.kind = rd.Text();
+				part.position = rd.Pos();
+				part.pitch = MapDequantize( rd.I32(), kMapAngleScale );
+				part.yaw = MapDequantize( rd.I32(), kMapAngleScale );
+				part.roll = MapDequantize( rd.I32(), kMapAngleScale );
+				std::string undottedPart = part.kind;
+				undottedPart.erase( std::remove( undottedPart.begin(), undottedPart.end(), '.' ), undottedPart.end() );
+				if ( rd.ok == false || part.kind.empty() || SafeName( undottedPart ) == false )
+				{
+					error = "a template's part names no kind";
+					return false;
+				}
+				t.parts.push_back( part );
+			}
+			const uint32_t joints = rd.U32();
+			if ( rd.ok == false || joints > kMaxTemplateJoints )
+			{
+				error = "a template has too many joints";
+				return false;
+			}
+			for ( uint32_t j = 0; j < joints; ++j )
+			{
+				TemplateJoint joint;
+				const uint32_t kind = rd.U32();
+				const uint32_t a = rd.U32();
+				const uint32_t b = rd.U32();
+				joint.at = rd.Pos();
+				joint.to = rd.Pos();
+				joint.axis.x = MapDequantize( rd.I32(), kMapAngleScale );
+				joint.axis.y = MapDequantize( rd.I32(), kMapAngleScale );
+				joint.axis.z = MapDequantize( rd.I32(), kMapAngleScale );
+				joint.length = std::max( MapDequantize( rd.I32(), kMapPositionScale ), 0.0f );
+				joint.stiffness = std::max( MapDequantize( rd.I32(), kMapPositionScale ), 0.0f );
+				if ( rd.ok == false || kind >= uint32_t( BodyJoint::Count ) || a > parts || b > parts || a == b )
+				{
+					error = "a template's joint is not between two of its bodies";
+					return false;
+				}
+				joint.kind = uint8_t( kind );
+				joint.a = uint16_t( a );
+				joint.b = uint16_t( b );
+				t.joints.push_back( joint );
 			}
 		}
 		// Values this build does not understand are dropped, and the rest is clamped to its range,
