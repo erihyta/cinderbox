@@ -67,9 +67,9 @@
 namespace cb
 {
 
-// 15: a template's parts and the joints between them (a kind of several bodies). 14: joints between its bodies (a CbJoint). 13: places mods name (a CbSpawn's tag). 12: characters' bodies the map places. 11: a breakable's glue. 10: which pieces of a breakable hold it up, and which touch (holes). 9: breakable templates (their pieces). 8: a prop's rolling and drag. 7: triangle meshes and height fields. 6: bodies of several shapes, a template's look, an
+// 16: a wheel's joint (a CbWheel). 15: a template's parts and the joints between them (a kind of several bodies). 14: joints between its bodies (a CbJoint). 13: places mods name (a CbSpawn's tag). 12: characters' bodies the map places. 11: a breakable's glue. 10: which pieces of a breakable hold it up, and which touch (holes). 9: breakable templates (their pieces). 8: a prop's rolling and drag. 7: triangle meshes and height fields. 6: bodies of several shapes, a template's look, an
 // instance's roll. 5: hulls. 4: a static's shape and roll. 3: a prop's body.
-inline constexpr uint32_t kMapVersion = 15;
+inline constexpr uint32_t kMapVersion = 16;
 // A kind of several bodies: its parts and joints at most.
 inline constexpr uint32_t kMaxTemplateParts = 32;
 inline constexpr uint32_t kMaxTemplateJoints = 64;

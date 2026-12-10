@@ -563,7 +563,8 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 			const flecs::entity seat = FindEntity( event.netId );
 			if ( seat.is_valid() && event.owner != 0 )
 			{
-				seat.set<SeatState>( { event.owner, int8_t( int( event.mode & 3 ) - 1 ), int8_t( int( ( event.mode >> 2 ) & 3 ) - 1 ), 0 } );
+				seat.set<SeatState>( { event.owner, int8_t( int( event.mode & 3 ) - 1 ), int8_t( int( ( event.mode >> 2 ) & 3 ) - 1 ),
+									   uint8_t( ( event.mode >> 4 ) & 1 ), 0 } );
 			}
 			else if ( seat.is_valid() && seat.has<SeatState>() )
 			{
@@ -658,7 +659,7 @@ b3Quat TurnFromZ( b3Vec3 axis )
 }
 } // namespace
 
-void Simulation::MakeJoint( const PhysicsEvent& event, b3BodyId a, b3BodyId b )
+void Simulation::MakeJoint( const PhysicsEvent& event, b3BodyId a, b3BodyId b, const TemplateJoint* wheel )
 {
 	// Held where its event says: a point in each body's frame (from its origin, as Box3D's frames are).
 	const b3WorldTransform xa = b3Body_GetTransform( a );
@@ -738,6 +739,48 @@ void Simulation::MakeJoint( const PhysicsEvent& event, b3BodyId a, b3BodyId b )
 			}
 			break;
 		}
+		case BodyJoint::Wheel:
+		{
+			// A the chassis, B the wheel, at B's centre: it turns about the axle (`vector`), rides along up
+			// (`hitVector`, else the world's) on a spring, and steers about up (Box3D's frame: x up, z the axle).
+			const TemplateJoint w = wheel != nullptr ? *wheel : TemplateJoint{};
+			float size = 0.0f;
+			const b3Vec3 axle = b3GetLengthAndNormalize( &size, b3Vec3{ event.vector.x, event.vector.y, event.vector.z } );
+			b3Vec3 up = b3LengthSquared( b3Vec3{ event.hitVector.x, event.hitVector.y, event.hitVector.z } ) > 0.25f
+							? b3Vec3{ event.hitVector.x, event.hitVector.y, event.hitVector.z }
+							: b3Vec3{ 0.0f, 1.0f, 0.0f };
+			up = b3Sub( up, b3MulSV( b3Dot( up, axle ), axle ) );
+			float upSize = 0.0f;
+			up = b3GetLengthAndNormalize( &upSize, up );
+			if ( size < 0.001f || upSize < 0.001f )
+			{
+				break; // (an axle along up: no wheel)
+			}
+			const b3Matrix3 axes = { up, b3Cross( axle, up ), axle };
+			const b3Quat world = b3MakeQuatFromMatrix( &axes );
+			b3WheelJointDef def = b3DefaultWheelJointDef();
+			def.base.bodyIdA = a;
+			def.base.bodyIdB = b;
+			def.base.localFrameA = { la, b3InvMulQuat( xa.q, world ) };
+			def.base.localFrameB = { lb, b3InvMulQuat( xb.q, world ) };
+			def.enableSuspensionSpring = w.hertz > 0.0f;
+			def.suspensionHertz = w.hertz;
+			def.suspensionDampingRatio = w.damping;
+			def.enableSuspensionLimit = true;
+			def.lowerSuspensionLimit = -w.travel;
+			def.upperSuspensionLimit = w.travel;
+			def.enableSteering = ( w.roles & kWheelSteers ) != 0 && w.steer > 0.0f;
+			def.steeringHertz = 8.0f;
+			def.steeringDampingRatio = 1.0f;
+			def.maxSteeringTorque = 1.0e5f;
+			def.enableSteeringLimit = def.enableSteering;
+			def.lowerSteeringLimit = -w.steer;
+			def.upperSteeringLimit = w.steer;
+			def.targetSteeringAngle = 0.0f;
+			def.enableSpinMotor = false;
+			made = b3CreateWheelJoint( m_physicsWorld, &def );
+			break;
+		}
 		case BodyJoint::NoCollide:
 		{
 			b3FilterJointDef def = b3DefaultFilterJointDef();
@@ -797,11 +840,7 @@ void Simulation::RunEntityMotions( int key, bool down, uint32_t owner )
 			run.push_back( r );
 		}
 	}
-	// Each tick: what is joined to a seat someone sits in (a wheel reads its driver's keys).
-	if ( key < 0 )
-	{
-		FindDriven();
-	}
+	// (What is joined to a seat someone sits in: DriveWheels found it, this tick.)
 	// Each tick (its while abilities'): an axle's motor turns only the ticks a line drives it, so it
 	// is let go of first, and turns free unless one does.
 	for ( const EntityRef& r : key < 0 ? run : std::vector<EntityRef>{} )
@@ -845,7 +884,10 @@ void Simulation::SeatEvent( uint32_t seat, uint32_t driver, int forward, int rig
 	event.type = PhysicsEventType::Seat;
 	event.netId = seat;
 	event.owner = driver;
-	event.mode = uint8_t( ( std::clamp( forward, -1, 1 ) + 1 ) | ( ( std::clamp( right, -1, 1 ) + 1 ) << 2 ) );
+	const flecs::entity e = FindEntity( seat );
+	const SeatState* state = e.is_valid() ? e.try_get<SeatState>() : nullptr;
+	const int passenger = state != nullptr && state->passenger != 0 ? 1 : 0;
+	event.mode = uint8_t( ( std::clamp( forward, -1, 1 ) + 1 ) | ( ( std::clamp( right, -1, 1 ) + 1 ) << 2 ) | ( passenger << 4 ) );
 	m_physicsQueue.push_back( std::move( event ) );
 }
 
@@ -860,7 +902,7 @@ void Simulation::FindDriven()
 	{
 		const flecs::entity e( m_world, r.entity );
 		const SeatState* seat = e.try_get<SeatState>();
-		const PhysicsBody* pb = seat != nullptr && seat->driver != 0 ? e.try_get<PhysicsBody>() : nullptr;
+		const PhysicsBody* pb = seat != nullptr && seat->driver != 0 && seat->passenger == 0 ? e.try_get<PhysicsBody>() : nullptr;
 		if ( pb == nullptr || b3Body_IsValid( BodyOf( *pb ) ) == false )
 		{
 			continue;
@@ -923,9 +965,142 @@ void Simulation::DrivenValues( b3BodyId body, AnimGraphInputs& values ) const
 	}
 }
 
+void Simulation::SitIn( flecs::entity seat, uint32_t user, bool passenger )
+{
+	// On every machine its seat's side (who sits, for what is joined to it); the server sits the player
+	// down, if it can sit (else the seat is let go of on its next tick).
+	const SeatState* taken = seat.is_valid() ? seat.try_get<SeatState>() : nullptr;
+	if ( seat.is_valid() == false || user == 0 || ( taken != nullptr && taken->driver != 0 ) )
+	{
+		return;
+	}
+	seat.set<SeatState>( { user, 0, 0, uint8_t( passenger ? 1 : 0 ), 0 } );
+	const flecs::entity who = m_followsPhysics ? flecs::entity{} : FindEntity( user );
+	const Character* sitter = who.is_valid() ? who.try_get<Character>() : nullptr;
+	if ( sitter != nullptr && sitter->dead == 0 && sitter->seat == 0 && who.has<DrivenProp>() == false && who.has<Downed>() == false )
+	{
+		Character c = *sitter;
+		c.seat = seat.get<NetId>().value;
+		c.velocity = {};
+		who.set<Character>( c );
+	}
+}
+
+void Simulation::DriveWheels()
+{
+	// Which seats someone drives from (not a passenger's), and whether any wheel joined to it steers
+	// (else A and D turn it as a tank: one side drives, the other holds back).
+	FindDriven();
+	std::vector<uint32_t> steering;
+	for ( const EntityRef& r : m_entities )
+	{
+		const flecs::entity e( m_world, r.entity );
+		const WheelRole* role = e.try_get<WheelRole>();
+		const PhysicsBody* pb = role != nullptr && ( role->roles & kWheelSteers ) != 0 && role->steer > 0.0f ? e.try_get<PhysicsBody>() : nullptr;
+		for ( const auto& [joined, seatId] : pb != nullptr ? m_driven : std::vector<std::pair<b3BodyId, uint32_t>>{} )
+		{
+			if ( B3_ID_EQUALS( joined, BodyOf( *pb ) ) )
+			{
+				steering.push_back( seatId );
+			}
+		}
+	}
+	std::vector<b3JointId> joints;
+	for ( const EntityRef& r : m_entities )
+	{
+		const flecs::entity e( m_world, r.entity );
+		const WheelRole* role = e.try_get<WheelRole>();
+		const PhysicsBody* pb = role != nullptr ? e.try_get<PhysicsBody>() : nullptr;
+		if ( pb == nullptr || b3Body_IsValid( BodyOf( *pb ) ) == false )
+		{
+			continue;
+		}
+		const b3BodyId body = BodyOf( *pb );
+		// Its joint: a wheel joint (a car's CbWheel), else the axle it was put on.
+		joints.resize( size_t( std::max( b3Body_GetJointCount( body ), 0 ) ) );
+		const int count = joints.empty() ? 0 : b3Body_GetJoints( body, joints.data(), int( joints.size() ) );
+		b3JointId joint = {};
+		bool isWheel = false;
+		for ( int j = 0; j < count && isWheel == false; ++j )
+		{
+			const b3JointType type = b3Joint_GetType( joints[size_t( j )] );
+			if ( type == b3_wheelJoint || ( type == b3_revoluteJoint && b3Joint_IsValid( joint ) == false ) )
+			{
+				joint = joints[size_t( j )];
+				isWheel = type == b3_wheelJoint;
+			}
+		}
+		if ( b3Joint_IsValid( joint ) == false )
+		{
+			continue;
+		}
+		const bool isA = B3_ID_EQUALS( b3Joint_GetBodyA( joint ), body );
+		// The axle, the wheel's side of the joint's frame, in the world: what a speed turns it about.
+		const b3Transform frame = isA ? b3Joint_GetLocalFrameA( joint ) : b3Joint_GetLocalFrameB( joint );
+		const b3Vec3 axle = b3RotateVector( b3Body_GetRotation( body ), b3RotateVector( frame.q, b3Vec3{ 0.0f, 0.0f, 1.0f } ) );
+		AnimGraphInputs values;
+		DrivenValues( body, values );
+		const bool driven = values.builtins[AnimExpr::Driven] != 0.0f;
+		const float forward = values.builtins[AnimExpr::DriveForward];
+		const float right = values.builtins[AnimExpr::DriveRight];
+		uint32_t seatId = 0;
+		for ( const auto& [joined, seat] : m_driven )
+		{
+			seatId = B3_ID_EQUALS( joined, body ) ? seat : seatId;
+		}
+		const bool steers = std::find( steering.begin(), steering.end(), seatId ) != steering.end();
+		// Which way turning it moves the car toward the seat's front, and which side of the seat it is.
+		float ahead = 0.0f, side = 0.0f;
+		if ( const flecs::entity seat = driven ? FindEntity( seatId ) : flecs::entity{}; seat.is_valid() && seat.has<PhysicsBody>() )
+		{
+			const b3WorldTransform seatAt = b3Body_GetTransform( BodyOf( seat.get<PhysicsBody>() ) );
+			const b3Vec3 front = b3RotateVector( seatAt.q, b3Vec3{ 0.0f, 0.0f, -1.0f } );
+			const b3Vec3 up = b3RotateVector( seatAt.q, b3Vec3{ 0.0f, 1.0f, 0.0f } );
+			const b3Vec3 toRight = b3RotateVector( seatAt.q, b3Vec3{ 1.0f, 0.0f, 0.0f } );
+			const float rolls = b3Dot( b3Cross( axle, up ), front );
+			ahead = rolls > 0.3f ? 1.0f : rolls < -0.3f ? -1.0f : 0.0f;
+			side = b3Dot( b3Sub( b3Body_GetPosition( body ), seatAt.p ), toRight ) >= 0.0f ? 1.0f : -1.0f;
+		}
+		// Throttle (and a tank's turn when nothing steers); held still when no key is, if it brakes.
+		const float throttle = std::clamp( forward - ( steers ? 0.0f : right * side ), -1.0f, 1.0f );
+		const bool drives = driven && ( role->roles & kWheelDrives ) != 0 && throttle != 0.0f;
+		const bool holds = driven && ( role->roles & kWheelBrakes ) != 0 && forward == 0.0f && right == 0.0f;
+		const float spin = drives ? throttle * ahead * role->topSpeed / std::max( role->radius, 0.01f ) : 0.0f;
+		const bool motor = drives || holds;
+		if ( isWheel )
+		{
+			b3WheelJoint_EnableSpinMotor( joint, motor );
+			b3WheelJoint_SetSpinMotorSpeed( joint, isA ? -spin : spin );
+			b3WheelJoint_SetMaxSpinTorque( joint, role->torque );
+			if ( b3WheelJoint_IsSteeringEnabled( joint ) )
+			{
+				// Right (D) turns its front toward the seat's right: about up, the other way.
+				b3WheelJoint_SetTargetSteeringAngle( joint, driven ? -right * role->steer : 0.0f );
+			}
+		}
+		else
+		{
+			// (An axle's motor: B's turn relative to A's, its sign from which end the wheel is.)
+			b3RevoluteJoint_EnableMotor( joint, motor );
+			b3RevoluteJoint_SetMotorSpeed( joint, isA ? -spin : spin );
+			b3RevoluteJoint_SetMaxMotorTorque( joint, role->torque );
+		}
+		if ( motor || driven )
+		{
+			b3Body_SetAwake( body, true );
+		}
+	}
+}
+
 void Simulation::RunEntityUsed( uint32_t netId, uint32_t user )
 {
 	const flecs::entity e = FindEntity( netId );
+	// A kind's seat (a CbSeat): the user sits in it, its sheet or not.
+	if ( const TemplateRef* seatKind = e.is_valid() ? e.try_get<TemplateRef>() : nullptr;
+		 seatKind != nullptr && seatKind->index < m_map.templates.size() && TemplateHas( m_map.templates[seatKind->index], Fnv32( "Seat" ) ) )
+	{
+		SitIn( e, user, TemplateBool( m_map.templates[seatKind->index], Fnv32( "Seat" ), Fnv32( "passenger" ), false ) );
+	}
 	const TemplateRef* kind = e.is_valid() ? e.try_get<TemplateRef>() : nullptr;
 	if ( !m_motions || kind == nullptr || kind->index >= m_entityMotions.size() )
 	{
@@ -1052,25 +1227,12 @@ void Simulation::RunEntityMotion( flecs::entity e, const Motion& m )
 			b3Body_ApplyLinearImpulseToCenter( body, b3MulSV( amount * mass, direction ), true );
 		}
 	}
-	// A seat's: the player who used it sits in it, if nobody does (on every machine, its seat's side;
-	// the server sits the player down, if it can sit: else the seat is let go of on its next tick).
+	// A seat's: the player who used it sits in it, if nobody does.
 	for ( const MotionEffect& effect : step.effects )
 	{
-		const SeatState* taken = e.try_get<SeatState>();
-		if ( effect.kind != MotionEffect::Kind::Sit || MotionGuardHolds( slot, effect.guard ) == false || m_entityUser == 0 ||
-			 ( taken != nullptr && taken->driver != 0 ) )
+		if ( effect.kind == MotionEffect::Kind::Sit && MotionGuardHolds( slot, effect.guard ) )
 		{
-			continue;
-		}
-		e.set<SeatState>( { m_entityUser, 0, 0, 0 } );
-		const flecs::entity who = m_followsPhysics ? flecs::entity{} : FindEntity( m_entityUser );
-		const Character* sitter = who.is_valid() ? who.try_get<Character>() : nullptr;
-		if ( sitter != nullptr && sitter->dead == 0 && sitter->seat == 0 && who.has<DrivenProp>() == false && who.has<Downed>() == false )
-		{
-			Character c = *sitter;
-			c.seat = netId;
-			c.velocity = {};
-			who.set<Character>( c );
+			SitIn( e, m_entityUser, false );
 		}
 	}
 	// Its axle's motor (a wheel's): about its own +Z, relative to what it is on, at the speed its line

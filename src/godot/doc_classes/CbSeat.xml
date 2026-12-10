@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="CbSeat" inherits="Node3D" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<brief_description>
+		Where a player who uses its entity sits: a driver's seat, or a passenger's.
+	</brief_description>
+	<description>
+		Put it on an entity with a [CbPrompt] (Sit, Seat): E on the prompt sits the player there, its feet at the node, facing its -Z; carried by the seat, the mover off; jump stands it up. A driver's W A S D drive the wheels joined to the seat ([CbWheel]); a passenger only rides.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="passenger" type="bool" setter="set_passenger" getter="get_passenger" default="false">
+			Its sitter only rides: its keys drive nothing.
+		</member>
+	</members>
+</class>

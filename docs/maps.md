@@ -282,8 +282,10 @@ mod's crate, beach ball and plank).
 | Baked | saving it, or publishing the mod: its body to `res://kinds/<kind>.cfg` (the map's words: its shapes, what it weighs, how it grips) |
 | On a server | when the mod runs, its kinds join the map's (one the map has by that name stays the map's), so every player gets them with the map; each is drawn as its scene, cooked in the mod's package |
 | Made | `spawn props.crate at aim, within 30 m` in a sheet; `ctx.SpawnKind` by its place in `ctx.Map().templates` in C++ |
-| Its sheet | a `CbRules` in the scene whose sheet is `entity MOD.KIND` ([sheets](sheets.md#an-entitys-sheet)): each entity of the kind runs it (the props mod's thruster, balloon, button, wheel and seat). Its abilities are baked with it (`motions/<kind>.cfg`) |
+| Its sheet | a `CbRules` in the scene whose sheet is `entity MOD.KIND` ([sheets](sheets.md#an-entitys-sheet)): each entity of the kind runs it (the props mod's thruster, balloon and button). Its abilities are baked with it (`motions/<kind>.cfg`) |
 | Its prompt | a `CbPrompt` in the scene ([below](#a-prompt)): E uses it |
+| A wheel | a `CbWheel`: in a car's scene the joint between its chassis (`body_a`) and a wheel part (`body_b`): Box3D's wheel joint at the node (it turns about the node's Z, out of the car's side; rides along its Y on a spring; steers about it), and how the car's driver drives it (`drives`, `steers` with `steer_degrees`, `brakes`, `torque`, `top_speed`, `radius`, `suspension_hertz`, `suspension_damping`, `travel`). In a wheel's own scene, with no ends: how it is driven when the tool gun puts it on an axle |
+| A seat | a `CbSeat` (and a `CbPrompt`): E sits the player, its feet at the node, facing its -Z; a driver's W and S drive the wheels joined to it, A and D steer them (a tank's turn when none steers), no key a brake; a `passenger` only rides; jump stands up. No sheet |
 | Several bodies | other kinds' scenes under its root (`CbEntity` instances: four wheels, a seat) are its parts, and `CbJoint` nodes between its bodies (its own, a part's) its joints: made whole where it is spawned, resting as one; undo and the remover take all of it (the props mod's buggy). A part's look, sheet and prompt are its own kind's |
 | Not yet | one that breaks; a scene's name that another mod's prefab has too (the game draws one of the two) |
 

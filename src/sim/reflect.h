@@ -150,7 +150,18 @@ struct TemplateJoint
 	b3Vec3 at = {}, to = {}, axis = { 0.0f, 0.0f, 1.0f };
 	float length = 0.0f;
 	float stiffness = 0.0f;
+	// A wheel's (BodyJoint::Wheel, a CbWheel; M326.1): A the chassis, B the wheel turning about `axis`,
+	// riding along `up` on a spring (`hertz`, `damping`, `travel` either way), steering up to `steer`
+	// radians about it. And how it is driven (WheelRole, on B).
+	b3Vec3 up = { 0.0f, 1.0f, 0.0f };
+	float hertz = 4.0f, damping = 0.7f, travel = 0.15f, steer = 0.0f;
+	uint8_t roles = 0; // kWheelDrives | kWheelSteers | kWheelBrakes
+	float torque = 150.0f, topSpeed = 8.0f, radius = 0.4f;
 };
+// A wheel's roles (WheelRole::roles, TemplateJoint::roles).
+inline constexpr uint8_t kWheelDrives = 1;
+inline constexpr uint8_t kWheelSteers = 2;
+inline constexpr uint8_t kWheelBrakes = 4;
 
 struct EntityTemplate
 {

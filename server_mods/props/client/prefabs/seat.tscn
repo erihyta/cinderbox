@@ -1,9 +1,9 @@
 [gd_scene format=3]
 
 ; A seat: a kind of the props mod's (props.seat) with a prompt (CbPrompt: look at it within 2.5 m, E)
-; and a sheet of its own (seat.cbsheet: E sits you down). Its origin is where the sitter's feet go, on
-; its cushion; its front is -Z. The tool gun's seat tool puts one where you look, welded, upright,
-; facing where you look.
+; and a CbSeat (a driver's: E sits you down, your W A S D drive what is joined to it, jump stands you
+; up). The sitter's feet are at the CbSeat, on its cushion, facing -Z. The tool gun's seat tool puts one
+; where you look, welded, upright, facing where you look.
 
 [sub_resource type="StandardMaterial3D" id="Cushion"]
 albedo_color = Color(0.55, 0.12, 0.1, 1)
@@ -50,5 +50,4 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 0)
 action_text = "Sit"
 object_text = "Seat"
 
-[node name="Rules" type="CbRules" parent="."]
-sheet = "res://prefabs/seat.cbsheet"
+[node name="Sit" type="CbSeat" parent="Body"]

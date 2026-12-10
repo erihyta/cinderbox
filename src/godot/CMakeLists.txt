@@ -18,6 +18,7 @@ add_library(cinderbox_gd SHARED
 	cinderbox_entity_nodes.cpp
 	cinderbox_hud.cpp
 	cinderbox_prompt.cpp
+	cinderbox_vehicle.cpp
 	cinderbox_text.cpp
 	cinderbox_body.cpp
 	cinderbox_drawn_item.cpp
@@ -39,7 +40,7 @@ add_library(cinderbox_gd SHARED
 # The class reference shown in the editor (hover texts, F1): compiled into the extension.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 target_doc_sources(cinderbox_gd
-	"${CMAKE_CURRENT_SOURCE_DIR}/cue/doc_classes/CbReaction.xml;${CMAKE_CURRENT_SOURCE_DIR}/cue/doc_classes/CbDirector.xml;${CMAKE_CURRENT_SOURCE_DIR}/cue/doc_classes/CbPrediction.xml;${CMAKE_CURRENT_SOURCE_DIR}/cue/doc_classes/CbNames.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbPromptLabel.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbPrompt.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbBody.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbEntity.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbJoint.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbItem.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbViewCamera.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbMotionSet.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbLinkLook.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbList.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbKey.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbClick.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbDrag.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbItemIcon.xml")
+	"${CMAKE_CURRENT_SOURCE_DIR}/cue/doc_classes/CbReaction.xml;${CMAKE_CURRENT_SOURCE_DIR}/cue/doc_classes/CbDirector.xml;${CMAKE_CURRENT_SOURCE_DIR}/cue/doc_classes/CbPrediction.xml;${CMAKE_CURRENT_SOURCE_DIR}/cue/doc_classes/CbNames.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbPromptLabel.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbPrompt.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbWheel.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbSeat.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbBody.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbEntity.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbJoint.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbItem.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbViewCamera.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbMotionSet.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbLinkLook.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbList.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbKey.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbClick.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbDrag.xml;${CMAKE_CURRENT_SOURCE_DIR}/doc_classes/CbItemIcon.xml")
 
 target_link_libraries(cinderbox_gd PRIVATE cb_present cb_cue cb_sheet_bake cb_package godot::cpp ozz_animation_offline)
 cb_target_warnings(cinderbox_gd)

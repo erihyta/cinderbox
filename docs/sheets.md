@@ -474,9 +474,9 @@ ability Thrust
 | `press KEY`, `release KEY` | its owner's key, for its owner's things that start on it: a button (`props.button`) presses Y, and its owner's thrusters fire until it lets go |
 | `runs while C` | every tick C holds on its own fields (`runs while true`: always) |
 | `self` | the entity itself: `force self along facing\|up\|down by A` (`facing`: its own forward, -Z of its scene: into the face it was welded to), `push self ...`; `NAME = V`, `emit EVENT` |
-| `seat user` | in a `starts on used` ability: the player who used it sits in it, if nobody does (a seat). Sitting, the player is carried by it (its feet where its origin is, facing its front, -Z), pushes nothing, and its movement keys go to what is joined to it; jump stands it up, as do death and the seat going |
+| `seat user` | in a `starts on used` ability: the player who used it sits in it, if nobody does (a seat; a kind's `CbSeat` does this with no sheet: [maps](maps.md#a-mods-kinds)). Sitting, the player is carried by it (its feet where its origin is, facing its front, -Z), pushes nothing, and its movement keys go to what is joined to it; jump stands it up, as do death and the seat going |
 | `driven`, `drive_forward`, `drive_right` | someone sits in a seat it is joined to (by welds, axles, ropes: its contraption), and the keys they hold: -1, 0, 1 (S or W, A or D) |
-| `wheel_ahead`, `wheel_side` | a wheel's: which way turning it about its +Z moves it along its seat's front (1, -1; 0: neither), and which side of the seat it is on (1 right, -1 left). The props mod's wheel: `motor self at top * wheel_ahead * clamp(drive_forward - drive_right * wheel_side, -1, 1), torque power` |
+| `wheel_ahead`, `wheel_side` | a wheel's: which way turning it about its +Z moves it along its seat's front (1, -1; 0: neither), and which side of the seat it is on (1 right, -1 left). A wheel of one's own on a hinge: `motor self at top * wheel_ahead * clamp(drive_forward - drive_right * wheel_side, -1, 1), torque power` (a `CbWheel` drives itself, no sheet) |
 | `motor self at S, torque T` | its axle (the one it was put on: `spawn …, on axle`) driven at S (°/s) about its own +Z, relative to what it is on, with up to T (N·m), every tick the line acts; the ticks none does, it turns free |
 
 Not yet: a key each, set as it is placed (skipped: [kept open](../ROADMAP.md#postponed-kept-open)),

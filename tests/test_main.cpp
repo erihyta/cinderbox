@@ -10713,6 +10713,186 @@ void TestKindOfSeveralBodies()
 	CHECK( undone[0] == 0.0f && undone[1] == 0.0f && followed );
 }
 
+// A car of nodes (M326.1): a kind of several bodies whose wheels are CbWheels (Box3D's wheel joints:
+// the front ones steer, the back ones drive, all brake, on springs) and whose seats are CbSeats (a
+// driver's, a passenger's), no sheet. Used, its driver's seat sits the player; W drives the car along
+// the seat's front, W and D steer it right (its front wheels turn); jump stands it up; a passenger's W
+// drives nothing. A simulation that follows the first one's physics agrees.
+void TestVehicle()
+{
+	LevelLayout map = FlatMap();
+	auto box = [&]( const char* name, b3Vec3 half, float mass ) {
+		LevelKind kind;
+		kind.kind.name = name;
+		kind.kind.visual = "v";
+		kind.kind.components.push_back( MakeComponent( "Material", { { "mass", mass }, { "friction", 1.0f } } ) );
+		LevelBox shape = {};
+		shape.kind = ShapeKind::Box;
+		shape.halfExtents = half;
+		kind.shapes.push_back( shape );
+		return kind;
+	};
+	LevelKind wheel = box( "t.wheel", { 0.0f, 0.0f, 0.0f }, 5.0f );
+	wheel.shapes[0].kind = ShapeKind::Sphere;
+	wheel.shapes[0].halfExtents = { 0.35f, 0.35f, 0.35f };
+	LevelKind seat = box( "t.seat", { 0.25f, 0.05f, 0.25f }, 4.0f );
+	seat.kind.components.push_back( MakeComponent( "Seat", {} ) );
+	LevelKind passenger = box( "t.passenger", { 0.25f, 0.05f, 0.25f }, 4.0f );
+	AuthoredComponent onlyRides = MakeComponent( "Seat", {} );
+	AuthoredField flag;
+	flag.id = Fnv32( "passenger" );
+	flag.raw[0] = 1;
+	onlyRides.fields.push_back( flag );
+	passenger.kind.components.push_back( onlyRides );
+	LevelKind car = box( "t.car", { 0.7f, 0.15f, 1.2f }, 60.0f );
+	for ( float z : { -0.85f, 0.85f } )
+	{
+		for ( float x : { -0.85f, 0.85f } )
+		{
+			car.kind.parts.push_back( { "t.wheel", { x, -0.1f, z }, 0.0f, 0.0f, 0.0f } );
+			TemplateJoint joint;
+			joint.kind = uint8_t( BodyJoint::Wheel );
+			joint.a = 0;
+			joint.b = uint16_t( car.kind.parts.size() );
+			joint.at = joint.to = { x, -0.1f, z };
+			joint.axis = { x > 0.0f ? 1.0f : -1.0f, 0.0f, 0.0f };
+			joint.radius = 0.35f;
+			joint.topSpeed = 6.0f;
+			joint.torque = 200.0f;
+			// (Its front: -Z. The front wheels steer, the back ones drive; all brake.)
+			const bool front = z < 0.0f;
+			joint.steer = front ? 0.5f : 0.0f;
+			joint.roles = uint8_t( ( front ? kWheelSteers : kWheelDrives ) | kWheelBrakes );
+			car.kind.joints.push_back( joint );
+		}
+	}
+	for ( const char* which : { "t.seat", "t.passenger" } )
+	{
+		const float x = which[2] == 's' ? -0.3f : 0.3f;
+		car.kind.parts.push_back( { which, { x, 0.2f, 0.2f }, 0.0f, 0.0f, 0.0f } );
+		TemplateJoint weld;
+		weld.kind = uint8_t( BodyJoint::Weld );
+		weld.a = 0;
+		weld.b = uint16_t( car.kind.parts.size() );
+		weld.at = weld.to = { x, 0.15f, 0.2f };
+		car.kind.joints.push_back( weld );
+	}
+	for ( const LevelKind* kind : { &car, &wheel, &seat, &passenger } )
+	{
+		AddKind( map, *kind );
+	}
+	QuantizeLayout( map );
+	ModSchema schema;
+	schema.actions.push_back( { "put", 0, "Q" } );
+	const std::string sheet = "cbsheet 2\nplayer t.moves\ninputs\n\tput = key Q\nability Put\n\tstarts when put pressed\n\tdo\n\t\tspawn t.car at aim, within 12 m, upright\n";
+	std::string errors, warnings;
+	schema.motionSets.push_back( { "t", "t.moves", SheetMotionsText( sheet, errors ) } );
+	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
+	CHECK( errors.empty() && motions != nullptr );
+	if ( motions == nullptr )
+	{
+		return;
+	}
+	Simulation sim( TestConfig(), map );
+	Simulation follower( TestConfig(), map );
+	sim.SetMotions( motions );
+	follower.SetMotions( motions );
+	follower.SetFollowsPhysics( true );
+	InputFrame f;
+	bool followed = true;
+	auto step = [&]( int n ) {
+		for ( int i = 0; i < n; ++i )
+		{
+			f.tick = sim.Tick();
+			sim.Step( f );
+			InputFrame given = f;
+			given.events.clear();
+			given.inputs = {};
+			given.pushers = sim.PhysicsMade().pushers;
+			given.physics = sim.PhysicsMade().physics;
+			follower.Step( given );
+			followed = followed && follower.PhysicsHash() == sim.PhysicsHash();
+			f.events.clear();
+			f.commands.clear();
+		}
+	};
+	f.events.push_back( { PlayerEventType::Join, 0 } );
+	f.events.push_back( { PlayerEventType::Join, 1 } );
+	step( 2 );
+	const uint32_t p0 = sim.PlayerNetId( 0 ), p1 = sim.PlayerNetId( 1 );
+	// Put looking along +Z, down at the floor 4 m ahead: its front toward +Z.
+	f.inputs[0].cameraPitch = -4800;
+	f.inputs[0].actions = 1;
+	step( 2 );
+	f.inputs[0].actions = 0;
+	f.inputs[0].cameraPitch = 0;
+	step( 90 );
+	uint32_t chassis = 0, driverSeat = 0, passengerSeat = 0;
+	int wheels = 0;
+	for ( const auto& r : sim.Entities() )
+	{
+		const flecs::entity e( sim.World(), r.entity );
+		const TemplateRef* kind = e.try_get<TemplateRef>();
+		const std::string name = kind != nullptr ? sim.Map().templates[kind->index].name : std::string();
+		chassis = name == "t.car" ? r.netId : chassis;
+		driverSeat = name == "t.seat" ? r.netId : driverSeat;
+		passengerSeat = name == "t.passenger" ? r.netId : passengerSeat;
+		wheels += e.has<WheelRole>() ? 1 : 0;
+	}
+	CHECK( chassis != 0 && driverSeat != 0 && passengerSeat != 0 && wheels == 4 );
+	if ( chassis == 0 || driverSeat == 0 || passengerSeat == 0 )
+	{
+		return;
+	}
+	auto at = [&]() { return sim.EntityTransform( chassis )->position; };
+	auto heading = [&]() { return b3RotateVector( sim.EntityTransform( chassis )->rotation, b3Vec3{ 0.0f, 0.0f, -1.0f } ); };
+	auto use = [&]( uint32_t who, uint32_t what ) {
+		SimCommand c;
+		c.type = CommandType::Use;
+		c.target = who;
+		c.other = what;
+		f.commands.push_back( c );
+		step( 5 );
+	};
+	const b3Vec3 parked = at();
+	const b3Vec3 frontWas = heading();
+	use( p0, driverSeat );
+	const uint32_t sits = sim.FindEntity( p0 ).get<Character>().seat;
+	// W: along its front (+Z).
+	f.inputs[0].moveForward = 127;
+	step( 120 );
+	f.inputs[0].moveForward = 0;
+	const b3Vec3 driven = at();
+	step( 60 );
+	// W and D: right (its front from +Z toward -X, the driver's right: a turn the other way round Y).
+	f.inputs[0].moveForward = 127;
+	f.inputs[0].moveRight = 127;
+	step( 120 );
+	f.inputs[0].moveForward = 0;
+	f.inputs[0].moveRight = 0;
+	const b3Vec3 frontNow = heading();
+	const float turned = std::atan2( b3Cross( frontWas, frontNow ).y, b3Dot( frontWas, frontNow ) ) * 57.2958f;
+	step( 60 );
+	// Jump: stood up. A passenger's W drives nothing.
+	f.inputs[0].buttons = BtnJump;
+	step( 2 );
+	f.inputs[0].buttons = 0;
+	step( 60 );
+	use( p1, passengerSeat );
+	const uint32_t rides = sim.FindEntity( p1 ).get<Character>().seat;
+	const b3Vec3 before = at();
+	f.inputs[1].moveForward = 127;
+	step( 90 );
+	f.inputs[1].moveForward = 0;
+	const float passengerMoved = b3Distance( at(), before );
+	std::printf( "    wheels %d; sat %d; W: %.2f m along +Z (%.2f across); W and D: turned %.0f degrees; a passenger %d, its W moved the car %.2f m; "
+				 "the follower the same throughout %d\n",
+				 wheels, int( sits == driverSeat ), double( driven.z - parked.z ), double( driven.x - parked.x ), double( turned ), int( rides == passengerSeat ),
+				 double( passengerMoved ), int( followed ) );
+	CHECK( sits == driverSeat && driven.z - parked.z > 2.0f && std::fabs( driven.x - parked.x ) < 0.5f );
+	CHECK( turned < -15.0f && rides == passengerSeat && passengerMoved < 0.2f && followed );
+}
+
 // A ragdoll is one entity of eleven bodies: each part a body of its own (its id the NetId after the
 // ragdoll's, RagdollPartId), what a line finds, holds, freezes, welds and lets go of; the ragdoll is what
 // a line finds as an entity and what despawn removes whole. Its own joints stay through an unjoin. The
@@ -19297,6 +19477,7 @@ int main( int argc, char** argv )
 		{ "wheel_motor", TestWheelMotor },
 		{ "car", TestCar },
 		{ "kind_of_several_bodies", TestKindOfSeveralBodies },
+		{ "vehicle", TestVehicle },
 		{ "ragdoll_parts", TestRagdollParts },
 		{ "players_and_characters", TestPlayersAndCharacters },
 		{ "map_joints", TestMapJoints },

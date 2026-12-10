@@ -1173,7 +1173,7 @@ bool CompileMotionSet( const std::string& set, const std::string& text, const Mo
 			else if ( w.size() >= 4 )
 			{
 				int kind = -1;
-				for ( int k = 0; k < int( BodyJoint::Count ); ++k )
+				for ( int k = 0; k < int( std::size( kJoints ) ); ++k ) // (a sheet's: not a wheel, a CbWheel's)
 				{
 					kind = w[1] == kJoints[k] ? k : kind;
 				}

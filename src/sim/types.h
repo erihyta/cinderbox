@@ -610,7 +610,10 @@ enum class BodyJoint : uint8_t
 	Hinge = 3,	   // their points held together, turning about one axis
 	Pivot = 4,	   // their points held together, turning every way
 	NoCollide = 5, // they pass through each other, nothing else
-	Count = 6,
+	// A wheel on its chassis (M326.1, a CbWheel: Box3D's wheel joint): B turns about its axle, rides
+	// up and down on a spring, and may steer about the chassis's up.
+	Wheel = 6,
+	Count = 7,
 };
 
 // What a body may be scaled to (Shape::scale), times as made: smaller is lost in the physics'

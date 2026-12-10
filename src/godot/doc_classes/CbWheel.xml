@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="CbWheel" inherits="CbJoint" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<brief_description>
+		A wheel on its chassis, and how it is driven: Godot's VehicleWheel3D, for the game's own physics.
+	</brief_description>
+	<description>
+		In a car's scene (a kind of several bodies): the joint between the chassis ([member CbJoint.body_a]) and a wheel ([member CbJoint.body_b], another kind's scene, a part). At the node: the wheel turns about its Z (blue: out of the car's side), rides up and down along its Y (green) on a spring, and steers about it. Whoever sits in a driver [CbSeat] joined to it drives it: W and S its throttle, A and D its steering (a tank's turn when no wheel of the car steers), held still while no key is held. In a wheel's own scene, with no ends: how that wheel is driven when the tool gun puts it on an axle.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="drives" type="bool" setter="set_drives" getter="get_drives" default="true">
+			W and S turn it.
+		</member>
+		<member name="steers" type="bool" setter="set_steers" getter="get_steers" default="false">
+			A and D steer it, up to [member steer_degrees] (the front wheels of a car).
+		</member>
+		<member name="steer_degrees" type="float" setter="set_steer_degrees" getter="get_steer_degrees" default="30.0">
+			The most it steers either way.
+		</member>
+		<member name="brakes" type="bool" setter="set_brakes" getter="get_brakes" default="true">
+			It holds still while the driver holds no key.
+		</member>
+		<member name="torque" type="float" setter="set_torque" getter="get_torque" default="150.0">
+			The most it turns with, in newton-metres.
+		</member>
+		<member name="top_speed" type="float" setter="set_top_speed" getter="get_top_speed" default="8.0">
+			Its rim's top speed, in metres a second.
+		</member>
+		<member name="radius" type="float" setter="set_radius" getter="get_radius" default="0.4">
+			Its radius, for its speed.
+		</member>
+		<member name="suspension_hertz" type="float" setter="set_suspension_hertz" getter="get_suspension_hertz" default="4.0">
+			Its spring's stiffness, in cycles a second (0: no spring).
+		</member>
+		<member name="suspension_damping" type="float" setter="set_suspension_damping" getter="get_suspension_damping" default="0.7">
+			How quickly its spring settles (1: at once, no bounce).
+		</member>
+		<member name="travel" type="float" setter="set_travel" getter="get_travel" default="0.15">
+			How far it rides up or down, in metres.
+		</member>
+	</members>
+</class>

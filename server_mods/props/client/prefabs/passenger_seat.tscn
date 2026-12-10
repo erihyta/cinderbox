@@ -1,0 +1,53 @@
+[gd_scene format=3]
+
+; A passenger's seat: a kind of the props mod's (props.passenger_seat), as props.seat (a prompt: E
+; sits you down; jump stands you up), but its CbSeat is a passenger's: you only ride, your keys drive
+; nothing. The props mod's buggy has one beside its driver's.
+
+[sub_resource type="StandardMaterial3D" id="Cushion"]
+albedo_color = Color(0.2, 0.3, 0.55, 1)
+roughness = 0.8
+
+[sub_resource type="BoxMesh" id="CushionMesh"]
+material = SubResource("Cushion")
+size = Vector3(0.6, 0.12, 0.6)
+
+[sub_resource type="BoxMesh" id="BackMesh"]
+material = SubResource("Cushion")
+size = Vector3(0.6, 0.6, 0.08)
+
+[sub_resource type="BoxShape3D" id="CushionShape"]
+size = Vector3(0.6, 0.12, 0.6)
+
+[sub_resource type="BoxShape3D" id="BackShape"]
+size = Vector3(0.6, 0.6, 0.08)
+
+[node name="PassengerSeat" type="CbEntity"]
+kind = "props.passenger_seat"
+
+[node name="Body" type="CbBody" parent="."]
+mass = 8.0
+
+[node name="Cushion" type="CollisionShape3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.06, 0)
+shape = SubResource("CushionShape")
+
+[node name="Back" type="CollisionShape3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0.26)
+shape = SubResource("BackShape")
+
+[node name="CushionMesh" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.06, 0)
+mesh = SubResource("CushionMesh")
+
+[node name="BackMesh" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0.26)
+mesh = SubResource("BackMesh")
+
+[node name="Prompt" type="CbPrompt" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 0)
+action_text = "Sit"
+object_text = "Passenger Seat"
+
+[node name="Sit" type="CbSeat" parent="Body"]
+passenger = true

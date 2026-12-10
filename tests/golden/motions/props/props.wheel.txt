@@ -1,6 +1,0 @@
-cinderbox_motions	3
-motion	Drive
-when	while
-owner	entity
-if	( driven )
-motor	(900 * wheel_ahead * ((drive_forward - drive_right * wheel_side) + ((-1) - (drive_forward - drive_right * wheel_side)) * ((drive_forward - drive_right * wheel_side) < (-1)) + (1 - (drive_forward - drive_right * wheel_side)) * ((drive_forward - drive_right * wheel_side) > 1)))	150

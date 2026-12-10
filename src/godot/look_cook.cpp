@@ -7,6 +7,7 @@
 #include "cinderbox_skeleton.h"
 #include "cinderbox_motion.h"	 // CbMotionSet
 #include "cinderbox_map_nodes.h" // CbJoint
+#include "cinderbox_vehicle.h"	  // CbSeat
 #include "cinderbox_prompt.h"
 #include "cue_rules.h"
 #include "hud_cook.h"
@@ -561,9 +562,10 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 		// (An item's body is only its shapes; a kind's has its meshes under it: a part, as a Node3D.)
 		const bool itemBody = n != root && Object::cast_to<CbBody>( n ) != nullptr && Object::cast_to<CbItem>( root ) != nullptr;
 		if ( Object::cast_to<CollisionShape3D>( n ) != nullptr || Object::cast_to<Area3D>( n ) != nullptr ||
-			 Object::cast_to<CbMotionSet>( n ) != nullptr || Object::cast_to<CbJoint>( n ) != nullptr || itemBody )
+			 Object::cast_to<CbMotionSet>( n ) != nullptr || Object::cast_to<CbJoint>( n ) != nullptr || Object::cast_to<CbSeat>( n ) != nullptr ||
+			 itemBody )
 		{
-			return; // (the simulation's: its body, its shapes, its motions, its joints)
+			return; // (the simulation's: its body, its shapes, its motions, its joints and wheels, its seat)
 		}
 		package::Part part;
 		part.name = Utf8( n->get_name() );

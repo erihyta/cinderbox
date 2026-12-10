@@ -4,6 +4,7 @@
 #include "cinderbox_entity_nodes.h"
 #include "cinderbox_item_look.h"
 #include "cinderbox_prompt.h"
+#include "cinderbox_vehicle.h"
 #include "kind_file.h"
 #include "sheet_motions.h"
 
@@ -648,6 +649,73 @@ bool BodyTemplate( CbBody* body, const Transform3D& frame, const CbEntity* entit
 		{
 			ctx.warnings.push_back( holder->get_name() + String( ": one prompt an entity; the first is used" ) );
 		}
+	}
+	// Its own CbWheel without ends (a wheel's scene: how it is driven on an axle) and its CbSeat, not a
+	// part's (M326.1).
+	auto own = [&]( const Node* n ) {
+		for ( const Node* up = n->get_parent(); up != nullptr && up != holder; up = up->get_parent() )
+		{
+			if ( Object::cast_to<CbEntity>( up ) != nullptr )
+			{
+				return false;
+			}
+		}
+		return true;
+	};
+	auto placeOf = [&]( const Node* n ) {
+		Transform3D chain;
+		for ( const Node* up = n; up != nullptr && up != holder; up = up->get_parent() )
+		{
+			if ( const auto* spatial = Object::cast_to<Node3D>( up ) )
+			{
+				chain = spatial->get_transform() * chain;
+			}
+		}
+		return chain;
+	};
+	const TypedArray<Node> wheels = debris ? TypedArray<Node>() : holder->find_children( "*", "CbWheel", true, false );
+	for ( int64_t i = 0; i < wheels.size(); ++i )
+	{
+		const auto* wheel = Object::cast_to<CbWheel>( wheels[i] );
+		if ( wheel != nullptr && own( wheel ) && wheel->get_body_a().is_empty() && wheel->get_body_b().is_empty() )
+		{
+			AuthoredComponent made = MakeComponent( "Wheel", { { "torque", wheel->get_torque() }, { "top_speed", wheel->get_top_speed() },
+															   { "radius", wheel->get_radius() } } );
+			for ( const auto& [name, on] : { std::pair<const char*, bool>{ "drives", wheel->get_drives() }, { "brakes", wheel->get_brakes() } } )
+			{
+				AuthoredField flag;
+				flag.id = Fnv32( name );
+				flag.raw[0] = on ? 1 : 0;
+				made.fields.push_back( flag );
+			}
+			t.components.push_back( made );
+			break;
+		}
+	}
+	const TypedArray<Node> seats = debris ? TypedArray<Node>() : holder->find_children( "*", "CbSeat", true, false );
+	for ( int64_t i = 0; i < seats.size(); ++i )
+	{
+		const auto* seat = Object::cast_to<CbSeat>( seats[i] );
+		if ( seat == nullptr || own( seat ) == false )
+		{
+			continue;
+		}
+		const Transform3D chain = placeOf( seat );
+		const Vector3 at = ( frame * body->get_transform().affine_inverse() ).xform( chain.origin );
+		const Vector3 ahead = chain.basis.xform( Vector3( 0, 0, -1 ) );
+		AuthoredComponent made = MakeComponent( "Seat", { { "yaw", double( std::atan2( -ahead.x, -ahead.z ) ) } } );
+		AuthoredField passenger;
+		passenger.id = Fnv32( "passenger" );
+		passenger.raw[0] = seat->get_passenger() ? 1 : 0;
+		made.fields.push_back( passenger );
+		AuthoredField offset;
+		offset.id = Fnv32( "offset" );
+		offset.raw[0] = MapQuantize( float( at.x ), kMapPositionScale );
+		offset.raw[1] = MapQuantize( float( at.y ), kMapPositionScale );
+		offset.raw[2] = MapQuantize( float( at.z ), kMapPositionScale );
+		made.fields.push_back( offset );
+		t.components.push_back( made );
+		break;
 	}
 	t.shapes = AddShapeSet( ctx, std::move( set ) );
 	return true;
@@ -1358,7 +1426,7 @@ void CbJoint::_bind_methods()
 	ClassDB::bind_method( D_METHOD( "get_length" ), &CbJoint::get_length );
 	ClassDB::bind_method( D_METHOD( "set_stiffness", "hertz" ), &CbJoint::set_stiffness );
 	ClassDB::bind_method( D_METHOD( "get_stiffness" ), &CbJoint::get_stiffness );
-	ADD_PROPERTY( PropertyInfo( Variant::INT, "kind", PROPERTY_HINT_ENUM, "Weld,Rope,Spring,Hinge,Pivot,No Collide" ), "set_kind", "get_kind" );
+	ADD_PROPERTY( PropertyInfo( Variant::INT, "kind", PROPERTY_HINT_ENUM, "Weld,Rope,Spring,Hinge,Pivot,No Collide,Wheel" ), "set_kind", "get_kind" );
 	ADD_PROPERTY( PropertyInfo( Variant::NODE_PATH, "body_a", PROPERTY_HINT_NODE_PATH_VALID_TYPES, "CbBody,CbEntity" ), "set_body_a", "get_body_a" );
 	ADD_PROPERTY( PropertyInfo( Variant::NODE_PATH, "body_b", PROPERTY_HINT_NODE_PATH_VALID_TYPES, "CbBody,CbEntity" ), "set_body_b", "get_body_b" );
 	ADD_PROPERTY( PropertyInfo( Variant::VECTOR3, "end", PROPERTY_HINT_NONE, "suffix:m" ), "set_end", "get_end" );
@@ -1678,8 +1746,24 @@ Dictionary BakeKind( CbEntity* root )
 		}
 		TemplateJoint made;
 		made.kind = uint8_t( std::clamp( joint->get_kind(), 0, int( BodyJoint::Count ) - 1 ) );
-		made.a = uint16_t( a );
-		made.b = uint16_t( b );
+		// (A wheel's chassis is its A: the other way round is turned.)
+		const bool turned = made.kind == uint8_t( BodyJoint::Wheel ) && a != 0 && b == 0;
+		made.a = uint16_t( turned ? b : a );
+		made.b = uint16_t( turned ? a : b );
+		if ( const auto* wheel = Object::cast_to<CbWheel>( joint ) )
+		{
+			made.kind = uint8_t( BodyJoint::Wheel );
+			made.up = ToSim( here.basis.get_column( 1 ).normalized() );
+			made.hertz = float( wheel->get_suspension_hertz() );
+			made.damping = float( wheel->get_suspension_damping() );
+			made.travel = float( wheel->get_travel() );
+			made.steer = wheel->get_steers() ? float( wheel->get_steer_degrees() * Math_PI / 180.0 ) : 0.0f;
+			made.roles = uint8_t( ( wheel->get_drives() ? kWheelDrives : 0 ) | ( wheel->get_steers() ? kWheelSteers : 0 ) |
+								  ( wheel->get_brakes() ? kWheelBrakes : 0 ) );
+			made.torque = float( wheel->get_torque() );
+			made.topSpeed = float( wheel->get_top_speed() );
+			made.radius = float( wheel->get_radius() );
+		}
 		made.at = ToSim( here.origin );
 		made.to = ToSim( here.xform( joint->get_end() ) );
 		made.axis = ToSim( here.basis.get_column( 2 ).normalized() );

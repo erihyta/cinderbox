@@ -428,7 +428,20 @@ struct SeatState
 	uint32_t driver = 0;
 	int8_t forward = 0;
 	int8_t right = 0;
-	uint16_t reserved = 0;
+	uint8_t passenger = 0; // (M326.1) its sitter only rides: what is joined to it is not driven
+	uint8_t reserved = 0;
+};
+
+// How a wheel is driven (M326.1: a CbWheel, its kind's or its car's), on the wheel's entity: by whoever
+// sits in a seat joined to it, through its joint (a wheel joint, or the axle it was put on).
+struct WheelRole
+{
+	float torque = 150.0f;
+	float topSpeed = 8.0f; // its rim's, metres a second
+	float radius = 0.4f;
+	float steer = 0.0f; // the most it steers, radians (a wheel joint's)
+	uint8_t roles = 0;	// kWheelDrives | kWheelSteers | kWheelBrakes
+	uint8_t reserved[3] = {};
 };
 
 // A part of a kind of several bodies (M326: a car's wheel): made with its whole, `root` (its NetId),
@@ -647,6 +660,7 @@ CB_CHECK_COMPONENT( MotionGrab, 44 );
 CB_CHECK_COMPONENT( ThrownMarks, 12 * 8 );
 CB_CHECK_COMPONENT( SeatState, 8 );
 CB_CHECK_COMPONENT( PartOfWhole, 4 );
+CB_CHECK_COMPONENT( WheelRole, 20 );
 
 #undef CB_CHECK_COMPONENT
 

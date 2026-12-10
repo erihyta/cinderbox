@@ -88,6 +88,30 @@ std::vector<ComponentDef> BuildRegistry()
 	};
 	registry.push_back( prompt );
 
+	ComponentDef wheel;
+	wheel.name = "Wheel";
+	wheel.doc = "A wheel (a CbWheel in its scene): put on an axle, someone in a seat joined to it drives it (M326.1). A car's CbWheel says "
+				"its own for that car.";
+	wheel.fields = {
+		{ "drives", FieldType::Bool, { 1.0f, 0.0f, 0.0f }, 0.0f, 1.0f, nullptr, "the driver's W and S turn it" },
+		{ "brakes", FieldType::Bool, { 1.0f, 0.0f, 0.0f }, 0.0f, 1.0f, nullptr, "it holds still while no key is held" },
+		{ "torque", FieldType::Float, { 150.0f, 0.0f, 0.0f }, 0.0f, 100000.0f, nullptr, "newton-metres at most" },
+		{ "top_speed", FieldType::Float, { 8.0f, 0.0f, 0.0f }, 0.0f, 200.0f, nullptr, "metres a second its rim goes at most" },
+		{ "radius", FieldType::Float, { 0.4f, 0.0f, 0.0f }, 0.01f, 10.0f, nullptr, "metres" },
+	};
+	registry.push_back( wheel );
+
+	ComponentDef seat;
+	seat.name = "Seat";
+	seat.doc = "A seat (a CbSeat in its scene): a player who uses it sits in it (M326.1). Its driver's W A S D drive what is joined to "
+			   "it; a passenger only rides.";
+	seat.fields = {
+		{ "passenger", FieldType::Bool, { 0.0f, 0.0f, 0.0f }, 0.0f, 1.0f, nullptr, "its sitter only rides" },
+		{ "offset", FieldType::Vec3, { 0.0f, 0.0f, 0.0f }, -100.0f, 100.0f, nullptr, "where the sitter's feet go, in its entity's frame" },
+		{ "yaw", FieldType::Float, { 0.0f, 0.0f, 0.0f }, -7.0f, 7.0f, nullptr, "which way the sitter faces, turned from its front (-Z), radians" },
+	};
+	registry.push_back( seat );
+
 	ComponentDef container;
 	container.name = "Container";
 	container.doc = "Slots of its own: a chest. A player looking at it within reach opens it with the inventory, and moves items to and from it.";

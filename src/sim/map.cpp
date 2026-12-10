@@ -480,6 +480,16 @@ void SerializeMap( const LevelLayout& layout, std::vector<uint8_t>& out )
 			AppendI32( out, MapQuantize( joint.axis.z, kMapAngleScale ) );
 			AppendI32( out, MapQuantize( joint.length, kMapPositionScale ) );
 			AppendI32( out, MapQuantize( joint.stiffness, kMapPositionScale ) );
+			// (A wheel's: where it rides, its spring, how it steers and is driven.)
+			for ( float v : { joint.up.x, joint.up.y, joint.up.z, joint.steer } )
+			{
+				AppendI32( out, MapQuantize( v, kMapAngleScale ) );
+			}
+			for ( float v : { joint.hertz, joint.damping, joint.travel, joint.torque, joint.topSpeed, joint.radius } )
+			{
+				AppendI32( out, MapQuantize( v, kMapPositionScale ) );
+			}
+			AppendU32( out, joint.roles );
 		}
 	}
 
@@ -926,6 +936,20 @@ bool DeserializeMap( const uint8_t* data, size_t size, LevelLayout& out, std::st
 				joint.axis.z = MapDequantize( rd.I32(), kMapAngleScale );
 				joint.length = std::max( MapDequantize( rd.I32(), kMapPositionScale ), 0.0f );
 				joint.stiffness = std::max( MapDequantize( rd.I32(), kMapPositionScale ), 0.0f );
+				if ( version >= 16 )
+				{
+					joint.up.x = MapDequantize( rd.I32(), kMapAngleScale );
+					joint.up.y = MapDequantize( rd.I32(), kMapAngleScale );
+					joint.up.z = MapDequantize( rd.I32(), kMapAngleScale );
+					joint.steer = std::clamp( MapDequantize( rd.I32(), kMapAngleScale ), 0.0f, 1.5f );
+					joint.hertz = std::clamp( MapDequantize( rd.I32(), kMapPositionScale ), 0.0f, 60.0f );
+					joint.damping = std::clamp( MapDequantize( rd.I32(), kMapPositionScale ), 0.0f, 10.0f );
+					joint.travel = std::clamp( MapDequantize( rd.I32(), kMapPositionScale ), 0.0f, 2.0f );
+					joint.torque = std::clamp( MapDequantize( rd.I32(), kMapPositionScale ), 0.0f, 100000.0f );
+					joint.topSpeed = std::clamp( MapDequantize( rd.I32(), kMapPositionScale ), 0.0f, 200.0f );
+					joint.radius = std::clamp( MapDequantize( rd.I32(), kMapPositionScale ), 0.01f, 10.0f );
+					joint.roles = uint8_t( rd.U32() & 7u );
+				}
 				if ( rd.ok == false || kind >= uint32_t( BodyJoint::Count ) || a > parts || b > parts || a == b )
 				{
 					error = "a template's joint is not between two of its bodies";
