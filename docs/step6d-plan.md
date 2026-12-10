@@ -107,9 +107,30 @@ The owner chose the proposals as they stand: four steps, the sheet names the key
 | M325.1.3 (done) | fix: a body the physics gun holds no longer trembles |
 | M325.2 (done) | a wheel: a kind on an axle (`spawn …, on axle`), put with the tool gun; an entity's `motor`; it turns free until a seat drives it (M325.3) |
 | M325.3 (done) | a seat: E sits you down (your character rides along); W A S D drive what is joined to the seat (its wheels: W and S, A and D a tank's turn); jump stands you up. The sitting pose comes later |
+| M326 (done), M326.1 | vehicles as nodes ([§7](#7-vehicles-as-nodes-decided-2026-12-10)) |
 
 Decided by the owner (2026-12-08): what the tool gun makes stays; a car is driven from a **seat**,
 not by possession (the character keeps its body and sits; the seat routes its keys to the
 contraption: "the driver gives input only", §3). Possession stays for creatures and NPCs.
 **Skipped** (the owner may take it up again): a wheel's own keys when nobody sits (GMod's numpad
 keys, set as it is placed): see ROADMAP, Postponed, kept open.
+
+## 7. Vehicles as nodes (decided 2026-12-10)
+
+The owner: a modder should make a car in the editor, without a sheet, as Godot's VehicleBody3D and
+VehicleWheel3D let one (Jolt's, which our simulation never sees: ours are nodes baked into it, as
+`CbBody` and `CbJoint` are). Sheets stay for what is not a standard part (a button, a balloon).
+
+| Milestone | |
+|---|---|
+| M326 (done) | kinds of several bodies: a kind's scene has other kinds' scenes under it (its parts) and `CbJoint` nodes between its bodies; spawned whole, undone and removed as one. The props mod's buggy (chassis, four wheels, a seat) and the tool gun's car tool |
+| M326.1 | `CbWheel` (Box3D's wheel joint: radius, suspension, grip; drives, steers, brakes) and `CbSeat` (driver or passenger, where the sitter sits), with driving built in (W and S throttle, A and D steering, a brake when let go), tuned on the nodes; a sheet may still take over |
+| then | maps place mods' kinds, and a map's own entity has a sheet |
+
+**A vehicle body node** (Godot's VehicleBody3D): not needed now. Godot's exists because its wheels
+are rays the body integrates; ours are bodies on Box3D's wheel joints, so the chassis is a `CbBody`.
+What a vehicle body would hold goes elsewhere: how a wheel is (`CbWheel`), how it is driven (the
+driver's `CbSeat`: top speed, acceleration, steering rate), where its weight is (a `CbBody` setting,
+its centre of mass, if cars tip). It comes back if wheels on joints drive badly at speed (bumps on a
+hull's sides, judder): then wheels cast as rays from a body that integrates them, as Godot's and
+most games' cars are, and that body would be a node.

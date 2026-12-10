@@ -409,6 +409,7 @@ void Simulation::RegisterComponents()
 	RegisterSnapComponent<MotionGrab>(); // (M290)
 	RegisterSnapComponent<ThrownMarks>();
 	RegisterSnapComponent<SeatState>(); // (M325.3)
+	RegisterSnapComponent<PartOfWhole>();	// (M326)
 	// (Not in snapshots, used by the hybrid's states: registered here, once, not when first used.)
 	m_world.component<StandIn>();
 	m_world.component<StateBody>();
@@ -5028,6 +5029,7 @@ void Simulation::SpawnFromCommand( const SimCommand& command )
 			const uint32_t own = e.has<Spawned>() ? e.get<Spawned>().despawnTick : 0u;
 			e.set<Spawned>( { owner, m_globals.tick, lifetime > 0 ? m_globals.tick + lifetime : own } );
 		}
+		MakeParts( e, uint32_t( command.value ), owner ); // (a kind of several bodies: its parts too)
 		return;
 	}
 
@@ -5049,6 +5051,7 @@ void Simulation::SpawnFromEvent( const PhysicsEvent& event )
 	flecs::entity made;
 	float scale = 1.0f;
 	bool frozen = false;
+	std::vector<flecs::entity> parts;
 	if ( event.mode == 1 )
 	{
 		made = event.kind < m_map.templates.size() ? CreateFromTemplate( event.kind, at, turn, {}, event.owner, false, true ) : flecs::entity{};
@@ -5083,6 +5086,10 @@ void Simulation::SpawnFromEvent( const PhysicsEvent& event )
 	// for ever).
 	const uint32_t own = made.has<Spawned>() ? made.get<Spawned>().despawnTick : 0u;
 	made.set<Spawned>( { event.owner, m_globals.tick, event.ticks > 0 ? m_globals.tick + event.ticks : own } );
+	if ( event.mode == 1 )
+	{
+		parts = MakeParts( made, event.kind, event.owner ); // (a kind of several bodies: its parts, as its own)
+	}
 	const b3BodyId body = BodyOf( *pb );
 	if ( scale != 1.0f )
 	{
@@ -5092,7 +5099,7 @@ void Simulation::SpawnFromEvent( const PhysicsEvent& event )
 	{
 		b3Body_SetType( body, b3_staticBody );
 	}
-	RestOn( made, body, at, ToVec( event.hitVector ) );
+	RestOn( made, body, at, ToVec( event.hitVector ), parts );
 	// Welded to what the aim met, where they touch, or on an axle on it (a hinge along the face's normal
 	// through its centre: a wheel, free to turn): its own joint (nobody's: its undo takes it with it).
 	b3BodyId other;
@@ -5113,16 +5120,26 @@ void Simulation::SpawnFromEvent( const PhysicsEvent& event )
 	IndexesStale();
 }
 
-void Simulation::RestOn( flecs::entity e, b3BodyId body, b3Vec3 point, b3Vec3 normal )
+void Simulation::RestOn( flecs::entity e, b3BodyId body, b3Vec3 point, b3Vec3 normal, const std::vector<flecs::entity>& parts )
 {
 	if ( b3LengthSquared( normal ) < 0.25f || b3Body_IsValid( body ) == false )
 	{
 		return;
 	}
 	// Its bounds' nearest corner to the face put just off it (a centimetre, so it does not start
-	// touching), along the face's normal.
+	// touching), along the face's normal; a whole's (its parts' too), all of it moved alike.
 	constexpr float kClear = 0.01f;
-	const b3AABB box = b3Body_ComputeAABB( body );
+	b3AABB box = b3Body_ComputeAABB( body );
+	for ( const flecs::entity& part : parts )
+	{
+		const PhysicsBody* pb = part.is_valid() ? part.try_get<PhysicsBody>() : nullptr;
+		if ( pb != nullptr && b3Body_IsValid( BodyOf( *pb ) ) )
+		{
+			const b3AABB more = b3Body_ComputeAABB( BodyOf( *pb ) );
+			box.lowerBound = b3Min( box.lowerBound, more.lowerBound );
+			box.upperBound = b3Max( box.upperBound, more.upperBound );
+		}
+	}
 	const b3Vec3 centre = b3MulSV( 0.5f, b3Add( box.lowerBound, box.upperBound ) );
 	const b3Vec3 half = b3MulSV( 0.5f, b3Sub( box.upperBound, box.lowerBound ) );
 	const float reach = std::fabs( normal.x ) * half.x + std::fabs( normal.y ) * half.y + std::fabs( normal.z ) * half.z;
@@ -5133,6 +5150,115 @@ void Simulation::RestOn( flecs::entity e, b3BodyId body, b3Vec3 point, b3Vec3 no
 	if ( const Transform* t = e.try_get<Transform>() )
 	{
 		e.set<Transform>( { position, t->rotation } );
+	}
+	for ( const flecs::entity& part : parts )
+	{
+		const PhysicsBody* pb = part.is_valid() ? part.try_get<PhysicsBody>() : nullptr;
+		if ( pb != nullptr && b3Body_IsValid( BodyOf( *pb ) ) )
+		{
+			const b3WorldTransform at = b3Body_GetTransform( BodyOf( *pb ) );
+			const b3Vec3 moved = b3MulAdd( at.p, by, normal );
+			b3Body_SetTransform( BodyOf( *pb ), moved, at.q );
+			if ( const Transform* t = part.try_get<Transform>() )
+			{
+				part.set<Transform>( { moved, t->rotation } );
+			}
+		}
+	}
+}
+
+std::vector<flecs::entity> Simulation::MakeParts( flecs::entity root, uint32_t kind, uint32_t owner )
+{
+	std::vector<flecs::entity> parts;
+	const PhysicsBody* rootBody = root.is_valid() ? root.try_get<PhysicsBody>() : nullptr;
+	if ( kind >= m_map.templates.size() || m_map.templates[kind].parts.empty() || rootBody == nullptr )
+	{
+		return parts;
+	}
+	// (Copied: making a part may grow the list of templates' readers' indexes, never the templates.)
+	const EntityTemplate t = m_map.templates[kind];
+	const b3BodyId body = BodyOf( *rootBody );
+	const b3WorldTransform xf = b3Body_GetTransform( body );
+	const b3Vec3 velocity = b3Body_GetLinearVelocity( body );
+	const Spawned* spawned = root.try_get<Spawned>();
+	const Spawned whose = spawned != nullptr ? *spawned : Spawned{ owner, m_globals.tick, 0u };
+	std::vector<b3BodyId> bodies = { body };
+	for ( const TemplatePart& part : t.parts )
+	{
+		// (A part's kind is one the map has, not this one, and not one of several bodies itself.)
+		const uint32_t index = KindNamed( Fnv32( part.kind.c_str() ) );
+		const bool fits = index != kNoTemplate && index != kind && m_map.templates[index].parts.empty();
+		const b3Vec3 at = b3Add( xf.p, b3RotateVector( xf.q, part.position ) );
+		const b3Quat turn = b3NormalizeQuat( b3MulQuat( xf.q, MakeRotation( part.yaw, part.pitch, part.roll ) ) );
+		const flecs::entity made = fits ? CreateFromTemplate( index, at, turn, velocity, whose.owner ) : flecs::entity{};
+		const PhysicsBody* pb = made.is_valid() ? made.try_get<PhysicsBody>() : nullptr;
+		if ( made.is_valid() )
+		{
+			made.set<PartOfWhole>( { root.get<NetId>().value } );
+			if ( whose.owner != 0 || spawned != nullptr )
+			{
+				made.set<Spawned>( whose );
+			}
+		}
+		parts.push_back( made );
+		bodies.push_back( pb != nullptr ? BodyOf( *pb ) : b3BodyId{} );
+	}
+	// Its joints, held where it says, as a map's are (MakeJoint): nobody's, gone with its bodies.
+	for ( const TemplateJoint& joint : t.joints )
+	{
+		const b3BodyId a = joint.a < bodies.size() ? bodies[joint.a] : b3BodyId{};
+		const b3BodyId b = joint.b < bodies.size() ? bodies[joint.b] : b3BodyId{};
+		if ( b3Body_IsValid( a ) == false || b3Body_IsValid( b ) == false || B3_ID_EQUALS( a, b ) )
+		{
+			continue;
+		}
+		const BodyJoint how = BodyJoint( std::min<uint8_t>( joint.kind, uint8_t( BodyJoint::Count ) - 1 ) );
+		const bool apart = how == BodyJoint::Rope || how == BodyJoint::Spring;
+		const b3Vec3 from = b3Add( xf.p, b3RotateVector( xf.q, joint.at ) );
+		const b3Vec3 to = b3Add( xf.p, b3RotateVector( xf.q, apart ? joint.to : joint.at ) );
+		const b3Vec3 axis = b3RotateVector( xf.q, joint.axis );
+		PhysicsEvent made;
+		made.mode = uint8_t( how );
+		const b3Vec3 la = b3Body_GetLocalPoint( a, from ), lb = b3Body_GetLocalPoint( b, to );
+		made.at = { la.x, la.y, la.z };
+		made.hitAt = { lb.x, lb.y, lb.z };
+		made.vector = { axis.x, axis.y, axis.z };
+		made.yaw = joint.length;
+		made.mass = joint.stiffness;
+		MakeJoint( made, a, b );
+	}
+	IndexesStale();
+	return parts;
+}
+
+void Simulation::DestroyWhole( flecs::entity e )
+{
+	if ( e.is_valid() == false )
+	{
+		return;
+	}
+	const PartOfWhole* part = e.try_get<PartOfWhole>();
+	const uint32_t whole = part != nullptr ? part->root : e.get<NetId>().value;
+	std::vector<uint32_t> going;
+	for ( const EntityRef& r : m_entities )
+	{
+		const PartOfWhole* of = flecs::entity( m_world, r.entity ).try_get<PartOfWhole>();
+		if ( of != nullptr && of->root == whole )
+		{
+			going.push_back( r.netId );
+		}
+	}
+	going.push_back( whole );
+	if ( part != nullptr && whole != e.get<NetId>().value )
+	{
+		going.push_back( e.get<NetId>().value ); // (a part whose whole is gone)
+	}
+	for ( uint32_t id : going )
+	{
+		if ( const flecs::entity one = FindEntity( id ); one.is_valid() )
+		{
+			DestroyEntity( one );
+		}
 	}
 }
 

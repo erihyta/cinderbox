@@ -284,6 +284,7 @@ mod's crate, beach ball and plank).
 | Made | `spawn props.crate at aim, within 30 m` in a sheet; `ctx.SpawnKind` by its place in `ctx.Map().templates` in C++ |
 | Its sheet | a `CbRules` in the scene whose sheet is `entity MOD.KIND` ([sheets](sheets.md#an-entitys-sheet)): each entity of the kind runs it (the props mod's thruster, balloon, button, wheel and seat). Its abilities are baked with it (`motions/<kind>.cfg`) |
 | Its prompt | a `CbPrompt` in the scene ([below](#a-prompt)): E uses it |
+| Several bodies | other kinds' scenes under its root (`CbEntity` instances: four wheels, a seat) are its parts, and `CbJoint` nodes between its bodies (its own, a part's) its joints: made whole where it is spawned, resting as one; undo and the remover take all of it (the props mod's buggy). A part's look, sheet and prompt are its own kind's |
 | Not yet | one that breaks; a scene's name that another mod's prefab has too (the game draws one of the two) |
 
 ### A prompt

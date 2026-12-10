@@ -14,6 +14,10 @@ namespace
 {
 
 const char* const kShapeNames[] = { "box", "sphere", "capsule", "hull" };
+const char* const kJointNames[] = { "weld", "rope", "spring", "hinge", "pivot", "nocollide" };
+
+// A kind's name, MOD.NAME, each a map's name.
+bool KindName( const std::string& name );
 
 // A name's characters (a map's: letters, digits, _ and -).
 bool Plain( const std::string& name )
@@ -49,6 +53,12 @@ bool ReadFloat( std::istringstream& in, float& out )
 	char* end = nullptr;
 	out = std::strtof( word.c_str(), &end );
 	return end != nullptr && *end == '\0' && std::isfinite( out ) && std::fabs( out ) <= kMapPositionLimit;
+}
+
+bool KindName( const std::string& name )
+{
+	const size_t dot = name.find( '.' );
+	return dot != std::string::npos && Plain( name.substr( 0, dot ) ) && Plain( name.substr( dot + 1 ) );
 }
 
 } // namespace
@@ -111,6 +121,30 @@ std::string KindText( const LevelKind& kind, const std::string& scene )
 		}
 		text += "\n";
 	}
+	// Its parts (other kinds, made with it), and the joints between its bodies (0 its own, k part k).
+	for ( const TemplatePart& part : t.parts )
+	{
+		text += "part " + part.kind;
+		for ( float v : { part.position.x, part.position.y, part.position.z, part.pitch, part.yaw, part.roll } )
+		{
+			text += " " + Number( v );
+		}
+		text += "\n";
+	}
+	for ( const TemplateJoint& joint : t.joints )
+	{
+		if ( joint.kind >= uint8_t( BodyJoint::Count ) )
+		{
+			continue;
+		}
+		text += std::string( "joint " ) + kJointNames[joint.kind] + " " + std::to_string( joint.a ) + " " + std::to_string( joint.b );
+		for ( float v : { joint.at.x, joint.at.y, joint.at.z, joint.to.x, joint.to.y, joint.to.z, joint.axis.x, joint.axis.y, joint.axis.z, joint.length,
+						  joint.stiffness } )
+		{
+			text += " " + Number( v );
+		}
+		text += "\n";
+	}
 	return text;
 }
 
@@ -154,8 +188,7 @@ bool ReadKind( const std::string& text, LevelKind& out, std::string& error )
 		{
 			// MOD.NAME: each a map's name.
 			in >> out.kind.name;
-			const size_t dot = out.kind.name.find( '.' );
-			if ( dot == std::string::npos || Plain( out.kind.name.substr( 0, dot ) ) == false || Plain( out.kind.name.substr( dot + 1 ) ) == false )
+			if ( KindName( out.kind.name ) == false )
 			{
 				return fail( "a kind is named MOD.NAME (props.crate)" );
 			}
@@ -263,9 +296,76 @@ bool ReadKind( const std::string& text, LevelKind& out, std::string& error )
 				return fail( "more than " + std::to_string( kMapSetPieceLimit ) + " shapes" );
 			}
 		}
+		else if ( key == "part" )
+		{
+			// part MOD.NAME X Y Z PITCH YAW ROLL: another kind, made with it, where it is in its frame.
+			TemplatePart part;
+			float v[6];
+			in >> part.kind;
+			for ( float& x : v )
+			{
+				if ( ReadFloat( in, x ) == false )
+				{
+					return fail( "part MOD.NAME, where it is (x y z) and how it is turned (pitch yaw roll)" );
+				}
+			}
+			if ( KindName( part.kind ) == false )
+			{
+				return fail( "a part names a kind: MOD.NAME (props.wheel)" );
+			}
+			part.position = { v[0], v[1], v[2] };
+			part.pitch = v[3];
+			part.yaw = v[4];
+			part.roll = v[5];
+			out.kind.parts.push_back( part );
+			if ( out.kind.parts.size() > kMaxTemplateParts )
+			{
+				return fail( "more than " + std::to_string( kMaxTemplateParts ) + " parts" );
+			}
+		}
+		else if ( key == "joint" )
+		{
+			// joint KIND A B AT(3) TO(3) AXIS(3) LENGTH STIFFNESS: between two of its bodies (0 its own,
+			// k its part k), in its frame.
+			TemplateJoint joint;
+			std::string kind;
+			int a = -1, b = -1;
+			in >> kind >> a >> b;
+			int k = -1;
+			for ( int i = 0; i < int( BodyJoint::Count ); ++i )
+			{
+				k = kind == kJointNames[i] ? i : k;
+			}
+			float v[11];
+			for ( float& x : v )
+			{
+				if ( k < 0 || ReadFloat( in, x ) == false )
+				{
+					return fail( "joint weld|rope|spring|hinge|pivot|nocollide A B, where (x y z), to (x y z), its axis (x y z), length, stiffness" );
+				}
+			}
+			const int parts = int( out.kind.parts.size() );
+			if ( a < 0 || b < 0 || a > parts || b > parts || a == b )
+			{
+				return fail( "a joint is between two of its bodies: 0 its own, k its part k (its parts come before its joints)" );
+			}
+			joint.kind = uint8_t( k );
+			joint.a = uint16_t( a );
+			joint.b = uint16_t( b );
+			joint.at = { v[0], v[1], v[2] };
+			joint.to = { v[3], v[4], v[5] };
+			joint.axis = { v[6], v[7], v[8] };
+			joint.length = std::max( v[9], 0.0f );
+			joint.stiffness = std::max( v[10], 0.0f );
+			out.kind.joints.push_back( joint );
+			if ( out.kind.joints.size() > kMaxTemplateJoints )
+			{
+				return fail( "more than " + std::to_string( kMaxTemplateJoints ) + " joints" );
+			}
+		}
 		else
 		{
-			return fail( "\"" + key + "\": kind, visual, motions, component or shape" );
+			return fail( "\"" + key + "\": kind, visual, motions, component, shape, part or joint" );
 		}
 	}
 	if ( header == false || out.kind.name.empty() || out.kind.visual.empty() || out.shapes.empty() )

@@ -12,6 +12,7 @@ Earlier versions were not written down: the protocol's 1 to 3, the replay's 1, t
 
 | Version | What changed |
 |---|---|
+| 118 | A kind of several bodies: the map's templates have parts and joints (map version 15); a part's component (`PartOfWhole`) (M326) |
 | 117 | A seat: a physics event (`Seat`: who sits in it, the movement keys they hold), a component (`SeatState`), a character's `seat`; the simulation's image has a 64-bit mask of its components ('CBS2'); a spawn's `upright` (M325.3) |
 | 116 | A Spawn event's `count` 1: on an axle on what it is put on, not welded (a wheel); a sheet's `motor` (M325.2) |
 | 115 | A use: a command (`Use`: a player, an entity) and a physics event (`Used`), which runs the entity's `starts on used` on every machine (M325.1) |

@@ -445,7 +445,7 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 		{
 			if ( flecs::entity e = FindEntity( event.netId ); e.is_valid() )
 			{
-				DestroyEntity( e );
+				DestroyWhole( e ); // (a part of several bodies' whole: all of it)
 			}
 			break;
 		}
@@ -1204,7 +1204,7 @@ void Simulation::UndoMade( uint32_t owner, bool all )
 	{
 		if ( made[i].netId != 0 )
 		{
-			DestroyEntity( FindEntity( made[i].netId ) );
+			DestroyWhole( FindEntity( made[i].netId ) ); // (a whole of several bodies, all of it)
 		}
 	}
 	IndexesStale();

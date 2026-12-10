@@ -26,7 +26,9 @@ test "E goes through the tools, and round again"
 	press next_tool at 3.6
 	expect toolgun.mode == 14 at 3.8
 	press next_tool at 4.0
-	expect toolgun.mode == 1 at 4.2
+	expect toolgun.mode == 15 at 4.2
+	press next_tool at 4.4
+	expect toolgun.mode == 1 at 4.6
 
 test "a first click at a crate keeps it; the right button forgets it"
 	mods toolgun
@@ -158,7 +160,7 @@ test "held E: the wheel; the mouse points at a tool, letting go takes it"
 	mouse 2 0 from 0.3 to 0.5
 	expect toolgun.opened > 0.3 at 0.8
 	expect toolgun.mode == 1 at 0.9
-	expect toolgun.mode == 4 at 1.2
+	expect toolgun.mode == 5 at 1.2
 
 test "held E a moment, the mouse still: the tool stays; a tap is the next"
 	mods toolgun
@@ -168,21 +170,21 @@ test "held E a moment, the mouse still: the tool stays; a tap is the next"
 	press next_tool at 1.2
 	expect toolgun.mode == 2 at 1.4
 
-test "the wheel's slices: up the first, down the eighth, down and left the tenth, up and left the fourteenth"
+test "the wheel's slices: up the first, right the fifth, down and left the tenth, up and left the fifteenth"
 	mods toolgun
 	item toolgun.gun in hand
 	hold next_tool from 0.2 to 0.7
 	mouse 0 2 from 0.3 to 0.5
 	hold next_tool from 1.0 to 1.5
-	mouse 0 -2 from 1.1 to 1.3
+	mouse 1.99 -0.21 from 1.1 to 1.3
 	hold next_tool from 1.8 to 2.3
-	mouse -1.56 -1.25 from 1.9 to 2.1
+	mouse -1.18 -1.62 from 1.9 to 2.1
 	hold next_tool from 2.6 to 3.1
-	mouse -0.87 1.8 from 2.7 to 2.9
+	mouse -0.81 1.83 from 2.7 to 2.9
 	expect toolgun.mode == 1 at 0.9
-	expect toolgun.mode == 8 at 1.7
+	expect toolgun.mode == 5 at 1.7
 	expect toolgun.mode == 10 at 2.5
-	expect toolgun.mode == 14 at 3.3
+	expect toolgun.mode == 15 at 3.3
 
 test "a button on a thruster: the tool gun keeps E; dropped, E on the button fires the thruster, its owner's"
 	mods toolgun, pickup
@@ -238,3 +240,13 @@ test "a seat on a crate's top, upright: E on it sits you down, jump stands you u
 	expect seated == 1 at 1.9
 	press jump at 2.4
 	expect seated == 0 at 2.7
+
+test "a car where it looks: one kind of several bodies, made whole (its chassis, four wheels, a seat), undone as one"
+	mods toolgun
+	item toolgun.gun in hand
+	look -20
+	set toolgun.mode = 15
+	press use at 0.2
+	expect spawned == 6 at 0.8
+	press undo at 1.2
+	expect spawned == 0 at 1.5

@@ -86,119 +86,128 @@ label_settings = SubResource("Small")
 horizontal_alignment = 1
 
 [node name="T2" type="Label" parent="Wheel"]
-offset_left = -13.6
-offset_top = -129.1
-offset_right = 126.4
-offset_bottom = -105.1
+offset_left = -17.1
+offset_top = -130.8
+offset_right = 122.9
+offset_bottom = -106.8
 text = "ROPE"
 label_settings = SubResource("Small")
 horizontal_alignment = 1
 
 [node name="T3" type="Label" parent="Wheel"]
-offset_left = 31.6
-offset_top = -93.1
-offset_right = 171.6
-offset_bottom = -69.1
+offset_left = 26.6
+offset_top = -99.0
+offset_right = 166.6
+offset_bottom = -75.0
 text = "ELASTIC"
 label_settings = SubResource("Small")
 horizontal_alignment = 1
 
 [node name="T4" type="Label" parent="Wheel"]
-offset_left = 56.7
-offset_top = -40.9
-offset_right = 196.7
-offset_bottom = -16.9
+offset_left = 53.6
+offset_top = -52.2
+offset_right = 193.6
+offset_bottom = -28.2
 text = "AXIS"
 label_settings = SubResource("Small")
 horizontal_alignment = 1
 
 [node name="T5" type="Label" parent="Wheel"]
-offset_left = 56.7
-offset_top = 16.9
-offset_right = 196.7
-offset_bottom = 40.9
+offset_left = 59.3
+offset_top = 1.6
+offset_right = 199.3
+offset_bottom = 25.6
 text = "BALL SOCKET"
 label_settings = SubResource("Small")
 horizontal_alignment = 1
 
 [node name="T6" type="Label" parent="Wheel"]
-offset_left = 31.6
-offset_top = 69.1
-offset_right = 171.6
-offset_bottom = 93.1
+offset_left = 42.6
+offset_top = 53.0
+offset_right = 182.6
+offset_bottom = 77.0
 text = "NO-COLLIDE"
 label_settings = SubResource("Small")
 horizontal_alignment = 1
 
 [node name="T7" type="Label" parent="Wheel"]
-offset_left = -13.6
-offset_top = 105.1
-offset_right = 126.4
-offset_bottom = 129.1
+offset_left = 6.4
+offset_top = 93.2
+offset_right = 146.4
+offset_bottom = 117.2
 text = "INFLATOR"
 label_settings = SubResource("Small")
 horizontal_alignment = 1
 
 [node name="T8" type="Label" parent="Wheel"]
-offset_left = -70.0
-offset_top = 118.0
-offset_right = 70.0
-offset_bottom = 142.0
+offset_left = -43.0
+offset_top = 115.2
+offset_right = 97.0
+offset_bottom = 139.2
 text = "REMOVER"
 label_settings = SubResource("Small")
 horizontal_alignment = 1
 
 [node name="T9" type="Label" parent="Wheel"]
-offset_left = -126.4
-offset_top = 105.1
-offset_right = 13.6
-offset_bottom = 129.1
+offset_left = -97.0
+offset_top = 115.2
+offset_right = 43.0
+offset_bottom = 139.2
 text = "DUPLICATOR"
 label_settings = SubResource("Small")
 horizontal_alignment = 1
 
 [node name="T10" type="Label" parent="Wheel"]
-offset_left = -171.6
-offset_top = 69.1
-offset_right = -31.6
-offset_bottom = 93.1
+offset_left = -146.4
+offset_top = 93.2
+offset_right = -6.4
+offset_bottom = 117.2
 text = "THRUSTER"
 label_settings = SubResource("Small")
 horizontal_alignment = 1
 
 [node name="T11" type="Label" parent="Wheel"]
-offset_left = -196.7
-offset_top = 16.9
-offset_right = -56.7
-offset_bottom = 40.9
+offset_left = -182.6
+offset_top = 53.0
+offset_right = -42.6
+offset_bottom = 77.0
 text = "BALLOON"
 label_settings = SubResource("Small")
 horizontal_alignment = 1
 
 [node name="T12" type="Label" parent="Wheel"]
-offset_left = -196.7
-offset_top = -40.9
-offset_right = -56.7
-offset_bottom = -16.9
+offset_left = -199.3
+offset_top = 1.6
+offset_right = -59.3
+offset_bottom = 25.6
 text = "BUTTON"
 label_settings = SubResource("Small")
 horizontal_alignment = 1
 
 [node name="T13" type="Label" parent="Wheel"]
-offset_left = -171.6
-offset_top = -93.1
-offset_right = -31.6
-offset_bottom = -69.1
+offset_left = -193.6
+offset_top = -52.2
+offset_right = -53.6
+offset_bottom = -28.2
 text = "WHEEL"
 label_settings = SubResource("Small")
 horizontal_alignment = 1
 
 [node name="T14" type="Label" parent="Wheel"]
-offset_left = -126.4
-offset_top = -129.1
-offset_right = 13.6
-offset_bottom = -105.1
+offset_left = -166.6
+offset_top = -99.0
+offset_right = -26.6
+offset_bottom = -75.0
 text = "SEAT"
+label_settings = SubResource("Small")
+horizontal_alignment = 1
+
+[node name="T15" type="Label" parent="Wheel"]
+offset_left = -122.9
+offset_top = -130.8
+offset_right = 17.1
+offset_bottom = -106.8
+text = "CAR"
 label_settings = SubResource("Small")
 horizontal_alignment = 1
 

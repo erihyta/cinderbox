@@ -132,6 +132,26 @@ struct PieceLink
 };
 
 // A named entity definition a map can place and the server can spawn at runtime.
+// A part of a kind of several bodies (M326: a car's wheels, its seat): another kind, by its name
+// (made when this one is), where it is in this one's frame and how it is turned.
+struct TemplatePart
+{
+	std::string kind;
+	b3Vec3 position = { 0.0f, 0.0f, 0.0f };
+	float pitch = 0.0f;
+	float yaw = 0.0f;
+	float roll = 0.0f;
+};
+// A joint between two of its bodies (0: its own, k: part k - 1), as a map's (LevelJoint), in its frame.
+struct TemplateJoint
+{
+	uint8_t kind = 0; // BodyJoint
+	uint16_t a = 0, b = 0;
+	b3Vec3 at = {}, to = {}, axis = { 0.0f, 0.0f, 1.0f };
+	float length = 0.0f;
+	float stiffness = 0.0f;
+};
+
 struct EntityTemplate
 {
 	std::string name;
@@ -155,6 +175,9 @@ struct EntityTemplate
 	// than this breaks (twisted: this times a metre), so it sags, cracks and falls apart by its own
 	// physics; a blast frees the pieces near it.
 	float glue = 0.0f;
+	// Its parts and the joints between its bodies (M326): made with it, spawned and undone as one.
+	std::vector<TemplatePart> parts;
+	std::vector<TemplateJoint> joints;
 
 	const AuthoredComponent* Find( uint32_t componentId ) const;
 };
