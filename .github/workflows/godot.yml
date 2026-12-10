@@ -38,7 +38,8 @@ jobs:
           curl -fsSL -o sums.txt "$base/SHA512-SUMS.txt"
           grep " $zip\$" sums.txt | sha512sum -c -
           mkdir -p "$RUNNER_TEMP/godot"
-          unzip -q "$zip" -d "$RUNNER_TEMP/godot"
+          # (The Windows runner's Git Bash has no unzip any more, 2026-12-10: Python's zipfile.)
+          python -m zipfile -e "$zip" "$RUNNER_TEMP/godot"
           echo "GODOT=$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}_win64_console.exe" >> "$GITHUB_ENV"
 
       - name: Build the extension and the server
