@@ -983,7 +983,13 @@ private:
 	bool JoinableBody( flecs::entity who, b3BodyId& body ) const;
 	bool JoinableBody( uint32_t id, b3BodyId& body ) const;
 	// Two bodies joined as a Join event says (PhysicsEventType::Join).
-	void MakeJoint( const PhysicsEvent& event, b3BodyId a, b3BodyId b );
+	void MakeJoint( const PhysicsEvent& event, b3BodyId a, b3BodyId b, const TemplateJoint* wheel = nullptr );
+	// Each tick, before the physics step (M326.1): every wheel (WheelRole) driven by whoever sits in a
+	// seat joined to it (its throttle, its steering, its brake), else turning free.
+	void DriveWheels();
+	// A player sits in a seat (`seat user`, or a kind's CbSeat), if it is free: on every machine, its seat's
+	// side; the server sits the player down, if it can sit.
+	void SitIn( flecs::entity seat, uint32_t user, bool passenger );
 	// A line's change to the loose body `id` (a freeze, an unfreeze, a place, an orient, a scale): a
 	// physics event, so every machine makes it on the same tick.
 	void ChangeBody( flecs::entity e, const Character& c, const Transform& t, const PlayerInput& in, const Motion& m, const MotionEffect& effect,

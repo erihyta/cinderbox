@@ -1,5 +1,0 @@
-cinderbox_motions	3
-motion	Sit
-when	used
-owner	entity
-seat	user

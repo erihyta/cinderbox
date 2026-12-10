@@ -107,7 +107,7 @@ The owner chose the proposals as they stand: four steps, the sheet names the key
 | M325.1.3 (done) | fix: a body the physics gun holds no longer trembles |
 | M325.2 (done) | a wheel: a kind on an axle (`spawn …, on axle`), put with the tool gun; an entity's `motor`; it turns free until a seat drives it (M325.3) |
 | M325.3 (done) | a seat: E sits you down (your character rides along); W A S D drive what is joined to the seat (its wheels: W and S, A and D a tank's turn); jump stands you up. The sitting pose comes later |
-| M326 (done), M326.1 | vehicles as nodes ([§7](#7-vehicles-as-nodes-decided-2026-12-10)) |
+| M326, M326.1 (done) | vehicles as nodes ([§7](#7-vehicles-as-nodes-decided-2026-12-10)) |
 
 Decided by the owner (2026-12-08): what the tool gun makes stays; a car is driven from a **seat**,
 not by possession (the character keeps its body and sits; the seat routes its keys to the
@@ -124,7 +124,7 @@ VehicleWheel3D let one (Jolt's, which our simulation never sees: ours are nodes 
 | Milestone | |
 |---|---|
 | M326 (done) | kinds of several bodies: a kind's scene has other kinds' scenes under it (its parts) and `CbJoint` nodes between its bodies; spawned whole, undone and removed as one. The props mod's buggy (chassis, four wheels, a seat) and the tool gun's car tool |
-| M326.1 | `CbWheel` (Box3D's wheel joint: radius, suspension, grip; drives, steers, brakes) and `CbSeat` (driver or passenger, where the sitter sits), with driving built in (W and S throttle, A and D steering, a brake when let go), tuned on the nodes; a sheet may still take over |
+| M326.1 (done) | `CbWheel` (Box3D's wheel joint: radius, suspension, grip; drives, steers, brakes) and `CbSeat` (driver or passenger, where the sitter sits), with driving built in (W and S throttle, A and D steering, a brake when let go), tuned on the nodes; a sheet may still take over |
 | then | maps place mods' kinds, and a map's own entity has a sheet |
 
 **A vehicle body node** (Godot's VehicleBody3D): not needed now. Godot's exists because its wheels

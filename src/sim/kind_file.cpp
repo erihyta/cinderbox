@@ -14,7 +14,7 @@ namespace
 {
 
 const char* const kShapeNames[] = { "box", "sphere", "capsule", "hull" };
-const char* const kJointNames[] = { "weld", "rope", "spring", "hinge", "pivot", "nocollide" };
+const char* const kJointNames[] = { "weld", "rope", "spring", "hinge", "pivot", "nocollide", "wheel" };
 
 // A kind's name, MOD.NAME, each a map's name.
 bool KindName( const std::string& name );
@@ -142,6 +142,19 @@ std::string KindText( const LevelKind& kind, const std::string& scene )
 						  joint.stiffness } )
 		{
 			text += " " + Number( v );
+		}
+		if ( joint.kind == uint8_t( BodyJoint::Wheel ) )
+		{
+			// (A wheel's: up(3), hertz, damping, travel, steer, its roles, torque, top speed, radius.)
+			for ( float v : { joint.up.x, joint.up.y, joint.up.z, joint.hertz, joint.damping, joint.travel, joint.steer } )
+			{
+				text += " " + Number( v );
+			}
+			text += " " + std::to_string( joint.roles );
+			for ( float v : { joint.torque, joint.topSpeed, joint.radius } )
+			{
+				text += " " + Number( v );
+			}
 		}
 		text += "\n";
 	}
@@ -341,7 +354,7 @@ bool ReadKind( const std::string& text, LevelKind& out, std::string& error )
 			{
 				if ( k < 0 || ReadFloat( in, x ) == false )
 				{
-					return fail( "joint weld|rope|spring|hinge|pivot|nocollide A B, where (x y z), to (x y z), its axis (x y z), length, stiffness" );
+					return fail( "joint weld|rope|spring|hinge|pivot|nocollide|wheel A B, where (x y z), to (x y z), its axis (x y z), length, stiffness" );
 				}
 			}
 			const int parts = int( out.kind.parts.size() );
@@ -357,6 +370,35 @@ bool ReadKind( const std::string& text, LevelKind& out, std::string& error )
 			joint.axis = { v[6], v[7], v[8] };
 			joint.length = std::max( v[9], 0.0f );
 			joint.stiffness = std::max( v[10], 0.0f );
+			if ( k == int( BodyJoint::Wheel ) )
+			{
+				float w[7], x[3];
+				int roles = 0;
+				for ( float& one : w )
+				{
+					if ( ReadFloat( in, one ) == false )
+					{
+						return fail( "a wheel's joint: its up (x y z), hertz, damping, travel, steer, its roles, torque, top speed, radius" );
+					}
+				}
+				in >> roles;
+				for ( float& one : x )
+				{
+					if ( ReadFloat( in, one ) == false )
+					{
+						return fail( "a wheel's joint: its up (x y z), hertz, damping, travel, steer, its roles, torque, top speed, radius" );
+					}
+				}
+				joint.up = { w[0], w[1], w[2] };
+				joint.hertz = std::clamp( w[3], 0.0f, 60.0f );
+				joint.damping = std::clamp( w[4], 0.0f, 10.0f );
+				joint.travel = std::clamp( w[5], 0.0f, 2.0f );
+				joint.steer = std::clamp( w[6], 0.0f, 1.5f );
+				joint.roles = uint8_t( roles & 7 );
+				joint.torque = std::clamp( x[0], 0.0f, 100000.0f );
+				joint.topSpeed = std::clamp( x[1], 0.0f, 200.0f );
+				joint.radius = std::clamp( x[2], 0.01f, 10.0f );
+			}
 			out.kind.joints.push_back( joint );
 			if ( out.kind.joints.size() > kMaxTemplateJoints )
 			{

@@ -410,6 +410,7 @@ void Simulation::RegisterComponents()
 	RegisterSnapComponent<ThrownMarks>();
 	RegisterSnapComponent<SeatState>(); // (M325.3)
 	RegisterSnapComponent<PartOfWhole>();	// (M326)
+	RegisterSnapComponent<WheelRole>();	// (M326.1)
 	// (Not in snapshots, used by the hybrid's states: registered here, once, not when first used.)
 	m_world.component<StandIn>();
 	m_world.component<StateBody>();
@@ -994,6 +995,18 @@ flecs::entity Simulation::CreateFromTemplate( uint32_t templateIndex, b3Vec3 pos
 		e.set<Container>( { containerSlots, {} } );
 	}
 
+	// A wheel (its kind's CbWheel): how it is driven, put on an axle (M326.1).
+	constexpr uint32_t kWheel = Fnv32( "Wheel" );
+	if ( TemplateHas( t, kWheel ) )
+	{
+		WheelRole role;
+		role.roles = uint8_t( ( TemplateBool( t, kWheel, Fnv32( "drives" ), true ) ? kWheelDrives : 0 ) |
+							  ( TemplateBool( t, kWheel, Fnv32( "brakes" ), true ) ? kWheelBrakes : 0 ) );
+		role.torque = TemplateFloat( t, kWheel, Fnv32( "torque" ), 150.0f );
+		role.topSpeed = TemplateFloat( t, kWheel, Fnv32( "top_speed" ), 8.0f );
+		role.radius = TemplateFloat( t, kWheel, Fnv32( "radius" ), 0.4f );
+		e.set<WheelRole>( role );
+	}
 	constexpr uint32_t kProp = Fnv32( "Prop" );
 	if ( TemplateHas( t, kProp ) )
 	{
@@ -2963,7 +2976,16 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 			const b3BodyId sb = sp != nullptr ? BodyOf( *sp ) : b3BodyId{};
 			const bool there = sp != nullptr && b3Body_IsValid( sb ) && seat.has<Character>() == false;
 			const float feet = mover::FeetBelowCenter( moving.radius, moving.halfHeight );
-			const b3WorldTransform xf = there ? b3Body_GetTransform( sb ) : b3WorldTransform{ t.position, b3Quat_identity };
+			b3WorldTransform xf = there ? b3Body_GetTransform( sb ) : b3WorldTransform{ t.position, b3Quat_identity };
+			// (A kind's CbSeat says where the sitter's feet go and which way it faces.)
+			const TemplateRef* seatKind = there ? seat.try_get<TemplateRef>() : nullptr;
+			if ( seatKind != nullptr && seatKind->index < m_map.templates.size() && TemplateHas( m_map.templates[seatKind->index], Fnv32( "Seat" ) ) )
+			{
+				const EntityTemplate& kind = m_map.templates[seatKind->index];
+				const b3Vec3 offset = TemplateVec3( kind, Fnv32( "Seat" ), Fnv32( "offset" ), b3Vec3{} );
+				xf.p = b3Add( xf.p, b3RotateVector( xf.q, offset ) );
+				xf.q = b3MulQuat( xf.q, detmath::YawRotation( TemplateFloat( kind, Fnv32( "Seat" ), Fnv32( "yaw" ), 0.0f ) ) );
+			}
 			const b3Vec3 up = b3RotateVector( xf.q, b3Vec3{ 0.0f, 1.0f, 0.0f } );
 			if ( there && ( pressed & BtnJump ) == 0 && c.dead == 0 )
 			{
@@ -3784,7 +3806,8 @@ void Simulation::Step( const InputFrame& given )
 
 	RememberBreakers();
 	PlacePushers( frame );
-	RunEntityMotions(); // (their forces, this step's)
+	DriveWheels();		// (the wheels someone in a seat drives, M326.1)
+	RunEntityMotions(); // (their forces, this step's: a sheet's motor last)
 	b3World_Step( m_physicsWorld, m_config.TimeStep(), int( m_config.subSteps ) );
 	// (The characters' bodies are kinematic and touch nothing: one substep takes them where their
 	// movers sent them.)
@@ -5225,7 +5248,20 @@ std::vector<flecs::entity> Simulation::MakeParts( flecs::entity root, uint32_t k
 		made.vector = { axis.x, axis.y, axis.z };
 		made.yaw = joint.length;
 		made.mass = joint.stiffness;
-		MakeJoint( made, a, b );
+		const b3Vec3 up = b3RotateVector( xf.q, joint.up );
+		made.hitVector = { up.x, up.y, up.z };
+		MakeJoint( made, a, b, &joint );
+		// A car's wheel: how it is driven in this car (its CbWheel), over its kind's.
+		if ( how == BodyJoint::Wheel && joint.b > 0 && joint.b <= parts.size() && parts[joint.b - 1].is_valid() )
+		{
+			WheelRole role;
+			role.roles = joint.roles;
+			role.torque = joint.torque;
+			role.topSpeed = joint.topSpeed;
+			role.radius = joint.radius;
+			role.steer = joint.steer;
+			parts[joint.b - 1].set<WheelRole>( role );
+		}
 	}
 	IndexesStale();
 	return parts;

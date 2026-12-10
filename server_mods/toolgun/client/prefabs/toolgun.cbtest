@@ -241,12 +241,12 @@ test "a seat on a crate's top, upright: E on it sits you down, jump stands you u
 	press jump at 2.4
 	expect seated == 0 at 2.7
 
-test "a car where it looks: one kind of several bodies, made whole (its chassis, four wheels, a seat), undone as one"
+test "a car where it looks: one kind of several bodies, made whole (its chassis, four wheels, two seats), undone as one"
 	mods toolgun
 	item toolgun.gun in hand
 	look -20
 	set toolgun.mode = 15
 	press use at 0.2
-	expect spawned == 6 at 0.8
+	expect spawned == 7 at 0.8
 	press undo at 1.2
 	expect spawned == 0 at 1.5

@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M326.1: `CbWheel` and `CbSeat`: a car made in the editor, no sheet (wheel joints, steering, suspension, a driver's and a passenger's seat) | done |
 | M326.0.1: CI: the Godot checks unzip Godot with Python (the Windows runner lost unzip) | done |
 | M326: kinds of several bodies (parts and joints in one scene, spawned and undone as one); the props mod's buggy, the tool gun's car | done |
 | M325.3.1: fix: blocks nested past 32 inside one another are a mistake (a thousand overflowed the stack: the fuzzer's) | done |
@@ -792,6 +793,29 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M326.1** (done; [step 6d](step6d-plan.md#7-vehicles-as-nodes-decided-2026-12-10)): **`CbWheel` and `CbSeat`**.
+- **`CbWheel`** (a `CbJoint`, as Godot's VehicleWheel3D for its own physics): in a car's scene the joint
+  between its chassis and a wheel, Box3D's wheel joint (the wheel turns about the node's Z, rides along
+  its Y on a spring, steers about it), and how it is driven (`drives`, `steers`, `steer_degrees`,
+  `brakes`, `torque`, `top_speed`, `radius`; `suspension_hertz`, `suspension_damping`, `travel`). In a
+  wheel's own scene, with no ends: how it is driven when the tool gun puts it on an axle.
+- **`CbSeat`** (with a `CbPrompt`): E sits the player (its feet at the node, facing its -Z), a driver or
+  a `passenger` (rides only). No sheet: a kind's `Seat` sits whoever uses it.
+- **Driving built in** (each tick before the physics step, on every machine): the wheels joined to a
+  seat a driver sits in (not a passenger's) take W and S as their throttle and A and D as their
+  steering (a tank's turn when none of them steers), held still when no key is; nobody driving, they
+  turn free. A wheel's own sheet on a hinge (`motor self`) still works, and acts after it.
+- **The props mod**: its wheel and seat have these nodes, not sheets; a passenger's seat
+  (`props.passenger_seat`); the buggy's front wheels steer, its back ones drive, and it has two seats.
+- **Found on the way**: a sheet's joint names were looked up past the end of their list once the
+  joint kinds grew (a wheel is no sheet's); its own list's length now.
+- **Not yet**: a car's wheels and seats in a map (maps place mods' kinds next); a vehicle body node
+  (not needed: §7); the sitting pose.
+- **Checked**: `vehicle` (a car of these alone: W drives it 8 m along its seat's front, W and D steer it
+  90 degrees right, a passenger's W moves it 5 cm; the follower the same); the tool gun's sheet tests
+  (its seat sits you with no sheet; the car whole, 7 things); 226 tests; the Godot checks (97); GCC;
+  an unattended playtest with the tool gun (0 desyncs); protocol 119.
 
 **M326.0.1** (done): **CI: Godot unzipped with Python**. M326's merge went red on the Godot checks
 before any check ran: the Windows runner's Git Bash had no `unzip` any more. The job unzips the

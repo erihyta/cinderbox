@@ -1,12 +1,14 @@
 [gd_scene format=3]
 
 ; A buggy: a kind of the props mod's of several bodies (props.buggy). Its own body is the chassis; its
-; parts are other kinds' scenes (four props.wheel, one props.seat), joined by its CbJoint nodes (a hinge
-; at each wheel, a weld at the seat). Spawned and undone as one; the remover takes all of it. Sit in
-; its seat (E): W A S D drive it (the wheels' sheet).
+; parts are other kinds' scenes (four props.wheel, a driver's seat, a passenger's), joined by a CbWheel
+; at each wheel (the front ones steer, the back ones drive, all brake: suspension on each) and a weld
+; at each seat. Spawned and undone as one; the remover takes all of it. Sit in its driver's seat (E):
+; W and S drive it, A and D steer.
 
 [ext_resource type="PackedScene" path="res://prefabs/wheel.tscn" id="1_wheel"]
 [ext_resource type="PackedScene" path="res://prefabs/seat.tscn" id="2_seat"]
+[ext_resource type="PackedScene" path="res://prefabs/passenger_seat.tscn" id="3_passenger"]
 
 [sub_resource type="StandardMaterial3D" id="Paint"]
 albedo_color = Color(0.15, 0.4, 0.75, 1)
@@ -45,33 +47,41 @@ transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.85, -0.1, 0.85)
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.85, -0.1, 0.85)
 
 [node name="Seat" parent="." instance=ExtResource("2_seat")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.27, 0.2)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.33, 0.27, 0.2)
 
-[node name="AxleFrontLeft" type="CbJoint" parent="."]
-transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -0.85, -0.1, -0.85)
-kind = 3
+[node name="PassengerSeat" parent="." instance=ExtResource("3_passenger")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.33, 0.27, 0.2)
+
+[node name="WheelFrontLeft" type="CbWheel" parent="."]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.85, -0.1, -0.85)
 body_a = NodePath("../Body")
 body_b = NodePath("../FrontLeft")
+drives = false
+steers = true
 
-[node name="AxleFrontRight" type="CbJoint" parent="."]
+[node name="WheelFrontRight" type="CbWheel" parent="."]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.85, -0.1, -0.85)
-kind = 3
 body_a = NodePath("../Body")
 body_b = NodePath("../FrontRight")
+drives = false
+steers = true
 
-[node name="AxleBackLeft" type="CbJoint" parent="."]
-transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -0.85, -0.1, 0.85)
-kind = 3
+[node name="WheelBackLeft" type="CbWheel" parent="."]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.85, -0.1, 0.85)
 body_a = NodePath("../Body")
 body_b = NodePath("../BackLeft")
 
-[node name="AxleBackRight" type="CbJoint" parent="."]
+[node name="WheelBackRight" type="CbWheel" parent="."]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.85, -0.1, 0.85)
-kind = 3
 body_a = NodePath("../Body")
 body_b = NodePath("../BackRight")
 
 [node name="SeatWeld" type="CbJoint" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.15, 0.2)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.33, 0.15, 0.2)
 body_a = NodePath("../Body")
 body_b = NodePath("../Seat")
+
+[node name="PassengerWeld" type="CbJoint" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.33, 0.15, 0.2)
+body_a = NodePath("../Body")
+body_b = NodePath("../PassengerSeat")
