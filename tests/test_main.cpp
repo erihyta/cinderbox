@@ -10678,7 +10678,7 @@ void TestKindOfSeveralBodies()
 			{
 				continue;
 			}
-			if ( const PartOfWhole* part = e.try_get<PartOfWhole>() )
+			if ( e.has<PartOfWhole>() )
 			{
 				parts += 1;
 				lowest = std::min( lowest, s.EntityTransform( r.netId )->position.y );

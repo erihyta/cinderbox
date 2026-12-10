@@ -811,7 +811,8 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
   duplicator copies a part alone); the server's caps count each part (the oldest part may go alone).
 - **Checked**: `kind_of_several_bodies` (its kind file and the map read back; spawned from a sheet:
   one whole, two parts, two hinges, resting on its wheels; undone at once; the follower the same);
-  the tool gun's sheet tests (the car whole: 6 things; undone at once); protocol 118.
+  the tool gun's sheet tests (the car whole: 6 things; undone at once); 225 tests; the Godot checks
+  (97); GCC; an unattended playtest with the tool gun (0 desyncs); protocol 118.
 
 **M325.3.1** (done): **fix: blocks nested too deeply**. CI's fuzzer found, after M325.3's merge, a
 sheet of a thousand blocks inside one another (ifs in ifs) that overflowed the stack: reading a block
