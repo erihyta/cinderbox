@@ -494,6 +494,18 @@ bool GameServer::Start( const ServerOptions& options )
 	{
 		QuantizeLayout( m_map );
 		SerializeMap( m_map, m_mapBytes );
+		// What the server simulates is what every game reads, to the last bit: the map it sends, read
+		// back (a number the file rounds and the layout did not would part them: a car's joints did).
+		LevelLayout sent;
+		std::string error;
+		if ( DeserializeMap( m_mapBytes.data(), m_mapBytes.size(), sent, error ) )
+		{
+			m_map = std::move( sent );
+		}
+		else
+		{
+			Log( "the map with the mods' kinds cannot be read back (%s): no game can read it either", error.c_str() );
+		}
 	}
 	m_mapHash = MapHash( m_mapBytes.data(), m_mapBytes.size() );
 	// A spawn naming a kind neither the map nor a running mod has spawns nothing: said, once.
