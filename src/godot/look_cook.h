@@ -122,9 +122,22 @@ godot::Ref<godot::AudioStreamWAV> StreamOfSound( const cb::package::Package& ite
 
 namespace cooked_looks
 {
-// The item's looks, but those of the scenes in `skip` (a player's own mod replaces them: its
-// scene is drawn, until restyles are cooked too, M305).
-void Add( std::shared_ptr<const cb::package::Package> item, const godot::PackedStringArray& skip );
+// What a package holds, where the game has it (GamePath): a later package's file takes the place of an
+// earlier one's at the same path (a player's restyle, after the server's packages).
+void Add( std::shared_ptr<const cb::package::Package> item );
+// Where the game has a file of a package (its res:// path in its project): res://mods/<mod>/ and its
+// path, so two mods' files never take each other's place; what is in restyles/ where its path there
+// says (restyles/prefabs/prop_box.tscn: the game's; restyles/mods/gun/...: the gun mod's).
+godot::String GamePath( const godot::String& mod, const godot::String& path );
+// What a file of a package means by a res:// path (a scene's sheet, a sheet's sound): its own
+// project's file when the package has it; a restyle's, else the restyled mod's; else the game's own
+// (res://scenes/vfx/land.tscn is its res://vfx/land.tscn).
+// The file by its package and its name in it (PathIn), or by where the game has it (PathFrom,
+// cue_cooked.h).
+godot::String PathIn( const cb::package::Package& item, const godot::String& file, const godot::String& path );
+godot::String PathOf( const godot::String& mod, const godot::String& from, const godot::String& path );
+// The scene a mod's kind is drawn as, by its name (props.crate): what its kind's file says.
+godot::String KindScene( const godot::String& kind );
 // The look of a scene (null: no cooked one), made the first time it is asked for.
 std::shared_ptr<const ItemLook> Find( const godot::String& scene );
 // A scene's cooked look chunk, its item and the item's resources (a character's look is made for

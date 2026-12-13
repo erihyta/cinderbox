@@ -3,12 +3,12 @@
 ; How the MODNAME mod looks and sounds, as world reactions: everything is keyed on names its server
 ; mod declares (actions, fields, events).
 ;
-;   Rules       CbRules        the reactions, as lines of text: the sheet beside this scene
-;                              (reactions_MODNAME.cbsheet; open it in the script editor)
+;   Rules       CbRules        the reactions, as lines of text: their sheet
+;                              (rules/reactions_MODNAME.cbsheet; open it in the script editor)
 ;
 ; Try them without a game: open this scene, then the Cue Preview panel at the bottom of the editor.
 
 [node name="MODNAMEReactions" type="Node3D"]
 
 [node name="Rules" type="CbRules" parent="."]
-sheet = "res://vfx/reactions_MODNAME.cbsheet"
+sheet = "res://rules/reactions_MODNAME.cbsheet"

@@ -22,7 +22,7 @@ func _kind(name: String, with_prompt: bool) -> Array:
 	var entity := CbEntity.new()
 	entity.name = name
 	entity.kind = "check." + name.to_lower()
-	entity.scene_file_path = "res://prefabs/%s.tscn" % name.to_lower() # (a kind's scene is a prefab)
+	entity.scene_file_path = "res://scenes/prefabs/%s.tscn" % name.to_lower()
 	var body := CbBody.new()
 	body.name = "Body"
 	body.transform = Transform3D(Basis.from_scale(Vector3(2, 2, 2)), Vector3(0, 0.1, 0))

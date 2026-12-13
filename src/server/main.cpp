@@ -30,7 +30,7 @@
 //   names a mod takes from its look are written too.
 // --dump-names FILE: writes what every mod compiled into this server declares (its fields, events,
 // actions, item kinds, stances, layers, sockets, animation packs and motion sets) and exits. The
-// editor reads the file (res://cinderbox_names.cfg in a mod's project): names are completed
+// editor reads the file (res://.cinderbox/names.cfg in a mod's project): names are completed
 // while typing and one nobody declares is said, and publishing a look checks against it.
 //
 // --physics-threads N: the physics step runs on N more threads than the server's own (default: a

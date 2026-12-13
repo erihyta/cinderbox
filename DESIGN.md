@@ -367,7 +367,10 @@ Every mod, its names and options: [docs/server-mods.md](docs/server-mods.md).
 ## Packages and packs
 
 A server mod has two halves: its **rules** (C++ in `cb_server`) and its **look** (a package
-players subscribe to). Characters are packages too.
+players subscribe to). Characters are packages too. A look is made in a Godot project of its own
+([its layout](docs/server-mods.md#a-mods-project), `src/project/project_layout.h`); in the game its files
+are under `res://mods/<mod>/`, and what it names is its own when it has it, else the game's
+(`cooked_looks::PathFrom`).
 
 ```
 server_mods/gun/client/  ──publish_mod.ps1──>  workshop: gun/<sha256>.cbpackage   (a package, M299: players have it)
@@ -466,11 +469,11 @@ AnimationTree (Godot) ──bake──> graph.cfg + clips (.ozz) ──> the sch
 | Held | an entity in a socket of its holder (`SpawnItem`, `HoldItem`), with its own board; it receives events |
 | Sockets | `CbSocket` nodes in the character's scene; the client places them from the pose and parents the item as `Item` |
 | Stowed | carried without being held, drawn in a holster socket |
-| In the world | a body baked from the item scene's `CbItem` (the shape under it, mass, properties) into `items/<kind>.cfg`; dropped, picked up, expiring |
+| In the world | a body baked from the item scene's `CbItem` (the shape under it, mass, properties); dropped, picked up, expiring |
 | Slots | numbered places a player carries things in: an item's slot (`HeldItem::slot`), the selected one (`Slots`), `SimConfig::slots`. Select, move and drop are intents in `PlayerInput` (kind, two slots, a count), carried out by `Simulation::StepSlots` before anything asks what is held, once per count: predicted and rolled back like movement |
 | Using | the use button (`BtnUse`) uses the selected slot's item; a kind whose `use` says so is used by its slot's key, wherever it is. `StepSlots` records `<kind>.used` on that tick where a mod declared it; the item's mod asks `Context::Used` / `Using` on the same tick |
 | Properties | named numbers on a kind (`slot`, `holster`, `use`, `pickup.hold_seconds`, ...): how mods agree about items; the engine reads the first three |
-| Look | the item's own scene, rooted at its `CbItem`; the baked `items/<kind>.cfg` names the scene, and the scene's reactions do the rest |
+| Look | the item's own scene, rooted at its `CbItem`; its baked file names the scene, and the scene's reactions do the rest |
 
 ## Looks
 
@@ -482,10 +485,10 @@ checks hold and do not: [Packages and packs](#packages-and-packs)).
 | `CbDirector` | the World node: entities with kind, template and state as metadata; runs the reactions under it. Plain Godot: anything can drive it |
 | `CbReaction` (placed by hand: the editor's; the game's are a sheet's rules, no nodes, M303.3) | on a **cue** (a mod event, a game event) or **while** conditions hold: an animation, a property, a listed method, a scene, a sound, a screen shake or flash, placed by the cue or a node |
 | `CbPrediction` | which cue the server will answer a press with (or a held action, every `cooldown`: `while_held`); the cue plays at once, and the server's cue then plays only what waited |
-| `CbRules` | a sheet (`.cbsheet`) beside the scene: its rules become reactions, predictions and HUD lines when the scene is used; its abilities are baked ([docs/sheets.md](docs/sheets.md)) |
-| `CbItem` | the root of an item's scene: kind, name, mass, properties, first-person view, where the hands hold it (two markers); with the `CollisionShape3D` under it, baked to `items/<kind>.cfg` |
+| `CbRules` | a sheet (`.cbsheet`) the scene names: its rules become reactions, predictions and HUD lines when the scene is used; its abilities are baked ([docs/sheets.md](docs/sheets.md)) |
+| `CbItem` | the root of an item's scene: kind, name, mass, properties, first-person view, where the hands hold it (two markers); with the `CollisionShape3D` under it, baked for the server |
 | `CbLinkLook` | the scene a motion probe's line is drawn as, stretched from the player's socket to the line's end (`FrameEntity::linkEnd`) |
-| `CbMotionSet` | not a look: a mod's motions, as a sheet's abilities, which the server compiles; the parts of the scene they name are baked to `motions/<set>.cfg` ([docs/motions.md](docs/motions.md); the baking: `sheet_motions.cpp`, `sheet_parts.h`). The motion nodes (`CbMotion`, `CbProbe`, `CbImpulse`, `CbForce`, `CbLink`, `CbMove`, `CbLaunch`) and `CbCurve` were deleted in M268 |
+| `CbMotionSet` | not a look: a mod's motions, as a sheet's abilities, which the server compiles; the parts of the scene they name are baked with the mod ([docs/motions.md](docs/motions.md); the baking: `sheet_motions.cpp`, `sheet_parts.h`). The motion nodes (`CbMotion`, `CbProbe`, `CbImpulse`, `CbForce`, `CbLink`, `CbMove`, `CbLaunch`) and `CbCurve` were deleted in M268 |
 | `CbFieldLabel`, `CbFieldBinding`, `CbPromptLabel` | HUD from fields, for their subject: the local player, or the entity of the list row they are in |
 | `CbList`, `CbKey` | a row per player, item, slot or event, copied from the row designed as its child, filtered and sorted by expressions (a scoreboard is a scene, not a node); a viewer key that holds a `ui.` value at 1 while on, freeing the cursor if it says so |
 | `CbClick` | what a click on a control does: sets `ui.` values (the viewer's own, unknown to any simulation) and sends an intent for the player's slots. With slots in the frame, a list of slots and a free cursor, an inventory screen is a scene |
@@ -506,7 +509,7 @@ checks hold and do not: [Packages and packs](#packages-and-packs)).
   While holds); `volume_expression` scales a sound; `CbFieldBinding.field` and `{...}` in a
   `CbFieldLabel` take expressions. HUD scenes are not under the World node, so a reaction there has
   no director.
-- **World reactions**: every `res://vfx/reactions*.tscn` is loaded once; files add to each other.
+- **World reactions**: every scene named `reactions*.tscn` (a mod's, the game's own) is loaded once; they add to each other.
 - **The prediction rule**: on a predicted cue, a reaction waits for the server when it uses what only
   the server knows (the cue's point, end, value or other entity) or has `wait_for_server` on. Echoes
   are matched by name and order within a second.
@@ -597,6 +600,7 @@ knows where items are.
 | Folder | Holds |
 |---|---|
 | `cmake/` | float flags (`Determinism.cmake`), pinned dependencies (`Dependencies.cmake`), Box3D's patches |
+| `src/project/` | how a mod's Godot project is laid out (`project_layout.h`) |
 | `src/expr/` | the expression language (`cb_expr`): no dependencies |
 | `src/sim/` | the deterministic simulation (`cb_sim_data`, `cb_sim`). `simulation.*` the engine (level, props, commands, slots, motions' effects, ragdolls, snapshots, hashing); `mover.*`, `move_params.*` movement; `motions.*` motion sets (compiler and runner); `anim_controller.*`, `anim_graph.*` what a state machine reads, and the machine; `physics_inputs.cpp` pushers and physics events; `stand_ins.cpp`, `puppets.cpp`, `puppet.h` the hybrid's states and puppets; `rollback.*`, `hybrid_session.*` the two client sessions; `physics_arena.*`, `box3d_shim.c` Box3D's memory and internals; `physics_threads.*`; `map.*`, `level.h` the map format and layout; `reflect.*` the component registry; `components.h`, `types.h`, `events.h` the data; `mod_schema.*`; `ragdoll.h`; `detmath.h`, `util.h` (hashes, PRNG), `bytes.h`, `small_list.h`; `fingerprint.*`; `world_lifetime.*` (the lock around making flecs and Box3D worlds); `bot_brain.h` |
 | `src/anim/` | ozz: the placeholder rig and baked characters (`anim_set.*`), the pose (`pose.*`), joint names (`profile.*`), hitboxes, retargeting, joint math |

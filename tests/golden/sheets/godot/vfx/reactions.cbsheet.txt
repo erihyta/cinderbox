@@ -16,7 +16,7 @@ rule CbReaction line 10 head 7
   cooldown: float 0.05
   subject: text "$at"
   place: int 1
-  scene: text "res://vfx/prop_spawn.tscn"
+  scene: text "res://scenes/vfx/prop_spawn.tscn"
   scene_lifetime: float 3
 rule CbReaction line 13 head 11
   when: int 0
@@ -36,7 +36,7 @@ rule CbReaction line 14 head 11
   cooldown: float 0.08
   subject: text "$at"
   place: int 1
-  scene: text "res://vfx/prop_destroy.tscn"
+  scene: text "res://scenes/vfx/prop_destroy.tscn"
   scene_lifetime: float 3
 rule CbReaction line 17 head 15
   when: int 0
@@ -54,7 +54,7 @@ rule CbReaction line 18 head 15
   subject_kind: text "character"
   subject: text "$at"
   place: int 1
-  scene: text "res://vfx/jump.tscn"
+  scene: text "res://scenes/vfx/jump.tscn"
   scene_lifetime: float 2
 rule CbReaction line 21 head 19
   when: int 0
@@ -72,7 +72,7 @@ rule CbReaction line 22 head 19
   subject_kind: text "character"
   subject: text "$at"
   place: int 1
-  scene: text "res://vfx/land.tscn"
+  scene: text "res://scenes/vfx/land.tscn"
   scene_lifetime: float 2
 rule CbReaction line 23 head 23
   when: int 0
@@ -81,7 +81,7 @@ rule CbReaction line 23 head 23
   subject: text "$at"
   place: int 0
   scene_parent: text "$at"
-  scene: text "res://vfx/bouncy_trail.tscn"
+  scene: text "res://scenes/vfx/bouncy_trail.tscn"
   scene_lifetime: float 25
 rule CbReaction line 24 head 24
   when: int 0
@@ -113,5 +113,5 @@ rule CbReaction line 26 head 26
   cooldown: float 0.1
   subject: text "$at"
   place: int 1
-  scene: text "res://vfx/prop_destroy.tscn"
+  scene: text "res://scenes/vfx/prop_destroy.tscn"
   scene_lifetime: float 1.5

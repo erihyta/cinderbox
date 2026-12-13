@@ -9,9 +9,9 @@ extends Node3D
 ## Everything visual it uses is loaded by path, so mods can replace it:
 ##   res://ui/hud.tscn          HUD layout. Optional unique nodes: %Stats, %Banner, %Help.
 ##   res://ui/menu.tscn         the menus (join, in-game, settings), driven by menu.gd.
-##   res://ui/hud_*.tscn        HUDs that come with packages, laid over the game's.
-##   res://vfx/reactions*.tscn  world reactions (CbReaction nodes: scenes, sounds and screen effects
-##                              on events), run by the client. Items are res://items/*.cfg, baked from CbItem scenes.
+##   hud_*.tscn (a package's)   HUDs that come with packages, laid over the game's.
+##   reactions*.tscn            world reactions (the game's in res://vfx: scenes, sounds and screen effects
+##                              on events), run by the client.
 ##   res://prefabs/*.tscn       entity visuals (loaded by CinderboxClient).
 ##
 ## The game rules live in the server's mods. This script only knows the engine's own controls

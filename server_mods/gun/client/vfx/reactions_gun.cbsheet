@@ -1,8 +1,0 @@
-cbsheet 2
-reactions gun
-
-# How the gun mod's marks look (vfx/reactions_gun.tscn reads this sheet). Plain paths are from the scene's root.
-from mark: found
-
-# A marked player: a zone that rides along with them for 3 s.
-on mark.found     at target, attached: effect mark_zone for 3 s

@@ -1,0 +1,8 @@
+rule CbReaction line 8 head 8
+  when: int 0
+  event: text "mark.found"
+  subject: text "$other"
+  place: int 0
+  scene_parent: text "$other"
+  scene: text "res://scenes/vfx/mark_zone.tscn"
+  scene_lifetime: float 3

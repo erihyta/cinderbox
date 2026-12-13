@@ -1,33 +1,38 @@
 extends SceneTree
-## Builds the sneak mod's animation pack and bakes it into its client project:
+## Builds the sneak mod's animation pack, a scene in its project (run there, after its clips were made
+## by make_weapon_clips.gd -- --mod=sneak):
 ##
-##   godot --headless --path godot --script res://addons/cinderbox_maps/make_sneak_pack.gd -- --out=<abs path>/server_mods/sneak/client/anim/sneak.crouch
+##   godot --headless --path server_mods/sneak/client --script <repo>/godot/addons/cinderbox_maps/make_sneak_pack.gd
 ##
-## A pack is authored like a character's state machine: a model on a humanoid-profile skeleton (the
-## mannequin here, CC0), its AnimationPlayer, and an AnimationTree. The tree's root is a state machine,
-## so its one layer is named "FullBody", the layer the sneak mod swaps. Characters on other skeletons get
-## the clips fitted by the profile's bone names. It uses only the Standard (CC0) animations.
+## The scene (scenes/animations/crouch.tscn) is made the way one is made by hand: the SDK's placeholder
+## skeleton (no model), an AnimationPlayer with its clips by file, and an AnimationTree. The tree's root
+## is a state machine, so its one layer is named "FullBody", the layer the sneak mod swaps. Characters on
+## other skeletons get the clips fitted by the profile's bone names. Edit it freely in Godot (saving it
+## bakes it); run this again only to make it anew. The clips are the Standard (CC0) animations.
 
-const SOURCE := "res://characters/mannequin/source/UAL1_Standard.glb"
+const PLACEHOLDER := "res://addons/cinderbox/placeholder/"
+const OUT := "res://scenes/animations/crouch.tscn"
+
 
 func _initialize() -> void:
-	var out := ""
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--out="):
-			out = arg.substr(6)
-	if out == "":
-		printerr("pass -- --out=<absolute folder>")
-		quit(2)
-		return
-
 	var pack := CbAnimPack.new()
 	pack.name = "SneakCrouch"
 	pack.character_name = "sneak.crouch"
-	var model: Node3D = (load(SOURCE) as PackedScene).instantiate()
-	model.name = "Model"
-	pack.add_child(model)
-	var player := model.get_node("AnimationPlayer") as AnimationPlayer
-	pack.skeleton_path = pack.get_path_to(model.get_node("Armature/Skeleton3D"))
+	var skeleton := (load(PLACEHOLDER + "skeleton.tscn") as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
+	pack.add_child(skeleton)
+	skeleton.owner = pack
+	skeleton.unique_name_in_owner = true
+	pack.skeleton_path = pack.get_path_to(skeleton)
+	var library := AnimationLibrary.new()
+	library.add_animation("Crouch_Idle", load("res://assets/clips/Crouch_Idle.res"))
+	library.add_animation("Crouch_Fwd", load("res://assets/clips/Crouch_Fwd.res"))
+	library.add_animation("Jump", load(PLACEHOLDER + "clips/Jump.res"))
+	var player := AnimationPlayer.new()
+	player.name = "AnimationPlayer"
+	pack.add_child(player)
+	player.owner = pack
+	player.root_node = player.get_path_to(pack)
+	player.add_animation_library("", library)
 	pack.animation_player_path = pack.get_path_to(player)
 
 	# Base: crouched, walking by speed (backwards the same walk reversed), falling like anyone.
@@ -53,21 +58,20 @@ func _initialize() -> void:
 	tree.name = "AnimationTree"
 	tree.tree_root = base
 	pack.add_child(tree)
-	tree.root_node = NodePath("../Model")
+	tree.owner = pack
+	tree.root_node = tree.get_path_to(pack)
 	tree.anim_player = tree.get_path_to(player)
+	tree.active = false
 	pack.animation_tree_path = pack.get_path_to(tree)
 	pack.graph_inputs = {"Crouch/blend_position": "forward_speed"}
+	pack.editor_description = "The sneak mod's crouch: an idle and a walk (backwards the walk reversed), and a fall. It replaces a character's FullBody layer while the mod says so. Saving this scene bakes it."
 
-	var result: Dictionary = pack.bake_to(ProjectSettings.globalize_path(out) if out.begins_with("res://") else out)
+	DirAccess.make_dir_recursive_absolute(OUT.get_base_dir())
+	var packed := PackedScene.new()
+	var ok := packed.pack(pack) == OK and ResourceSaver.save(packed, OUT) == OK
+	print("%s: %s" % [OUT, "saved" if ok else "NOT saved"])
 	pack.free()
-	if not result["ok"]:
-		printerr("bake failed: ", result["error"])
-		quit(1)
-		return
-	print("baked %d clips into %s" % [result["clips"], out])
-	if result["warnings"] != "":
-		print("warnings: ", result["warnings"])
-	quit(0)
+	quit(0 if ok else 1)
 
 
 func _go(machine: AnimationNodeStateMachine, from: String, to: String, when := "", xfade := 0.0) -> void:

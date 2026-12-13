@@ -4,15 +4,15 @@ What players see and hear, as data: reactions, predictions, HUD nodes, and the p
 
 ## Effects
 
-What plays when is data, not code: **world reactions**. A mod ships `res://vfx/reactions_<name>.tscn`,
-a scene of `CbReaction` nodes, and the client loads every `res://vfx/reactions*.tscn` once. They are
-the same node as the reactions inside entity scenes ([Reactions](#reactions)), with no entity of
+What plays when is data, not code: **world reactions**. A mod ships a scene named `reactions_<name>.tscn`
+with a rules sheet, and the client loads every mod's `reactions*.tscn` once. They are
+the same as the reactions inside entity scenes ([Reactions](#reactions)), with no entity of
 their own: each names what it is about from the cue (`$at`, `$other`). Files add to each
-other, so two mods add effects without fighting over one list; a mod replaces
-`vfx/reactions.tscn` to change the game's own.
+other, so two mods add effects without fighting over one list; a mod replaces the game's own with
+`restyles/vfx/reactions.tscn`.
 
 ```
-PistolReactions                      (prefabs/pistol.tscn)
+PistolReactions                      (scenes/prefabs/pistol.tscn)
 ├── Fired         on item.use     subject $at                         muzzle flash + gunshot at $at/RightHand
 ├── Kick          on item.use     subject $at      is_local           camera shake
 ├── Tracer        on item.reach   subject $at                         beam from $at/RightHand to the cue's end
@@ -57,7 +57,7 @@ A mod's rules run on the server, so what your own press did comes back a round t
 it at once:
 
 ```
-PredictScan   CbPrediction   action "use2"   cue "item.use2"               (in prefabs/pistol.tscn: the mark mod's scan)
+PredictScan   CbPrediction   action "use2"   cue "item.use2"               (in scenes/prefabs/pistol.tscn: the mark mod's scan)
                              conditions !gun.reloading, !combat.dead
                              cooldown 0.95
 ```
@@ -144,8 +144,8 @@ seconds. The whole feature is one function on the server and four nodes in the l
 | `mark.cpp` | on a press (once a second): `ctx.CastAim` (at what is under the crosshair, from the eye); `Emit( item.use2, caster, hit, eye, end )`; if it found a living player, `Emit( mark.found, caster, player )` | who is hit is the server's decision |
 | look: `PredictScan` | `CbPrediction`: `use2` -> `item.use2` | your own click is heard at once |
 | look: `Scan` | on `item.use2`, subject `$at`: a click at `$at/RightHand` | plays on the press for you, on the server's cue for everyone else |
-| look: `ScanBeam` | on `item.use2`: `vfx/scan_beam.tscn` as a **beam** to the cue's end | needs the server's end point, so it waits for the server |
-| look: `Marked` | on `mark.found`, subject `$other`: `vfx/mark_zone.tscn`, place **Follow the subject**, `scene_lifetime = 2` | the zone is a child of the marked player for 2 seconds, then freed |
+| look: `ScanBeam` | on `item.use2`: `scenes/vfx/scan_beam.tscn` as a **beam** to the cue's end | needs the server's end point, so it waits for the server |
+| look: `Marked` | on `mark.found`, subject `$other`: `scenes/vfx/mark_zone.tscn`, place **Follow the subject**, `scene_lifetime = 2` | the zone is a child of the marked player for 2 seconds, then freed |
 
 The server keeps nothing about the zone: how it looks and how long it shows is the look's. If the
 mark had to *do* something for those 2 seconds (slow the player), that would be a board field the
@@ -197,7 +197,7 @@ are typed by hand, and one typed wrong used to read as 0 and say nothing. The ed
 
 | What | How |
 |---|---|
-| Where the names come from | every build of the server writes what every mod compiled into it declares to `cinderbox_names.cfg` in each project that authors a look (the game, the SDK, every mod's `client/`). By hand: `cb_server --dump-names FILE` |
+| Where the names come from | every build of the server writes what every mod compiled into it declares to `.cinderbox/names.cfg` in each project that authors a look (the game, the SDK, every mod's `client/`). By hand: `cb_server --dump-names FILE` |
 | Choosing a name | a property that holds one name offers the ones there are: a reaction's `event`, a motion's `action` / `event` / `emits`, a launch's `item_kind`, a list's `event` / `item_kind`, a prediction's `action` / `cue`. Anything else can still be typed |
 | A name nobody declares | the node says so in the scene tree (the yellow warning), with the closest name there is: `conditions: no mod declares "combat.ded" (did you mean combat.dead?)`. Checked: names, expressions, formats (`{...}`), `changes`, a click's `sets` |
 | Publishing | `tools\publish_mod.ps1` checks every scene of the project the same way, and a name nobody declares stops it. By hand: `godot --headless --path <project> --script <repo>/godot/addons/cinderbox_maps/check_names.gd` |
@@ -249,7 +249,7 @@ too: the controls stay nodes (where they are, their font), the logic is text. Ea
 `CbFieldBinding` on a control.
 
 ```
-# ui/dash_strike_hud.cbsheet: one plain Label says READY or the seconds left
+# rules/dash_strike_hud.cbsheet: one plain Label says READY or the seconds left
 cbsheet 2
 hud brawl.dash_strike_hud
 
@@ -284,7 +284,7 @@ translated by a client mod, and the server never sends a string.
 | something happened (`deathmatch.round_end`) | a `CbReaction` on the event: a scene for a few seconds, an animation, a sound | a moment: a kill, a capture, a round ending |
 
 ```
-Remark   CbFieldLabel   conditions: deathmatch.phase == 1          (server_mods/deathmatch/client/ui/hud_deathmatch.tscn)
+Remark   CbFieldLabel   conditions: deathmatch.phase == 1          (server_mods/deathmatch/client/scenes/ui/hud_deathmatch.tscn)
                         choice_field: deathmatch.ending
                         choices: "", "Time ran out", "A flawless round", "By a single point", "A clear win"
 ```
@@ -306,7 +306,7 @@ The server knows who is in the world and what its mods say about each of them; a
 that as rows, with no code. The scoreboard is one:
 
 ```
-Scores        VBoxContainer                               (server_mods/deathmatch/client/ui/hud_deathmatch.tscn)
+Scores        VBoxContainer                               (server_mods/deathmatch/client/scenes/ui/hud_deathmatch.tscn)
 ├── Key       CbKey          action "scores"  key "Tab"   ui.scores is 1 while it is held
 ├── Shown     CbFieldBinding conditions ui.scores          shows Scores while that holds
 ├── Header    HBoxContainer  plain Labels: Player, Score, Kills, Deaths
@@ -348,7 +348,7 @@ make it one, and none is a script:
 | Grids | `CbList.columns`: rows of that many, stacked (a `CbFieldBinding` can bind it to a field: `inventory.columns`) |
 | Containers | `CbList` of "Slots of the container open to its subject": a chest's slots (rows name `slot.container`); `CbKey.opens`: turning it on opens the container the player looks at, off closes it; `container_open` in conditions while one is open |
 
-The inventory screen (`server_mods/inventory/client/ui/hud_inventory.tscn`), on I:
+The inventory screen (`server_mods/inventory/client/scenes/ui/hud_inventory.tscn`), on I:
 
 ```
 Bag            PanelContainer
@@ -377,14 +377,14 @@ facing the camera, the same size at any distance, hidden while its text is empty
 `progress_field` it draws a bar under the text that fills as the field goes from 0 to 1. A reaction
 puts it where it belongs (see [Items in the world](items.md#items-in-the-world)).
 
-The gun mod's HUD (`server_mods/gun/client/ui/hud_gun.tscn`) is built from these: the ammo,
+The gun mod's HUD (`server_mods/gun/client/scenes/ui/hud_gun.tscn`) is built from these: the ammo,
 the reload and the crosshair while a gun is out. The health bar (`ProgressBar` from `combat.health`
 and `combat.max_health`), kills and deaths, the kill feed and the scoreboard are the combat mod's
 (`hud_combat.tscn`). None of it is script, so a client mod can restyle all of it.
 
 `godot/vfx/reactions.tscn` is the game's own set; the pistol's look (predicted shots, tracers, hits,
-reload, the pistol item's look) is `prefabs/pistol.tscn` in the gun mod's package, and being hurt
-or dying looks the same for every weapon (`vfx/reactions_combat.tscn`, the combat mod's item); `mods_src/example_neon/vfx/reactions_neon.tscn` shows a mod adding three more,
+reload, the pistol item's look) is `scenes/prefabs/pistol.tscn` in the gun mod's package, and being hurt
+or dying looks the same for every weapon (`scenes/vfx/reactions_combat.tscn`, the combat mod's item); `mods_src/example_neon/scenes/vfx/reactions_neon.tscn` shows a mod adding three more,
 including its own sound. All are edited in the Godot editor, as scenes.
 
 The sounds in `godot/assets/sfx/` are placeholders in the same spirit as the procedural rig: short,
@@ -416,7 +416,7 @@ World (CbDirector)
 │   │       └── SparksOnHit        CbReaction  on melee.hit, subject ^^  Sparks.restart()
 ├── player_1 ...                   players by slot; everything else <kind>_<net id>
 ├── Map                            the map's own scene
-└── PistolReactions ...            world reactions (vfx/reactions*.tscn)
+└── PistolReactions ...            world reactions (scenes/vfx/reactions*.tscn)
 ```
 
 Every node path in a reaction is a Godot `NodePath`; its first name may be an **anchor**:
@@ -496,7 +496,7 @@ node names it (`sheet`: the file's path, picked or dragged onto it). Logic is te
 and a rule names it by its path.
 
 ```
-# vfx/brawl.cbsheet: a thud where each hit lands
+# rules/reactions_brawl.cbsheet: a thud where each hit lands
 cbsheet 2
 reactions brawl
 
@@ -517,7 +517,7 @@ abilities). In short:
 | `ability NAME`, then its lines | what the simulation runs, not the viewer: baked with the item or the motion set ([sheets.md](sheets.md#abilities)) |
 
 ```
-# prefabs/pistol.cbsheet (abridged)
+# rules/pistol.cbsheet (abridged)
 cbsheet 2
 item gun.pistol extends gun
 
@@ -539,7 +539,7 @@ reactions
 - **Plain paths** are from the node `CbRules` is under, and climb no higher than the scene; the
   others start with a role: `holder`, `actor`, `target` (`holder/Head`).
 - **Mistakes say their line**: on the node in the editor, and at publish (a name no mod declares:
-  `res://vfx/brawl.cbsheet line 22: event: no mod declares "brawl.upercut.hit" (did you mean
+  `res://rules/reactions_brawl.cbsheet line 22: event: no mod declares "brawl.upercut.hit" (did you mean
   brawl.uppercut.hit?)`). A rule with one is left out; the rest works.
 - **The editor opens a sheet in its script editor** (double-click a `.cbsheet`), coloured (the
   sheet's words, the names mods declare, numbers, text, comments; a dotted name nobody declares in
@@ -549,8 +549,7 @@ reactions
   (as `cb_sheet fmt`, one undo). A sheet is a text file (M297.3; from M284 to M297.2 a `CbSheet`
   resource, in a Sheet screen of its own): the node holds its path, so a sheet moved or renamed is
   named again on the node, and until then the node, the bake and publishing say "the sheet ... is
-  not there". A pack carries it by the export filter (`*.cbsheet`); the game's pack check allows
-  sheets as data.
+  not there".
 - **Every look of the game is written so** (M166): the game's own `vfx/reactions.cbsheet`, the
   pistol's and the bat's sheets, and every mod's `reactions_<mod>.cbsheet`: 48 nodes became 13 sheets.
 - **Where holds for the lines indented under it**: one reaction plays a flash, a tracer and a shot,
@@ -559,7 +558,7 @@ reactions
   how it is turned); `at Muzzle, attached:` makes it ride on the muzzle. With neither, it goes where
   the `CbRules` node is (a `Node3D`).
 - **Short names**: `sound gunshot` is `res://assets/sfx/gunshot.wav`, `effect tracer`
-  `res://vfx/tracer.tscn`; another file by its full `res://` path.
+  `res://scenes/vfx/tracer.tscn`; another file by its full `res://` path.
 - `check_rules.gd` checks it: `godot --headless --path godot --script res://addons/cinderbox_maps/check_rules.gd`.
 
 ### Cue Preview (editor)
@@ -573,7 +572,7 @@ included; the edited scene is never touched), next to two stand-in players with 
 |---|---|---|
 | a held item (the bat) | `player_0/RightHand/Item`, so `^^` is player_0: drawn as the game draws it (M303.4: the scene cooked in memory, one node and its sheet's reactions, held by its grip); a scene whose look does not cook whole is copied, and the panel says why | default |
 | a character | `player_0` itself | it has a `Skeleton3D` |
-| world reactions (`vfx/reactions*.tscn`) | under the World | subjects start with `$`, nothing to draw |
+| world reactions (`scenes/vfx/reactions*.tscn`) | under the World | subjects start with `$`, nothing to draw |
 
 The mode can be picked by hand, and **Reload** copies the scene again after edits.
 
@@ -592,15 +591,18 @@ The mode can be picked by hand, and **Reload** copies the scene again after edit
 
 Client mods (restyles) are packages too (`.cbpackage`, M305.1), like a server mod's look: made with
 `tools\cook_mod.ps1 -Project mods_src\<name>`, read by the game's own package reader and built with its
-own code. A mod can replace or add:
-- entity visuals in `prefabs/`;
-- effects in `vfx/`, and world reactions as `vfx/reactions_<name>.tscn`;
-- sounds in `assets/`;
-- the HUD in `ui/`;
-- a character's scene and baked files in `characters/<name>/`: what that player sees of it. The server poses and hit-tests with its own files, and every simulation runs the state machine the server's schema carries.
+own code. Its project is laid out [as every mod's](server-mods.md#a-mods-project). What it adds is in
+`rules/`, `scenes/` and `assets/`: world reactions, a HUD, sounds. What it **replaces** is in
+`restyles/`, at the path the game has it:
+
+| To replace | Put it at |
+|---|---|
+| the game's own (a prop's box, the jump's effect, the HUD, a sound) | `restyles/prefabs/prop_box.tscn`, `restyles/vfx/jump.tscn`, `restyles/ui/hud.tscn`, `restyles/assets/sfx/land.wav` |
+| a server mod's (the pistol, its sheet) | `restyles/mods/gun/scenes/prefabs/pistol.tscn`, `restyles/mods/gun/rules/pistol.cbsheet` |
+| a character's look | a `CbCharacter` scene of that name anywhere in `scenes/`: what that player sees of it. The server poses and hit-tests with its own files, and every simulation runs the state machine the server's schema carries |
 
 A player's own mods are used after a server's items and take the place of what they ship, and
-nothing lets a server refuse them yet. A map's scene (`maps/`) is not cooked yet.
+nothing lets a server refuse them yet. A map's scene is not cooked yet.
 
 Neither a client mod nor a package can hold code: what is cooked is data of fixed lists
 (meshes, materials' fields, parts, controls, samples, sheets), built by our code. A scene the game
@@ -611,7 +613,7 @@ still loads itself (the base game's own, from its pack) is checked by the scene 
 | only listed node classes (meshes, particles, lights, sounds, animation, UI controls, an `Area3D` a sheet's find reads, the `Cb*` nodes: never an `HTTPRequest`, a `Window`, a `Timer`, a viewport; a `Camera3D` is accepted and taken out of the instance, so a look never takes the view), no script, no signal wired to a method, no node path that leaves the scene, animations that call only listed methods | the scene guard (`src/godot/cue/cue_guard.h`); `check_guard.gd` |
 
 1. Create a Godot project under `mods_src/<name>`. Copy `mods_src/example_neon` as a starting point.
-2. Put your files at the same paths the game uses, for example `vfx/prop_spawn.tscn`.
+2. Put what replaces the game's in `restyles/`, for example `restyles/vfx/prop_spawn.tscn`.
 3. Run `tools\cook_mod.ps1 -Project mods_src\<name>` to create `mods\<name>.cbpackage` (what cannot be
    cooked stops it, said).
 

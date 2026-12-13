@@ -1,0 +1,87 @@
+extends SceneTree
+## Checks the list of nodes a mod may use (CbPackageFile.supported_nodes: the ones with orange icons in
+## the editor) against what the cook takes:
+##
+##   godot --headless --path godot --script res://addons/cinderbox_maps/check_supported_nodes.gd
+##
+## Every 3D node Godot has, and the plain ones beside them, is put in a look; every control in a HUD.
+## One on the list cooks whole, one that is not on it is left out. Exit code 1 if any does not hold.
+
+## On the list for a character's scene or an animation pack's, where another node cooks them.
+const CHARACTERS := ["Skeleton3D", "AnimationTree", "Camera3D"]
+## Nodes that are no part of a scene by themselves, or need a device to be made.
+const SKIPPED := ["Window", "SubViewport"]
+
+var _failures := 0
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		_failures += 1
+		print("  %-60s FAIL" % what)
+
+
+## A node of the class with the least it needs to be something.
+func _make(type: String) -> Node:
+	var node: Node = ClassDB.instantiate(type)
+	if node is MeshInstance3D:
+		node.mesh = BoxMesh.new()
+	elif node is GPUParticles3D:
+		node.process_material = ParticleProcessMaterial.new()
+		node.draw_pass_1 = BoxMesh.new()
+	elif node is BoneAttachment3D:
+		node.bone_name = "Hips"
+	return node
+
+
+func _cooks_in_a_look(type: String) -> bool:
+	var root := Node3D.new()
+	root.name = "Root"
+	var node := _make(type)
+	node.name = "Node"
+	root.add_child(node)
+	var drawn: Node = CbPackageFile.drawn_item(root)
+	root.free()
+	var cooks := drawn != null
+	if cooks:
+		drawn.free()
+	return cooks
+
+
+func _cooks_in_a_hud(type: String) -> bool:
+	var root := CanvasLayer.new()
+	root.name = "Hud"
+	var node := _make(type)
+	node.name = "Node"
+	root.add_child(node)
+	var cooked: Dictionary = CbPackageFile.cook_hud(root)
+	root.free()
+	var cooks: bool = cooked.get("built") != null and (cooked.get("left_out", PackedStringArray()) as PackedStringArray).is_empty()
+	if cooked.get("built") != null:
+		cooked["built"].free()
+	return cooks
+
+
+func _initialize() -> void:
+	var listed := CbPackageFile.supported_nodes()
+	var looked := 0
+	var orange := 0
+	for type in ClassDB.get_class_list():
+		if type.begins_with("Cb") or type.begins_with("Cinderbox") or not ClassDB.is_parent_class(type, "Node") or not ClassDB.can_instantiate(type) \
+				or ClassDB.class_get_api_type(type) == ClassDB.APIType.API_EDITOR or type in SKIPPED:
+			continue
+		var control: bool = ClassDB.is_parent_class(type, "Control") or type == "CanvasLayer"
+		if not control and not ClassDB.is_parent_class(type, "Node3D") and not type in ["Node", "AnimationPlayer", "AnimationTree", "AudioStreamPlayer"]:
+			continue
+		looked += 1
+		orange += int(type in listed)
+		var cooks: bool = _cooks_in_a_hud(type) if control else _cooks_in_a_look(type)
+		if type in CHARACTERS:
+			_check(type in listed and not cooks, "%s is on the list, for characters" % type)
+		elif type in listed:
+			_check(cooks, "%s is on the list, and cooks" % type)
+		else:
+			_check(not cooks, "%s is not on the list, and is left out" % type)
+	_check(orange >= 25 and looked > 100, "%d nodes looked at, %d of them on the list" % [looked, orange])
+	print("check_supported_nodes: %d nodes, %d on the list: %s" % [looked, orange, "ok" if _failures == 0 else "%d FAILED" % _failures])
+	quit(0 if _failures == 0 else 1)

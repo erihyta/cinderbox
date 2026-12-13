@@ -1,0 +1,9 @@
+cbsheet 2
+reactions melee
+
+# How a bat's swing and hit sound (scenes/vfx/reactions_melee.tscn reads this sheet). Plain paths are from the scene's root.
+
+on swing      at actor/RightHand: sound melee_swing -6 dB, jitter 0.08, range 30 m
+# Whatever the swing found (predicted: heard at once). The same on a player and on a prop: a find's
+# event carries no damage to be louder by.
+on hit        at point: sound melee_bat_hit -4 dB, jitter 0.12, range 40 m

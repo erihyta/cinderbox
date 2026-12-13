@@ -441,7 +441,7 @@ void Declarations::ContainerTemplate( const std::string& name, const std::string
 	};
 	EntityTemplate t;
 	t.name = name;
-	t.visual = visual;
+	t.visual = m_mod + "." + visual; // (the mod's own scene of that name)
 	AuthoredComponent shape;
 	shape.id = Fnv32( "Shape" );
 	shape.fields.push_back( raw( "kind", int32_t( ShapeKind::Box ) ) );

@@ -231,6 +231,15 @@ bool SafeName( const std::string& name )
 	return true;
 }
 
+// Or one with a mod's before it (MOD.NAME: a mod's kind, and how it is drawn): a dot in it, never two
+// in a row nor at an end.
+bool SafeDottedName( const std::string& name )
+{
+	std::string undotted = name;
+	undotted.erase( std::remove( undotted.begin(), undotted.end(), '.' ), undotted.end() );
+	return SafeName( undotted ) && ( name.empty() || ( name.front() != '.' && name.back() != '.' && name.find( ".." ) == std::string::npos ) );
+}
+
 } // namespace
 
 void QuantizeLayout( LevelLayout& layout )
@@ -799,12 +808,7 @@ bool DeserializeMap( const uint8_t* data, size_t size, LevelLayout& out, std::st
 		EntityTemplate t;
 		t.name = rd.Text();
 		t.visual = rd.Text();
-		// (A mod's kind is named MOD.NAME: a dot in it, never two in a row nor at an end.)
-		const bool dotted = t.name.find( '.' ) != std::string::npos;
-		const bool kindName = t.name.empty() == false && t.name.front() != '.' && t.name.back() != '.' && t.name.find( ".." ) == std::string::npos;
-		std::string undotted = t.name;
-		undotted.erase( std::remove( undotted.begin(), undotted.end(), '.' ), undotted.end() );
-		if ( rd.ok == false || ( dotted ? kindName && SafeName( undotted ) : SafeName( t.name ) ) == false || SafeName( t.visual ) == false )
+		if ( rd.ok == false || SafeDottedName( t.name ) == false || SafeDottedName( t.visual ) == false )
 		{
 			error = "bad template name";
 			return false;

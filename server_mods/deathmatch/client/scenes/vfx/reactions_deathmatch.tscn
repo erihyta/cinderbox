@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+; The deathmatch mod's round sounds and screen effects, as world reactions.
+; The reactions: the rules sheet rules/reactions_deathmatch.cbsheet.
+
+[node name="DeathmatchReactions" type="Node3D"]
+
+[node name="Rules" type="CbRules" parent="."]
+sheet = "res://rules/reactions_deathmatch.cbsheet"

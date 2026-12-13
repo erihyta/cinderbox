@@ -2,6 +2,7 @@
 
 #include "cinderbox_body.h"
 #include "cinderbox_map_nodes.h"
+#include "project_files.h"
 #include "sheet_motions.h"
 #include "sheet_parts.h"
 #include "reflect.h"
@@ -141,23 +142,11 @@ void CbEntity::bake_kind_to_project()
 		UtilityFunctions::push_error( "Kind bake failed (", get_scene_file_path(), "): ", baked["error"] );
 		return;
 	}
-	DirAccess::make_dir_recursive_absolute( "res://kinds" );
-	const String path = "res://kinds/" + get_kind().strip_edges() + ".cfg";
 	BakeKindMotions();
-	const PackedByteArray bytes = String( baked["text"] ).to_utf8_buffer();
-	// (A bake that changes nothing touches nothing: it runs on every save and every publish.)
-	if ( FileAccess::file_exists( path ) && FileAccess::get_file_as_bytes( path ) == bytes )
+	if ( WriteBaked( BakedFile( "kinds/" + get_kind().strip_edges() + ".cfg" ), String( baked["text"] ).to_utf8_buffer() ) )
 	{
-		return;
+		UtilityFunctions::print( "Baked kind ", get_kind(), ". Publish the mod for servers to get it." );
 	}
-	Ref<FileAccess> file = FileAccess::open( path, FileAccess::WRITE );
-	if ( file.is_null() )
-	{
-		UtilityFunctions::push_error( "Kind bake: cannot write ", path );
-		return;
-	}
-	file->store_buffer( bytes );
-	UtilityFunctions::print( "Baked kind ", get_kind(), " into ", path, ". Publish the mod for servers to get it." );
 }
 
 void CbEntity::BakeKindMotions() const
@@ -165,7 +154,7 @@ void CbEntity::BakeKindMotions() const
 	// Its sheet's abilities (an entity's own, M325): what the kind carries is their parts (as an
 	// item's, M294), and the server compiles them. None: a file an earlier bake left goes.
 	const String kind = get_kind().strip_edges();
-	const String path = "res://motions/" + kind + ".cfg";
+	const String path = BakedFile( "motions/" + kind + ".cfg" );
 	std::string lines = "cinderbox_motions\t3\n";
 	std::vector<std::string> names;
 	sheet::OwnerParts recorded;
@@ -192,20 +181,10 @@ void CbEntity::BakeKindMotions() const
 	const std::string name = kind.utf8().get_data();
 	const std::string parts = sheet::WriteParts( recorded, "The parts of the kind " + name + "'s scene its sheet's abilities name, and its sheets: "
 																 "the server compiles them. Edit the kind's scene and bake again." );
-	DirAccess::make_dir_recursive_absolute( "res://motions" );
-	const PackedByteArray bytes = String::utf8( parts.c_str() ).to_utf8_buffer();
-	if ( FileAccess::file_exists( path ) && FileAccess::get_file_as_bytes( path ) == bytes )
+	if ( WriteBaked( path, String::utf8( parts.c_str() ).to_utf8_buffer() ) )
 	{
-		return;
+		UtilityFunctions::print( "Baked kind ", kind, "'s abilities." );
 	}
-	Ref<FileAccess> file = FileAccess::open( path, FileAccess::WRITE );
-	if ( file.is_null() )
-	{
-		UtilityFunctions::push_error( "Kind bake: cannot write ", path );
-		return;
-	}
-	file->store_buffer( bytes );
-	UtilityFunctions::print( "Baked kind ", kind, "'s abilities into ", path );
 }
 
 void CbEntity::UpdatePreview()

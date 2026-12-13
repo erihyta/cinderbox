@@ -1,0 +1,14 @@
+[gd_scene format=3]
+
+; How a frag grenade looks and sounds. The grenade itself needs nothing here: it is an item, drawn
+; from its own scene (scenes/prefabs/frag.tscn) wherever the simulation has it.
+;
+;   Thrown  on frag.thrown, at the thrower: the throw's sound
+;   Blast   on frag.blast, at the point it went off: the burst, the bang, and a shake of the
+;           screen
+; The reactions: the rules sheet rules/reactions_frag.cbsheet.
+
+[node name="FragReactions" type="Node3D"]
+
+[node name="Rules" type="CbRules" parent="."]
+sheet = "res://rules/reactions_frag.cbsheet"

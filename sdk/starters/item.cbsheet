@@ -1,7 +1,7 @@
 cbsheet 2
 item MODNAME.item
 
-# The MODNAME item's reactions and its prediction (prefabs/MODNAME.tscn reads this sheet; the
+# The MODNAME item's reactions and its prediction (scenes/prefabs/MODNAME.tscn reads this sheet; the
 # language: docs/sheets.md). Plain paths are from the item's root: Muzzle is its muzzle.
 from MODNAME: used
 from combat: dead

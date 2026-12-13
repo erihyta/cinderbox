@@ -1,0 +1,21 @@
+[gd_scene format=3 uid="uid://cbfak3nfnb6wg"]
+
+[sub_resource type="LabelSettings" id="Small"]
+font_size = 20
+outline_size = 4
+outline_color = Color(0, 0, 0, 0.75)
+
+[node name="UppercutHud" type="CanvasLayer" unique_id=1833765289]
+
+[node name="Line" type="Label" parent="." unique_id=1676393167]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -232.0
+offset_right = 360.0
+offset_bottom = -206.0
+label_settings = SubResource("Small")
+
+[node name="Rules" type="CbRules" parent="." unique_id=1638919394]
+sheet = "res://rules/uppercut_hud.cbsheet"

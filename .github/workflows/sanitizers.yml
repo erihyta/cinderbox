@@ -97,7 +97,7 @@ jobs:
         run: |
           mkdir -p fuzz-corpora/package findings
           echo "inputs kept from the runs before: $(ls fuzz-corpora/package | wc -l)"
-          build/fuzz/bin/cb_package sample fuzz-corpora/package characters/critter/client/characters/critter/clip_0.ozz
+          build/fuzz/bin/cb_package sample fuzz-corpora/package characters/critter/client/.cinderbox/characters/critter/clip_0.ozz
           build/fuzz/bin/cb_package_fuzz fuzz-corpora/package -max_total_time=180 -timeout=10 -rss_limit_mb=2048 -artifact_prefix=findings/ -print_final_stats=1
 
       - name: Fuzz what is inside an item

@@ -64,7 +64,7 @@ std::vector<fs::path> Files( const std::string& tail )
 		for ( ; it != end; it.increment( ec ) )
 		{
 			const std::string name = it->path().filename().string();
-			if ( it->is_directory( ec ) && ( name.empty() || name[0] == '.' || name == "bin" ) )
+			if ( it->is_directory( ec ) && ( name.empty() || ( name[0] == '.' && name != ".cinderbox" ) || name == "bin" ) )
 			{
 				it.disable_recursion_pending();
 				continue;
@@ -79,7 +79,7 @@ std::vector<fs::path> Files( const std::string& tail )
 	return out;
 }
 
-// The names the server's mods declare (godot/cinderbox_names.cfg, which its build writes), as a
+// The names the server's mods declare (godot/.cinderbox/names.cfg, which its build writes), as a
 // schema: what the simulation resolves a name against.
 ModSchema SchemaOf( const std::string& names )
 {
@@ -197,12 +197,12 @@ const Shipped& TheShipped()
 	static const Shipped shipped = [] {
 		Shipped s;
 		const fs::path root = Root();
-		const std::string names = ReadFile( root / "godot/cinderbox_names.cfg" );
+		const std::string names = ReadFile( root / "godot/.cinderbox/names.cfg" );
 		s.schema = SchemaOf( names );
 		sheet::ReadNames( names, s.names );
 		s.used = ReadFile( root / "tests/sheets/every_word.cbsheet" );
-		s.base = ReadFile( root / "server_mods/gun/client/prefabs/gun.cbsheet" );
-		s.common = ReadFile( root / "server_mods/brawl/client/common.cbsheet" );
+		s.base = ReadFile( root / "server_mods/gun/client/rules/gun.cbsheet" );
+		s.common = ReadFile( root / "server_mods/brawl/client/rules/common.cbsheet" );
 		s.expressions = { "", "1", "true", "a + b * 2", "(a + b) * 2", "-a", "not a and b or c", "!a == 3", "?combat.health", "combat.health < 50",
 						  "$other:combat.health > 0", "^^:combat.dead", "item:gun.rounds > 0", "held.jump and not grounded",
 						  "motion.dash.moves.Dash", "ready.brawl.fist", "remaining.stunned * 2", "curve(Falloff, distance / 8)",
@@ -226,7 +226,7 @@ const Shipped& TheShipped()
 				{
 					continue;
 				}
-				const fs::path project = p.parent_path().parent_path();
+				const fs::path project = p.parent_path().parent_path().parent_path(); // (from its .cinderbox/motions)
 				for ( const sheet::OwnerParts::Sheet& one : parts.sheets )
 				{
 					owner.sheets.push_back( { one.path, ReadFile( project / one.path ) } );

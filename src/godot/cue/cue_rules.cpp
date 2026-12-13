@@ -364,6 +364,10 @@ void CbRules::Build()
 				}
 				value = NodePath( path );
 			}
+			else if ( key == String( "scene" ) || key == String( "sound" ) )
+			{
+				value = cooked_looks::PathFrom( m_sheet, value ); // (its mod's own, in the game)
+			}
 			if ( runner != nullptr )
 			{
 				if ( runner->Set( key, value ) == false )

@@ -1,7 +1,7 @@
 // A grappling hook: the example of a probe, a force and a link (sim/motions.h), and of an item
 // used by its own key wherever it is carried.
 //
-// The hook is not in this file. It is an item (client/prefabs/hook.tscn, a CbItem used once a press,
+// The hook is not in this file. It is an item (client/scenes/prefabs/hook.tscn, a CbItem used once a press,
 // its own key Q) whose rules sheet (hook.cbsheet) has its motion: a cast, a rope and a pull under it,
 // and its pose while it is on (its animation pack), baked and run by every simulation from the
 // player's own input:

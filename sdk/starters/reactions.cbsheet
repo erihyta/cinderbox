@@ -1,7 +1,7 @@
 cbsheet 2
 reactions MODNAME
 
-# How the MODNAME mod looks and sounds to everyone, as world reactions (vfx/reactions_MODNAME.tscn
+# How the MODNAME mod looks and sounds to everyone, as world reactions (scenes/vfx/reactions_MODNAME.tscn
 # reads this sheet; the language: docs/sheets.md). Everything is keyed on names its server mod
 # declares (actions, fields, events); actor is who an event is about, target the other one.
 from MODNAME: used

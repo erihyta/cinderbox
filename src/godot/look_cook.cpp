@@ -11,6 +11,7 @@
 #include "cinderbox_prompt.h"
 #include "cue_rules.h"
 #include "hud_cook.h"
+#include "project_layout.h"
 
 #include <godot_cpp/classes/animation.hpp>
 #include <godot_cpp/classes/animation_library.hpp>
@@ -34,6 +35,7 @@
 #include <godot_cpp/classes/marker3d.hpp>
 #include <godot_cpp/classes/mesh_instance3d.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
+#include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/classes/skin.hpp>
 #include <godot_cpp/variant/packed_color_array.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
@@ -606,7 +608,8 @@ void LookCooker::Cook( Node* root, const std::string& name, PackedStringArray& l
 		{
 			part.visible = spatial->is_visible();
 		}
-		if ( auto* mi = Object::cast_to<MeshInstance3D>( n ) )
+		// (A soft body is a mesh too, but one that would lie still: left out, said.)
+		if ( auto* mi = n->get_class() == String( "MeshInstance3D" ) ? Object::cast_to<MeshInstance3D>( n ) : nullptr )
 		{
 			Ref<Mesh> mesh = mi->get_mesh();
 			const std::string base = name;
@@ -1125,7 +1128,7 @@ std::shared_ptr<ItemLook> ItemLook::FromCooked( const package::Package& cooked, 
 		node.local = i == 0 ? Transform3D() : FromArray( part.transform );
 		node.visible = part.visible;
 		node.cooked = i;
-		node.sheet = String::utf8( part.sheet.c_str() );
+		node.sheet = cooked_looks::PathIn( cooked, String::utf8( cooked.chunks[lookChunk].name.c_str() ), String::utf8( part.sheet.c_str() ) );
 		look->m_tree.push_back( node );
 		if ( part.kind != package::PartKind::Mesh || shown[i] == false )
 		{
@@ -2107,7 +2110,7 @@ Node* BuildPart( const package::Package& cooked, size_t lookChunk, size_t index,
 		case package::PartKind::Rules:
 		{
 			auto* rules = memnew( CbRules );
-			rules->set_sheet( String::utf8( part.sheet.c_str() ) );
+			rules->set_sheet( cooked_looks::PathIn( cooked, String::utf8( cooked.chunks[lookChunk].name.c_str() ), String::utf8( part.sheet.c_str() ) ) );
 			n = rules;
 			break;
 		}
@@ -2123,7 +2126,7 @@ Node* BuildPart( const package::Package& cooked, size_t lookChunk, size_t index,
 		{
 			auto* link = memnew( CbLinkLook );
 			link->set_motion( String::utf8( part.linkMotion.c_str() ) );
-			link->set_scene( String::utf8( part.linkScene.c_str() ) );
+			link->set_scene( cooked_looks::PathIn( cooked, String::utf8( cooked.chunks[lookChunk].name.c_str() ), String::utf8( part.linkScene.c_str() ) ) );
 			link->set_from( String::utf8( part.linkFrom.c_str() ) );
 			n = link;
 			break;
@@ -2482,43 +2485,120 @@ std::map<String, std::pair<std::shared_ptr<const package::Package>, size_t>>& Fi
 	static std::map<String, std::pair<std::shared_ptr<const package::Package>, size_t>> files;
 	return files;
 }
-// The items' sheets' text, by path (what the server compiles too).
-std::map<String, String>& SheetTexts()
+// The items' sheets' text (what the server compiles too), and whose package brought each.
+struct SheetEntry
 {
-	static std::map<String, String> sheets;
+	String text;
+	String mod;
+};
+std::map<String, SheetEntry>& SheetTexts()
+{
+	static std::map<String, SheetEntry> sheets;
 	return sheets;
 }
-// The same, each by its path and its item's mod ("res://common.cbsheet@brawl"): what a version 2
-// sheet finds what it extends and its mod's common file among. Two mods' files may share a path
-// (every mod's common.cbsheet), one res:// for all items: by path alone the last item's would hide the
-// others'.
-std::map<String, String>& ModSheetTexts()
+
+bool Holds( const String& path )
 {
-	static std::map<String, String> sheets;
-	return sheets;
+	return Looks().count( path ) != 0 || Huds().count( path ) != 0 || Sounds().count( path ) != 0 || SheetTexts().count( path ) != 0;
+}
+
+// Whose package brought the file the game has at a path ("": none of them).
+String OwnerOf( const String& path )
+{
+	auto mod = []( const std::shared_ptr<const package::Package>& item ) { return String::utf8( item->mod.c_str() ); };
+	if ( auto look = Looks().find( path ); look != Looks().end() )
+	{
+		return mod( look->second.item );
+	}
+	if ( auto hud = Huds().find( path ); hud != Huds().end() )
+	{
+		return mod( hud->second.first );
+	}
+	if ( auto sheet = SheetTexts().find( path ); sheet != SheetTexts().end() )
+	{
+		return sheet->second.mod;
+	}
+	auto file = Files().find( path );
+	return file != Files().end() ? mod( file->second.first ) : String();
 }
 } // namespace
 
-void Add( std::shared_ptr<const package::Package> cooked, const PackedStringArray& skip )
+String GamePath( const String& mod, const String& path )
 {
+	const String restyles = String( "res://" ) + project::kRestylesFolder + String( "/" );
+	if ( path.begins_with( restyles ) )
+	{
+		return String( "res://" ) + path.substr( restyles.length() );
+	}
+	// (A character's scene: the game finds one by its name, its own and a package's alike.)
+	if ( path.begins_with( "res://" ) == false || path.begins_with( "res://characters/" ) )
+	{
+		return path;
+	}
+	return "res://mods/" + mod + "/" + path.substr( 6 );
+}
+
+String PathIn( const package::Package& item, const String& file, const String& path )
+{
+	if ( path.begins_with( "res://" ) == false )
+	{
+		return path;
+	}
+	const String mod = String::utf8( item.mod.c_str() );
+	return PathOf( mod, GamePath( mod, file ), path );
+}
+
+String PathFrom( const String& from, const String& path )
+{
+	return path.begins_with( "res://" ) ? PathOf( OwnerOf( from ), from, path ) : path;
+}
+
+String PathOf( const String& mod, const String& from, const String& path )
+{
+	if ( const String own = mod.is_empty() ? String() : GamePath( mod, path ); Holds( own ) )
+	{
+		return own;
+	}
+	// (Another mod's file restyled names what that mod has, where the restyle brings none of its own.)
+	if ( from.begins_with( "res://mods/" ) )
+	{
+		if ( const String theirs = GamePath( from.get_slice( "/", 3 ), path ); Holds( theirs ) )
+		{
+			return theirs;
+		}
+	}
+	// The game's own: its scenes are not under a scenes folder (res://vfx/land.tscn).
+	const String scenes = String( "res://" ) + project::kScenesFolder + String( "/" );
+	if ( path.begins_with( scenes ) )
+	{
+		const String games = String( "res://" ) + path.substr( scenes.length() );
+		if ( Holds( games ) || ResourceLoader::get_singleton()->exists( games ) )
+		{
+			return games;
+		}
+	}
+	return path;
+}
+
+void Add( std::shared_ptr<const package::Package> cooked )
+{
+	const String mod = String::utf8( cooked->mod.c_str() );
 	auto resources = std::make_shared<CookedResources>();
 	for ( size_t i = 0; i < cooked->chunks.size(); ++i )
 	{
 		const package::Chunk& chunk = cooked->chunks[i];
-		const String scene = String::utf8( chunk.name.c_str() );
-		if ( chunk.kind == package::ChunkKind::Sound && skip.has( scene ) == false )
+		const String scene = GamePath( mod, String::utf8( chunk.name.c_str() ) );
+		if ( chunk.kind == package::ChunkKind::Sound )
 		{
 			Sounds()[scene] = { cooked, i, Ref<AudioStream>() };
 			continue;
 		}
 		if ( chunk.kind == package::ChunkKind::Sheet )
 		{
-			const String text = String::utf8( reinterpret_cast<const char*>( chunk.bytes.data() ), int64_t( chunk.bytes.size() ) );
-			SheetTexts()[scene] = text;
-			ModSheetTexts()[scene + String( "@" ) + String::utf8( cooked->mod.c_str() )] = text;
+			SheetTexts()[scene] = { String::utf8( reinterpret_cast<const char*>( chunk.bytes.data() ), int64_t( chunk.bytes.size() ) ), mod };
 			continue;
 		}
-		if ( chunk.kind == package::ChunkKind::Hud && skip.has( scene ) == false )
+		if ( chunk.kind == package::ChunkKind::Hud )
 		{
 			Huds()[scene] = { cooked, i };
 			continue;
@@ -2528,7 +2608,7 @@ void Add( std::shared_ptr<const package::Package> cooked, const PackedStringArra
 			Files()[String( "res://" ) + scene] = { cooked, i };
 			continue;
 		}
-		if ( chunk.kind != package::ChunkKind::Look || skip.has( scene ) )
+		if ( chunk.kind != package::ChunkKind::Look )
 		{
 			continue;
 		}
@@ -2573,22 +2653,19 @@ Ref<AudioStream> Sound( const String& path )
 
 bool SheetText( const String& path, String& text )
 {
-	for ( const std::map<String, String>* sheets : { &ModSheetTexts(), &SheetTexts() } )
+	auto found = SheetTexts().find( path );
+	if ( found == SheetTexts().end() )
 	{
-		auto found = sheets->find( path );
-		if ( found != sheets->end() )
-		{
-			text = found->second;
-			return true;
-		}
+		return false;
 	}
-	return false;
+	text = found->second.text;
+	return true;
 }
 
 PackedStringArray SheetPaths()
 {
 	PackedStringArray out;
-	for ( const auto& [path, text] : ModSheetTexts() )
+	for ( const auto& [path, sheet] : SheetTexts() )
 	{
 		out.push_back( path );
 	}
@@ -2653,6 +2730,24 @@ PackedStringArray FileNames( const String& prefix )
 	return out;
 }
 
+String KindScene( const String& kind )
+{
+	const String file = "res://kinds/" + kind + ".cfg";
+	std::string text;
+	if ( File( file, text ) )
+	{
+		for ( const String& line : String::utf8( text.c_str(), int64_t( text.size() ) ).split( "\n" ) )
+		{
+			if ( line.begins_with( "scene " ) )
+			{
+				return PathFrom( file, line.substr( 6 ).strip_edges() );
+			}
+		}
+	}
+	// (Drawn by a name of the mod's with no kind of its own: a container's.)
+	return "res://mods/" + kind.get_slice( ".", 0 ) + "/" + project::kScenesFolder + "/prefabs/" + kind.get_slice( ".", 1 ) + ".tscn";
+}
+
 bool Has( const String& scene )
 {
 	return Looks().count( scene ) != 0 || Huds().count( scene ) != 0;
@@ -2700,7 +2795,6 @@ void Clear()
 	Looks().clear();
 	Sounds().clear();
 	SheetTexts().clear();
-	ModSheetTexts().clear();
 	Huds().clear();
 	Files().clear();
 	ClearHudDefaults();

@@ -43,9 +43,15 @@ public:
 	// What it holds, in words (cb_package dump's).
 	godot::String describe() const;
 
-	// Keeps its looks for the game to draw its items with (look_cook.h's cooked_looks), but those of
-	// the scenes in `skip` (a player's own mod replaces them).
-	void add_looks( const godot::PackedStringArray& skip ) const;
+	// Keeps what it holds for the game to use (look_cook.h's cooked_looks): its files under
+	// res://mods/<its mod>/, what is in its restyles/ in the place of what the game had there.
+	void add_looks() const;
+	// What a package's file, where the game has it, means by a res:// path (an item's cfg: its HUD).
+	static godot::String path_from( const godot::String& from, const godot::String& path );
+	// The running project's scenes whose root is of a class ("": all): what the bakes go over.
+	static godot::PackedStringArray project_scenes( const godot::String& type = godot::String() );
+	// The nodes a mod may use (supported_nodes.h).
+	static godot::PackedStringArray supported_nodes();
 
 	// Cooks the project at `project` (a client project's folder: a path, or "res://" for the running
 	// project, whose item kinds' looks are cooked too: their scenes are loaded) as `mod`'s package, with
@@ -81,7 +87,7 @@ public:
 	// one is not the scene, left_out: why it is not cooked }.
 	static godot::Dictionary cook_hud( godot::Node* root );
 	// What the opened packages hold (M305: what the game listed in the mounted packs): the cooked scenes
-	// (looks and HUDs) whose res:// paths start with `prefix`; the simulation files likewise
+	// (looks and HUDs) whose paths in the game start with `prefix`; the simulation files likewise
 	// (res://items/: the item kinds' cfgs) and one's text.
 	static godot::PackedStringArray cooked_scenes( const godot::String& prefix );
 	static godot::PackedStringArray cooked_files( const godot::String& prefix );

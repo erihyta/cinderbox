@@ -5,7 +5,7 @@
 // duplicator copies it ([RMB]) and makes a copy where you look ([LMB]). [Z], gun in hand or not,
 // undoes the newest thing you made (a body you spawned or copied, a joint), one a press.
 //
-// The gun is not in this file. It is an item (client/prefabs/toolgun.tscn) whose sheet
+// The gun is not in this file. It is an item (client/scenes/prefabs/toolgun.tscn) whose sheet
 // (toolgun.cbsheet) is all of it: every simulation runs it from the player's input, and what it does
 // to bodies (a joint, a size) reaches every machine as the server's physics events, on the same tick.
 // The tools a sandbox's tool gun has that a sheet cannot say yet are listed there. This file only

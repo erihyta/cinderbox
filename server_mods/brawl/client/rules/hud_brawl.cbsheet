@@ -1,0 +1,9 @@
+cbsheet 2
+hud brawl.hud_brawl
+
+# The kit's HUD: the combo. Each skill's line is the skill's own HUD (scenes/ui/<skill>_hud.tscn, shown while
+# it is carried).
+
+control Combo
+	show if combo > 0
+	text "COMBO {combo}"

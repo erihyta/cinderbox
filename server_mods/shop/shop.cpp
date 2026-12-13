@@ -15,7 +15,7 @@
 //
 // The offers are written here once (M292): those whose item a mod declares (the rifle is local
 // only) are published as the rows of shop.offers (Context::SetRows: shop.name, shop.cost,
-// shop.price), which the screen lists (ui/hud_shop.tscn, a CbList of rows); a row's click asks for
+// shop.price), which the screen lists (scenes/ui/hud_shop.tscn, a CbList of rows); a row's click asks for
 // its offer by its place in the list (row.index).
 //
 // It says shop.bought (at the player, its value the offer) or shop.refused (too few coins, an

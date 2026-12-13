@@ -1,0 +1,35 @@
+[gd_scene format=3 uid="uid://b114uduf8plau"]
+
+[sub_resource type="BoxShape3D" id="Body"]
+size = Vector3(0.1, 0.1, 0.1)
+
+[sub_resource type="StandardMaterial3D" id="Mat"]
+albedo_color = Color(0.6, 0.6, 0.65, 1)
+emission_enabled = true
+emission = Color(0.6, 0.6, 0.65, 1)
+emission_energy_multiplier = 0.6
+
+[sub_resource type="BoxMesh" id="Mesh"]
+material = SubResource("Mat")
+size = Vector3(0.1, 0.1, 0.1)
+
+[node name="Guard" type="CbItem" unique_id=947614127]
+display_name = "Guard"
+use = 2
+slot = 5
+slot_key_uses = true
+hud = "res://scenes/ui/guard_hud.tscn"
+hud_shows = 1
+kind = "brawl.guard"
+
+[node name="Body" type="CbBody" parent="." unique_id=391779060]
+mass = 0.5
+
+[node name="Shape" type="CollisionShape3D" parent="Body" unique_id=1811126137]
+shape = SubResource("Body")
+
+[node name="Mesh" type="MeshInstance3D" parent="." unique_id=89876406]
+mesh = SubResource("Mesh")
+
+[node name="Rules" type="CbRules" parent="." unique_id=1442791522]
+sheet = "res://rules/guard.cbsheet"

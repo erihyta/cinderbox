@@ -349,8 +349,8 @@ public:
 	}
 	// A template the server adds to the map's, so a mod can place it (ctx.FindTemplate,
 	// ctx.SpawnKind) and clients draw it: a container (a chest), a static box `size` metres
-	// across with `slots` of its own, drawn as `visual` (a scene of the mod's look:
-	// res://prefabs/<visual>.tscn). One the map has by that name already is the map's. Names are a
+	// across with `slots` of its own, drawn as `visual` (a scene of the mod's:
+	// res://scenes/prefabs/<visual>.tscn). One the map has by that name already is the map's. Names are a
 	// map's: letters, digits, _ and -.
 	void ContainerTemplate( const std::string& name, const std::string& visual, b3Vec3 size, int slots );
 	const std::vector<EntityTemplate>& Templates() const

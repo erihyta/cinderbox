@@ -32,7 +32,7 @@ rule CbReaction line 21 head 20
   subject: text "^^"
   place: int 0
   scene_parent: text "Model/Muzzle"
-  scene: text "res://vfx/jump.tscn"
+  scene: text "res://scenes/vfx/jump.tscn"
   scene_lifetime: float 5
 rule CbReaction line 22 head 20
   when: int 0

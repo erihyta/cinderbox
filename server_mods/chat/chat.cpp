@@ -1,6 +1,6 @@
 // Chat: players type, everyone reads. The engine only carries the words (a channel a mod declares,
 // Context::Typed, Context::Say); the rules are here: how long a line may be, how fast a player may
-// talk. A server without this mod has no chat: its box comes with this mod's look (ui/hud_chat).
+// talk. A server without this mod has no chat: its box comes with this mod's look (scenes/ui/hud_chat).
 //
 //   chat.max_length       120   characters a line keeps (bytes of UTF-8, cut on a character)
 //   chat.burst            4     lines a player may say ...

@@ -22,10 +22,12 @@ namespace cb::gd::cooked_looks
 godot::Ref<godot::AudioStream> Sound( const godot::String& path );
 // A sheet's text from the items, by its path. False: none.
 bool SheetText( const godot::String& path, godot::String& text );
-// The items' sheets, each as its path and its item's mod ("res://common.cbsheet@brawl", which
-// SheetText reads too): what a version 2 sheet finds what it extends and its mod's common file among
-// (two mods' files may share a path).
+// The items' sheets' paths: what a version 2 sheet finds what it extends and its mod's common file
+// among.
 godot::PackedStringArray SheetPaths();
+// What the file the game has at `from` (a package's: res://mods/<mod>/...) means by a res:// path
+// (look_cook.h, PathIn); one of the game's own means the game's.
+godot::String PathFrom( const godot::String& from, const godot::String& path );
 // The nodes of a scene's complete cooked look (null: none: its scene is loaded as before).
 godot::Node* Build( const godot::String& scene );
 // An item's scene (a copy: the editor's, unsaved edits and all) cooked in memory and drawn as the game

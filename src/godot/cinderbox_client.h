@@ -230,7 +230,7 @@ public:
 	godot::String get_kind( int64_t net_id ) const;
 	godot::String get_entity_template_name( int64_t net_id ) const;
 	godot::Node3D* get_entity_node( int64_t net_id ) const;
-	// A world reactions scene (res://vfx/reactions*.tscn): kept under this node, its CbReaction
+	// A world reactions scene (reactions*.tscn, a mod's or the game's): kept under this node, its CbReaction
 	// nodes react to every event, its CbLinkLook nodes say how a probe's line looks.
 	void add_world_scene( godot::Node* scene );
 	// An item kind as its scene's CbItem baked it (res://items/<kind>.cfg): which scene it is drawn
@@ -316,6 +316,8 @@ private:
 	godot::Node3D* MapLookCopy( const present::Visual& v );
 	// Hides the look nodes the templates use (their entities draw copies), once per template list.
 	void HideMapLooks();
+	// The scene an entity is drawn as: a mod's kind's (props.crate), else one of the prefabs' folder.
+	godot::String VisualScene( const std::string& visual ) const;
 	godot::Ref<godot::PackedScene> LoadPrefab( const char* name );
 	godot::Ref<godot::PackedScene> LoadScene( const godot::String& path );
 	godot::Node3D* CreateNode( uint64_t visual, const present::Visual& v );

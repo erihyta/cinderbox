@@ -30,6 +30,7 @@ if(CB_FUZZ)
 endif()
 include(Dependencies)
 
+add_subdirectory(src/project)
 add_subdirectory(src/expr)
 add_subdirectory(src/sim)
 add_subdirectory(src/sheet)

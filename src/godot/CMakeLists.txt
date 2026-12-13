@@ -34,6 +34,8 @@ add_library(cinderbox_gd SHARED
 	hud_cook.cpp
 	look_cook.cpp
 	object_source.cpp
+	project_files.cpp
+	supported_nodes.cpp
 	register_types.cpp
 )
 

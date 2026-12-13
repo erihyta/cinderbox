@@ -4,8 +4,8 @@ extends SceneTree
 ##
 ##   godot --headless --path godot --script res://addons/cinderbox_maps/make_sdk_placeholder.gd
 ##
-##   sdk/placeholder/skeleton.tscn    a Skeleton3D with the humanoid profile's bone names, at rest
-##   sdk/placeholder/clips/<clip>.res  Idle, Walk, Jog_Fwd, Sprint, Jump_Start, Jump, Jump_Land
+##   sdk/addons/cinderbox/placeholder/skeleton.tscn    a Skeleton3D with the humanoid profile's bone names, at rest
+##   sdk/addons/cinderbox/placeholder/clips/<clip>.res  Idle, Walk, Jog_Fwd, Sprint, Jump_Start, Jump, Jump_Land
 ##
 ## A pack's scene instances the skeleton (the editor draws its bones) and plays clips on it; the
 ## bake records it as the skeleton the clips were made on. The clips address it as %Skeleton3D, as
@@ -27,7 +27,7 @@ func _find(node: Node, type: String) -> Node:
 
 
 func _initialize() -> void:
-	var out := ProjectSettings.globalize_path("res://").path_join("../sdk/placeholder").simplify_path()
+	var out := ProjectSettings.globalize_path("res://").path_join("../sdk/addons/cinderbox/placeholder").simplify_path()
 	DirAccess.make_dir_recursive_absolute(out.path_join("clips"))
 	var model: Node = (load(SOURCE) as PackedScene).instantiate()
 	var source := _find(model, "Skeleton3D") as Skeleton3D

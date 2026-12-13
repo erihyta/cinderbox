@@ -12,7 +12,7 @@ looks like is authored in Godot.
 |---|---|---|
 | socket | the character scene: a `CbSocket` under a `BoneAttachment3D` | where items go, in the item's frame (grip at the origin, pointing along -Z); `RightHand` and `LeftHand` exist on every character (made at the hands if the scene has none) |
 | item kind | the mod: `declare.ItemKind( "melee.bat" )` | spawned with `ctx.SpawnItem( SlotTarget( slot ), kind, socket )`, addressed with `ItemTarget( slot, socket )` for `Set`, `Emit`, `Destroy` |
-| the item | a scene whose root is a `CbItem` (`prefabs/bat.tscn`): the kind, the name, the body, the grips, the look ([Making an item](#making-an-item)) | drawn as the socket's child `Item` |
+| the item | a scene whose root is a `CbItem` (`scenes/prefabs/bat.tscn`): the kind, the name, the body, the grips, the look ([Making an item](#making-an-item)) | drawn as the socket's child `Item` |
 | item state and events | the item's sheet's reactions (`CbRules`; a `CbReaction` placed by hand is the editor's, M303.3) | flames on its holder's `melee.swing`, glow while `melee.hot`, sparks on its holder's `melee.hit` (see [Reactions](looks.md#reactions)) |
 
 One attack, resolved by what is held, with no client code:
@@ -30,7 +30,7 @@ The body's choice runs in the simulation, so the server's hit tests follow it; e
 what an attack looks like on it.
 
 The bat: the melee mod spawns a `melee.bat` when the bat is taken out. Its look is its own, three
-reactions in `prefabs/bat.tscn`:
+reactions in `scenes/prefabs/bat.tscn`:
 
 | Reaction | On | Does |
 |---|---|---|
@@ -152,7 +152,7 @@ again, so it is predicted like the rest.
 | Gone | what it held falls out of it |
 
 **The chest mod** (`server_mods/chest`) is the example: it declares the template `chest` (a static
-box 0.9 x 0.6 x 0.55 m, its look `client/prefabs/chest.tscn`), places `chest.count` of them on the
+box 0.9 x 0.6 x 0.55 m, its look `client/scenes/prefabs/chest.tscn`), places `chest.count` of them on the
 ground in a ring around the spawn point, and fills each with `chest.items` items a player may pick
 up. Not yet: a corpse's bag (a ragdoll carrying the dead player's items, or a box where it fell:
 undecided).
@@ -170,13 +170,13 @@ has one out) or **While carried** (in any slot).
 |---|---|
 | Shown | once, for the viewer's own player, however many copies there are; freed when the condition stops |
 | Inside it | any HUD nodes, and a [sheet](looks.md#a-huds-sheet); `{hand.gun.rounds}` reads the copy in the hand |
-| Its name | not `hud_*.tscn`: those are a mod's HUDs, shown all the time (`ui/pistol_hud.tscn`) |
+| Its name | not `hud_*.tscn`: those are a mod's HUDs, shown all the time (`scenes/ui/pistol_hud.tscn`) |
 | Where it sits | its own: each scene places itself (the brawl kit's four skills take a row each) |
 
-- **The examples**: the pistol's `ui/pistol_hud.tscn` (in the hand: what its second use does, on
+- **The examples**: the pistol's `scenes/ui/pistol_hud.tscn` (in the hand: what its second use does, on
   its key), and each brawl skill's line (while carried: READY or the seconds left).
 - **The game shows it** (`game.gd`, `_update_kind_huds`): the bake writes `hud` and `hudshows` lines
-  into `items/<kind>.cfg`; the server skips them.
+  with the item; the server skips them.
 
 ### The left hand
 
@@ -318,7 +318,7 @@ marker is.
 
 | Step | What |
 |---|---|
-| Bake | with the item's body, in `items/<kind>.cfg`: the body's centre and the other hand's `grip` are written in the carrying hand's frame, so the server and the pose never see the scene's own origin; the server puts the grip in the schema, so every client has it. The viewer draws the scene moved so that the carrying marker is in the socket (and, lying in the world, where the body is) |
+| Bake | with the item's body: the body's centre and the other hand's `grip` are written in the carrying hand's frame, so the server and the pose never see the scene's own origin; the server puts the grip in the schema, so every client has it. The viewer draws the scene moved so that the carrying marker is in the socket (and, lying in the world, where the body is) |
 | Pose | last of all: the item is where the carrying hand ended up (after the aim), and the other arm is bent at the elbow and turned at the shoulder so its wrist is on the grip. The elbow stays on the side the animation had it; out of reach, the arm goes as far as it can |
 | When | while the other hand is empty. Two items, one in each hand, are each carried one-handed |
 
@@ -371,7 +371,7 @@ One scene is one item, and its root says so: a `CbItem`, a kind of entity (`CbEn
 its body its `CbBody` child as any entity's is:
 
 ```
-Bat          CbItem             kind "melee.bat"  display_name "Bat"               (prefabs/bat.tscn)
+Bat          CbItem             kind "melee.bat"  display_name "Bat"               (scenes/prefabs/bat.tscn)
 │                               its sheet (bat.cbsheet) says: param pickup.hold_seconds 0.5 s
 ├── Body     CbBody             mass 1.1: its body when it lies in the world
 │   └── Shape  CollisionShape3D   a BoxShape3D: its shape
@@ -394,7 +394,7 @@ Bat          CbItem             kind "melee.bat"  display_name "Bat"            
 | **Breaks walls**: `break_speed`, `break_hole`, `break_through` | lying in the world, a copy that meets a [wall that breaks](maps.md#walls-that-break) at `break_speed` m/s or faster (0: never) knocks a hole in it, in the same step, so every player's own simulation shows it at once: `break_hole` metres (its radius) at 30 m/s, wider the faster; the pieces flung its way; it goes on with `break_through` of its velocity (0: it bounces off as it would). `<kind>.smash` is said there, where a mod declares it (the item first, the wall second). The cannon ball's |
 | `view_offset`, `view_rotation`, `view_fov`, `view_left_hand`, `view_right_hand` | [first person](#first-person): where the hands and the item are in the holder's own view, the field of view they are drawn with, and which arms are drawn |
 | `view_camera` | first person, the other way: the item [floats](#floating) in front of the camera instead of being where the animation has it |
-| **Bake item** (button), saving the scene | writes `res://items/<kind>.cfg` |
+| **Bake item** (button), saving the scene | writes what the server reads of it (`.cinderbox/items/<kind>.cfg`, hidden) |
 
 | Under it | Meaning |
 |---|---|
@@ -436,13 +436,13 @@ item (the `item` mod's):
 
 | Listener | Where | Does | Seen by |
 |---|---|---|---|
-| a reaction in the item's sheet (`as holder`) | `prefabs/<item>.cbsheet` | the item's own looks and sounds: a flash at its `Muzzle`, a tracer, a sound, sparks where it hit. Only the item in the hand answers; one put away is silent | everyone |
-| a transition of the item's animation pack | `animation_packs/<pack>.tscn`, the AnimationTree: a condition named like the cue | the **body's** animation: the recoil, the swing. It runs in the simulation, so hit tests see it | everyone, the server too |
-| a `CbPrediction` in the item's scene | `prefabs/<item>.tscn` | says the cue at once for the player who presses, before the server answers | that player |
+| a reaction in the item's sheet (`as holder`) | `rules/<item>.cbsheet` | the item's own looks and sounds: a flash at its `Muzzle`, a tracer, a sound, sparks where it hit. Only the item in the hand answers; one put away is silent | everyone |
+| a transition of the item's animation pack | `scenes/animations/<pack>.tscn`, the AnimationTree: a condition named like the cue | the **body's** animation: the recoil, the swing. It runs in the simulation, so hit tests see it | everyone, the server too |
+| a `CbPrediction` in the item's scene | `scenes/prefabs/<item>.tscn` | says the cue at once for the player who presses, before the server answers | that player |
 
 A reaction does not move the body, and a state machine plays no sound: a shot is both, on one cue.
 
-So a second gun is a copy of `prefabs/pistol.tscn` with other numbers, another model and its own
+So a second gun is a copy of `scenes/prefabs/pistol.tscn` with other numbers, another model and its own
 reaction nodes: published, it is in the game.
 
 ### Seeing it in a hand, in the editor
@@ -476,7 +476,7 @@ and the picture follows, so the settings are found by looking instead of by play
 |---|---|
 | the animation | the pack's state machine, which runs for real: a state entered on the event (`Shoot` on `item.use`), or on a stance a `CbPrediction` of the item sets with that cue (`melee_swing`), held for the prediction's cooldown |
 | the item's effects | the item in the hand is drawn as the game draws it (M303.4: the scene cooked in memory, one node and its sheet's reactions) under a director of its own: flames, sparks, a muzzle flash with its light, a tracer. A scene whose look does not cook whole is copied instead, with a warning that says why |
-| the mod's world reactions | the project's `vfx/reactions*.tscn` are under the figure's director too: a swing's sound |
+| the mod's world reactions | the project's `scenes/vfx/reactions*.tscn` are under the figure's director too: a swing's sound |
 
 The item in the hand is made again twice a second so it follows the edits (a cook takes 2 to 3 ms), except for three seconds
 after a cue (its effects are playing). Cues that need someone else (a hit: `$other`) have nobody to
@@ -543,7 +543,7 @@ the mod, so servers and tests built from source have them. A change reaches serv
 published again.
 
 ```sh
-godot --headless --path server_mods/melee/client --script <repo>/godot/addons/cinderbox_maps/bake_items.gd
+godot --headless --path server_mods/melee/client --script <repo>/godot/addons/cinderbox_maps/bake_mod.gd
 ```
 
 Who may pick up what, and when, is a mod's. The **pickup** mod is the example:
@@ -564,7 +564,7 @@ Who may pick up what, and when, is a mod's. The **pickup** mod is the example:
   the game's clock) for an item that needs holding.
 
 ```
-PickupReactions            (vfx/reactions_pickup.tscn)
+PickupReactions            (scenes/vfx/reactions_pickup.tscn)
 ├── Prompt      while  $local: pickup.target, pickup.hold == 0   prompt.tscn        "[E]  Pick up Pistol"
 └── PromptHold  while  $local: pickup.target, pickup.hold > 0    prompt_hold.tscn   "Hold [E]  Pick up Bat" + bar
                 both under $local@pickup.target

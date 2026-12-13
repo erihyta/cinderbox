@@ -1,0 +1,65 @@
+[gd_scene format=3 uid="uid://bbfj2lrc230si"]
+
+[sub_resource type="SphereShape3D" id="Body"]
+radius = 0.09
+
+[sub_resource type="StandardMaterial3D" id="Shell"]
+albedo_color = Color(0.22, 0.24, 0.2, 1)
+metallic = 0.3
+roughness = 0.5
+
+[sub_resource type="SphereMesh" id="Ball"]
+material = SubResource("Shell")
+radius = 0.09
+height = 0.18
+radial_segments = 16
+rings = 8
+
+[sub_resource type="StandardMaterial3D" id="Band"]
+albedo_color = Color(1, 0.8, 0.15, 1)
+emission_enabled = true
+emission = Color(1, 0.75, 0.1, 1)
+emission_energy_multiplier = 1.5
+
+[sub_resource type="CylinderMesh" id="BandMesh"]
+material = SubResource("Band")
+top_radius = 0.092
+bottom_radius = 0.092
+height = 0.025
+radial_segments = 16
+
+[sub_resource type="SphereShape3D" id="Reach"]
+radius = 8.0
+
+[node name="Frag" type="CbItem" unique_id=1869682717]
+kind = "frag.grenade"
+display_name = "Grenade"
+animation_pack = "frag.throw_arm"
+use = 1
+slot = 6
+use_key = "H"
+stack = 3
+
+[node name="Body" type="CbBody" parent="."]
+mass = 0.4
+friction = 0.8
+bounce = 0.45
+rolling = 0.2
+drag = 0.2
+
+[node name="Shape" type="CollisionShape3D" parent="Body" unique_id=26959491]
+shape = SubResource("Body")
+
+[node name="Ball" type="MeshInstance3D" parent="." unique_id=1041602608]
+mesh = SubResource("Ball")
+
+[node name="Band" type="MeshInstance3D" parent="." unique_id=866795022]
+mesh = SubResource("BandMesh")
+
+[node name="Blast" type="Area3D" parent="." unique_id=689343043]
+
+[node name="Shape" type="CollisionShape3D" parent="Blast" unique_id=1249550435]
+shape = SubResource("Reach")
+
+[node name="Rules" type="CbRules" parent="." unique_id=2127743095]
+sheet = "res://rules/frag.cbsheet"

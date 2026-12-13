@@ -232,7 +232,7 @@ public:
 	godot::PackedStringArray _get_configuration_warnings() const override;
 
 protected:
-	// An animation pack bakes to res://anim/<name>/ and has no hitboxes (CbAnimPack).
+	// An animation pack bakes to .cinderbox/anim/<name>/ and has no hitboxes (CbAnimPack).
 	virtual bool IsPack() const
 	{
 		return false;
@@ -291,7 +291,7 @@ private:
 // Authoring a mod's animation pack: layers a server mod can swap a player's own for (a crouch walk
 // for "FullBody", a way to hold an item for "UpperBody"). The same as a character (a model with a humanoid-profile Skeleton3D, an
 // AnimationPlayer, an AnimationTree whose state machines are named like the characters' layers),
-// without hitboxes; Bake writes res://anim/<character_name>/ (graph.cfg, the skeleton the clips were
+// without hitboxes; Bake writes .cinderbox/anim/<character_name>/ (graph.cfg, the skeleton the clips were
 // made on, one .ozz per animation) into the mod's client project. The game fits the clips to each
 // character by the profile's bone names. A pack is bones only: its animations' other tracks are
 // not played.

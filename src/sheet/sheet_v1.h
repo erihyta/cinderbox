@@ -100,8 +100,8 @@ const SheetLoader& TheSheetLoader();
 using SheetLister = std::function<Strings()>;
 void SetSheetLister( SheetLister lister );
 const SheetLister& TheSheetLister();
-// The sheets of a project's folder as res:// paths, as the cook takes them (not under bin/, starters/,
-// placeholder/ or a folder whose name starts with a dot): cb_sheet's and the tests' lister.
+// The sheets of a project's folder as res:// paths, as the cook takes them (project_layout.h):
+// cb_sheet's and the tests' lister.
 Strings SheetsInFolder( const std::string& folder );
 
 inline constexpr int kFromUsed = 100000; // the lines of the sheet it extends

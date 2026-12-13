@@ -6,6 +6,7 @@
 #include "cinderbox_prompt.h"
 #include "cinderbox_vehicle.h"
 #include "kind_file.h"
+#include "project_files.h"
 #include "sheet_motions.h"
 
 #include "map.h"
@@ -1646,10 +1647,9 @@ Dictionary BakeKind( CbEntity* root )
 		return fail( "A kind is a scene whose root is a CbEntity (an item's is a CbItem, and bakes as one)." );
 	}
 	const String scene = root->get_scene_file_path();
-	const String file = scene.get_file().get_basename();
-	if ( scene.get_base_dir() != String( "res://prefabs" ) || scene.get_extension() != String( "tscn" ) || IsPlainName( file ) == false )
+	if ( IsModScene( scene ) == false )
 	{
-		return fail( "A kind's scene is in res://prefabs (res://prefabs/crate.tscn): its look, drawn by that name." );
+		return fail( "Save the kind's scene under res://scenes (res://scenes/prefabs/crate.tscn): what is there is the mod's." );
 	}
 	const String kind = root->get_kind().strip_edges();
 	const PackedStringArray parts = kind.split( "." );
@@ -1791,7 +1791,7 @@ Dictionary BakeKind( CbEntity* root )
 	made.hulls = ctx.layout.hulls;
 	made.kind = std::move( t );
 	made.kind.name = std::string( kind.utf8().get_data() );
-	made.kind.visual = std::string( file.utf8().get_data() );
+	made.kind.visual = made.kind.name;
 	made.kind.shapes = kNoShapes;
 	made.kind.look = kNoLook;
 	result["text"] = String::utf8( KindText( made, std::string( scene.utf8().get_data() ) ).c_str() );

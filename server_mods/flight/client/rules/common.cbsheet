@@ -1,0 +1,19 @@
+cbsheet 2
+common flight
+
+# The flight mod's names (its C++ finds them): its motions (rules/flight_moves.cbsheet) and its
+# reactions (rules/reactions_flight.cbsheet) both read them.
+
+state of owner
+	flight.on  bool                          # (written whole: on is a word)
+	fuel       float
+state of world
+	jetpack_on  bool
+
+inputs
+	fly = key T
+
+events
+	started
+	stopped
+	thrust

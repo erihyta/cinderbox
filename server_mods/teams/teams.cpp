@@ -2,7 +2,7 @@
 // slice's team deathmatch: cb_server --preset tdm). Off by default: it runs when --mods names it.
 //
 // A player joining is put in the team with the fewest players (the lowest number on a tie), so it
-// can play at once, and picks its own on the team screen (its look: ui/hud_teams.tscn, on M): a
+// can play at once, and picks its own on the team screen (its look: scenes/ui/hud_teams.tscn, on M): a
 // button sends the intent "teams.join" with the team's number. A living player that changes team
 // starts again at its new team's spawn; a dead one comes back there. Its team is a field, team.id
 // (1, 2, ...; 0: none), on whatever body it drives, shared: every game has everyone's (the

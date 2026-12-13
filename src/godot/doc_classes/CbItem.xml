@@ -11,7 +11,7 @@
 		- [CbReaction] nodes: what it shows when its holder does something (a muzzle flash).
 		Its [member CbEntity.kind] is the kind this scene is, in one word: the name a server mod declares ([code]melee.bat[/code]); the baked file is named after it, and a project has one scene per kind.
 		The scene is the item's frame: the grip at the origin, pointing along -Z. The root's own transform is not used.
-		Saving the scene bakes [code]res://items/&lt;kind&gt;.cfg[/code] (the Bake button and publishing the mod do too). The server reads the body, the grip and its sheet's params and item fields (param gun.damage 25, field gun.rounds int on item = 12: docs/sheets.md) from that file in the mod's package; the game finds the scene, the [member display_name] and the first-person settings (the [code]view_[/code] members) by it. A server mod declares the kind ([code]declare.ItemKind( "melee.bat" )[/code]) and says what it does.
+		Saving the scene bakes it (the Bake button and publishing the mod do too). The server reads the body, the grip and its sheet's params and item fields (param gun.damage 25, field gun.rounds int on item = 12: docs/sheets.md) from that file in the mod's package; the game finds the scene, the [member display_name] and the first-person settings (the [code]view_[/code] members) by it. A server mod declares the kind ([code]declare.ItemKind( "melee.bat" )[/code]) and says what it does.
 		In the game the node does nothing: the simulation owns the item.
 	</description>
 	<tutorials>
@@ -20,13 +20,13 @@
 		<method name="bake" qualifiers="const">
 			<return type="Dictionary" />
 			<description>
-				The text of [code]items/&lt;kind&gt;.cfg[/code]: [code]{ text, error }[/code] ([code]text[/code] is empty when the item cannot be baked, and [code]error[/code] says why).
+				What the server reads of it, as text: [code]{ text, error }[/code] ([code]text[/code] is empty when the item cannot be baked, and [code]error[/code] says why).
 			</description>
 		</method>
 		<method name="bake_to_project">
 			<return type="void" />
 			<description>
-				What the Bake button and saving the scene do: writes [code]res://items/&lt;kind&gt;.cfg[/code], only when its bytes change. Servers get it when the mod is published.
+				What the Bake button and saving the scene do: writes what the server reads of it into the project's hidden folder, only when its bytes change. Servers get it when the mod is published.
 			</description>
 		</method>
 		<method name="get_bake_button">
@@ -38,7 +38,7 @@
 	</methods>
 	<members>
 		<member name="hud" type="String" setter="set_hud" getter="get_hud" default="&quot;&quot;">
-			Its own HUD: a scene of this project ([code]res://ui/pistol_hud.tscn[/code], not named [code]hud_*.tscn[/code]: those are a mod's, shown all the time), shown over the screen for the viewer's own player as [member hud_shows] says, once however many copies there are. Inside it, any HUD nodes and a [CbRules] sheet; [code]{hand.gun.rounds}[/code] reads the copy in the hand.
+			Its own HUD: a scene of this project ([code]res://scenes/ui/pistol_hud.tscn[/code], not named [code]hud_*.tscn[/code]: those are a mod's, shown all the time), shown over the screen for the viewer's own player as [member hud_shows] says, once however many copies there are. Inside it, any HUD nodes and a [CbRules] sheet; [code]{hand.gun.rounds}[/code] reads the copy in the hand.
 		</member>
 		<member name="hud_shows" type="int" setter="set_hud_shows" getter="get_hud_shows" enum="CbItem.HudShows" default="0">
 			When its [member hud] shows: [constant HUD_IN_HAND] while the viewer's own player has one out, [constant HUD_CARRIED] while it has one in any slot.
@@ -62,7 +62,7 @@
 			With [member preview_hold]: the carrying arm is aimed level, as it is for an item whose mod makes the holder face the camera (a gun).
 		</member>
 		<member name="preview_pack" type="String" setter="set_preview_pack" getter="get_preview_pack" default="&quot;&quot;">
-			The pack [member preview_hold] plays (a folder of [code]res://anim[/code], such as [code]melee.hold[/code]); empty: the item's own [member animation_pack], or the first there is.
+			The pack [member preview_hold] plays (by its name, such as [code]melee.hold[/code]); empty: the item's own [member animation_pack], or the first there is.
 		</member>
 		<member name="slot_key_uses" type="bool" setter="set_slot_key_uses" getter="get_slot_key_uses" default="false">
 			Its slot's key uses it where it is, instead of selecting the slot: a skill on a Roblox-style hotbar (the key 2 dashes, the slot is never selected). Once a press, or held for an item used while held ([member use]); not for a tool. Off: the key selects the slot, as for any item.

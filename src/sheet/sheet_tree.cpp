@@ -668,7 +668,7 @@ std::string EffectPath( const std::string& name )
 	{
 		return name;
 	}
-	return "res://vfx/" + name + ( EndsWith( name, ".tscn" ) || EndsWith( name, ".scn" ) ? "" : ".tscn" );
+	return "res://scenes/vfx/" + name + ( EndsWith( name, ".tscn" ) || EndsWith( name, ".scn" ) ? "" : ".tscn" );
 }
 
 } // namespace cb::sheet

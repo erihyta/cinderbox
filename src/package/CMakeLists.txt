@@ -8,7 +8,7 @@
 # (The reader's fuzz target, cb_package_fuzz, is with the others in tests/fuzz.)
 add_library(cb_package STATIC package_format.cpp package_cook.cpp package_sample.cpp package_store.cpp sha256.cpp)
 target_include_directories(cb_package PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(cb_package PRIVATE cb_ozz_check)
+target_link_libraries(cb_package PUBLIC cb_project PRIVATE cb_ozz_check)
 set_target_properties(cb_package PROPERTIES POSITION_INDEPENDENT_CODE ON)
 cb_target_warnings(cb_package)
 

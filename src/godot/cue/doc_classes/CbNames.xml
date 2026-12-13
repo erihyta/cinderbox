@@ -4,7 +4,7 @@
 		The names the server's mods declare, for tools: which there are, and what a scene names that nobody declares.
 	</brief_description>
 	<description>
-		A look is written against names a server mod declares ([code]combat.health[/code], [code]melee.hit[/code], [code]dash[/code]). The server's build writes them to [code]res://cinderbox_names.cfg[/code]; the editor offers them where a property holds one name and warns, in the scene tree, about one nobody declares. This class is the same check for scripts: publishing a look runs it over every scene of the project.
+		A look is written against names a server mod declares ([code]combat.health[/code], [code]melee.hit[/code], [code]dash[/code]). The server's build writes them to [code]res://.cinderbox/names.cfg[/code]; the editor offers them where a property holds one name and warns, in the scene tree, about one nobody declares. This class is the same check for scripts: publishing a look runs it over every scene of the project.
 		Without the file there is nothing to check against: [method is_known] is false and [method check_scene] finds nothing.
 	</description>
 	<tutorials>

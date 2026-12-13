@@ -12,7 +12,7 @@ score, rounds); nothing here moves that line.
 
 ```
 a .cbsheet sheet ──the server compiles it──> the motions ──> every simulation runs them (server and clients)
-    │   (the editor's bake records the parts of the scene they name: motions/<set>.cfg)
+    │   (the editor's bake records the parts of the scene they name)
     │   └── names nodes by path: regions, markers, paths (drawn in the 3D view)
     └── reactions, predictions, HUD lines ──> the viewer's: reactions (no nodes), CbPrediction, CbFieldBinding
 
@@ -85,8 +85,8 @@ SECTIONS
 | `player MOD.NAME` | abilities every player has (dash, flight): a `CbMotionSet`'s sheet, named as the set is (`player flight.moves`) | a motion set's sheet |
 | `entity MOD.KIND` | abilities of a thing in the world (a thruster, a balloon): the sheet of a mod's kind's scene (`entity props.thruster`), run by each entity of the kind ([An entity's sheet](#an-entitys-sheet)) | none |
 | `common MOD` | what several of a mod's files share: its fields on players and the world, inputs, events, tags, statuses, assets, defines and routines. Never an ability, `tuning` or `reactions` (a mistake). One a mod | declarations repeated in each sheet, or in a reactions sheet |
-| `reactions MOD[.NAME]` | the viewer's reactions to a mod's events, not about one item (the hurt flash, the blast's sound) | a `vfx/reactions_*.cbsheet` |
-| `hud MOD.NAME` | a HUD scene's lines | a `ui/*_hud.cbsheet` |
+| `reactions MOD[.NAME]` | the viewer's reactions to a mod's events, not about one item (the hurt flash, the blast's sound) | a `rules/reactions_*.cbsheet` |
+| `hud MOD.NAME` | a HUD scene's lines | a `rules/*_hud.cbsheet` |
 
 **The name's first part is the file's mod**: whose a bare name is. The file says it, so it means the same
 wherever it is read (the game holds every mod's sheets at once). `extends` names another file of the
@@ -179,7 +179,7 @@ assets
 ```
 
 A sound: its file (`assets/sfx/NAME.wav`), then `-5 dB`, `pitch 1.25`, `jitter 0.06`, `range 70 m`,
-`bus SFX`. An effect: its scene (`vfx/NAME.tscn`) and `for T`. `and` plays both. A reaction may also
+`bus SFX`. An effect: its scene (`scenes/vfx/NAME.tscn`) and `for T`. `and` plays both. A reaction may also
 name a file in place (`sound tk_pull, range 40 m`). An asset is not named like a word of the language
 (`flash`, `sound`).
 
@@ -656,7 +656,7 @@ The rifle tells a player hit from a surface by what it hit, not by the damage (t
 
 ```
 cbsheet 2
-common brawl                                 # brawl/common.cbsheet: every brawl file sees these
+common brawl                                 # rules/common.cbsheet: every brawl file sees these
 
 state of owner
     combo       int
@@ -667,7 +667,7 @@ statuses  pulled
 
 ```
 cbsheet 2
-item brawl.telekinesis                       # brawl/client/prefabs/telekinesis.cbsheet, as shipped (M311)
+item brawl.telekinesis                       # brawl/client/rules/telekinesis.cbsheet, as shipped (M311)
 
 tuning
     tk.reach 6 m   tk.pull_speed 14 m/s   tk.throw_speed 30 m/s
@@ -724,7 +724,7 @@ ability Throw
 Throw takes what Hold holds, and Hold does not take it back (the review's bug); the brawl mod's C++
 hears `tk.struck` and hurts, as today.
 
-One and a set side by side, as the physics gun keeps them (`server_mods/physgun/client/prefabs/physgun.cbsheet`, abridged):
+One and a set side by side, as the physics gun keeps them (`server_mods/physgun/client/rules/physgun.cbsheet`, abridged):
 
 ```
 state of owner
@@ -902,7 +902,7 @@ on combat.killed, seen by target only      flash rgba(0.6, 0, 0, 0.55) for 1.2 s
 
 | Tool | |
 |---|---|
-| `cb_sheet check FILE...` | reads each sheet (with what it extends and its mod's common file, from the folder above it with a `project.godot`), its mistakes as `FILE:LINE: why`; exit code 1 if any. Every name an expression reads is checked against the project's `cinderbox_names.cfg` (what the editor marks and the cook refuses, with the closest name there is); its abilities are compiled as the server compiles them, against the parts its owner's bake recorded |
+| `cb_sheet check FILE...` | reads each sheet (with what it extends and its mod's common file, from the folder above it with a `project.godot`), its mistakes as `FILE:LINE: why`; exit code 1 if any. Every name an expression reads is checked against the project's `.cinderbox/names.cfg` (what the editor marks and the cook refuses, with the closest name there is); its abilities are compiled as the server compiles them, against the parts its owner's bake recorded |
 | `cb_sheet fmt [--check] FILE...` | writes each sheet in the one style: tabs, no spaces at the ends of lines, one blank line at most; what it means is checked to stay the same |
 | `cb_sheet test FILE.cbtest...` | runs each [sheet test](#tests) on the real server, headless; what failed as `FILE:LINE: why`; exit code 1 if any did |
 | Godot's script editor | colours, names offered, mistakes on their lines as you type; **Project > Tools > Format Sheet** (as `cb_sheet fmt`, one undo) ([looks.md](looks.md#rules-sheets)) |

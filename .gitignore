@@ -19,28 +19,20 @@ mods_src/*/.godot/
 # Exported client
 dist/
 
-# Mod projects get a copy of the extension while packing.
-mods_src/*/bin/
-mods_src/*/cinderbox.gdextension
-mods_src/*/cinderbox.gdextension.uid
+# The SDK's parts of a mod's project (tools\sdk_parts.ps1 copies them in): the extension and the
+# placeholder.
+mods_src/*/addons/
 server_mods/*/client/.godot/
-server_mods/*/client/bin/
-server_mods/*/client/cinderbox.gdextension
-server_mods/*/client/cinderbox.gdextension.uid
+server_mods/*/client/addons/
 characters/*/client/.godot/
-characters/*/client/bin/
-characters/*/client/cinderbox.gdextension
-characters/*/client/cinderbox.gdextension.uid
+characters/*/client/addons/
 
-# The SDK's parts of a project (tools\sdk.ps1 copies them in): the extension, and in a mod's
-# project the placeholder.
+# The SDK's own project: the extension's copy, and what its starters bake to.
 sdk/.godot/
-sdk/anim/
-sdk/items/
-sdk/bin/
-sdk/cinderbox.gdextension
-sdk/cinderbox.gdextension.uid
-server_mods/*/client/placeholder/
+sdk/.cinderbox/
+sdk/addons/cinderbox/bin/
+sdk/addons/cinderbox/cinderbox.gdextension
+sdk/addons/cinderbox/cinderbox.gdextension.uid
 
 # Paid assets: never on GitHub (the repo is public). Keep the purchased packs here, outside git.
 Universal Animation Library*/
@@ -48,17 +40,9 @@ Universal Animation Library*/
 # The rifle (a gun of the gun mod's look, made with licensed animations): its scene, pack, effects
 # and sounds are local only. The gun mod is in the repository with the pistol; a checkout without
 # these has no rifle. The gun mod's published package names what is in it, so it is local too.
-server_mods/gun/client/prefabs/rifle.tscn
-server_mods/gun/client/animation_packs/rifle_hold.tscn
-server_mods/gun/client/animation_packs/source/*ifle*
-server_mods/gun/client/animation_packs/source/idle.fbx*
-server_mods/gun/client/vfx/rifle_*
-server_mods/gun/client/assets/sfx/rifle_*
-server_mods/gun/client/anim/gun.rifle_hold/
-server_mods/gun/client/items/gun.rifle.cfg
-server_mods/gun/client/prefabs/rifle.cbsheet*
-server_mods/gun/client/prefabs/rifle.cbtest
-server_mods/gun/client/motions/gun.rifle.cfg
+# (Anything of the project with rifle in its name, wherever it is kept, and the clip it idles with.)
+server_mods/gun/client/**/*[Rr]ifle*
+server_mods/gun/client/**/idle.fbx*
 tests/golden/motions/gun/gun.rifle.txt
 server_mods/gun/package.cfg
 # The character built from the paid Source pack (its glb, scene, baked clips): local only.
@@ -68,6 +52,7 @@ godot/characters/ual_mannequin/
 .obsidian/
 
 # What the mods declare, written by the server's build for the editor
+**/.cinderbox/names.cfg
 cinderbox_names.cfg
 
 # repomix packs of the repository (.repomixignore says what they leave out)

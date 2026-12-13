@@ -106,7 +106,7 @@ std::string EngineExpression( const Tree& tree, const std::string& text, bool in
 std::string EnginePath( const std::string& path );
 
 // Short names for the sheet's project's files: a sound NAME is res://assets/sfx/NAME.wav, an effect
-// NAME res://vfx/NAME.tscn; a full res:// path stays.
+// NAME res://scenes/vfx/NAME.tscn; a full res:// path stays.
 std::string SoundPath( const std::string& name );
 std::string EffectPath( const std::string& name );
 

@@ -11,11 +11,10 @@
 namespace cb::package
 {
 
-// Under `dir` (a client project), as simcfg and ozz chunks: items/*.cfg, motions/*.cfg,
-// anim/<pack>/anim.cfg, graph.cfg and *.ozz, characters/<name>/anim.cfg, graph.cfg, hitboxes.cfg and
-// *.ozz; and every *.cbsheet (but under bin/, starters/, placeholder/ and a folder whose name starts
-// with a dot) as a sheet chunk named res://PATH. What a mod's pack has carried of them (its export
-// preset's filters), in the order of their names. `out.mod` is `mod`. False and why when `dir` is
+// Under `dir` (a client project, project_layout.h), as simcfg and ozz chunks, named as they are in its
+// baked folder: items/*.cfg, kinds/*.cfg, motions/*.cfg, anim/<pack>/anim.cfg, graph.cfg and *.ozz,
+// characters/<name>/anim.cfg, graph.cfg, hitboxes.cfg and *.ozz; and every *.cbsheet (but the addons')
+// as a sheet chunk named res://PATH. In the order of their names. `out.mod` is `mod`. False and why when `dir` is
 // not a folder, or a file cannot be read.
 bool CookFolder( const std::string& dir, const std::string& mod, Package& out, std::string& why );
 

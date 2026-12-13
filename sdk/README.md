@@ -17,31 +17,27 @@ machines. No game and no server are needed to author. The rules are the mod's C+
 
 | `sdk.ps1` also | Does |
 |---|---|
-| `-Update <mod>` | refreshes a project's extension, placeholder and export preset (close the project in Godot first) |
-| `-Extensions` | copies the built extension into every mod's, character's and the SDK's project |
+| `-Update <mod>` | refreshes a project's extension and placeholder (close the project in Godot first) |
+| `-Extensions` | copies the SDK's parts (the built extension) into every mod's, character's and the SDK's project |
 | `-Starters` | rebuilds `sdk\starters`' animation packs |
 
 ## What is in the project
 
-| Path | What | Shipped in the mod? |
+| Folder | What | Shipped in the mod? |
 |---|---|---|
-| `prefabs/`, `vfx/`, `ui/`, `assets/` | the mod's scenes, effects, HUD, sounds and textures | yes |
-| `animation_packs/` | the mod's animation pack scenes; `animation_packs/source/` for their models and clips | no (what they bake to is) |
-| `anim/<pack>/` | baked animation packs: written on save and when publishing, never edited | yes |
-| `motion_sets/` | the mod's motion scenes: `CbMotionSet` roots with a player file of abilities ([docs/sheets.md](../docs/sheets.md)) | no (what they bake to is) |
-| `motions/<set>.cfg` | baked motions: written on save and when publishing, never edited | yes |
-| `items/<kind>.cfg` | baked item bodies: written when publishing, never edited | yes |
-| `placeholder/` | the placeholder: a humanoid skeleton with no model (`skeleton.tscn`; the editor draws its bones) and its locomotion clips (`clips/`) | no |
-| `cinderbox.gdextension`, `bin/` | the Cinderbox extension: the `Cb*` nodes, the bakers, the **Cue Preview** panel | no |
+| `rules/` | the mod's rules sheets and their tests ([docs/sheets.md](../docs/sheets.md)) | the sheets |
+| `scenes/` | what you make in Godot: `prefabs/`, `ui/`, `vfx/`, `animations/`, `motions/`. What a scene is, its root says, so folders inside are yours to choose | yes, baked or cooked |
+| `assets/` | what you bring in: sounds in `sfx/`, clips in `clips/`, models | what the scenes and sheets use |
+| `addons/cinderbox/` | the SDK's: the extension (the `Cb*` nodes, the bakers, the **Cue Preview** panel) and `placeholder/`, a humanoid skeleton with no model (`skeleton.tscn`; the editor draws its bones) and its locomotion clips | no |
 | `starters/` (in `sdk\` only) | what `-New` copies into a mod's project, with the mod's name in it | no |
 
-- **Nothing needs listing.** The "Mod" export preset ships every resource except the folders
-  marked "no".
-- **Every mod's files share one `res://`** in the game: name files after the mod
-  (`vfx/<mod>_flash.tscn`).
-- **No scripts.** A mod's look is scenes and resources; the game refuses a pack with a script,
-  and any text resource (`.tscn`, `.tres`): the export writes binary ones, so publish with the
-  tools rather than zipping files by hand.
+The whole layout, and the three things that go by name: [docs/server-mods.md](../docs/server-mods.md#a-mods-project).
+
+- **Nothing needs listing**, and nothing baked is in your way: what the game reads is in a folder
+  Godot hides (`.cinderbox/`).
+- **Your files are your mod's own**: another mod may have files of the same names.
+- **No scripts.** A mod's look is scenes, sheets and resources; a scene with a script is not cooked,
+  and publishing says so.
 
 ## Finding the nodes
 
@@ -51,39 +47,43 @@ hand is the editor's, M303.3), `CbPrediction`, `CbItem`, `CbLinkLook`,
 `CbMotionSet` (its motions are a rules sheet's blocks), the HUD nodes (`CbList` and `CbKey` among them), and the character and map nodes. The extension puts them
 there the first time a project is opened with it. One you take out of the favorites stays out.
 
+**Orange icons** are the nodes the game takes, Godot's own (`MeshInstance3D`, `GPUParticles3D`,
+`OmniLight3D`, ...) and ours. A node whose icon is still Godot's red, blue or green is not in the game
+(`Trail3D` today): publishing stops and names it.
+
 ## What `-New <mod>` makes
 
 | File | Start from it to |
 |---|---|
-| `prefabs/<name>.tscn`, a `CbEntity` root | a kind of your mod's (`mymod.crate`): any map's to spawn (`spawn mymod.crate at aim, within 30 m`); its body baked to `kinds/<kind>.cfg` ([maps](../docs/maps.md#a-mods-kinds)) |
-| `prefabs/<mod>.tscn`, `.cbsheet` | make the item: a `CbItem` (its kind, name), its body (a `CbBody`: its mass, its `CollisionShape3D` under it), two markers for where the hands hold it, a `Muzzle` for its effects; its sheet: a reaction to its use and a prediction of your own press |
-| `vfx/reactions_<mod>.tscn`, `.cbsheet` | world reactions: react to events, everyone's (its sheet) |
-| `ui/hud_<mod>.tscn` | show fields while the item is out (`CbFieldLabel`) |
-| `animation_packs/<mod>_animations.tscn` | an animation pack: the default AnimationTree in full, replacing the upper body |
-| `motion_sets/<mod>_moves.tscn`, `.cbsheet` | add to how players move, predicted: a push on a press, with a charge and an event (an ability in the set's sheet) |
+| `scenes/prefabs/<mod>.tscn`, `rules/<mod>.cbsheet` | make the item: a `CbItem` (its kind, name), its body (a `CbBody`: its mass, its `CollisionShape3D` under it), two markers for where the hands hold it, a `Muzzle` for its effects; its sheet: a reaction to its use and a prediction of your own press |
+| `scenes/vfx/reactions_<mod>.tscn`, `rules/reactions_<mod>.cbsheet` | world reactions: react to events, everyone's (its sheet) |
+| `scenes/ui/hud_<mod>.tscn` | show fields while the item is out (`CbFieldLabel`) |
+| `scenes/animations/<mod>_animations.tscn` | an animation pack: the default AnimationTree in full, replacing the upper body |
+| `scenes/motions/<mod>_moves.tscn`, `rules/<mod>_moves.cbsheet` | add to how players move, predicted: a push on a press, with a charge and an event (an ability in the set's sheet) |
 
 Files that already exist are kept. Delete the starters a mod does not need.
+
+A **kind** of your mod's (`mymod.crate`, what `spawn mymod.crate at aim, within 30 m` makes) has no starter:
+it is a scene whose root is a `CbEntity` ([maps](../docs/maps.md#a-mods-kinds)).
 
 ## The files that are not scenes
 
 | File | Who writes it | What it is | Edit it? |
 |---|---|---|---|
 | `project.godot` | Godot | the project's settings. Only its name matters: the mod's look does not ship its project settings | in Project Settings |
-| `export_presets.cfg` | the SDK | the "Mod" preset: what is packed into the mod. Every resource, except the folders the SDK owns (`exclude_filter`), plus the baked files (`include_filter`) | no: `-Update` replaces it |
-| `cinderbox.gdextension` | the SDK | tells Godot where the Cinderbox extension's libraries are (`bin/`) for each platform | no |
 | `*.import` (next to every model, sound, texture) | Godot | how that file is imported: for a model, its bone map, skeleton name and each clip's loop mode. This is what the Import dock and Advanced Import Settings edit | in the Import dock |
 | `*.uid` | Godot | the file's id, so moving it does not break references | no |
-| `items/<kind>.cfg` | publishing | an item as the **server** reads it (its box, mass, where the hands hold it, its properties) and as the game finds it (its scene, name, first-person view). Baked from the item scene's `CbItem`, on save and when publishing | no: edit the scene |
-| `motions/<set>.cfg` | saving a motion set, publishing | the mod's motions as text: the press, the condition, the effects, the fields and the event. What every simulation runs | no: edit the scene |
-| `anim/<pack>/graph.cfg` | saving a pack, publishing | the pack's state machines as text: clips, layers, states, transitions, conditions. What the simulation runs | no: edit the tree |
-| `anim/<pack>/anim.cfg` | the same | which `.ozz` file is which clip, and the skeleton they were made on | no |
-| `anim/<pack>/*.ozz` | the same | the skeleton and the clips, in the format the game plays | no |
+| `.cinderbox/items/<kind>.cfg` | saving an item, publishing | an item as the **server** reads it (its box, mass, where the hands hold it, its properties) and as the game finds it (its scene, name, first-person view). Baked from the item scene's `CbItem`, on save and when publishing | no: edit the scene |
+| `.cinderbox/motions/<owner>.cfg` | saving a motion set, an item or a kind, publishing | which sheets its abilities are in, and the parts of its scene they name: what the server compiles them from | no: edit the scene |
+| `.cinderbox/anim/<pack>/graph.cfg` | saving a pack, publishing | the pack's state machines as text: clips, layers, states, transitions, conditions. What the simulation runs | no: edit the tree |
+| `.cinderbox/anim/<pack>/anim.cfg` | the same | which `.ozz` file is which clip, and the skeleton they were made on | no |
+| `.cinderbox/anim/<pack>/*.ozz` | the same | the skeleton and the clips, in the format the game plays | no |
 | `..\package.cfg` (beside `client\`) | publishing | the published mod's SHA-256: the exact package the server tells players they need | no |
 
 - **Baked files are outputs.** They are overwritten on every save and publish; a change made in
-  them is lost.
-- **Publishing checks the pack** the way the game does when it loads it: a script, or a file outside
-  the folders a mod may have, stops the publish with the reason.
+  them is lost, and one whose scene is gone goes at the next publish. Commit the folder with the mod.
+- **Publishing checks the package** the way the game does when it loads it: a script, or a node the
+  game does not take, stops the publish with the reason.
 
 ## Animation packs
 
@@ -94,7 +94,7 @@ A pack is an ordinary Godot scene: a model, an `AnimationPlayer` and an `Animati
 |---|---|
 | `CbAnimPack` (root) | `character_name` is the pack's name: the server mod asks for it by that name. `replaces` lists the layers it ships |
 | `Skeleton3D` | the placeholder skeleton: what the clips play on. Characters get the clips fitted from it by bone name. Leave it |
-| `AnimationPlayer` | the clips, by file: the placeholder's (`placeholder/clips/`) and yours |
+| `AnimationPlayer` | the clips, by file: the placeholder's (`addons/cinderbox/placeholder/clips/`) and yours |
 | `AnimationTree` | the state machines: edit them as any Godot state machine |
 
 **The default tree, as the starter has it**
@@ -135,7 +135,7 @@ stack layers with `Blend2`, `Add2` and `OneShot`)
 
 **Your own clips**
 
-1. Put the file (an FBX or glb with the animation) in `animation_packs/source/`.
+1. Put the file (an FBX or glb with the animation) in `assets/clips/`.
 2. Select it, open **Advanced Import Settings**:
    - on the `Skeleton3D` node, under Retarget: Bone Map, **New BoneMap**, and in it Profile, **New
      SkeletonProfileHumanoid**. Godot fills the map by the rig's bone names; check that the bones
@@ -177,7 +177,7 @@ powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -New mymod
 
 | It makes | What |
 |---|---|
-| `server_mods/mymod/client/` | the look's project: an item (`prefabs/mymod.tscn`), reactions, a HUD, an animation pack, a motion |
+| `server_mods/mymod/client/` | the look's project: an item (`scenes/prefabs/mymod.tscn`), reactions, a HUD, an animation pack, a motion |
 | `server_mods/mymod/mymod.cpp` | the rules, in C++: it declares exactly the names those scenes use (`mymod.item`, `mymod.used`, `mymod_use`, `mymod.charges`, `mymod.moved`, `mymod.moves`, `mymod.animations`), gives every life the item (its scene asks for slot 5), and gives the motion's charges back |
 
 | Then | Why |

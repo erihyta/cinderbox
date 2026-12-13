@@ -1,5 +1,6 @@
 #include "cinderbox_motion.h"
 
+#include "project_files.h"
 #include "sheet_motions.h"
 #include "sheet_parts.h"
 
@@ -9,8 +10,6 @@
 
 #include "types.h" // kMotionLimit
 
-#include <godot_cpp/classes/dir_access.hpp>
-#include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 
@@ -29,7 +28,7 @@ struct Info
 	const char* detail;
 };
 
-const Info kSetInfo = { "", "A mod's motions: the motion blocks of the rules sheets under it, which the server compiles; the parts of the scene they name are baked to motions/<motion_set>.cfg.",
+const Info kSetInfo = { "", "A mod's motions: the motion blocks of the rules sheets under it, which the server compiles; the parts of the scene they name are baked with the mod.",
 						"[b]motion_set[/b]: what the server mod asks for: declare.Motions( \"dash.moves\" ).\n"
 						"[b]Baking[/b]: saving the scene, the Bake button, and publishing the mod. A bake that changes "
 						"nothing writes nothing.\n"
@@ -132,23 +131,11 @@ void CbMotionSet::bake_to_project()
 		UtilityFunctions::push_error( "Motions bake: a sheet with motions is kept inside the scene: save it as a .cbsheet file (the server compiles its motions from the file)" );
 		return;
 	}
-	DirAccess::make_dir_recursive_absolute( "res://motions" );
-	String path = "res://motions/" + m_name.strip_edges() + ".cfg";
 	// (What the mod carries: its motions' parts, M294; the server compiles the motions from its sheets.)
-	PackedByteArray bytes = String( baked["parts"] ).to_utf8_buffer();
-	// A bake that changes nothing touches nothing: it runs on every save and every publish.
-	if ( FileAccess::file_exists( path ) && FileAccess::get_file_as_bytes( path ) == bytes )
+	if ( WriteBaked( BakedFile( "motions/" + m_name.strip_edges() + ".cfg" ), String( baked["parts"] ).to_utf8_buffer() ) )
 	{
-		return;
+		UtilityFunctions::print( "Baked the motion set ", m_name.strip_edges(), ": ", baked["motions"], " motions." );
 	}
-	Ref<FileAccess> file = FileAccess::open( path, FileAccess::WRITE );
-	if ( file.is_null() )
-	{
-		UtilityFunctions::push_error( "Motions bake: cannot write ", path );
-		return;
-	}
-	file->store_buffer( bytes );
-	UtilityFunctions::print( "Baked ", baked["motions"], " motions into ", path );
 }
 
 // --- The inspector's help -----------------------------------------------------------------------------

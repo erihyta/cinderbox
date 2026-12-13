@@ -18,7 +18,7 @@ add_library(cb_sheet STATIC
 	sheet_value.cpp
 )
 target_include_directories(cb_sheet PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(cb_sheet PUBLIC cb_expr)
+target_link_libraries(cb_sheet PUBLIC cb_expr cb_project)
 set_target_properties(cb_sheet PROPERTIES POSITION_INDEPENDENT_CODE ON)
 cb_target_warnings(cb_sheet)
 

@@ -182,7 +182,7 @@ void CbCuePreviewDock::Build()
 		"[b]player_0[/b] (blue) and [b]player_1[/b] (orange), each with RightHand, LeftHand and Head.\n"
 		"[b]Held item[/b]: the scene is in player_0's right hand, so ^^ is player_0.\n"
 		"[b]Character[/b]: the scene is player_0.\n"
-		"[b]World[/b]: the scene sits under the World, like a vfx/reactions_*.tscn.\n"
+		"[b]World[/b]: the scene sits under the World, like a reactions_*.tscn.\n"
 		"Press [b]Reload[/b] after editing the scene." ) );
 	auto* reload = memnew( Button );
 	reload->set_text( "Reload" );

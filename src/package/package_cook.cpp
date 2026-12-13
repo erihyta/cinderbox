@@ -1,5 +1,7 @@
 #include "package_cook.h"
 
+#include "project_layout.h"
+
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -20,8 +22,8 @@ bool Ends( const std::string& s, const char* tail )
 	return s.size() >= n && s.compare( s.size() - n, n, tail ) == 0;
 }
 
-// What a project's file is cooked as, by its path (with /): false when it is not cooked.
-bool KindOf( const std::string& path, ChunkKind& kind )
+// What a baked file is cooked as, by its path in the baked folder (with /): false when it is not cooked.
+bool KindOfBaked( const std::string& path, ChunkKind& kind )
 {
 	std::vector<std::string> parts;
 	for ( size_t at = 0;; )
@@ -35,11 +37,6 @@ bool KindOf( const std::string& path, ChunkKind& kind )
 		at = slash + 1;
 	}
 	const std::string& file = parts.back();
-	if ( Ends( file, ".cbsheet" ) )
-	{
-		kind = ChunkKind::Sheet;
-		return true;
-	}
 	if ( parts.size() == 2 && ( parts[0] == "items" || parts[0] == "motions" || parts[0] == "kinds" ) && Ends( file, ".cfg" ) )
 	{
 		kind = ChunkKind::SimCfg;
@@ -69,6 +66,7 @@ bool CookFolder( const std::string& dir, const std::string& mod, Package& out, s
 	out.mod = mod;
 	std::error_code ec;
 	const fs::path root( dir );
+	const std::string baked = std::string( project::kBakedFolder ) + "/";
 	if ( fs::is_directory( root, ec ) == false )
 	{
 		why = "no project at " + dir;
@@ -84,15 +82,21 @@ bool CookFolder( const std::string& dir, const std::string& mod, Package& out, s
 		const std::string name = it->path().filename().string();
 		if ( it->is_directory( ec ) )
 		{
-			if ( name.empty() || name[0] == '.' || name == "bin" || name == "starters" || name == "placeholder" )
+			if ( project::HoldsNothing( name ) && it->path() != root / project::kBakedFolder )
 			{
 				it.disable_recursion_pending();
 			}
 			continue;
 		}
-		const std::string path = fs::relative( it->path(), root, ec ).generic_string();
-		ChunkKind kind;
-		if ( it->is_regular_file( ec ) == false || KindOf( path, kind ) == false )
+		// A baked file by its name in the baked folder (items/gun.pistol.cfg); a sheet by its res:// path.
+		std::string path = fs::relative( it->path(), root, ec ).generic_string();
+		ChunkKind kind = ChunkKind::Sheet;
+		const bool isBaked = path.rfind( baked, 0 ) == 0;
+		if ( isBaked )
+		{
+			path = path.substr( baked.size() );
+		}
+		if ( it->is_regular_file( ec ) == false || ( isBaked ? KindOfBaked( path, kind ) : Ends( path, ".cbsheet" ) ) == false )
 		{
 			continue;
 		}

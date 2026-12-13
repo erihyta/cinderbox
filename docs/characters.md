@@ -27,7 +27,7 @@ eyes and first person (M218).*
 
 | Piece | How |
 |---|---|
-| A mod's character | `declare.Character( "zoo.dragon" )`: a `CbCharacter` scene in the mod's client project, baked into `characters/<name>/` of its package (as a character package's is). Players download it with the mod's package |
+| A mod's character | `declare.Character( "zoo.dragon" )`: a `CbCharacter` scene in the mod's client project, baked into its package (as a character package's is). Players download it with the mod's package |
 | A body becomes it | `ctx.SetCharacter( SlotTarget( slot ), dragon )`: from the next tick, every simulation runs that body as it; an invalid handle gives the server's own back |
 | Its capsule | a `CollisionShape3D` with a `CapsuleShape3D` right under the `CbCharacter`, as a Godot character has its collision shape: its radius and whole height (none: 0.3 m round, 1.6 m tall). When a body changes character its feet stay where they were |
 | Its state machine | its own: the body's layers start over when it changes. Animation packs are fitted to each character's skeleton |
@@ -114,9 +114,9 @@ and players must already have that exact item (a missing one refuses the join). 
 Godot's runtime format, and **nothing is imported or converted when a player joins**: the item
 already holds what the game needs, baked in the editor.
 
-| In the item, under `characters/<name>/` | Made by | Read by |
+| In the package | Made by | Read by |
 |---|---|---|
-| `character.tscn`: the model, a `CbCharacter` at the root, a `CinderboxSkeleton`, `CbHitbox` zones | the author | clients (the player prefab) |
+| its scene: the model, a `CbCharacter` at the root, a `CinderboxSkeleton`, `CbHitbox` zones | the author | clients (the player prefab) |
 | `skeleton.ozz`, `clip_<n>.ozz` (one per animation the tree plays), `anim.cfg`, `graph.cfg` | the bake (on save, and when the item is packed) | clients (poses) and the server (the state machine, hit tests) |
 | `hitboxes.cfg` | the bake | the server |
 
@@ -142,19 +142,18 @@ an import that lost them). `make_critter.gd` builds the critter, a script so a f
 rebuild it, then baked by the same code as the button:
 
 ```sh
-godot --headless --path godot --script res://addons/cinderbox_maps/make_critter.gd -- --out=<abs path>/characters/critter/client/characters/critter
+godot --headless --path godot --script res://addons/cinderbox_maps/make_critter.gd -- --project=<abs path>/characters/critter/client
 ```
 
 ### Making a character
 
-1. Make an item project: `characters/<name>/client/` with `project.godot` and a "Mod" export
-   preset (copy `characters/critter/client`). `tools\cook_mod.ps1` copies the Cinderbox viewer extension into
-   it; do that once (or copy `godot/cinderbox.gdextension` and `godot/bin`) before opening it in
-   the editor.
+1. Make its project ([the layout](server-mods.md#a-mods-project)): `characters/<name>/client/` with
+   `project.godot` (copy `characters/critter/client`), then `tools\sdk.ps1 -Extensions` to put the
+   Cinderbox extension into it, before opening it in the editor.
 2. Import the model with Godot's humanoid retargeting: in the import dialog, Skeleton3D → Retarget
    → Bone Map with `SkeletonProfileHumanoid`, and the rest fixer's Apply Node Transforms and
    Normalize Position Tracks. Bones then have profile names (`Hips`, `Head`, `LeftUpperArm`...).
-3. Make `res://characters/<name>/character.tscn`:
+3. Make its scene, `res://scenes/characters/<name>.tscn`:
    - a `CbCharacter` root: `character_name`, and the paths to the `Skeleton3D`, the
      `AnimationPlayer` and the `AnimationTree`;
    - the `AnimationTree`: the character's state machine ([State machines](#state-machines)). Copy
@@ -177,13 +176,12 @@ godot --headless --path godot --script res://addons/cinderbox_maps/make_critter.
      by name, `walk_speed` = 2.4 for a walk clip made at that speed. They win over the server's
      own; what is left out is the server's. A name that is no parameter, or a value outside its
      range, is a warning on the node and stops the bake.
-4. Save the scene. That bakes it: the `.ozz` files, `anim.cfg`, `graph.cfg` and `hitboxes.cfg` are written next
-   to the scene (clips are sampled at `sample_rate`, 30 Hz). Publishing bakes it again from the
+4. Save the scene. That bakes it: the `.ozz` files, `anim.cfg`, `graph.cfg` and `hitboxes.cfg` are
+   written to the project's `.cinderbox/characters/<name>/` (clips are sampled at `sample_rate`, 30 Hz). Publishing bakes it again from the
    scene that ships, so an item is never stale. The **Bake character** button on the
    `CbCharacter` does the same by hand (for an animation saved to its own file, which a scene save
    does not see). A bake that changes nothing writes nothing.
-5. List `character.tscn` in the preset's `export_files` and the baked files in its
-   `include_filter` (see the critter's preset), then publish:
+5. Publish:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\publish_mod.ps1 -Character <name>
@@ -265,7 +263,7 @@ A `Kill` command can leave a ragdoll: eleven Box3D bodies joined by cone-and-twi
 built from a fixed standing pose in the simulation (`src/sim/ragdoll.h`). It is simulation state,
 identical on every machine, pushable, shootable, and it piles up with props and other ragdolls.
 
-Clients draw it with the player's own prefab (or `prefabs/ragdoll.tscn` if there is one): every joint
+Clients draw it with the character's own scene (or `<name>_ragdoll.tscn` beside it, if there is one): every joint
 of the skeleton follows the nearest body part, so any character works, and the pose the player was
 last drawn in is blended into the ragdoll over 0.15 s, so there is no snap.
 
@@ -437,8 +435,7 @@ layer), at the clip and time the pose is playing.
 
 A swing can have a fire trail and a whoosh made this way. Put the nodes the tracks reach
 (particles, lights, an `AudioStreamPlayer3D`) in the character scene, under the bone they ride on
-(a `BoneAttachment3D`), and list the sounds in the item's export preset. Only a character that has
-them pays for them: each of its bodies gets its own copies.
+(a `BoneAttachment3D`). Only a character that has them pays for them: each of its bodies gets its own copies.
 
 ```sh
 godot --headless --path godot --script res://addons/cinderbox_maps/check_track_player.gd
@@ -452,7 +449,7 @@ while crouched).
 
 | Step | Where |
 |---|---|
-| author | a `CbAnimPack` scene in the mod's client project: a model on a humanoid-profile skeleton, its AnimationPlayer, an AnimationTree whose state machines are named like the characters' layers; **Bake** writes `anim/<pack>/` |
+| author | a `CbAnimPack` scene in the mod's client project: a model on a humanoid-profile skeleton, its AnimationPlayer, an AnimationTree whose state machines are named like the characters' layers; saving it bakes it |
 | declare | `declare.AnimPack( "sneak.crouch" )` in the server mod |
 | swap | `ctx.SwapLayer( SlotTarget( slot ), pack, "FullBody" )`, back with `ctx.RestoreLayer( ..., "FullBody" )` |
 | fit | the game rebuilds the pack's clips for each character's skeleton by profile bone names, once (as they are when the skeleton is the same) |
@@ -480,7 +477,7 @@ Retargeting assumes characters imported the Godot way: the humanoid bone map, th
 turn from rest means the same on every skeleton. `sneak` is the example: hold C to crouch.
 
 ```sh
-godot --headless --path godot --script res://addons/cinderbox_maps/make_sneak_pack.gd -- --out=<abs>/server_mods/sneak/client/anim/sneak.crouch
+godot --headless --path server_mods/sneak/client --script <repo>/godot/addons/cinderbox_maps/make_sneak_pack.gd
 ```
 
 **Items bring layers.** A mod can tie a pack to an item kind,
@@ -489,13 +486,13 @@ and stop when it is dropped. A mod's own `SwapLayer` on the same layer wins whil
 
 | Item | Pack | Layer | States |
 |---|---|---|---|
-| pistol | `gun.pistol_hold` (`server_mods/gun/client/animation_packs/pistol_hold.tscn`) | `UpperBody` | `Hold`; `Shoot` on `item.use`, back at its end |
-| bat | `melee.hold` (`server_mods/melee/client/animation_packs/bat_hold.tscn`) | `UpperBody` | `Ready`; `Swing` on the `melee.swing` event (the look predicts it), started over by the next one, back to `Ready` on the clip's `melee.done` marker (1.1 s, the end of the follow-through). `Sword_Attack` carries `melee.strike` (the hit) and `melee.done` (the end): the mod times the swing by the same markers, so the look and the rule cannot drift apart, and nothing waits for the server's word that a swing ended |
+| pistol | `gun.pistol_hold` (`server_mods/gun/client/scenes/animations/pistol_hold.tscn`) | `UpperBody` | `Hold`; `Shoot` on `item.use`, back at its end |
+| bat | `melee.hold` (`server_mods/melee/client/scenes/animations/bat_hold.tscn`) | `UpperBody` | `Ready`; `Swing` on the `melee.swing` event (the look predicts it), started over by the next one, back to `Ready` on the clip's `melee.done` marker (1.1 s, the end of the follow-through). `Sword_Attack` carries `melee.strike` (the hit) and `melee.done` (the end): the mod times the swing by the same markers, so the look and the rule cannot drift apart, and nothing waits for the server's word that a swing ended |
 | rifle | `gun.rifle_hold` (its look is not in the repository) | `UpperBody` | `Hold`; `Fire` on `item.use` |
-| the brawl fist | `brawl.fists` (`server_mods/brawl/client/animation_packs/fists.tscn`) | `UpperBody` | a nested machine `Guard` (M242: `Ready`, `Jab`, `Cross`) and `Finisher`, which leaves `Guard` from any of its states and comes back to its start; `Jab` and `Cross` on the sheet's `Jab` motion by `brawl.combo` (1, then 2), `Finisher` (the cross at 0.75 speed: a TimeScale, eased in by a crossfade curve) on its `Finisher`; back to `Ready` at their ends. Both clips carry `brawl.fist.strike`, the frame the fist is furthest out (0.2 s, 0.27 s): the sheet hits there (M237); and `brawl.fist.ready`, the fist mostly back (0.55 s, 0.75 s): the next punch may start from there, so spamming plays whole punches (M240). While the fist is out the upper body is the pack's, so the walk's arm swing does not show (the pack's own locomotion arms: to come) |
+| the brawl fist | `brawl.fists` (`server_mods/brawl/client/scenes/animations/fists.tscn`) | `UpperBody` | a nested machine `Guard` (M242: `Ready`, `Jab`, `Cross`) and `Finisher`, which leaves `Guard` from any of its states and comes back to its start; `Jab` and `Cross` on the sheet's `Jab` motion by `brawl.combo` (1, then 2), `Finisher` (the cross at 0.75 speed: a TimeScale, eased in by a crossfade curve) on its `Finisher`; back to `Ready` at their ends. Both clips carry `brawl.fist.strike`, the frame the fist is furthest out (0.2 s, 0.27 s): the sheet hits there (M237); and `brawl.fist.ready`, the fist mostly back (0.55 s, 0.75 s): the next punch may start from there, so spamming plays whole punches (M240). While the fist is out the upper body is the pack's, so the walk's arm swing does not show (the pack's own locomotion arms: to come) |
 
 All four are upper-body packs: the legs keep the character's own walk, so a crouch (`sneak` swaps
-`FullBody`) plays under a held bat. Their clips are files in the mod (`animation_packs/source/*.res`).
+`FullBody`) plays under a held bat. Their clips are files in the mod (`assets/clips/*.res`).
 The pistol's and the bat's come from the mannequin (CC0):
 
 ```sh
@@ -512,8 +509,8 @@ laid over the whole body (or its own bone filter) with its own weight, which say
 
 | Item | Pack | Overlay | Weight (its Blend2's graph input) |
 |---|---|---|---|
-| the dash boots | `dash.boots_dash` (`server_mods/dash/client/animation_packs/boots_dash.tscn`) | `Dash` | `motion.dash.boots.Use`: while the dash is on |
-| the grappling hook (out of sight; its line tied at the waist) | `grapple.hook_arm` (`server_mods/grapple/client/animation_packs/hook_arm.tscn`) | `Grapple`, filtered to the left arm: the throw | `motion.grapple.hook.Throwing`: 0.45 s from the throw; the pull needs no hands |
+| the dash boots | `dash.boots_dash` (`server_mods/dash/client/scenes/animations/boots_dash.tscn`) | `Dash` | `motion.dash.boots.Use`: while the dash is on |
+| the grappling hook (out of sight; its line tied at the waist) | `grapple.hook_arm` (`server_mods/grapple/client/scenes/animations/hook_arm.tscn`) | `Grapple`, filtered to the left arm: the throw | `motion.grapple.hook.Throwing`: 0.45 s from the throw; the pull needs no hands |
 
 - **Authored like an upper-body pack**: a Blend2 whose blend input is the overlay's state machine,
   `Replaces` naming the overlays, and each Blend2's `blend_amount` in `graph_inputs` as its weight.

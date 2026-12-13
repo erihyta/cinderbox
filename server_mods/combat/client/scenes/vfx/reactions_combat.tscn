@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+; How being hurt and dying look, whatever did it: world reactions on the combat mod's events.
+; $at is the attacker (or nobody), $other the one who was hurt or died. A weapon's own look
+; (a hit puff, a hit marker for the shooter) stays with the weapon, on the weapon's own events.
+; The reactions: the rules sheet rules/reactions_combat.cbsheet.
+
+[node name="CombatReactions" type="Node3D"]
+
+[node name="Rules" type="CbRules" parent="."]
+sheet = "res://rules/reactions_combat.cbsheet"

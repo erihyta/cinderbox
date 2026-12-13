@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+; An example client mod adding its own reactions next to the game's (its own spawn effect and sound).
+
+[node name="NeonReactions" type="Node3D"]
+
+[node name="Rules" type="CbRules" parent="."]
+sheet = "res://rules/reactions_neon.cbsheet"
