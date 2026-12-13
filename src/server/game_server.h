@@ -679,6 +679,9 @@ private:
 	// mods), and what the mods said (sent after they ran).
 	std::vector<std::string> m_textChannels;
 	std::vector<mods::TypedText> m_typed;
+	// The commands mods declared ("/spawn"), and those typed since the last tick.
+	std::vector<std::string> m_chatCommands;
+	std::vector<mods::ChatCommandTyped> m_chatCommandsTyped;
 	std::vector<mods::SaidText> m_said;
 	void HandleText( const Client& client, const net::MsgText& text );
 	void SendSaid();

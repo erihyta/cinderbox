@@ -12,6 +12,7 @@ Earlier versions were not written down: the protocol's 1 to 3, the replay's 1, t
 
 | Version | What changed |
 |---|---|
+| 121 | A mod's spawn of a kind may rest on a face: its command's `c` is the face's normal (`ctx.PlaceKind`, M329) |
 | 120 | A map's kind may be drawn by a name MOD.NAME: a mod's kind as its own scene, a container as a scene of its mod (M328). A mod's package: its sheets and scenes by their new places, its kinds' files version 2 (the scene's path, not a prefab's name) |
 | 119 | Vehicles as nodes: a wheel's joint (BodyJoint::Wheel) and its settings (map version 16), a wheel's role (`WheelRole`), a seat's passenger (the `Seat` event's bit 4) (M326.1) |
 | 118 | A kind of several bodies: the map's templates have parts and joints (map version 15); a part's component (`PartOfWhole`) (M326) |

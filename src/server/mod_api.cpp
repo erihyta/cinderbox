@@ -240,6 +240,19 @@ void Declarations::TextChannel( const std::string& name )
 	}
 }
 
+void Declarations::ChatCommand( const std::string& name )
+{
+	const bool good = name.empty() == false && name.size() <= net::kMaxTextChannel && std::all_of( name.begin(), name.end(), []( char c ) {
+						  return ( c >= 'a' && c <= 'z' ) || ( c >= '0' && c <= '9' ) || c == '_';
+					  } );
+	if ( good == false || std::find( m_chatCommands.begin(), m_chatCommands.end(), name ) != m_chatCommands.end() )
+	{
+		m_errors.push_back( m_mod + ( good ? ": another mod has the command /" : ": a command is lower case letters, digits and _: /" ) + name );
+		return;
+	}
+	m_chatCommands.push_back( name );
+}
+
 LayerHandle Declarations::Layer( const std::string& name )
 {
 	int existing = m_schema.FindLayer( name );
@@ -1142,6 +1155,19 @@ void Context::SpawnKind( uint32_t templateIndex, b3Vec3 position, float yaw, b3V
 	Add( c );
 }
 
+void Context::PlaceKind( uint32_t templateIndex, b3Vec3 point, b3Vec3 normal, float yaw, uint32_t owner, uint32_t lifetimeTicks )
+{
+	SimCommand c;
+	c.type = CommandType::Spawn;
+	c.index = YawIndex( yaw );
+	c.target = owner;
+	c.other = lifetimeTicks;
+	c.value = int32_t( templateIndex );
+	c.a = ToFloat3( point );
+	c.c = ToFloat3( normal );
+	Add( c );
+}
+
 void Context::Undo( uint32_t target )
 {
 	SimCommand c;
@@ -1401,6 +1427,12 @@ const std::vector<TypedText>& Context::Typed() const
 {
 	static const std::vector<TypedText> none;
 	return m_typed != nullptr ? *m_typed : none;
+}
+
+const std::vector<ChatCommandTyped>& Context::ChatCommands() const
+{
+	static const std::vector<ChatCommandTyped> none;
+	return m_chatCommands != nullptr ? *m_chatCommands : none;
 }
 
 void Context::SetRows( const std::string& list, const std::vector<RowFields>& rows )

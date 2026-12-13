@@ -340,7 +340,8 @@ enum class CommandType : uint8_t
 	Event = 2,
 	// mode = shape kind, index = yaw (full turn = 65536), target = owner (0: the level),
 	// other = lifetime in ticks (0: forever), value = kind (template index, -1: a plain shape),
-	// a = position, b = velocity, c = half extents.
+	// a = position, b = velocity, c = half extents; of a kind, c = the normal of the face it is put on
+	// at a, resting there (none: its origin at a).
 	Spawn = 3,
 	// target.
 	Destroy = 4,

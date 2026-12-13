@@ -41,6 +41,8 @@ var _heard: Array[String] = []
 ## Its visit to the chat box: 0 not yet, 1 its key pressed, 2 typing, 3 Enter pressed, 4 done;
 ## and what it saw on the way.
 var _chat_step := 0
+## What it types, a line at a time: to everyone, then a command (the spawn mod's, if the server runs it).
+const CHAT_LINES := ["hello from the unattended player", "/spawn buggy"]
 var _chat_seen := ""
 ## The viewer's guesses (CbPrediction) made, and the ones the server never answered (taken back).
 var _guesses := 0
@@ -227,10 +229,10 @@ func _bag(since: float) -> void:
 ## key, Enter.
 func _chat() -> void:
 	var entries: Array = game.get_tree().root.find_children("*", "CbTextEntry", true, false)
-	if entries.is_empty() or _chat_step >= 4:
+	if entries.is_empty() or _chat_step >= 4 * CHAT_LINES.size():
 		return
 	var entry = entries[0]
-	match _chat_step:
+	match _chat_step % 4:
 		0:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			for bound in InputMap.action_get_events("cb_" + String(entry.action)) if InputMap.has_action("cb_" + String(entry.action)) else []:
@@ -242,8 +244,8 @@ func _chat() -> void:
 		1:
 			pass # (the key reaches the game a frame later)
 		2:
-			_chat_seen = "opened %s, typing %s" % [entry.is_open(), game.client.is_typing()]
-			for c in "hello from the unattended player":
+			_chat_seen += "%sopened %s, typing %s" % ["" if _chat_seen == "" else "; ", entry.is_open(), game.client.is_typing()]
+			for c in CHAT_LINES[_chat_step / 4]:
 				var key := InputEventKey.new()
 				key.pressed = true
 				key.unicode = c.unicode_at(0)
@@ -253,7 +255,7 @@ func _chat() -> void:
 			enter.pressed = true
 			enter.keycode = KEY_ENTER
 			Input.parse_input_event(enter)
-			_said = 1
+			_said += 1
 		3:
 			_chat_seen += ", then closed %s, typing %s" % [not entry.is_open(), game.client.is_typing()]
 	_chat_step += 1

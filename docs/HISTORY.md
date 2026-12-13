@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M329: `/spawn NAME`, a chat command for every item and entity; the `vehicles` mod; the car off the tool gun | done |
 | M328: clean mod projects: `rules/`, `scenes/`, `assets/`, the baked files hidden; orange icons for the nodes a mod may use; each mod's files its own in the game | done |
 | M327: Godot 4.8: the tools, CI and every project; the motion set's name is `motion_set`; the tools' Godot version in one file | done |
 | M326.1: `CbWheel` and `CbSeat`: a car made in the editor, no sheet (wheel joints, steering, suspension, a driver's and a passenger's seat) | done |
@@ -795,6 +796,23 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M329** (done; [step 6e](../ROADMAP.md#6e-the-studios-groundwork)): **`/spawn` and the `vehicles` mod**.
+- **`/spawn NAME`** (the `spawn` mod, on by default): the closest name of every item and kind the server
+  has (`closest_name.h`: its own name, a word of it, its start, a misspelling). An entity stands on what
+  its player looks at, its front away from them, never on top of them; an item falls an arm's length ahead
+  and lies there until E. `/spawn` alone says what there is. Only who typed it is answered.
+- **Commands players type** are the mod API's (`declare.ChatCommand`, `ctx.ChatCommands`): the server
+  takes a line that starts with `/` out of what the mods hear, and answers one no mod has.
+- **`ctx.PlaceKind`**: a kind put standing on a face, whatever its size, as a sheet's `spawn … at aim` is
+  (protocol 121).
+- **The `vehicles` mod**: the buggy, the wheel and the two seats, moved out of the props mod (a project's
+  scene is made of its own scenes, so the parts went with the car). The tool gun's wheel and seat
+  tools put them; its car tool is gone (`/spawn buggy`), so it has fourteen again.
+- **Not built**: a setting for who may spawn (there is no admin to give it to: a server runs the mod or
+  not), aliases (`/spawn car`), and spawning characters.
+- **Checked**: `net_spawn_command`, `net_closest_name`; 231 tests; the Godot checks (101); an unattended
+  playtest whose players type `/spawn buggy` (0 desyncs; a join that never ended, fixed next: M329.1).
 
 **M328** (done; [step 6e](../ROADMAP.md#6e-the-studios-groundwork)): **clean mod projects** ([the layout](server-mods.md#a-mods-project)).
 - **The layout**: every mod's project is `rules/`, `scenes/`, `assets/` and `addons/cinderbox/` (the SDK's

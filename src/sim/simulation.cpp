@@ -5052,7 +5052,11 @@ void Simulation::SpawnFromCommand( const SimCommand& command )
 			const uint32_t own = e.has<Spawned>() ? e.get<Spawned>().despawnTick : 0u;
 			e.set<Spawned>( { owner, m_globals.tick, lifetime > 0 ? m_globals.tick + lifetime : own } );
 		}
-		MakeParts( e, uint32_t( command.value ), owner ); // (a kind of several bodies: its parts too)
+		const std::vector<flecs::entity> parts = MakeParts( e, uint32_t( command.value ), owner ); // (a kind of several bodies: its parts too)
+		if ( const PhysicsBody* pb = e.is_valid() ? e.try_get<PhysicsBody>() : nullptr )
+		{
+			RestOn( e, BodyOf( *pb ), position, ToVec( command.c ), parts ); // (no normal: where it is)
+		}
 		return;
 	}
 
