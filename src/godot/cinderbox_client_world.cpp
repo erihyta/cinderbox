@@ -326,8 +326,7 @@ std::shared_ptr<const CharacterLook> CinderboxClient::LookOf( const present::Vis
 	{
 		return found->second;
 	}
-	// A character package's cooked look (M301): its skeleton, meshes and sockets, nothing of its scene
-	// loaded. Its scene's path is the one Prefab would load (a template's own look aside).
+	// A character package's: its scene's path is the one Prefab would load (a template's own look aside).
 	std::shared_ptr<const CharacterLook> look;
 	const ViewCharacter* character = v.templateIndex < m_frame.templateVisuals.size() ? nullptr : ViewOf( v.character );
 	if ( character != nullptr && character->folder.is_empty() == false )
@@ -338,30 +337,20 @@ std::shared_ptr<const CharacterLook> CinderboxClient::LookOf( const present::Vis
 		{
 			scene = character->folder + String( "ragdoll.tscn" );
 		}
-		std::shared_ptr<const cb::package::Package> cooked;
-		size_t chunk = 0;
-		std::shared_ptr<CookedResources> resources;
-		if ( cooked_looks::FindChunk( scene, cooked, chunk, resources ) )
-		{
-			const cb::package::Look* source = std::get_if<cb::package::Look>( &cooked->chunks[chunk].read );
-			if ( source != nullptr && source->character && source->complete )
-			{
-				look = CharacterLook::FromCooked( *cooked, chunk, *resources, m_mirror->AnimSet( v.character ) );
-			}
-		}
+		look = cooked_looks::Character( scene, m_mirror->AnimSet( v.character ) );
 	}
 	if ( look != nullptr )
 	{
-		UtilityFunctions::print( "Cinderbox: ", character->name, " drawn from its item's cooked look" );
+		UtilityFunctions::print( "Cinderbox: ", character->name, " drawn from its package" );
 		m_looks[key] = look;
 		return look;
 	}
-	// Else made once from the scene (the guard's: a scene it refuses is not drawn), cooked in memory as
-	// Publish cooks it, then the scene is gone.
+	// Else made once from the game's own scene (the guard's: a scene it refuses is not drawn), which is then
+	// gone.
 	Ref<PackedScene> prefab = Prefab( v );
 	if ( Node* instance = prefab.is_valid() ? cue::Instantiate( prefab ) : nullptr )
 	{
-		std::shared_ptr<CharacterLook> made = CharacterLook::FromScene( instance, m_mirror->AnimSet( v.character ) );
+		std::shared_ptr<CharacterLook> made = CharacterLook::FromNodes( instance, m_mirror->AnimSet( v.character ) );
 		memdelete( instance );
 		if ( made != nullptr && made->NotDrawn().is_empty() == false )
 		{

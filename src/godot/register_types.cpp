@@ -12,7 +12,7 @@
 #include "cinderbox_drawn_item.h"
 #include "cinderbox_person.h"
 #include "cinderbox_package_file.h"
-#include "look_cook.h"
+#include "cooked_looks.h"
 #include "cinderbox_item_look.h"
 #include "cinderbox_motion.h"
 #include "cue_director.h"

@@ -13,7 +13,7 @@
 
 #include "cinderbox_drawn_item.h"
 #include "cinderbox_item_look.h"
-#include "look_cook.h"
+#include "cooked_looks.h"
 #include "motions.h"
 #include "ragdoll.h"
 #include "mover.h"

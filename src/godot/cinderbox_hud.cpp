@@ -2,6 +2,7 @@
 #include "frame_prof.h"
 
 #include "cue_names.h"
+#include "scene_bake.h"
 
 #include <godot_cpp/classes/base_material3d.hpp>
 #include <godot_cpp/classes/standard_material3d.hpp>
@@ -21,6 +22,7 @@
 #include <godot_cpp/core/class_db.hpp>
 
 #include <algorithm>
+#include <cmath>
 
 using namespace godot;
 
@@ -395,16 +397,8 @@ void CbFieldBinding::_process( double )
 	// (A part of a property, "scale:x", is reached by its path.)
 	const bool part = m_property.contains( ":" );
 	auto read = [&]( const String& property ) { return part ? target->get_indexed( NodePath( property ) ) : target->get( StringName( property ) ); };
-	auto write = [&]( const String& property, const Variant& value ) {
-		if ( part )
-		{
-			target->set_indexed( NodePath( property ), value );
-		}
-		else
-		{
-			target->set( StringName( property ), value );
-		}
-	};
+	// (Within what it may be: a server's number may be any.)
+	auto write = [&]( const String& property, const Variant& value ) { SetWithin( target, property, value ); };
 	if ( m_textFormat.is_empty() == false )
 	{
 		// Words: into "text" unless another property is named.
@@ -433,17 +427,26 @@ void CbFieldBinding::_process( double )
 		return; // the server does not run the mod that declares it
 	}
 	Variant current = read( m_property );
+	const double number = double( value ) * m_multiply + m_add;
+	if ( std::isfinite( number ) == false )
+	{
+		return;
+	}
 	if ( current.get_type() == Variant::BOOL )
 	{
-		write( m_property, double( value ) * m_multiply + m_add != 0.0 );
+		value = number != 0.0;
 	}
 	else if ( current.get_type() == Variant::INT )
 	{
-		write( m_property, int64_t( double( value ) * m_multiply + m_add ) );
+		value = int64_t( std::clamp( number, -1e15, 1e15 ) );
 	}
 	else
 	{
-		write( m_property, double( value ) * m_multiply + m_add );
+		value = number;
+	}
+	if ( value != current )
+	{
+		write( m_property, value );
 	}
 }
 

@@ -1,5 +1,6 @@
 #include "cinderbox_character.h"
-#include "look_cook.h"
+#include "cooked_looks.h"
+#include "scene_bake.h"
 #include "look.h"
 
 #include "cinderbox_track_player.h"
@@ -1172,14 +1173,36 @@ void CbCharacter::bake()
 Dictionary CbCharacter::check_cooked_look()
 {
 	std::shared_ptr<const anim::AnimSet> procedural = anim::AnimSet::CreateProcedural();
-	return CookedCharacterAgainstScene( this, *procedural );
+	std::shared_ptr<CharacterLook> scene = CharacterLook::FromNodes( this, *procedural );
+	Dictionary out;
+	LeftOut left;
+	String why;
+	Besides besides;
+	if ( scene != nullptr && scene->Tracks().is_valid() )
+	{
+		besides.emplace_back( "tracks", scene->Tracks() );
+	}
+	Node* built = Rebuilt( this, "res://character.tscn", cb::package::SceneUse::Character, left, why, nullptr, besides );
+	out["error"] = why;
+	out["not_shown"] = left.said;
+	if ( built != nullptr )
+	{
+		out["differences"] = CompareBaked( this, built, cb::package::SceneUse::Character, left );
+		// What the game makes of it: as many meshes, sockets, effects and tracks as of the scene.
+		std::shared_ptr<CharacterLook> look = CharacterLook::FromNodes( built, *procedural );
+		out["same_look"] = look != nullptr && scene != nullptr && look->Meshes().size() == scene->Meshes().size() && look->Bones().size() == scene->Bones().size() &&
+						   look->Sockets().size() == scene->Sockets().size() && look->Effects().size() == scene->Effects().size() &&
+						   look->Tracks().is_valid() == scene->Tracks().is_valid();
+		memdelete( built );
+	}
+	return out;
 }
 
 Dictionary CbCharacter::describe_look()
 {
 	Dictionary out;
 	std::shared_ptr<const anim::AnimSet> procedural = anim::AnimSet::CreateProcedural();
-	std::shared_ptr<CharacterLook> look = CharacterLook::FromScene( this, *procedural );
+	std::shared_ptr<CharacterLook> look = CharacterLook::FromNodes( this, *procedural );
 	if ( look == nullptr )
 	{
 		return out;
@@ -1812,7 +1835,7 @@ Dictionary CbCharacter::bake_to( const String& requestedFolder )
 	if ( IsPack() == false )
 	{
 		std::shared_ptr<const anim::AnimSet> procedural = anim::AnimSet::CreateProcedural();
-		if ( std::shared_ptr<CharacterLook> look = CharacterLook::FromScene( this, *procedural ) )
+		if ( std::shared_ptr<CharacterLook> look = CharacterLook::FromNodes( this, *procedural ) )
 		{
 			notDrawn = look->NotDrawn();
 		}

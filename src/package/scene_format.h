@@ -47,6 +47,8 @@ inline constexpr uint64_t kMaxPackageUnpackedBytes = 256u << 20;
 enum class SceneUse : uint8_t
 {
 	Hud = 1,
+	Look = 2,	   // an item's, an effect's, an entity's, the world's reactions
+	Character = 3, // a character's, or its ragdoll's
 };
 
 // What an unapproved kind's node is built as: an empty one of these, at its place.
@@ -86,7 +88,7 @@ enum class ValueKind : uint8_t
 	Vector3i = 27,
 	Vector4i = 28,
 	Resource = 30, // whole: the number of a resource of the scene
-	Chunk = 31,	   // whole: the number of a chunk of the package: a texture
+	Chunk = 31,	   // whole: the number of a chunk of the package: a texture, a mesh's arrays
 	List = 40,	   // values
 	Table = 41,	   // values: key, value, key, value
 	// Raw arrays:

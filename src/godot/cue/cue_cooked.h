@@ -1,7 +1,7 @@
 #pragma once
 
 // What the cue nodes take from the items' cooked data (step 6b, M302): a reaction's sound and its
-// created effect, a CbRules node's sheet. Defined with the cooked looks (src/godot/look_cook.cpp),
+// created effect, a CbRules node's sheet. Defined with the cooked looks (src/godot/cooked_looks.cpp),
 // which the extension links with this library.
 
 #include <godot_cpp/classes/audio_stream.hpp>
@@ -11,6 +11,7 @@
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
 #include <godot_cpp/variant/string.hpp>
+#include <godot_cpp/variant/variant.hpp>
 
 #include <cstdint>
 #include <memory>
@@ -26,19 +27,23 @@ bool SheetText( const godot::String& path, godot::String& text );
 // among.
 godot::PackedStringArray SheetPaths();
 // What the file the game has at `from` (a package's: res://mods/<mod>/...) means by a res:// path
-// (look_cook.h, PathIn); one of the game's own means the game's.
+// (cooked_looks.h, PathIn); one of the game's own means the game's.
 godot::String PathFrom( const godot::String& from, const godot::String& path );
-// The nodes of a scene's complete cooked look (null: none: its scene is loaded as before).
+// A package's scene, built (null: no package has one).
 godot::Node* Build( const godot::String& scene );
-// An item's scene (a copy: the editor's, unsaved edits and all) cooked in memory and drawn as the game
-// draws it (M303.4: the previews): one node and its rules' nodes. Null, and why, when its look does not
-// cook whole.
+// An item's scene (a copy: the editor's, unsaved edits and all) baked in memory and drawn as the game draws
+// it: one node and its rules' nodes. `why` gets what of it the game does not show. Null when it is no scene a
+// package can hold.
 godot::Node* DrawnFromScene( godot::Node* root, godot::String& why );
 
 } // namespace cb::gd::cooked_looks
 
 namespace cb::gd
 {
+
+// Makes `value` what a package may set a property of an object to (its type, its limits); false: nothing
+// may be set there (scene_bake.h).
+bool Within( godot::Object* object, const godot::String& property, godot::Variant& value );
 
 // A node that draws a look and is no tree of nodes (CbDrawnItem, M303.1) answers for its parts by
 // path from it ("Model/Sparks"): what a reaction sets, calls, plays and places things at.

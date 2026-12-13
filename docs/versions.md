@@ -12,6 +12,7 @@ Earlier versions were not written down: the protocol's 1 to 3, the replay's 1, t
 
 | Version | What changed |
 |---|---|
+| 124 | The packages servers name hold looks and characters as scenes (package version 4, M331): a game of 123 reads none of them |
 | 123 | The packages servers name hold HUDs as scenes and pictures (package version 3, M330): a game of 122 reads none of them |
 | 122 | The welcome's map, world and schema deflated, each with its size (M329.1) |
 | 121 | A mod's spawn of a kind may rest on a face: its command's `c` is the face's normal (`ctx.PlaceKind`, M329) |

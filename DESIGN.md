@@ -379,7 +379,7 @@ server_mods/gun/client/  ──publish_mod.ps1──>  workshop: gun/<sha256>.cb
 cb_server announces "gun <sha256>" in the schema; a client without that exact package leaves and says what is missing
 ```
 
-A package's scene (a HUD's; looks follow) is every node and property of it, by Godot's own lists
+A package's scene (a HUD's, a look's, a character's) is every node and property of it, by Godot's own lists
 (`src/package/scene_format.h`, `src/godot/scene_bake.h`): no property is named in our code. What
 keeps the game safe from one made by hand:
 
@@ -388,10 +388,11 @@ keeps the game safe from one made by hand:
 | The reader (`src/package`, no Godot, fuzzed) | the shape: counts and sizes capped before anything is made, text, finite numbers, a parent before its child, a resource before what holds it, node paths inside the scene, pictures in the graphics card's own formats with bytes that match their size |
 | The approved list (`approved_kinds.cpp`) | the only kinds the game builds, and where; another leaves an empty node |
 | The builder | a property only as Godot lists it for the kind, stored, of its type, its number within Godot's own limits; raw arrays only where a kind was looked at; never a script, a file's path or a thread |
+| Shaders | only the game's own (`godot/shaders`), by name; a modder's text stays in the package and is not built |
+| At play | what a sheet's rule, a HUD's binding or an animation sets goes through the same limits (`SetWithin`): a server's number may be any |
 
 | Defence | When | What |
 |---|---|---|
-| The pack validator | before a pack is loaded | an allowlist: known kinds of files in known folders; binary resources only (no text resource: Godot decodes escapes in them); redirects with no escape and no object, each to a converted file of the pack named for its own file; every converted file named by one; no scripts, native libraries, nested packs, script types or script classes in resources; a resource's external resources plain files in the moddable folders, by path and by id |
 | The scene guard (`cue_guard.*`) | before a scene is instantiated | listed node classes only, no scripts, no signal connections, node paths that stay in the scene, animations and reactions that call only listed methods, advance expressions cleared |
 | Baked files | at cook time | `cook_mod.ps1` bakes item bodies and characters from the scenes that ship, so an item is never stale |
 

@@ -143,7 +143,7 @@ func _script() -> GDScript:
 
 func _initialize() -> void:
 	var scene := _hud()
-	var baked: Dictionary = CbPackageFile.cook_hud(scene)
+	var baked: Dictionary = CbPackageFile.baked_scene(scene, "hud")
 	var said := "; ".join(baked.get("not_shown", PackedStringArray()))
 	_check(baked.has("built") and said == "", "a HUD like the mods' is baked whole", String(baked.get("error", "")) + said)
 	if baked.has("built"):
@@ -167,7 +167,7 @@ func _initialize() -> void:
 	# Pictures.
 	var shown := _hud()
 	_add_pictures(shown)
-	var pictures: Dictionary = CbPackageFile.cook_hud(shown)
+	var pictures: Dictionary = CbPackageFile.baked_scene(shown, "hud")
 	said = "; ".join(pictures.get("not_shown", PackedStringArray()))
 	_check(pictures.has("built") and said == "", "a HUD with pictures is baked whole", String(pictures.get("error", "")) + said)
 	if pictures.has("built"):
@@ -234,13 +234,13 @@ func _initialize() -> void:
 				var rect := TextureRect.new()
 				rect.name = "Ramp%d" % i
 				rect.texture = ramp
-				h.add_child(rect), "past the most pixels",
-			func(b: Node) -> bool: return (b.get_node("Ramp3") as TextureRect).texture != null and (b.get_node("Ramp5") as TextureRect).texture == null],
+				h.add_child(rect), "more than a scene may have made",
+			func(b: Node) -> bool: return (b.get_node("Ramp2") as TextureRect).texture != null and (b.get_node("Ramp5") as TextureRect).texture == null],
 	]
 	for case in cases:
 		var odd := _hud()
 		(case[1] as Callable).call(odd)
-		var result: Dictionary = CbPackageFile.cook_hud(odd)
+		var result: Dictionary = CbPackageFile.baked_scene(odd, "hud")
 		said = "; ".join(result.get("not_shown", PackedStringArray()))
 		_check(result.has("built") and said.contains(case[2]) and (case[3] as Callable).call(result["built"]), "said, and the rest shown: " + case[0], said)
 		if result.has("built"):

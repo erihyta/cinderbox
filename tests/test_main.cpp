@@ -5208,37 +5208,7 @@ void TestPackageFormat()
 	}
 	CHECK( read.mod == "sample" && read.chunks.size() == made.chunks.size() && read.reads == made.reads );
 	CHECK( Write( read ) == bytes ); // (what was read writes back the same)
-	{
-		// The effect's player bursts when it is shown (its autoplay, engine version 2); an item cooked
-		// for version 1, before players said so, is read as it was: nothing plays by itself.
-		Package old = read;
-		old.engineVersion = 1;
-		bool found = false;
-		for ( Chunk& c : old.chunks )
-		{
-			if ( const Look* look = std::get_if<Look>( &c.read ); look != nullptr && c.name == "res://vfx/sparks.tscn" )
-			{
-				CHECK( look->parts[4].kind == PartKind::Player && look->parts[4].autoplay == 0 );
-				c.bytes = EncodeLook( *look, 1 );
-				found = true;
-			}
-		}
-		const std::vector<uint8_t> oldBytes = Write( old );
-		Package back;
-		std::string oldWhy;
-		CHECK( found && Read( oldBytes.data(), oldBytes.size(), back, oldWhy ) && back.engineVersion == 1 );
-		for ( const Chunk& c : back.chunks )
-		{
-			if ( const Look* look = std::get_if<Look>( &c.read ); look != nullptr && c.name == "res://vfx/sparks.tscn" )
-			{
-				CHECK( look->parts[4].autoplay == -1 && look->parts[4].animations.size() == 1 );
-			}
-		}
-		if ( oldWhy.empty() == false )
-		{
-			std::printf( "    version 1: %s\n", oldWhy.c_str() );
-		}
-	}
+
 	// Each chunk as it was made: its bytes, and the structs they were made of.
 	bool same = true;
 	for ( size_t i = 0; i < made.chunks.size(); ++i )
@@ -5248,20 +5218,16 @@ void TestPackageFormat()
 		{
 			same = same && EncodeMesh( *mesh ) == made.chunks[i].bytes;
 		}
-		if ( const Material* material = std::get_if<Material>( &read.chunks[i].read ) )
-		{
-			same = same && EncodeMaterial( *material ) == made.chunks[i].bytes;
-		}
-		if ( const Look* look = std::get_if<Look>( &read.chunks[i].read ) )
-		{
-			same = same && EncodeLook( *look ) == made.chunks[i].bytes;
-		}
 		if ( const Scene* scene = std::get_if<Scene>( &read.chunks[i].read ) )
 		{
-			const Value& cells = scene->nodes.back().properties[1].value;
-			same = same && EncodeScene( *scene ) == made.chunks[i].bytes && scene->nodes.size() == 8 && scene->resources.size() == 4 &&
-				   scene->nodes[2].properties[1].value.text == "Charges {sample.charges}" && scene->nodes[3].properties[2].value.texts.size() == 1 &&
-				   scene->chunks.size() == 2 && cells.kind == ValueKind::Table && cells.values[1].floats.size() == 3;
+			same = same && EncodeScene( *scene ) == made.chunks[i].bytes;
+			if ( scene->use == SceneUse::Hud )
+			{
+				const Value& cells = scene->nodes.back().properties[1].value;
+				same = same && scene->nodes.size() == 8 && scene->resources.size() == 4 && scene->nodes[2].properties[1].value.text == "Charges {sample.charges}" &&
+					   scene->nodes[3].properties[2].value.texts.size() == 1 && scene->chunks.size() == 2 && cells.kind == ValueKind::Table &&
+					   cells.values[1].floats.size() == 3;
+			}
 		}
 		if ( const Texture* texture = std::get_if<Texture>( &read.chunks[i].read ) )
 		{
@@ -5270,8 +5236,8 @@ void TestPackageFormat()
 		}
 	}
 	CHECK( same );
-	// (Parts: the looks' 15, the effect's link among them, and the HUD's 8 nodes.)
-	CHECK( read.budgets.triangles == 12 && read.budgets.vertices == 24 && read.budgets.parts == 23 && read.budgets.soundMilliseconds == 149 &&
+	// (Parts: the scenes' nodes: the HUD's 8, the item's 3, the character's 6, the effect's 5.)
+	CHECK( read.budgets.triangles == 12 && read.budgets.vertices == 24 && read.budgets.parts == 22 && read.budgets.soundMilliseconds == 149 &&
 		   read.budgets.textureBytes == 236 );
 	std::printf( "    the sample: %zu bytes, %zu chunks (an ozz clip of %zu bytes among them); read back the same\n", bytes.size(), read.chunks.size(), ozz.size() );
 
@@ -5301,48 +5267,6 @@ void TestPackageFormat()
 		change( m );
 		c.bytes = EncodeMesh( m );
 	};
-	auto lookOf = [&]( Package& item, const std::function<void( Look& )>& change ) {
-		Package back;
-		std::string ignored;
-		const std::vector<uint8_t> b = Write( item );
-		Read( b.data(), b.size(), back, ignored );
-		Chunk& c = chunkOf( item, ChunkKind::Look );
-		Look l = std::get<Look>( chunkOf( back, ChunkKind::Look ).read );
-		change( l );
-		c.bytes = EncodeLook( l );
-	};
-	// (The effect: the sample's look of an emitter, a light, rules and a player, M302.)
-	auto effectOf = [&]( Package& item, const std::function<void( Look& )>& change ) {
-		Package back;
-		std::string ignored;
-		const std::vector<uint8_t> b = Write( item );
-		Read( b.data(), b.size(), back, ignored );
-		for ( size_t k = 0; k < item.chunks.size(); ++k )
-		{
-			if ( item.chunks[k].name == "res://vfx/sparks.tscn" )
-			{
-				Look l = std::get<Look>( back.chunks[k].read );
-				change( l );
-				item.chunks[k].bytes = EncodeLook( l );
-			}
-		}
-	};
-	// (The figure: the sample's character look, M301.)
-	auto figureOf = [&]( Package& item, const std::function<void( Look& )>& change ) {
-		Package back;
-		std::string ignored;
-		const std::vector<uint8_t> b = Write( item );
-		Read( b.data(), b.size(), back, ignored );
-		for ( size_t k = 0; k < item.chunks.size(); ++k )
-		{
-			if ( item.chunks[k].name == "res://characters/figure/character.tscn" )
-			{
-				Look l = std::get<Look>( back.chunks[k].read );
-				change( l );
-				item.chunks[k].bytes = EncodeLook( l );
-			}
-		}
-	};
 	// (The HUD, a scene.)
 	auto sceneOf = [&]( Package& item, const std::function<void( Scene& )>& change ) {
 		Package back;
@@ -5369,13 +5293,6 @@ void TestPackageFormat()
 		return none;
 	};
 	auto textureOf = [&]( Package& item, const std::function<void( std::vector<uint8_t>& )>& change ) { change( chunkOf( item, ChunkKind::Texture ).bytes ); };
-	auto materialOf = [&]( Package& item, const std::function<void( Material& )>& change ) {
-		Chunk& c = chunkOf( item, ChunkKind::Material );
-		Material m;
-		m.fields.push_back( { MaterialField::Metallic, { 0.5f } } );
-		change( m );
-		c.bytes = EncodeMaterial( m );
-	};
 	struct Mistake
 	{
 		const char* what;
@@ -5410,69 +5327,20 @@ void TestPackageFormat()
 		{ "indices not in threes", [&]( Package& i ) { meshOf( i, []( Mesh& m ) { m.surfaces[0].indices.pop_back(); } ); }, {}, "in threes" },
 		{ "a weight past 1", [&]( Package& i ) { meshOf( i, []( Mesh& m ) { m.surfaces[0].weights[0] = 2.0f; } ); }, {}, "weight" },
 		{ "a mesh's bytes cut", [&]( Package& i ) { chunkOf( i, ChunkKind::Mesh ).bytes.resize( 40 ); }, {}, "ends" },
-		{ "a field the list lacks", [&]( Package& i ) { materialOf( i, []( Material& m ) { m.fields.push_back( { MaterialField( 99 ), {} } ); } ); }, {}, "does not have" },
-		{ "a field twice", [&]( Package& i ) { materialOf( i, []( Material& m ) { m.fields.push_back( { MaterialField::Metallic, { 0.1f } } ); } ); }, {}, "twice" },
-		{ "metallic 2", [&]( Package& i ) { materialOf( i, []( Material& m ) { m.fields[0].numbers[0] = 2.0f; } ); }, {}, "out of its range" },
-		{ "an enum between its values", [&]( Package& i ) { materialOf( i, []( Material& m ) { m.fields.push_back( { MaterialField::CullMode, { 0.5f } } ); } ); }, {}, "out of its range" },
-		{ "a texture (not yet)", [&]( Package& i ) { materialOf( i, []( Material& m ) { m.fields.push_back( { MaterialField::AlbedoTexture, { 0.0f } } ); } ); }, {}, "textures" },
-		{ "a parent after its child", [&]( Package& i ) { lookOf( i, []( Look& l ) { l.parts[1].parent = 3; } ); }, {}, "parent comes after" },
-		{ "two parts of one name", [&]( Package& i ) { lookOf( i, []( Look& l ) { l.parts[2].name = "Model"; } ); }, {}, "name its parent has twice" },
-		{ "a name with a slash", [&]( Package& i ) { lookOf( i, []( Look& l ) { l.parts[1].name = "Model/A"; } ); }, {}, "a name of letters" },
-		{ "a mesh part naming a material", [&]( Package& i ) { lookOf( i, []( Look& l ) { l.parts[1].mesh = 3; } ); }, {}, "no mesh chunk" },
-		{ "a material that is a sound", [&]( Package& i ) { lookOf( i, []( Look& l ) { l.parts[1].materials = { 6 }; } ); }, {}, "no material chunk" },
-		{ "more materials than surfaces", [&]( Package& i ) { lookOf( i, []( Look& l ) { l.parts[1].materials = { 3, 4 }; } ); }, {}, "more materials" },
-		{ "a transform not a number", [&]( Package& i ) { lookOf( i, []( Look& l ) { l.parts[0].transform[0] = std::numeric_limits<float>::infinity(); } ); }, {}, "transform" },
-		{ "a grip far away", [&]( Package& i ) { lookOf( i, []( Look& l ) { l.carried[9] = 1e9f; } ); }, {}, "carrying grip" },
-		{ "a bone below itself", [&]( Package& i ) { figureOf( i, []( Look& l ) { l.body.bones[0].parent = 1; } ); }, {}, "below itself" },
-		{ "a bone that is its own parent", [&]( Package& i ) { figureOf( i, []( Look& l ) { l.body.bones[1].parent = 1; } ); }, {}, "its name, parent" },
-		{ "a bone name with a slash", [&]( Package& i ) { figureOf( i, []( Look& l ) { l.body.bones[1].name = "Right/Hand"; } ); }, {}, "its name, parent" },
-		{ "a bind to no bone", [&]( Package& i ) { figureOf( i, []( Look& l ) { l.parts[2].bindBones[1] = 2; } ); }, {}, "a bind to a bone" },
-		{ "fewer binds than the mesh's bones", [&]( Package& i ) { figureOf( i, []( Look& l ) {
-			 l.parts[2].bindBones.pop_back();
-			 l.parts[2].bindPoses.pop_back();
-		 } ); },
-		  {}, "more bones than it has binds" },
-		{ "skinned without a character", [&]( Package& i ) { lookOf( i, []( Look& l ) {
-			 l.parts[1].skinned = true;
-			 l.parts[1].bindBones = { 0, 1 };
-			 l.parts[1].bindPoses.resize( 2 );
-		 } ); },
-		  {}, "not to a character's bones" },
-		{ "a skeleton that is no part", [&]( Package& i ) { figureOf( i, []( Look& l ) { l.body.skeletonPart = 9; } ); }, {}, "skeleton is no part" },
-		{ "a body colour past 1", [&]( Package& i ) { figureOf( i, []( Look& l ) { l.body.bodyColor[0] = 2.0f; } ); }, {}, "colour" },
-		{ "an emitter field the list lacks", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[1].fields.push_back( { 99, { 1 } } ); } ); }, {}, "emitter field the list" },
-		{ "a million particles... and more", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[1].fields[0].numbers[0] = 200000; } ); }, {}, "out of its range" },
-		{ "a ramp out of order", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[1].ramp[1].offset = -0.5f; } ); }, {}, "colour ramp" },
-		{ "a curve past its range", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[1].curve[0].y = 5.0f; } ); }, {}, "scale curve" },
-		{ "a draw pass that is a sound", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[1].drawMesh = 7; } ); }, {}, "another kind" },
-		{ "a light of a third kind", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[2].lightKind = 2; } ); }, {}, "omni or spot" },
-		{ "rules of a sheet not in the package", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[3].sheet = "res://prefabs/gone.cbsheet"; } ); }, {}, "not in the package" },
-		{ "rules of a path that climbs", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[3].sheet = "res://../x.cbsheet"; } ); }, {}, "res:// path" },
-		{ "a track of a property not listed", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[4].animations[0].tracks[0].property = 99; } ); }, {}, "property (of the list)" },
-		{ "a key after the end", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[4].animations[0].tracks[0].times[1] = 9.0f; } ); }, {}, "past the animation's end" },
-		{ "a track into a path with ..", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[4].animations[0].tracks[0].target = "../Sparks"; } ); }, {}, "a track's part" },
-		{ "a player rooted nowhere", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[4].playerRoot = 40; } ); }, {}, "root is no part" },
-		{ "a player playing none of its animations", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[4].autoplay = 7; } ); }, {}, "plays when shown" },
-		{ "a look's unknown flag", [&]( Package& i ) {
-			 Chunk& c = chunkOf( i, ChunkKind::Look );
-			 c.bytes[2] = 8;
-		 },
-		  {}, "flag" },
+		{ "a look of an older game", [&]( Package& i ) { chunkOf( i, ChunkKind::Scene ).kind = ChunkKind::Look; }, {}, "publish it again" },
+		{ "a material of an older game", [&]( Package& i ) { chunkOf( i, ChunkKind::Mesh ).kind = ChunkKind::Material; }, {}, "publish it again" },
 		{ "a sound not a WAV", [&]( Package& i ) { chunkOf( i, ChunkKind::Sound ).bytes[0] = 'X'; }, {}, "not a WAV" },
 		{ "a sound of ADPCM", [&]( Package& i ) { chunkOf( i, ChunkKind::Sound ).bytes[20] = 0x11; }, {}, "PCM" },
 		{ "a sound of 61 s", [&]( Package& i ) { chunkOf( i, ChunkKind::Sound ).bytes = SampleWav( 61000 ); }, {}, "longer than 60 s" },
 		{ "an ozz that is not one", [&]( Package& i ) { chunkOf( i, ChunkKind::Ozz ).bytes.assign( 64, 7 ); }, {}, "not an ozz" },
-		{ "a Godot pack (M305)", [&]( Package& i ) {
+		{ "a Godot pack", [&]( Package& i ) {
 			 Chunk pack;
 			 pack.kind = ChunkKind::Pack;
 			 pack.name = "pack.zip";
 			 pack.bytes.assign( 22, 0 );
 			 i.chunks.push_back( pack );
 		 },
-		  {}, "Godot pack" },
-		{ "a link to a scene not in the package", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[5].linkScene = "res://vfx/gone.tscn"; } ); }, {}, "not a look of the package" },
-		{ "a link to a scene that climbs", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[5].linkScene = "res://../x.tscn"; } ); }, {}, "its motion, its scene" },
-		{ "a link from a socket with a slash", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[5].linkFrom = "A/B"; } ); }, {}, "its motion, its scene" },
+		  {}, "publish it again" },
 		{ "a HUD of an older game", [&]( Package& i ) { chunkOf( i, ChunkKind::Scene ).kind = ChunkKind::Hud; }, {}, "publish it again" },
 		{ "a scene for something else", [&]( Package& i ) { chunkOf( i, ChunkKind::Scene ).bytes[0] = 9; }, {}, "a scene for something" },
 		{ "a scene that does not unpack", [&]( Package& i ) { chunkOf( i, ChunkKind::Scene ).bytes[20] ^= 0x55; }, {}, "unpack" },
@@ -5486,7 +5354,7 @@ void TestPackageFormat()
 		{ "a vector with no number", [&]( Package& i ) { sceneOf( i, [&]( Scene& s ) { propertyOf( s, "Ramp", "custom_minimum_size" ).floats[1] = INFINITY; } ); }, {}, "not a number" },
 		{ "a resource past the last", [&]( Package& i ) { sceneOf( i, [&]( Scene& s ) { propertyOf( s, "Ramp", "texture" ).whole = 4; } ); }, {}, "does not come before it" },
 		{ "a resource that holds itself", [&]( Package& i ) { sceneOf( i, []( Scene& s ) { s.resources[3].properties[0].value.whole = 3; } ); }, {}, "does not come before it" },
-		{ "a texture that is a sound", [&]( Package& i ) { sceneOf( i, [&]( Scene& s ) { propertyOf( s, "Board", "texture" ).whole = 8; } ); }, {}, "no texture chunk" },
+		{ "a picture that is a sound", [&]( Package& i ) { sceneOf( i, [&]( Scene& s ) { propertyOf( s, "Board", "texture" ).whole = 3; } ); }, {}, "no such chunk" },
 		{ "a path above the scene", [&]( Package& i ) { sceneOf( i, [&]( Scene& s ) { propertyOf( s, "Shown", "target" ).text = "../../.."; } ); }, {}, "out of the scene" },
 		{ "a path down and up, and out", [&]( Package& i ) { sceneOf( i, [&]( Scene& s ) { propertyOf( s, "Shown", "target" ).text = "A/../../../../B"; } ); }, {}, "out of the scene" },
 		{ "a path from the top", [&]( Package& i ) { sceneOf( i, [&]( Scene& s ) { propertyOf( s, "Shown", "target" ).text = "/root/Game"; } ); }, {}, "out of the scene" },
@@ -5662,7 +5530,7 @@ void TestPackageCook()
 	pack.name = "pack.zip";
 	pack.bytes.assign( 22, 0 );
 	melee.chunks.push_back( pack );
-	CHECK( Cook( melee, file, why ) == false && file.empty() && why.find( "Godot pack" ) != std::string::npos );
+	CHECK( Cook( melee, file, why ) == false && file.empty() && why.find( "publish it again" ) != std::string::npos );
 	std::printf( "    a pack: %s\n", why.c_str() );
 }
 

@@ -4,7 +4,7 @@
 // modder's machine: what the simulation reads and the sheets, as they are, by the paths they have
 // in the project. Plain C++: Publish's cooker (the extension's CbPackageFile.cook) runs it and adds the
 // pack; the tests and the server's names cook a mod's folder in memory with it, so everything reads
-// cooked chunks. From M300 the cooker in the extension adds what only Godot can read (the looks).
+// cooked chunks. The extension adds what only Godot can read: the scenes (src/godot/scene_bake.h).
 
 #include "package_format.h"
 

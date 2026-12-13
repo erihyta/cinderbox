@@ -24,18 +24,15 @@ in `restyles/`, at the path the game has it. What it adds is in folders like
 
 ## What a mod can hold
 
-What cooks (the cook compares each with its scene, and stops at what it cannot cook, saying what):
-- **looks** (props, items, effects, a character): meshes with
-  `StandardMaterial3D` materials, `GPUParticles3D` effects, lights, `AnimationPlayer` value tracks,
-  a rules sheet (`CbRules`), markers and nodes;
-- **HUDs**: every node and property of the scene, its pictures with them; the game shows the
-  [kinds it approves](../docs/looks.md#hud-nodes) and publishing says what it does not;
+- **looks** (props, items, effects, a character): what [a look is made
+  of](../docs/looks.md#what-a-look-is-made-of), pictures and the game's own shaders included;
+- **HUDs**: what [a HUD is made of](../docs/looks.md#hud-nodes), pictures included;
 - **sounds** (`.wav`: PCM of 8, 16 or 24 bits, or float; mono or stereo; imported as they are);
-- **sheets** (`.cbsheet`).
+- **rules sheets** (`.cbsheet`): for looks and for [world reactions](../docs/looks.md#reactions).
 
-Not yet: textures on materials (a HUD's pictures are), fonts, shaders, a map's
-scene (`restyles/maps/`: a step of its own), the built-in rig's `prefabs/player.tscn` and `ragdoll.tscn`. A
-script, or a node or property of a look outside the lists, stops the cook.
+Every scene is kept whole and compared with the original. What this game does not show (another kind of
+node, a script, a shader of your own, a font) is said, and the rest is published. Not yet: a map's scene
+(`restyles/maps/`: a step of its own), the built-in rig's `prefabs/player.tscn` and `ragdoll.tscn`.
 
 ## Files the game looks up
 

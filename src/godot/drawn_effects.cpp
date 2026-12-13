@@ -7,7 +7,7 @@
 #include "cue_guard.h"
 #include "package_format.h"
 #include "look.h"
-#include "look_cook.h"
+#include "cooked_looks.h"
 
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/packed_scene.hpp>
@@ -42,7 +42,7 @@ std::shared_ptr<const ItemLook> LookOf( const String& scene )
 {
 	if ( std::shared_ptr<const ItemLook> look = cooked_looks::Find( scene ) )
 	{
-		return look->Complete() ? look : nullptr;
+		return look->Says() ? nullptr : look;
 	}
 	if ( cooked_looks::Has( scene ) )
 	{
@@ -62,6 +62,7 @@ std::shared_ptr<const ItemLook> LookOf( const String& scene )
 		{
 			String why;
 			look = LookOfScene( root, scene, why );
+			look = look != nullptr && look->Says() ? nullptr : look;
 			memdelete( root );
 		}
 	}
@@ -114,9 +115,9 @@ public:
 		effect.drawn->Place( at );
 		effect.drawn->SetVisible( visible );
 		// One-shot particles start over, so the burst plays where it is.
-		for ( const ItemLook::TreePart& p : look->Tree() )
+		for ( const ItemLook::Part& p : look->Parts() )
 		{
-			if ( p.kind == int( cb::package::PartKind::Emitter ) )
+			if ( p.emits )
 			{
 				effect.drawn->CallPart( p.path, "restart" );
 			}

@@ -140,7 +140,7 @@ first; Godot crashes as it quits after a project's first import with the extensi
 in M269, older than it; not after a later import), so that step's exit code is not asked.
 
 **Packages** (M298, M299): `cb_tests package_format` (a package of every chunk kind read back byte
-for byte; 91 hand-made mistakes, each refused with what it says; 5,000 scenes with absurd values, read), `package_mutations` (20,000 damaged
+for byte; 55 hand-made mistakes, each refused with what it says; 5,000 scenes with absurd values, read), `package_mutations` (20,000 damaged
 packages: read and written back the same, or refused with why), `package_cook` (every client project of
 the checkout cooked and read back). The Godot checks' `cook-*` (M300): every project cooked as
 Publish cooks it, each look compared with its scene (a character's too, M301: bones, skins,
@@ -149,8 +149,11 @@ gives a look drawn through the RenderingServer and the same look built as nodes 
 compares their parts after each; `check_hud_cook` bakes a HUD like the mods' and one with pictures,
 builds them again and compares every property, and has what the game does not show said and the rest
 shown (a kind not approved, a script, a path out of the scene, a number too large);
-`check_damaged_packages` builds 3,000 scenes of every approved kind, damaged as somebody writing a
-package by hand could, and only asks that the game is still there; `check_sound_samples` (M305) gives a WAV of each kind the
+`check_look_bake` does the same for a look with pictures, the game's shaders, a model's mesh, particles,
+lights, a decal, words and an animation, then draws it with no node and gives it and its nodes the same
+steps (with a window it also compares the two pictures);
+`check_damaged_packages` builds 1,500 scenes (HUDs, looks, characters) of every approved kind, damaged as
+somebody writing a package by hand could, draws the looks, plays their animations, poses the characters, and only asks that the game is still there; `check_sound_samples` (M305) gives a WAV of each kind the
 reader takes to Godot as the game does, its samples and not the file, and refuses the rest;
 `check_persons` has reactions act on persons out of the tree: what they create is drawn where a socket
 is, or following the person or its socket as it moves, and the person stays out of the tree, a held

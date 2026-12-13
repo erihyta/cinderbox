@@ -4,6 +4,7 @@
 #   cinderbox.gdextension, bin\    the Cinderbox viewer extension (Godot hides bin: its .gdignore)
 #   placeholder\                   a humanoid skeleton (no model) and its locomotion clips, what an
 #                                  animation pack is made on
+#   shaders\                       the game's own shaders (godot\shaders), for a ShaderMaterial
 
 # The extension, into a project. Only the viewer: the peer extension (simulation, networking) is the
 # game's alone.
@@ -17,6 +18,8 @@ function Copy-SdkExtension([string]$project) {
 	New-Item -ItemType Directory -Force (Join-Path $to "bin") | Out-Null
 	Copy-Item (Join-Path $game "cinderbox.gdextension") $to -Force
 	[System.IO.File]::WriteAllText((Join-Path $to "bin\.gdignore"), "")
+	New-Item -ItemType Directory -Force (Join-Path $to "shaders") | Out-Null
+	Copy-Item (Join-Path $game "shaders\*.gdshader*") (Join-Path $to "shaders") -Force
 	foreach ($pattern in @("libcinderbox.*.dll", "libcinderbox.*.so", "libcinderbox.*.dylib")) {
 		# A library the open editor has loaded cannot be replaced: close the project to update it.
 		try { Copy-Item (Join-Path $bin $pattern) (Join-Path $to "bin") -Force -ErrorAction Stop } catch { Write-Warning "$project's extension was not updated (the project is open in Godot?)" }

@@ -75,7 +75,7 @@ Ref<Texture2D> CinderboxClient::IconOfKind( const std::string& kind )
 		return icon.texture;
 	}
 	// One its author drew.
-	Ref<Texture2D> drawn = root->get( "icon" );
+	Ref<Texture2D> drawn = root->has_meta( "cb_icon" ) ? root->get_meta( "cb_icon" ) : root->get( "icon" );
 	if ( drawn.is_valid() )
 	{
 		icon.texture = drawn;

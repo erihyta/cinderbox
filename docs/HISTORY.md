@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M331: items, effects and characters on the generic bake: materials with pictures, two shaders of the game's own, decals, words, every animation track of values | done |
 | M330: the generic bake: a package keeps every node and property of a scene, the game builds the kinds it approves; HUDs on it, pictures in packages; Terrain3D tried | done |
 | M329.1: fix: a join over a poor link ends (the world deflated, the frames after it kept longer) | done |
 | M329: `/spawn NAME`, a chat command for every item and entity; the `vehicles` mod; the car off the tool gun | done |
@@ -798,6 +799,27 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M331** (done; [step 6e's plan](step6e-plan.md)): **items, effects and characters on the generic bake**.
+- **A look in a package is its scene**, every node and property, as a HUD's. The hand-written lists of
+  parts, material fields, light fields and tracks are gone. One way to build everything: the package's
+  scene is built as nodes, read, and the nodes freed; drawing still makes no node for a part.
+- **New for looks**: materials with pictures and everything else Godot's have (normal maps, triplanar,
+  `next_pass`), `ORMMaterial3D`, trails, noise, decals, `Label3D`, every track of values (bezier, cubic,
+  rotations, ping-pong, speed), hidden or transparent meshes as set.
+- **Shaders**: two of the game's own, `flow` and `blend`, in every project's `addons/cinderbox/shaders/`.
+  A mod gives one whatever it takes. A modder's own shader is said and not shown.
+- **Not shown, said**: a `Sprite3D` (out of the tree it draws nothing: a `QuadMesh` with its picture does).
+- **What is set while playing** has the same limits: a sheet's rule or a HUD's binding could set a grid to
+  a billion columns, from a server's number.
+- **`check_look_bake`** (new): a look with all of it, drawn beside Godot's own nodes: the same picture,
+  pixel by pixel. `check_damaged_packages` damages looks and characters too: 3,000 built with no window and
+  2,000 drawn by the graphics card, no crash.
+- **Measured**: every mod's 78 scenes are built in 72 ms. The crowd bench: no node for a player or what it
+  holds; frames 19.3 ms at 255 players. The bench had stopped working with Godot 4.8 (a warning ended it).
+- **Checked**: 233 tests, 103 Godot checks, GCC, the reference hashes, an unattended playtest with bots (0
+  desyncs), a mod's item with a picture and the `flow` shader from its project to the screen. Every mod
+  published again (protocol 124, package version 4).
 
 **M330** (done; [step 6e's plan](step6e-plan.md)): **the generic bake, and HUDs on it**.
 - **A scene in a package is every node and property of it**, by Godot's own lists (`scene_bake.cpp`,

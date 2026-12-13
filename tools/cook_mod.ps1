@@ -7,8 +7,8 @@
 #
 # The project is imported, its items, characters, animation packs and motions baked, the names its
 # scenes use checked against what the server's mods declare, and then cooked (cook_package.gd): every
-# look, HUD and sound compared with its scene. What cannot be cooked stops it, said: there is no pack
-# to fall back on (M305). Until M305.1 this was pack_mod.ps1, which made a Godot pack.
+# look, HUD and sound compared with its scene. What the game will not show of it is said; what a package
+# cannot hold stops it.
 
 param(
 	[Parameter(Mandatory = $true)][string]$Project,

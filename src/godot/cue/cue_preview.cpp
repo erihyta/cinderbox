@@ -402,8 +402,8 @@ void CbCuePreviewDock::Rebuild()
 	String drawnAs;
 	if ( copy != nullptr && mode == MODE_ITEM )
 	{
-		// (M303.4) Drawn as the game draws it: the scene cooked in memory, one node and its rules'
-		// nodes, held by its carrying grip; the copy itself only when its look does not cook whole.
+		// As the game draws it: baked in memory and built, one node and its rules' nodes, held by its
+		// carrying grip.
 		String why;
 		if ( Node* drawn = cooked_looks::DrawnFromScene( copy, why ) )
 		{
@@ -413,7 +413,7 @@ void CbCuePreviewDock::Rebuild()
 			{
 				spatial->set_transform( copy->get_meta( "cb_carried", Transform3D() ) );
 			}
-			drawnAs = " Drawn as the game draws it (its cooked look).";
+			drawnAs = why.is_empty() ? String( " Drawn as the game draws it." ) : " The game does not show all of it: " + why;
 		}
 		else
 		{

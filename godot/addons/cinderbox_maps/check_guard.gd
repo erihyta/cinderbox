@@ -220,9 +220,11 @@ func _run() -> void:
 		spawner.event = "boom"
 		spawner.scene = case[0]
 		entity.add_child(spawner)
-		var before := entity.get_child_count()
+		# (Drawn, or a node of its own.)
+		var before := entity.get_child_count() + director.get_effect_count()
 		director.cue("boom", entity, null, {})
-		_check("a cue adds %s" % ("a checked scene" if case[1] == 1 else "nothing when its scene is refused"), entity.get_child_count() - before == case[1])
+		_check("a cue adds %s" % ("a checked scene" if case[1] == 1 else "nothing when its scene is refused"),
+			entity.get_child_count() + director.get_effect_count() - before == case[1])
 		spawner.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://check_guard_bad.tscn"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://check_guard_good.tscn"))

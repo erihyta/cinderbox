@@ -233,13 +233,10 @@ following it. So a crowd of a few hundred costs little more than its meshes, and
 | `CbHitbox`es, the `AnimationTree`, the first-person `Camera3D` | baked (the simulation's), not drawn |
 | a script, any other node (a `Sprite3D`, a `Label3D`), a skeleton modifier (look-at, spring bones), Godot animation on the skeleton | **not in the game** |
 
-**Cooked** (M301): a character package's look is cooked when it is published (its skeleton's bones,
-how the `CinderboxSkeleton` drives them, its meshes skinned or on bones, their materials, its sockets)
-and compared with its scene; the game draws the character from that, with nothing of its scene
-loaded. The game's own characters (the mannequins) are cooked in memory the same way when they are
-first drawn. A character with effects, or animation tracks into them or into its items, is drawn from
-its scene's nodes until those are cooked too (M302). `CbCharacter.check_cooked_look()` cooks a
-character and compares; `check_look.gd` does it for the game's own.
+**In its package** a character's scene is kept whole, as [any look](looks.md#what-a-look-is-made-of):
+publishing builds it again and compares it with the scene. The game's own characters (the mannequins) go
+the same way, in memory, when they are first drawn. `CbCharacter.check_cooked_look()` does it for a
+character and says what differs; `check_look.gd` does it for the game's own.
 
 The character bake says what is not in the game (`not drawn in the game: Badge (Sprite3D)`), and
 `CbCharacter.describe_look()` says what the game takes: its meshes, effects, sockets and tracks.

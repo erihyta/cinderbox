@@ -6,7 +6,7 @@ extends SceneTree
 ##
 ## The item holds the project's simulation files and sheets (what the server reads), its looks (its
 ## item kinds', effects', prefabs' and characters' scenes: meshes, materials, parts), its HUDs and its
-## sounds (CbPackageFile.cook, src/godot/look_cook.h, scene_bake.h). It is read back with the package reader,
+## sounds (CbPackageFile.cook, src/godot/scene_bake.h). It is read back with the package reader,
 ## and each look and HUD is built as the game builds it and compared with its scene, before it is
 ## written. Since M305 a package carries no Godot pack: what of a scene cannot be cooked is not shown,
 ## so it is an error, said with what it is. What the package holds and this game does not show (a HUD's

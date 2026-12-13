@@ -119,9 +119,9 @@ int main( int argc, char** argv )
 			Package one;
 			one.mod = whole.mod;
 			one.chunks.push_back( whole.chunks[c] );
-			if ( one.chunks.back().kind == ChunkKind::Look || one.chunks.back().kind == ChunkKind::Scene )
+			if ( one.chunks.back().kind == ChunkKind::Scene )
 			{
-				continue; // (a look names its meshes and materials, a scene its textures: not alone)
+				continue; // (a scene names its textures and meshes: not alone)
 			}
 			written += Save( dir / ( "chunk" + std::to_string( c ) + ".cbpackage" ), Write( one ) ) ? 1 : 0;
 		}

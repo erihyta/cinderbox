@@ -18,12 +18,6 @@ namespace cb::gd
 namespace
 {
 
-// What a look is made of (LookCooker::Cook), a body's shapes and a sheet's regions with it.
-const char* const kLookNodes[] = { "Node",			 "Node3D",		"Marker3D",	   "MeshInstance3D",  "BoneAttachment3D", "GPUParticles3D",
-								   "OmniLight3D", "SpotLight3D", "AnimationPlayer", "CollisionShape3D", "Area3D" };
-// What only a character's scene or an animation pack's has besides (its eyes are a camera).
-const char* const kCharacterNodes[] = { "Skeleton3D", "AnimationTree", "Camera3D" };
-
 const Color kOrange( 1.0f, 0.62f, 0.26f );
 const char* const kPainted = "cb_painted"; // (a texture's mark: ours already)
 
@@ -61,14 +55,6 @@ Ref<ImageTexture> Painted( const Ref<Texture2D>& icon )
 PackedStringArray SupportedNodes()
 {
 	PackedStringArray out;
-	for ( const char* name : kLookNodes )
-	{
-		out.push_back( name );
-	}
-	for ( const char* name : kCharacterNodes )
-	{
-		out.push_back( name );
-	}
 	for ( const package::ApprovedKind& kind : package::ApprovedKinds() )
 	{
 		if ( out.has( kind.name ) == false && ClassDBSingleton::get_singleton()->is_parent_class( kind.name, "Node" ) )
