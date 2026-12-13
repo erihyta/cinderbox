@@ -3720,6 +3720,35 @@ void TestChat()
 	}
 }
 
+// Joining over a bad link (75 ms and 2% lost each way): the world arrives before the frames kept for
+// resending run out, so nobody is sent it twice (each time it took as long, and no join ever ended).
+void TestJoining()
+{
+	Harness h( 47914, {}, std::string( CB_SOURCE_DIR ) + "/godot/maps/test_ground.cbmap" );
+	net::NetSimConfig link;
+	link.latencyMs = 75;
+	link.jitterMs = 10;
+	link.lossPercent = 2.0f;
+	h.AddNetSim( 47915, link );
+	for ( int i = 0; i < 4; ++i )
+	{
+		const double from = h.Now();
+		h.AddBot();
+		while ( h.bots.back().client->State() != ClientState::Playing && h.Now() - from < 20.0 )
+		{
+			h.RunUntil( h.Now() + 0.02 );
+		}
+		std::printf( "    joined in %.2f s\n", h.Now() - from );
+	}
+	h.RunUntil( h.Now() + 3.0 );
+	h.Report();
+	for ( Bot& bot : h.bots )
+	{
+		CHECK( bot.client->GetStats().welcomes == 1 );
+		CHECK( bot.client->GetStats().desyncs == 0 && bot.client->GetStats().checksumsVerified > 0 );
+	}
+}
+
 // What a typed name means (the spawn mod's closest_name.h): its own name, its mod's with it, the start
 // of it, a word of it, misspelled a little; of two as close, the shorter; nothing like any, none.
 void TestClosestName()
@@ -9667,6 +9696,7 @@ int main( int argc, char** argv )
 		{ "characters", TestCharacters },
 		{ "mod_kind_spawned", TestModKindSpawned },
 		{ "spawn_command", TestSpawnCommand },
+		{ "joining", TestJoining },
 		{ "closest_name", TestClosestName },
 		{ "any_skeleton", TestAnySkeleton },
 		{ "possession", TestPossession },

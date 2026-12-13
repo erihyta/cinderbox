@@ -1122,7 +1122,7 @@ void GameServer::HandleInput( Client& client, const MsgInput& msg, double now )
 		if ( acked > client.ackTick && acked - 1 < client.sentThrough )
 		{
 			// How long an answer takes: from sending the newest frame it now has to hearing so.
-			double took = now - client.frameSentAt[( acked - 1 ) % 256];
+			double took = now - client.frameSentAt[( acked - 1 ) % kFrameHistory];
 			if ( took >= 0.0 && took < 5.0 )
 			{
 				client.roundTripSpread += ( std::fabs( took - client.roundTrip ) - client.roundTripSpread ) * 0.1;
@@ -2056,7 +2056,7 @@ void GameServer::SendFrames( double now )
 		// often than three losses in a row would have it.) From the oldest unacknowledged frame when
 		// that has been out for longer than an answer takes: it, or what followed it, was lost.
 		uint32_t first = c.ackTick;
-		bool waited = c.ackTick < c.sentThrough && now - c.frameSentAt[c.ackTick % 256] > std::max( 0.06, c.roundTrip * 1.5 + 0.03 );
+		bool waited = c.ackTick < c.sentThrough && now - c.frameSentAt[c.ackTick % kFrameHistory] > std::max( 0.06, c.roundTrip * 1.5 + 0.03 );
 		if ( waited == false && c.sentThrough > c.ackTick )
 		{
 			// (The hybrid's in two packets, M256: they go every stateEvery ticks, so a frame waits
@@ -2075,7 +2075,7 @@ void GameServer::SendFrames( double now )
 			// (When it went out: the first time, or again from the start after a wait.)
 			if ( t >= c.sentThrough || waited )
 			{
-				c.frameSentAt[t % 256] = now;
+				c.frameSentAt[t % kFrameHistory] = now;
 			}
 		}
 		c.sentThrough = std::max( c.sentThrough, newest + 1 );
