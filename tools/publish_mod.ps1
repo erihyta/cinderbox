@@ -67,9 +67,8 @@ if (-not $Workshop) {
 	$Workshop = Join-Path $env:APPDATA "Godot\app_userdata\Cinderbox\workshop"
 }
 
-if (-not $Godot) {
-	$Godot = Join-Path $env:LOCALAPPDATA "cinderbox-build\tools\godot\Godot_v4.7.2-stable_win64_console.exe"
-}
+. (Join-Path $PSScriptRoot "godot.ps1")
+$Godot = Find-Godot $Godot
 # Imported, baked, checked and cooked (cook_mod.ps1; no pack since M305).
 $cooked = Join-Path ([System.IO.Path]::GetTempPath()) "cinderbox-package-$Mod.cbpackage"
 & (Join-Path $PSScriptRoot "cook_mod.ps1") -Project $project -Mod $Mod -Output $cooked -Godot $Godot | Out-Host

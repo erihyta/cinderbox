@@ -11,7 +11,7 @@
 ; Saving this scene bakes it into res://motions/dash.moves.cfg.
 
 [node name="Moves" type="CbMotionSet"]
-set_name = "dash.moves"
+motion_set = "dash.moves"
 
 [node name="Rules" type="CbRules" parent="."]
 sheet = "res://motion_sets/dash_moves.cbsheet"

@@ -18,10 +18,8 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root "godot"
 
-if (-not $Godot) {
-	$Godot = Join-Path $env:LOCALAPPDATA "cinderbox-build\tools\godot\Godot_v4.7.2-stable_win64_console.exe"
-}
-if (-not (Test-Path $Godot)) { throw "Godot not found at $Godot; pass -Godot" }
+. (Join-Path $PSScriptRoot "godot.ps1")
+$Godot = Find-Godot $Godot
 if (-not (Test-Path (Join-Path $project "bin"))) {
 	throw "godot\bin is empty; build the extension with: cmake --build --preset clang-release"
 }

@@ -31,7 +31,7 @@ func _check(what: String, ok: bool, detail: String = "") -> void:
 func _set_with(file: String) -> CbMotionSet:
 	var set := CbMotionSet.new()
 	set.name = "Moves"
-	set.set_name = "test.moves"
+	set.motion_set = "test.moves"
 	var rules := CbRules.new()
 	rules.name = "Rules"
 	rules.sheet = file

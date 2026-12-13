@@ -125,7 +125,7 @@ VehicleWheel3D let one (Jolt's, which our simulation never sees: ours are nodes 
 |---|---|
 | M326 (done) | kinds of several bodies: a kind's scene has other kinds' scenes under it (its parts) and `CbJoint` nodes between its bodies; spawned whole, undone and removed as one. The props mod's buggy (chassis, four wheels, a seat) and the tool gun's car tool |
 | M326.1 (done) | `CbWheel` (Box3D's wheel joint: radius, suspension, grip; drives, steers, brakes) and `CbSeat` (driver or passenger, where the sitter sits), with driving built in (W and S throttle, A and D steering, a brake when let go), tuned on the nodes; a sheet may still take over |
-| then | maps place mods' kinds, and a map's own entity has a sheet |
+| then | maps place mods' kinds, and a map's own entity has a sheet: skipped, 2026-12-13 ([kept open](../ROADMAP.md#postponed-kept-open)) |
 
 **A vehicle body node** (Godot's VehicleBody3D): not needed now. Godot's exists because its wheels
 are rays the body integrates; ours are bodies on Box3D's wheel joints, so the chassis is a `CbBody`.

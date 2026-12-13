@@ -39,8 +39,8 @@ $root = Split-Path -Parent $PSScriptRoot
 $build = Join-Path (Join-Path $env:LOCALAPPDATA "cinderbox-build") (Split-Path -Leaf $root)
 $server = Join-Path $build "$Preset\bin\cb_server.exe"
 if (-not (Test-Path $server)) { throw "no $server (cmake --build --preset $Preset)" }
-if (-not $Godot) { $Godot = Join-Path $env:LOCALAPPDATA "cinderbox-build\tools\godot\Godot_v4.7.2-stable_win64_console.exe" }
-if (-not (Test-Path $Godot)) { throw "Godot not found at $Godot; pass -Godot" }
+. (Join-Path $PSScriptRoot "godot.ps1")
+$Godot = Find-Godot $Godot
 if (-not $Out) { $Out = Join-Path $build "crowd_client" }
 New-Item -ItemType Directory -Force $Out | Out-Null
 $fight = @("--fake-players", $Players, "--fake-radius", $Radius, "--fake-fight")

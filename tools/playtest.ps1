@@ -58,11 +58,9 @@ $bot = Join-Path $bin "cb_bot.exe"
 foreach ($exe in @($server, $netsim, $replay)) {
 	if (-not (Test-Path $exe)) { throw "no $exe (cmake --build --preset $Preset)" }
 }
-if (-not $Godot) {
-	# The one without a console: each game's output goes to its log.
-	$Godot = Join-Path $env:LOCALAPPDATA "cinderbox-build\tools\godot\Godot_v4.7.2-stable_win64.exe"
-}
-if (-not (Test-Path $Godot)) { throw "Godot not found at $Godot; pass -Godot" }
+. (Join-Path $PSScriptRoot "godot.ps1")
+# The one without a console: each game's output goes to its log.
+$Godot = Find-Godot $Godot -Window
 if (-not $Out) { $Out = Join-Path $build ("playtest\" + (Get-Date -Format "yyyy-MM-dd_HH-mm-ss")) }
 New-Item -ItemType Directory -Force $Out | Out-Null
 

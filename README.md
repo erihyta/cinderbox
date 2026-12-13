@@ -68,7 +68,7 @@ pulling a change that adds one), open `godot/` in the editor once or run
 
 ## Playing
 
-The client is the Godot project in `godot/` (Godot 4.7 or later).
+The client is the Godot project in `godot/` (Godot 4.8; where the tools look for it: `tools/godot.ps1`).
 
 **Trying things on this machine:** the menu's **Test locally** starts a `cb_server` of this build
 with its default mods, joins it, and stops it when you leave. From the command line:
@@ -204,8 +204,8 @@ cmake --preset godot-export; cmake --build --preset godot-export
 powershell -ExecutionPolicy Bypass -File tools\export_client.ps1     # -> dist\Cinderbox\Cinderbox.exe
 ```
 
-The export needs the Godot 4.7.2 export templates, installed either from the editor or extracted to
-`%LOCALAPPDATA%\cinderbox-build\tools\godot\templates`. Packs in `mods\` are copied to `dist\Cinderbox\mods`.
+The export needs Godot's export templates, installed either from the editor or extracted to
+`%LOCALAPPDATA%\cinderbox-build\tools\godot\templates-4.8-stable`. Packages in `mods\` are copied to `dist\Cinderbox\mods`.
 
 `cb_server` is in `<build dir>/bin` (`cb_server --help` lists everything):
 

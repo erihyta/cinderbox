@@ -29,10 +29,8 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 if (-not (Test-Path (Join-Path $root "server_mods\$Mod\$Mod.cpp"))) { throw "no server mod at server_mods\$Mod" }
-if (-not $Godot) {
-	$Godot = Join-Path $env:LOCALAPPDATA "cinderbox-build\tools\godot\Godot_v4.7.2-stable_win64_console.exe"
-}
-if (-not (Test-Path $Godot)) { throw "Godot not found at $Godot; pass -Godot" }
+. (Join-Path $PSScriptRoot "godot.ps1")
+$Godot = Find-Godot $Godot
 $bin = Join-Path (Join-Path (Join-Path $env:LOCALAPPDATA "cinderbox-build") (Split-Path -Leaf $root)) "$Preset\bin"
 
 if (-not $NoBuild) {

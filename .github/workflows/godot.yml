@@ -16,9 +16,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  GODOT_VERSION: 4.7.2-stable
-
 jobs:
   checks:
     name: godot checks (windows)
@@ -32,6 +29,7 @@ jobs:
       - name: Godot
         shell: bash
         run: |
+          GODOT_VERSION="$(tr -d '\r\n' < tools/godot_version.txt)"
           base="https://github.com/godotengine/godot/releases/download/$GODOT_VERSION"
           zip="Godot_v${GODOT_VERSION}_win64.exe.zip"
           curl -fsSL -o "$zip" "$base/$zip"

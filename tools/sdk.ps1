@@ -37,9 +37,8 @@ $root = Split-Path -Parent $PSScriptRoot
 $sdk = Join-Path $root "sdk"
 $game = Join-Path $root "godot"
 
-if (-not $Godot) {
-	$Godot = Join-Path $env:LOCALAPPDATA "cinderbox-build\tools\godot\Godot_v4.7.2-stable_win64_console.exe"
-}
+. (Join-Path $PSScriptRoot "godot.ps1")
+if ($Setup -or $Starters -or $New -or $Update) { $Godot = Find-Godot $Godot }
 
 # The extension, into a project. Only the viewer: the peer extension (simulation, networking) is
 # the game's alone.
@@ -71,7 +70,6 @@ function Placeholder([string]$project) {
 }
 
 function Import([string]$project) {
-	if (-not (Test-Path $Godot)) { throw "Godot not found at $Godot; pass -Godot" }
 	& $Godot --headless --path $project --import | Out-Null
 }
 

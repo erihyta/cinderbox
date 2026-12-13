@@ -26,10 +26,8 @@ if (-not $Output) { $Output = Join-Path $root "mods\$name.cbpackage" }
 New-Item -ItemType Directory -Force (Split-Path -Parent $Output) | Out-Null
 $Output = [System.IO.Path]::GetFullPath($Output)
 
-if (-not $Godot) {
-	$Godot = Join-Path $env:LOCALAPPDATA "cinderbox-build\tools\godot\Godot_v4.7.2-stable_win64_console.exe"
-}
-if (-not (Test-Path $Godot)) { throw "Godot not found at $Godot; pass -Godot" }
+. (Join-Path $PSScriptRoot "godot.ps1")
+$Godot = Find-Godot $Godot
 
 # A mod that uses Cinderbox resources (reactions, map nodes) needs the viewer extension present
 # while Godot imports and packs it, or those files cannot be loaded. Only the viewer: the peer
