@@ -4,11 +4,11 @@
 // double jump is are not in this file: they are motion blocks of rules sheets in the mod's client project, run by
 // every simulation from the player's own input. So a dash starts on the tick of the press on the
 // player's own screen, with no round trip, and this mod never sees the key.
-//   - The dash is an item's: the boots (client/prefabs/boots.tscn, kind dash.boots) carry the
+//   - The dash is an item's: the boots (client/scenes/prefabs/boots.tscn, kind dash.boots) carry the
 //     motion, and only who has them dashes. The item is taken from the scene (ItemsOfLook); a
 //     life starts with a pair where the server's starter pack names them (starter_packs/).
-//   - The double jump is everyone's: client/motion_sets/dash_moves.cbsheet, which the
-//     server compiles (its parts in motions/dash.moves.cfg).
+//   - The double jump is everyone's: client/rules/dash_moves.cbsheet, which the
+//     server compiles (its parts in .cinderbox/motions/dash.moves.cfg).
 //
 // This file is the rules: the names the motions use, and how many dashes a player has. The dash
 // motion asks "dash.charges > 0" and takes one; the mod gives them back, one at a time.

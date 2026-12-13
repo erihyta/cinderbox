@@ -7,14 +7,15 @@
 // it: when the saved scene's root is a CbCharacter (or a CbAnimPack), its bake runs. A bake that
 // changes nothing writes nothing. The Bake button stays for what a scene save does not see (an
 // animation saved to its own file), and packing an item bakes its characters again
-// (tools/pack_mod.ps1), so a published package is never stale.
+// (tools/cook_mod.ps1), so a published package is never stale.
 //
 // A scene whose root is a CbMotionSet is baked the same way (cinderbox_motion.h), and the plugin
 // gives it its inspector help.
 //
 // It also puts the Cinderbox nodes a mod is made of into the Favorites of the editor's Create New
 // Node dialog, so they are one list on its left instead of a search each: once per project and
-// per node (one taken out of the favorites stays out).
+// per node (one taken out of the favorites stays out). And it gives every node a mod may use an orange
+// icon (supported_nodes.h).
 
 #include "cinderbox_motion.h"
 #include "cinderbox_rules_editor.h"

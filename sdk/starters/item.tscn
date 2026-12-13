@@ -2,7 +2,7 @@
 
 ; A starter item. This scene is the item: its root says which kind it is, and everything under it
 ; is how it looks in the hand, put away and lying in the world. Saving it bakes
-; items/MODNAME.item.cfg, which the server reads and the game finds this scene by.
+; what the server reads of it (its body, where the hands hold it).
 ;
 ;   Item        CbItem             the kind (the one the server mod declares), its name on the HUD,
 ;                                  its mass, its first-person view, numbers for mods (its sheet's params)
@@ -13,8 +13,8 @@
 ;                                  have it"; choose "at the marker" and name this one (other_grip)
 ;                                  to hold it here instead
 ;   Muzzle      Node3D             a place on the item for what it shows (a flash, a beam, sparks)
-;   Rules       CbRules            its reactions and its prediction, as lines of text: the sheet
-;                                  beside this scene (MODNAME.cbsheet; open it in the script editor):
+;   Rules       CbRules            its reactions and its prediction, as lines of text: its sheet
+;                                  (rules/MODNAME.cbsheet; open it in the script editor):
 ;                                  on "MODNAME.used" of whoever holds it, and your own press shown at
 ;                                  once
 ;
@@ -57,4 +57,4 @@ mesh = SubResource("Mesh")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, -0.23)
 
 [node name="Rules" type="CbRules" parent="."]
-sheet = "res://prefabs/MODNAME.cbsheet"
+sheet = "res://rules/MODNAME.cbsheet"

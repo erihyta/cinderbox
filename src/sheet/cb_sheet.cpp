@@ -2,7 +2,7 @@
 //
 //   cb_sheet check FILE...      reads each sheet; its mistakes as FILE:LINE: why. Exit code 1 if any.
 //                               Every expression is compiled, and what it names is checked against
-//                               the project's cinderbox_names.cfg (sheet_names.h) when it has one
+//                               the project's .cinderbox/names.cfg (sheet_names.h) when it has one
 //   cb_sheet fmt [--check] FILE...
 //                               writes each sheet in the one style (--check: says which
 //                               are not, and changes nothing)
@@ -11,8 +11,9 @@
 //                               headless; what failed as FILE:LINE: why. Exit code 1 if any did
 //
 // A motion block's nodes (a find's shape, a marker) are the scene's: check compiles a sheet's motions
-// against the parts its owner's bake recorded (motions/*.cfg naming it, M294), as the server does.
+// against the parts its owner's bake recorded (.cinderbox/motions/*.cfg naming it, M294), as the server does.
 
+#include "project_layout.h"
 #include "sheet_names.h"
 #include "sheet_parts.h"
 #include "sheet_rules.h"
@@ -67,7 +68,7 @@ void MotionMistakes( const std::filesystem::path& project, const std::string& pa
 {
 	namespace fs = std::filesystem;
 	std::error_code ignored;
-	for ( fs::directory_iterator it( project / "motions", ignored ), end; it != end; it.increment( ignored ) )
+	for ( fs::directory_iterator it( project / cb::project::kBakedFolder / "motions", ignored ), end; it != end; it.increment( ignored ) )
 	{
 		std::string partsText, text, why;
 		cb::sheet::OwnerParts owner;
@@ -186,7 +187,7 @@ int main( int argc, char** argv )
 			cb::sheet::Names names;
 			{
 				std::string declared;
-				if ( Read( ( project / "cinderbox_names.cfg" ).string(), declared, true ) )
+				if ( Read( ( project / cb::project::kNamesFile ).string(), declared, true ) )
 				{
 					cb::sheet::ReadNames( declared, names );
 				}
@@ -194,7 +195,7 @@ int main( int argc, char** argv )
 			cb::sheet::Strings errors;
 			cb::sheet::SheetMistakes( text, names, errors ); // (a sheet not of version 2 is said at its line 1)
 			// (M294) Its motions, as the server compiles them: against the parts its owner's bake recorded
-			// (motions/*.cfg naming it), so what only the bake said is said here too.
+			// (.cinderbox/motions/*.cfg naming it), so what only the bake said is said here too.
 			if ( errors.empty() )
 			{
 				MotionMistakes( project, fs::relative( fs::absolute( fs::path( file ) ), project ).generic_string(), errors );

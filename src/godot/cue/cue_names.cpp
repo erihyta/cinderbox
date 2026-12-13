@@ -8,6 +8,8 @@
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/class_db.hpp>
 
+#include "project_layout.h"
+
 #include <algorithm>
 #include <map>
 #include <set>
@@ -22,7 +24,11 @@ namespace cb::gd::names
 namespace
 {
 
-const char* const kFile = "res://cinderbox_names.cfg";
+// What the server's mods declare (the server's build writes it there).
+String NamesFile()
+{
+	return String( "res://" ) + project::kNamesFile;
+}
 
 std::string Std( const String& s )
 {
@@ -48,19 +54,20 @@ const sheet::Names& TheBook()
 		return book;
 	}
 	checkedAt = now == 0 ? 1 : now;
-	if ( FileAccess::file_exists( kFile ) == false )
+	const String path = NamesFile();
+	if ( FileAccess::file_exists( path ) == false )
 	{
 		book = sheet::Names{};
 		return book;
 	}
-	const uint64_t when = FileAccess::get_modified_time( kFile );
+	const uint64_t when = FileAccess::get_modified_time( path );
 	if ( book.known && when == modified )
 	{
 		return book;
 	}
 	modified = when;
 	sheet::Names fresh;
-	Ref<FileAccess> file = FileAccess::open( kFile, FileAccess::READ );
+	Ref<FileAccess> file = FileAccess::open( path, FileAccess::READ );
 	if ( file.is_valid() )
 	{
 		sheet::ReadNames( Std( file->get_as_text() ), fresh );
@@ -306,7 +313,7 @@ PackedStringArray CbNames::get_names( const String& kind ) const
 		return out;
 	}
 	// (Through the hint's own path would need a node; the book is small, so it is read here.)
-	Ref<FileAccess> file = FileAccess::open( "res://cinderbox_names.cfg", FileAccess::READ );
+	Ref<FileAccess> file = FileAccess::open( names::NamesFile(), FileAccess::READ );
 	if ( file.is_null() )
 	{
 		return out;

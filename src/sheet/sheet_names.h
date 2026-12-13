@@ -4,7 +4,7 @@
 //
 // A sheet is written against names a server mod declares ("combat.health", "melee.hit", "frag.push"),
 // typed by hand: one typed wrong reads as 0, never fires, and says nothing. The server's build writes
-// what every mod compiled into it declares to cinderbox_names.cfg (cb_server --dump-names), in every
+// what every mod compiled into it declares to .cinderbox/names.cfg (cb_server --dump-names), in every
 // mod's project. A sheet is checked against that file and the names it declares itself, here, so the
 // editor (cue_names.h, as it is typed), `cb_sheet check` and the cook (check_names.gd) say the same.
 //
@@ -31,7 +31,7 @@ struct Names
 	bool Has( const char* kind, const std::string& name ) const;
 };
 
-// cinderbox_names.cfg's text: false, and nothing known, when it is not one. The engine's own cues
+// The names file's text: false, and nothing known, when it is not one. The engine's own cues
 // (spawned, footstep, ...) are among its events.
 bool ReadNames( const std::string& text, Names& out );
 

@@ -2,10 +2,10 @@ extends RefCounted
 ## What is shown of the server's mods besides the world: world reactions, items, the mods' HUDs and
 ## the items' own, and the screen effects reactions ask for (a shake, a flash).
 ##
-## What plays when is data: every res://vfx/reactions*.tscn is loaded once and handed to the client,
-## which runs its CbReaction nodes on every event (spawns, jumps, impacts, mod events, the local
-## player's presses). A mod adds reactions by adding a file of its own instead of replacing the
-## game's. Screen effects come back here, since the camera and the overlay are the game's.
+## What plays when is data: every scene named reactions*.tscn (a mod's, the game's own in res://vfx) is
+## loaded once and handed to the client, which runs its reactions on every event (spawns, jumps,
+## impacts, mod events, the local player's presses); every scene named hud_*.tscn is laid over the
+## game's HUD. A mod's files are under res://mods/<mod>/ (CbPackageFile.add_looks). Screen effects come back here, since the camera and the overlay are the game's.
 
 var game: Node
 var item_huds: Array[Node] = []
@@ -28,28 +28,31 @@ func _init(owner: Node) -> void:
 
 
 func load_reactions() -> void:
-	# The items' (M305: their cooked looks, built by our code) and the game's own (its pack's).
-	var names := []
-	for path in CbPackageFile.cooked_scenes("res://vfx/reactions"):
-		names.append(String(path).get_file())
-	for file in DirAccess.get_files_at("res://vfx"):
-		# Exported games list resources under their remapped names.
-		var clean: String = file.trim_suffix(".remap").replace(".scn", ".tscn")
-		if clean.begins_with("reactions") and clean.ends_with(".tscn") and not names.has(clean):
-			names.append(clean)
-	names.sort()
-	for file in names:
-		var reactions: Node = CbPackageFile.build_scene("res://vfx/%s" % file)
+	var paths := _scenes_named("reactions", "res://vfx")
+	for path in paths:
+		var reactions: Node = CbPackageFile.build_scene(path)
 		if reactions == null:
-			var scene := ResourceLoader.load("res://vfx/%s" % file, "PackedScene", ResourceLoader.CACHE_MODE_REPLACE) as PackedScene
+			var scene := ResourceLoader.load(path, "PackedScene", ResourceLoader.CACHE_MODE_REPLACE) as PackedScene
 			if scene == null:
-				push_warning("vfx/%s is not a scene" % file)
+				push_warning("%s is not a scene" % path)
 				continue
 			reactions = CbDirector.instantiate(scene)
 		if reactions:
 			game.client.add_world_scene(reactions)
-	print("world reactions: ", names)
+	print("world reactions: ", paths.map(func(path): return path.get_file()))
 	load_item_kinds()
+
+
+## The scenes whose file name starts with `start`: the packages' (cooked), and the game's own in `folder`.
+func _scenes_named(start: String, folder: String) -> Array:
+	var paths := Array(CbPackageFile.cooked_scenes("res://")).filter(func(path): return path.get_file().begins_with(start))
+	for file in DirAccess.get_files_at(folder):
+		# Exported games list resources under their remapped names.
+		var path: String = folder.path_join(file.trim_suffix(".remap").replace(".scn", ".tscn"))
+		if file.begins_with(start) and path.ends_with(".tscn") and not paths.has(path):
+			paths.append(path)
+	paths.sort()
+	return paths
 
 
 ## Items: every items/<kind>.cfg of the items (baked from a scene whose root is a CbItem; M305: read
@@ -72,7 +75,7 @@ func load_item_kinds() -> void:
 		for line in config.split("\n"):
 			var words := line.strip_edges().split(" ", false)
 			if words.size() == 2 and words[0] == "hud":
-				hud = words[1]
+				hud = CbPackageFile.path_from(path, words[1])
 			elif words.size() == 2 and words[0] == "hudshows":
 				carried = words[1] == "carried"
 		if hud != "":
@@ -91,21 +94,13 @@ func reload() -> void:
 	for node in item_huds:
 		node.queue_free()
 	item_huds.clear()
-	# The items' HUDs (M305: their cooked HUDs) and any of the game's own.
-	var names := []
-	for path in CbPackageFile.cooked_scenes("res://ui/hud_"):
-		names.append(String(path).get_file())
-	for file in DirAccess.get_files_at("res://ui"):
-		var clean: String = file.trim_suffix(".remap")
-		if clean.begins_with("hud_") and clean.ends_with(".tscn") and not names.has(clean):
-			names.append(clean)
-	names.sort()
-	for file in names:
-		var node := _hud("res://ui/%s" % file)
+	var paths := _scenes_named("hud_", "res://ui")
+	for path in paths:
+		var node := _hud(path)
 		if node:
 			game.add_child(node)
 			item_huds.append(node)
-	print("item HUDs: ", names, " (built from their items' cooked HUDs: %d, from packs: %d)" % [hud_sources["cooked"], hud_sources["pack"]])
+	print("item HUDs: ", paths.map(func(path): return path.get_file()), " (built from their items' cooked HUDs: %d, from packs: %d)" % [hud_sources["cooked"], hud_sources["pack"]])
 
 
 ## A HUD's nodes: built by our code from its item's cooked HUD (M304); else its scene, from the pack,

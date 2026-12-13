@@ -1,10 +1,10 @@
 #pragma once
 
 // A mod's kind: an entity kind a mod's look makes, not a map. A scene of the mod's client project
-// whose root is a CbEntity (res://prefabs/<visual>.tscn) is baked to kinds/<kind>.cfg: its body (its
-// shapes, what it is made of) as the map's kinds have it. The server adds it to the map's kinds when
-// the mod runs, so it reaches every player with the map; the game draws it as its scene, cooked in
-// the mod's package. A kind's name is its mod's: MOD.NAME (props.crate).
+// whose root is a CbEntity is baked to kinds/<kind>.cfg: its body (its shapes, what it is made of) as
+// the map's kinds have it. The server adds it to the map's kinds when the mod runs, so it reaches every
+// player with the map; the game draws it as its scene (the file's scene line), cooked in the mod's
+// package. A kind's name is its mod's, and its visual is its name: MOD.NAME (props.crate).
 
 #include "level.h"
 
@@ -24,7 +24,7 @@ struct LevelKind
 	bool motions = false;
 };
 
-// The file (text): what the godot side bakes from the scene, `scene` its path (said, not read).
+// The file (text): what the godot side bakes from the scene, `scene` its path (what the game draws it as).
 std::string KindText( const LevelKind& kind, const std::string& scene );
 // False, and why, for a file that is not one (or one that says more than a map's kind may: its
 // shapes a map's set's, its hulls ones Box3D makes).

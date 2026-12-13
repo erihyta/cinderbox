@@ -4,7 +4,7 @@
 //
 // A look is written against names a server mod declares ("combat.health", "melee.hit", "dash"),
 // typed by hand: one typed wrong reads as 0, never fires, and says nothing. The server's build
-// writes what every mod compiled into it declares to res://cinderbox_names.cfg (cb_server
+// writes what every mod compiled into it declares to res://.cinderbox/names.cfg (cb_server
 // --dump-names); this reads it, so that
 //
 //   - a property that holds one name (a reaction's event, a motion's action, a launch's item kind)
@@ -68,7 +68,7 @@ class CbNames : public godot::RefCounted
 	GDCLASS( CbNames, godot::RefCounted )
 
 public:
-	// False when the project has no res://cinderbox_names.cfg (build the server to get one).
+	// False when the project has no res://.cinderbox/names.cfg (build the server to get one).
 	bool is_known() const;
 	// Every name of a kind: field, event, action, item, stance, layer, socket, pack, motions, mod.
 	godot::PackedStringArray get_names( const godot::String& kind ) const;

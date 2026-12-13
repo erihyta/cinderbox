@@ -1,0 +1,35 @@
+[gd_scene format=3 uid="uid://bj564ax5hngs6"]
+
+[sub_resource type="BoxShape3D" id="Body"]
+size = Vector3(0.1, 0.1, 0.22)
+
+[sub_resource type="StandardMaterial3D" id="Metal"]
+albedo_color = Color(0.85, 0.72, 0.3, 1)
+metallic = 0.5
+roughness = 0.4
+
+[sub_resource type="BoxMesh" id="Mesh"]
+material = SubResource("Metal")
+size = Vector3(0.1, 0.1, 0.22)
+
+[node name="Hook" type="CbItem" unique_id=1774742039]
+kind = "grapple.hook"
+display_name = "Grapple"
+animation_pack = "grapple.hook_arm"
+use = 1
+slot = 4
+use_key = "Q"
+
+[node name="Body" type="CbBody" parent="."]
+mass = 0.8
+
+[node name="Shape" type="CollisionShape3D" parent="Body" unique_id=1748304673]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.11)
+shape = SubResource("Body")
+
+[node name="Mesh" type="MeshInstance3D" parent="." unique_id=2121519490]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.11)
+mesh = SubResource("Mesh")
+
+[node name="Rules" type="CbRules" parent="."]
+sheet = "res://rules/hook.cbsheet"

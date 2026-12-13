@@ -4,6 +4,7 @@
 
 #include "cinderbox_track_player.h"
 #include "cinderbox_skeleton.h"
+#include "project_files.h"
 #include "pose.h" // CinderboxSkeleton holds a PoseEvaluator
 
 #include "anim_graph.h"
@@ -252,8 +253,7 @@ PackedStringArray CbAnimPack::_get_configuration_warnings() const
 	PackedStringArray warnings;
 	if ( get_character_name().strip_edges().is_empty() )
 	{
-		warnings.push_back( "Name the pack (character_name): the server mod declares it by this name, and the bake writes to "
-							"res://anim/<name>/." );
+		warnings.push_back( "Name the pack (character_name): the server mod declares it by this name." );
 	}
 	if ( get_animation_tree_path().is_empty() )
 	{
@@ -314,7 +314,7 @@ PackedStringArray CbCharacter::_get_configuration_warnings() const
 	PackedStringArray warnings;
 	if ( m_name.strip_edges().is_empty() )
 	{
-		warnings.push_back( "Name the character: it is the item's name, and the bake writes to res://characters/<name>/." );
+		warnings.push_back( "Name the character: a server plays it by that name." );
 	}
 	String movement = MovementError();
 	if ( movement.is_empty() == false )
@@ -1334,7 +1334,14 @@ Dictionary CbCharacter::bake_to( const String& requestedFolder )
 	{
 		return fail( "character_name must be one word (the item's name)" );
 	}
-	String folder = requestedFolder.is_empty() ? ( IsPack() ? "res://anim/" : "res://characters/" ) + name + "/" : requestedFolder;
+	// In the mod's baked folder; the game's own characters, beside their scenes (the server's build and
+	// the exported game read them there).
+	String folder = requestedFolder;
+	if ( folder.is_empty() )
+	{
+		const String own = "res://characters/" + name + "/";
+		folder = IsPack() ? BakedFile( "anim/" + name ) : get_scene_file_path() == own + String( "character.tscn" ) ? own : BakedFile( "characters/" + name );
+	}
 	if ( folder.ends_with( "/" ) == false )
 	{
 		folder += "/";

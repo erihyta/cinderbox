@@ -9,7 +9,7 @@
 //   gun.range            metres
 //   gun.kill_push, gun.prop_push   how hard a hit shoves the body it kills, and what is loose
 //
-// Since M287 a gun's rounds and its reload are its sheet's (prefabs/pistol.cbsheet), which every
+// Since M287 a gun's rounds and its reload are its sheet's (rules/pistol.cbsheet), which every
 // simulation runs, so a shot, a click and a reload are predicted, not guessed:
 //   field gun.rounds int on item = gun.capacity, gun.magazine, gun.reloading, gun.reload_left (a timer): the
 //   gun's own fields, so a magazine put away half empty comes out half empty in whose hand ever

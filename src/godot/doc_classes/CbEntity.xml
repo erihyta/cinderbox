@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <class name="CbEntity" inherits="Node3D" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 	<brief_description>
-		An entity: what is made, owned and removed together. Its body is its [CbBody] child. In a map, one placed or a kind defined; the root of its own scene in a mod's prefabs, a kind of the mod's.
+		An entity: what is made, owned and removed together. Its body is its [CbBody] child. In a map, one placed or a kind defined; the root of its own scene in a mod's project, a kind of the mod's.
 	</brief_description>
 	<description>
 		Placed where it stands: its [CbBody] child (one for now) is its body, its meshes (under it or under the body) its look. A kind defined here: give it a [member kind] name, and another [CbEntity] with that name and no body of its own places the same. [member placed] off: the kind is defined and not placed (what the spawn button makes, [member spawnable]).
 		A breakable one ([member breakable]) is a wall that stands whole (its [CollisionShape3D] children), static and costing nothing, until a mod breaks it; its [CbBody] children are the pieces it breaks into.
-		[b]A mod's kind[/b]: a scene of a mod's client project in [code]res://prefabs[/code] whose root is a [CbEntity], its [member kind] named after the mod ([code]props.crate[/code]), one [CbBody] under it. Saving it (or publishing the mod) bakes its body to [code]res://kinds/&lt;kind&gt;.cfg[/code]; the server adds it to every map's kinds when the mod runs, and the game draws it as this scene. A sheet spawns one by its name ([code]spawn props.crate at aim, within 30 m[/code]).
+		[b]A mod's kind[/b]: a scene under [code]res://scenes[/code] in a mod's project whose root is a [CbEntity], its [member kind] named after the mod ([code]props.crate[/code]), one [CbBody] under it. Saving it (or publishing the mod) bakes its body to [code]res://kinds/&lt;kind&gt;.cfg[/code]; the server adds it to every map's kinds when the mod runs, and the game draws it as this scene. A sheet spawns one by its name ([code]spawn props.crate at aim, within 30 m[/code]).
 	</description>
 	<tutorials>
 	</tutorials>
@@ -14,13 +14,13 @@
 		<method name="bake_kind">
 			<return type="Dictionary" />
 			<description>
-				A mod's kind (this the root of its own scene): [code]text[/code], what [code]res://kinds/&lt;kind&gt;.cfg[/code] holds, or empty and [code]error[/code]; [code]warnings[/code].
+				A mod's kind (this the root of its own scene): [code]text[/code], what the server reads of it, or empty and [code]error[/code]; [code]warnings[/code].
 			</description>
 		</method>
 		<method name="bake_kind_to_project">
 			<return type="void" />
 			<description>
-				Bakes it and writes [code]res://kinds/&lt;kind&gt;.cfg[/code] when it changed. Saving the scene does it.
+				Bakes it into the mod when it changed. Saving the scene does it.
 			</description>
 		</method>
 	</methods>

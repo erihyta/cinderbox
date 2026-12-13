@@ -1,9 +1,9 @@
 extends SceneTree
 ## Builds the second example character package's scene, a critter, and bakes it:
 ##
-##   godot --headless --path godot --script res://addons/cinderbox_maps/make_critter.gd -- --out=<folder>
+##   godot --headless --path godot --script res://addons/cinderbox_maps/make_critter.gd -- --project=<folder>
 ##
-## <folder> is characters/critter/client/characters/critter in this repository (an absolute path).
+## <folder> is characters/critter/client in this repository (an absolute path).
 ## The critter is what a character that is not a humanoid looks like: four legs and a tail on a
 ## skeleton of its own bone names (none of SkeletonProfileHumanoid's), its own clips and state
 ## machine, hitboxes on its bones, a low capsule, and a first-person camera on its skull. What only
@@ -73,15 +73,17 @@ var _skeleton: Skeleton3D
 
 
 func _initialize() -> void:
-	var out_dir := ""
+	var project := ""
 	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--out="):
-			out_dir = arg.substr(6)
-	if out_dir == "":
-		printerr("usage: -- --out=<folder>")
+		if arg.begins_with("--project="):
+			project = arg.substr(10)
+	if project == "":
+		printerr("usage: -- --project=<folder>")
 		quit(2)
 		return
+	var out_dir := project.path_join(".cinderbox/characters/critter")
 	DirAccess.make_dir_recursive_absolute(out_dir)
+	DirAccess.make_dir_recursive_absolute(project.path_join("scenes/characters"))
 
 	_root = CbCharacter.new()
 	_root.name = "Critter"
@@ -189,7 +191,7 @@ func _initialize() -> void:
 		printerr("cannot pack the character")
 		quit(2)
 		return
-	var scene_path := out_dir.path_join("character.tscn")
+	var scene_path := project.path_join("scenes/characters/critter.tscn")
 	var err := ResourceSaver.save(packed, scene_path)
 	if err != OK:
 		printerr("cannot save ", scene_path, ": ", err)

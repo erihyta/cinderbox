@@ -49,7 +49,7 @@ for project in godot server_mods/*/client characters/*/client mods_src/* sdk; do
 done
 
 for name in anim_tree drawn_effects drawn_look drawn_reactions fracture grips guard hud_cook item_cues item_parts look map_bodies map_breakable map_joints map_shapes map_surfaces \
-	motion_blocks movement persons predictions prompt rules sheet_editor sound_samples; do
+	motion_blocks movement persons predictions prompt rules sheet_editor sound_samples supported_nodes; do
 	run "$name" --path godot --script "res://addons/cinderbox_maps/check_$name.gd"
 done
 run keys --path godot --script res://addons/cinderbox_maps/check_keys.gd -- "--config=$(native "$tmp/keys.cfg")"
@@ -67,15 +67,15 @@ else
 	failed+=("object_source")
 fi
 
-# Every mod's committed bakes are what its scenes and sheets bake to now (M283: the sheet compiler,
+# Every mod's committed bakes are what its scenes and sheets bake to now (its items, kinds and motions: a
+# clip's bytes are its compiler's; M283: the sheet compiler,
 # src/sheet, bakes a sheet's motions; a change to it that changes a shipped motion shows here).
 for project in server_mods/*/client; do
 	if [[ -f "$project/project.godot" ]]; then
 		name="bakes-${project//\//-}"
 		started=$SECONDS
-		if timeout 600 "$godot" --headless --path "$project" --script "$checks/bake_items.gd" > "$tmp/$name.txt" 2>&1 &&
-			timeout 600 "$godot" --headless --path "$project" --script "$checks/bake_motions.gd" >> "$tmp/$name.txt" 2>&1 &&
-			git diff --exit-code --stat -- "$project/items" "$project/kinds" "$project/motions" >> "$tmp/$name.txt" 2>&1; then
+		if timeout 600 "$godot" --headless --path "$project" --script "$checks/bake_mod.gd" > "$tmp/$name.txt" 2>&1 &&
+			git diff --exit-code --stat -- "$project/.cinderbox/items" "$project/.cinderbox/kinds" "$project/.cinderbox/motions" >> "$tmp/$name.txt" 2>&1; then
 			echo "ok    $name ($((SECONDS - started)) s)"
 		else
 			echo "FAIL  $name ($((SECONDS - started)) s)"

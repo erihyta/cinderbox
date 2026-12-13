@@ -57,5 +57,5 @@ static func use_mod(path: String) -> String:
 	var why := item.open(path)
 	if why != "":
 		return why
-	item.add_looks(PackedStringArray())
+	item.add_looks()
 	return ""

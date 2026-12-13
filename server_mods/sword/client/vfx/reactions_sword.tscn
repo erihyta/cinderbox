@@ -1,8 +1,0 @@
-[gd_scene format=3]
-
-; The sword's sounds (M279): its rules sheet, reactions_sword.cbsheet.
-
-[node name="SwordReactions" type="Node3D"]
-
-[node name="Rules" type="CbRules" parent="."]
-sheet = "res://vfx/reactions_sword.cbsheet"

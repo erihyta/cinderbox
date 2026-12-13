@@ -35,7 +35,7 @@
 namespace cb::gd
 {
 class CbEntity;
-// A mod's kind (a scene whose root is a CbEntity, in res://prefabs, named MOD.NAME): kinds/<kind>.cfg's
+// A mod's kind (a scene whose root is a CbEntity, under res://scenes, named MOD.NAME): kinds/<kind>.cfg's
 // text (kind_file.h); empty, and an error, when it is not one.
 godot::Dictionary BakeKind( CbEntity* root );
 } // namespace cb::gd

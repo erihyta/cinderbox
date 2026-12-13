@@ -141,7 +141,7 @@ func _initialize() -> void:
 	made[0].display_name = "Test Item"
 	made[0].get_node("Body").mass = 2.5
 	made[0].view_offset = Vector3(0, 0.05, 0.03)
-	made[0].scene_file_path = "res://prefabs/test_item.tscn"
+	made[0].scene_file_path = "res://scenes/prefabs/test_item.tscn"
 	# Its numbers and its own fields are its sheet's (M286).
 	var numbers := CbRules.new()
 	var numbers_path := "res://addons/cinderbox_maps/check_grips_scratch.cbsheet"
@@ -157,7 +157,7 @@ func _initialize() -> void:
 	numbers.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(numbers_path))
 	_check("... its scene, its name and its first-person view",
-		baked.text.contains("scene res://prefabs/test_item.tscn\n") and baked.text.contains("name Test Item\n") and _near(_line(baked.text, "view"), [0, 0.05, 0.03]), baked.text)
+		baked.text.contains("scene res://scenes/prefabs/test_item.tscn\n") and baked.text.contains("name Test Item\n") and _near(_line(baked.text, "view"), [0, 0.05, 0.03]), baked.text)
 	# How it is used and where it goes are the item's to say: properties the engine reads.
 	_check("used by selecting, with no slot of its own: nothing is said", not baked.text.contains("property use") and not baked.text.contains("property slot"), baked.text)
 	made[0].use = CbItem.USE_PRESS
@@ -166,10 +166,10 @@ func _initialize() -> void:
 	baked = made[0].bake()
 	_check("used once a press, by its own key H, in the third slot", baked.text.contains("property use 1") and baked.text.contains("property slot 3") and baked.text.contains("usekey H\n"), baked.text)
 	made[0].use_key = ""
-	made[0].hud = "res://ui/test_hud.tscn"
+	made[0].hud = "res://scenes/ui/test_hud.tscn"
 	made[0].hud_shows = CbItem.HUD_CARRIED
 	baked = made[0].bake()
-	_check("its own HUD, shown while carried", baked.text.contains("hud res://ui/test_hud.tscn\n") and baked.text.contains("hudshows carried\n"), baked.text)
+	_check("its own HUD, shown while carried", baked.text.contains("hud res://scenes/ui/test_hud.tscn\n") and baked.text.contains("hudshows carried\n"), baked.text)
 	made[0].hud = "ui/test_hud.tscn"
 	_check("a HUD that is not res:// is refused", made[0].bake().text == "" and String(made[0].bake().error).contains("hud"), made[0].bake().error)
 	made[0].hud = ""

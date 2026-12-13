@@ -1,6 +1,6 @@
 #pragma once
 
-// HUDs cooked (step 6b, M304; docs/step6b-plan.md §10, E6): a HUD scene (a mod's res://ui/hud_*.tscn,
+// HUDs cooked (step 6b, M304; docs/step6b-plan.md §10, E6): a HUD scene (a mod's hud_*.tscn,
 // an item's own HUD, a pickup's prompt) as a HUD chunk of its item: its controls, each a kind of the
 // fixed list (package_format.h, ControlKinds), every property its scene sets a field of the list, its
 // StyleBoxFlat and LabelSettings by their fields. The game builds the controls with our code from it;

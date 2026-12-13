@@ -3,20 +3,21 @@
 #   powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -Setup             put the extension into sdk\, to open it in Godot
 #   powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -New <mod>         make server_mods\<mod>\client from it
 #   powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -Update <mod>      refresh an existing project's SDK parts
-#   powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -Extensions        copy the built extension into every mod's, character's and the SDK's project
+#   powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -Extensions        copy the SDK's parts (the built extension) into every mod's, character's and the SDK's project
 #   powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -Starters          rebuild sdk\starters' animation packs
 #
-# An SDK project's own parts (copied in, git-ignored in a mod's project, never packed into the mod):
-#   cinderbox.gdextension, bin\    the Cinderbox viewer extension (build it first: cmake --build --preset godot-export)
-#   placeholder\                   the placeholder: a humanoid skeleton (no model) and its locomotion clips
+# The SDK's own parts of a project are in its addons\cinderbox (tools\sdk_parts.ps1): the viewer extension
+# (build it first: cmake --build --preset godot-export) and the placeholder skeleton with its clips.
 #
 # -New gives the project its own files, made from sdk\starters with the mod's name in them:
-#   prefabs\<mod>.tscn, .cbsheet                   the item: a CbItem with its body, grips and a muzzle; its
-#                                                  sheet: a reaction and a prediction
-#   vfx\reactions_<mod>.tscn, .cbsheet             world reactions: a reaction (its sheet)
-#   ui\hud_<mod>.tscn                              its HUD
-#   animation_packs\<mod>_animations.tscn          an animation pack: the default tree in full, replacing the upper body
-#   motion_sets\<mod>_moves.tscn, .cbsheet          a motion: a key that moves the player (its sheet)
+#   scenes\prefabs\<mod>.tscn                      the item: a CbItem with its body, grips and a muzzle
+#   scenes\vfx\reactions_<mod>.tscn                world reactions
+#   scenes\ui\hud_<mod>.tscn                       its HUD
+#   scenes\animations\<mod>_animations.tscn        an animation pack: the default tree in full, replacing the upper body
+#   scenes\motions\<mod>_moves.tscn                a motion set: a key that moves the player
+#   rules\<mod>.cbsheet, reactions_<mod>.cbsheet,  their rules sheets: a reaction and a prediction, a world
+#     <mod>_moves.cbsheet                          reaction, an ability
+#   assets\                                        what is brought in: sounds, clips, models
 # and the server's half, which declares exactly the names those scenes use:
 #   server_mods\<mod>\<mod>.cpp                   the rules (C++, compiled into the server)
 # Files that are already there are kept: -New on an existing project only adds what is missing.
@@ -40,34 +41,7 @@ $game = Join-Path $root "godot"
 . (Join-Path $PSScriptRoot "godot.ps1")
 if ($Setup -or $Starters -or $New -or $Update) { $Godot = Find-Godot $Godot }
 
-# The extension, into a project. Only the viewer: the peer extension (simulation, networking) is
-# the game's alone.
-function Extension([string]$project) {
-	$bin = Join-Path $game "bin"
-	$extension = Join-Path $game "cinderbox.gdextension"
-	if (-not (Test-Path $extension) -or -not (Get-ChildItem $bin -Filter "libcinderbox.*" -ErrorAction SilentlyContinue)) {
-		throw "the extension is not built (godot\bin is empty): cmake --build --preset godot-export"
-	}
-	Copy-Item $extension (Join-Path $project "cinderbox.gdextension") -Force
-	$projectBin = Join-Path $project "bin"
-	New-Item -ItemType Directory -Force $projectBin | Out-Null
-	foreach ($pattern in @("libcinderbox.*.dll", "libcinderbox.*.so", "libcinderbox.*.dylib")) {
-		# A library the open editor has loaded cannot be replaced: close the project to update it.
-		try { Copy-Item (Join-Path $bin $pattern) $projectBin -Force -ErrorAction Stop } catch { Write-Warning "bin was not updated (the project is open in Godot?)" }
-	}
-	Remove-Item (Join-Path $projectBin "libcinderbox_peer.*") -Force -ErrorAction SilentlyContinue
-}
-
-# The placeholder (a skeleton and its clips), into a mod's project (sdk\ has it already: it is the
-# template's). What earlier SDKs put there goes.
-function Placeholder([string]$project) {
-	$to = Join-Path $project "placeholder"
-	New-Item -ItemType Directory -Force $to | Out-Null
-	Copy-Item (Join-Path $sdk "placeholder\*") $to -Force -Recurse
-	foreach ($old in @("placeholder\mannequin.glb", "placeholder\mannequin.glb.import", "placeholder\bone_map.tres", "bone_maps")) {
-		Remove-Item (Join-Path $project $old) -Recurse -Force -ErrorAction SilentlyContinue
-	}
-}
+. (Join-Path $PSScriptRoot "sdk_parts.ps1")
 
 function Import([string]$project) {
 	& $Godot --headless --path $project --import | Out-Null
@@ -90,7 +64,7 @@ function Starter([string]$name, [string]$target, [string]$mod) {
 }
 
 if ($Setup -or $Starters) {
-	Extension $sdk
+	Copy-SdkExtension $sdk
 	Import $sdk
 	if ($Starters) {
 		& $Godot --headless --path $sdk --script (Join-Path $game "addons\cinderbox_maps\make_sdk_starters.gd")
@@ -105,18 +79,17 @@ if ($New) {
 	New-Item -ItemType Directory -Force $project | Out-Null
 	$text = [System.IO.File]::ReadAllText((Join-Path $sdk "project.godot")).Replace('"Cinderbox SDK"', "`"Cinderbox item: $New`"")
 	[System.IO.File]::WriteAllText((Join-Path $project "project.godot"), $text)
-	Copy-Item (Join-Path $sdk "export_presets.cfg") $project -Force
-	Starter "item.tscn" (Join-Path $project "prefabs\$New.tscn") $New
-	Starter "item.cbsheet" (Join-Path $project "prefabs\$New.cbsheet") $New
-	Starter "reactions.tscn" (Join-Path $project "vfx\reactions_$New.tscn") $New
-	Starter "reactions.cbsheet" (Join-Path $project "vfx\reactions_$New.cbsheet") $New
-	Starter "hud.tscn" (Join-Path $project "ui\hud_$New.tscn") $New
+	Starter "item.tscn" (Join-Path $project "scenes\prefabs\$New.tscn") $New
+	Starter "item.cbsheet" (Join-Path $project "rules\$New.cbsheet") $New
+	Starter "reactions.tscn" (Join-Path $project "scenes\vfx\reactions_$New.tscn") $New
+	Starter "reactions.cbsheet" (Join-Path $project "rules\reactions_$New.cbsheet") $New
+	Starter "hud.tscn" (Join-Path $project "scenes\ui\hud_$New.tscn") $New
 	# The starter pack is for a mod that has none of its own yet.
-	if (-not (Get-ChildItem (Join-Path $project "animation_packs") -Filter "*.tscn" -ErrorAction SilentlyContinue)) {
-		Starter "animation_pack.tscn" (Join-Path $project "animation_packs\${New}_animations.tscn") $New
+	if (-not (Get-ChildItem (Join-Path $project "scenes\animations") -Filter "*.tscn" -ErrorAction SilentlyContinue)) {
+		Starter "animation_pack.tscn" (Join-Path $project "scenes\animations\${New}_animations.tscn") $New
 	}
-	Starter "motion_set.tscn" (Join-Path $project "motion_sets\${New}_moves.tscn") $New
-	Starter "motion_set.cbsheet" (Join-Path $project "motion_sets\${New}_moves.cbsheet") $New
+	Starter "motion_set.tscn" (Join-Path $project "scenes\motions\${New}_moves.tscn") $New
+	Starter "motion_set.cbsheet" (Join-Path $project "rules\${New}_moves.cbsheet") $New
 	# The server's half: the rules, declaring exactly the names the starter scenes use. Kept if the mod
 	# has one already.
 	$code = Join-Path $root "server_mods\$New\$New.cpp"
@@ -128,9 +101,9 @@ if ($New) {
 		[System.IO.File]::WriteAllText($code, $text)
 		Write-Host "  made $code"
 	}
-	New-Item -ItemType Directory -Force (Join-Path $project "assets") | Out-Null
-	Extension $project
-	Placeholder $project
+	foreach ($folder in @("assets\sfx", "assets\clips")) { New-Item -ItemType Directory -Force (Join-Path $project $folder) | Out-Null }
+	Copy-SdkExtension $project
+	Copy-SdkPlaceholder $project -Force
 	Import $project
 	Write-Host "made ${project} and server_mods\$New\$New.cpp."
 	Write-Host "next: build the server (cmake --build --preset clang-release: it finds the new mod, and the editor then knows its names),"
@@ -140,10 +113,8 @@ if ($New) {
 if ($Update) {
 	$project = if (Test-Path (Join-Path $Update "project.godot")) { (Resolve-Path $Update).Path } else { Join-Path $root "server_mods\$Update\client" }
 	if (-not (Test-Path (Join-Path $project "project.godot"))) { throw "no project at $project" }
-	# The export preset is the SDK's: what it leaves out of the mod changes with the SDK.
-	Copy-Item (Join-Path $sdk "export_presets.cfg") $project -Force
-	Extension $project
-	Placeholder $project
+	Copy-SdkExtension $project
+	Copy-SdkPlaceholder $project -Force
 	Import $project
 	Write-Host "updated $project"
 }
@@ -160,7 +131,8 @@ if ($Extensions) {
 	$projects += Get-ChildItem (Join-Path $root "mods_src") -Directory -ErrorAction SilentlyContinue |
 		ForEach-Object { $_.FullName } | Where-Object { Test-Path (Join-Path $_ "project.godot") }
 	foreach ($project in $projects) {
-		Extension $project
+		Copy-SdkExtension $project
+		if ($project -ne $sdk) { Copy-SdkPlaceholder $project }
 		Write-Host "extension -> $project"
 	}
 }

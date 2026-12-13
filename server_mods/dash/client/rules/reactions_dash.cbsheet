@@ -1,0 +1,14 @@
+cbsheet 2
+reactions dash
+
+# How a dash and a second jump look (scenes/vfx/reactions_dash.tscn reads this sheet). Plain paths are from the scene's root.
+from dash: started, double_jump
+
+on started
+	at point
+		sound prop_spawn -10 dB, pitch 1.6, jitter 0.1, range 30 m
+		effect land for 2 s
+on double_jump
+	at point
+		sound jump -12 dB, pitch 1.4, range 25 m
+		effect jump for 2 s

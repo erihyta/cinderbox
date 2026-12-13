@@ -977,12 +977,12 @@ void TestCharacterPackage()
 
 	namespace fs = std::filesystem;
 	const fs::path dir = fs::temp_directory_path() / "cinderbox_character_test";
-	const fs::path baked = dir / "project" / "characters" / "example";
+	const fs::path baked = dir / "project" / ".cinderbox" / "characters" / "example";
 	const std::string workshop = ( dir / "workshop" ).string();
 	fs::remove_all( dir );
 	fs::create_directories( baked );
 	CHECK( anim::AnimSet::CreateProcedural()->Save( baked.string() ) );
-	std::ofstream( baked / "character.tscn" ) << "[gd_scene]"; // (the pack's, not cooked)
+	std::ofstream( baked / "character.tscn" ) << "[gd_scene]"; // (no baked file: not cooked)
 	auto put = [&]( const std::vector<uint8_t>& bytes, ModPackage& manifest ) {
 		manifest.mod = "example";
 		manifest.sha256 = manifest.sha256.empty() ? Sha256Hex( bytes.data(), bytes.size() ) : manifest.sha256;
@@ -2353,7 +2353,7 @@ void TestRifle()
 	// (The second gun's look is licensed and local: a checkout without it has one gun.)
 	if ( h.server.Schema().FindItemKind( "gun.rifle" ) < 0 )
 	{
-		std::printf( "    skipped: this checkout has no rifle (server_mods/gun/client/prefabs/rifle.tscn is local)\n" );
+		std::printf( "    skipped: this checkout has no rifle (server_mods/gun/client/scenes/prefabs/rifle.tscn is local)\n" );
 		return;
 	}
 	const ModSchema& schema = h.server.Schema();
@@ -2491,7 +2491,7 @@ void TestGunSwap()
 	// (The second gun's look is licensed and local: a checkout without it has one gun.)
 	if ( h.server.Schema().FindItemKind( "gun.rifle" ) < 0 )
 	{
-		std::printf( "    skipped: this checkout has no rifle (server_mods/gun/client/prefabs/rifle.tscn is local)\n" );
+		std::printf( "    skipped: this checkout has no rifle (server_mods/gun/client/scenes/prefabs/rifle.tscn is local)\n" );
 		return;
 	}
 	const ModSchema& schema = h.server.Schema();
@@ -3725,7 +3725,7 @@ void TestMoveParams()
 {
 	// The critter's baked files, with how it moves in its anim.cfg replaced (what CbCharacter.movement
 	// bakes): its own walk and sprint left out, a jump and a fall of its own put in.
-	std::filesystem::path source = std::filesystem::path( CB_SOURCE_DIR ) / "characters/critter/client/characters/critter";
+	std::filesystem::path source = std::filesystem::path( CB_SOURCE_DIR ) / "characters/critter/client/.cinderbox/characters/critter";
 	std::filesystem::path dir = std::filesystem::temp_directory_path() / "cinderbox_move_test";
 	std::filesystem::remove_all( dir );
 	std::filesystem::create_directories( dir );
@@ -3800,7 +3800,7 @@ void TestMoveParams()
 // Motions are predicted: behind 50 ms each way, a player's own dash and double jump happen in its
 // own simulation on the tick of the press, exactly as the server then has them, so nothing is
 // corrected. The dash mod's rules (the charges) run on the server; the dash itself is its motion
-// set, baked from server_mods/dash/client/motion_sets.
+// set, baked from server_mods/dash/client/scenes/motions.
 void TestDash()
 {
 	std::filesystem::path replayPath = std::filesystem::temp_directory_path() / "cinderbox_dash_test.cbr";
@@ -5178,10 +5178,10 @@ void TestCharacters()
 	const std::string root = CB_SOURCE_DIR;
 	const fs::path dir = fs::temp_directory_path() / "cb_net_test_characters";
 	fs::remove_all( dir );
-	fs::create_directories( dir / "characters" );
-	fs::copy( root + "/godot/characters/mannequin", dir / "characters" / "test.big", fs::copy_options::recursive );
+	fs::create_directories( dir / ".cinderbox" / "characters" );
+	fs::copy( root + "/godot/characters/mannequin", dir / ".cinderbox" / "characters" / "test.big", fs::copy_options::recursive );
 	{
-		std::ofstream cfg( dir / "characters" / "test.big" / "anim.cfg", std::ios::app );
+		std::ofstream cfg( dir / ".cinderbox" / "characters" / "test.big" / "anim.cfg", std::ios::app );
 		cfg << "\ncapsule_radius = 0.5\ncapsule_height = 3\n";
 	}
 	std::vector<std::unique_ptr<mods::ServerMod>> extra;
@@ -5221,6 +5221,52 @@ void TestCharacters()
 	CHECK( session != nullptr && session->Sim().CharacterOf( session->Sim().FindEntity( netId ) ) == 1 );
 	CHECK( client.GetStats().desyncs == 0 && client.GetStats().checksumsVerified > 0 );
 	fs::remove_all( dir );
+}
+
+// A kind of several bodies (the props mod's buggy: its wheels and seats, their joints) spawned by a mod:
+// the server simulates it from the numbers it sends, so the games have the same car, falling, rolling.
+class CarMod final : public mods::ServerMod
+{
+public:
+	const char* Name() const override
+	{
+		return "test_car";
+	}
+	void Declare( mods::Declarations& ) override
+	{
+	}
+	void Tick( mods::Context& ctx ) override
+	{
+		const std::vector<EntityTemplate>& kinds = ctx.Map().templates;
+		for ( uint32_t k = 0; k < kinds.size() && ctx.InWorld( 0 ) && m_spawned < 3; ++k )
+		{
+			if ( kinds[k].name == "props.buggy" )
+			{
+				ctx.SpawnKind( k, { -6.0f + 4.0f * float( m_spawned ), 3.0f, 5.0f }, 0.4f, { 2.0f, 0.0f, 1.0f }, 0, 0 );
+				++m_spawned;
+			}
+		}
+	}
+
+private:
+	int m_spawned = 0;
+};
+
+void TestModKindSpawned()
+{
+	std::vector<std::unique_ptr<mods::ServerMod>> extra;
+	extra.push_back( std::make_unique<CarMod>() );
+	Harness h( 47912, {}, {}, {}, {}, std::move( extra ) );
+	h.AddBot();
+	h.RunUntil( 5.0 );
+	h.Report();
+	int wheels = 0;
+	for ( const auto& r : h.server.Sim().Entities() )
+	{
+		wheels += flecs::entity( h.server.Sim().World(), r.entity ).has<WheelRole>() ? 1 : 0;
+	}
+	CHECK( wheels >= 12 );
+	CHECK( h.bots[0].client->GetStats().desyncs == 0 && h.bots[0].client->GetStats().checksumsVerified > 0 );
 }
 
 // M219: a server whose own character is not a humanoid (the critter), and a mod's character with
@@ -5267,18 +5313,18 @@ void TestAnySkeleton()
 	const std::string root = CB_SOURCE_DIR;
 	const fs::path dir = fs::temp_directory_path() / "cb_net_test_any_skeleton";
 	fs::remove_all( dir );
-	fs::create_directories( dir / "characters" );
+	fs::create_directories( dir / ".cinderbox" / "characters" );
 	// The mannequin without its first-person camera.
-	fs::copy( root + "/godot/characters/mannequin", dir / "characters" / "test.blind", fs::copy_options::recursive );
+	fs::copy( root + "/godot/characters/mannequin", dir / ".cinderbox" / "characters" / "test.blind", fs::copy_options::recursive );
 	{
-		std::ifstream in( dir / "characters" / "test.blind" / "anim.cfg" );
+		std::ifstream in( dir / ".cinderbox" / "characters" / "test.blind" / "anim.cfg" );
 		std::string line, text;
 		while ( std::getline( in, line ) )
 		{
 			text += line.rfind( "first_person", 0 ) == 0 || line.rfind( "eye", 0 ) == 0 ? std::string() : line + "\n";
 		}
 		in.close();
-		std::ofstream( dir / "characters" / "test.blind" / "anim.cfg" ) << text;
+		std::ofstream( dir / ".cinderbox" / "characters" / "test.blind" / "anim.cfg" ) << text;
 	}
 	std::vector<std::unique_ptr<mods::ServerMod>> extra;
 	extra.push_back( std::make_unique<AnySkeletonMod>() );
@@ -9520,6 +9566,7 @@ int main( int argc, char** argv )
 		{ "frag_breaks", TestFragBreaks },
 		{ "cannon", TestCannon },
 		{ "characters", TestCharacters },
+		{ "mod_kind_spawned", TestModKindSpawned },
 		{ "any_skeleton", TestAnySkeleton },
 		{ "possession", TestPossession },
 		{ "possess_prop", TestPossessProp },

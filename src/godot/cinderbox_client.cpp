@@ -638,6 +638,12 @@ void CinderboxClient::AnnouncePresses( ActionBits pressed )
 	}
 }
 
+String CinderboxClient::VisualScene( const std::string& visual ) const
+{
+	const String name = String::utf8( visual.c_str() );
+	return name.contains( "." ) ? cooked_looks::KindScene( name ) : m_prefabDir.path_join( name + String( ".tscn" ) );
+}
+
 Ref<PackedScene> CinderboxClient::LoadPrefab( const char* name )
 {
 	auto it = m_prefabs.find( name );
@@ -645,7 +651,7 @@ Ref<PackedScene> CinderboxClient::LoadPrefab( const char* name )
 	{
 		return it->second;
 	}
-	String path = m_prefabDir.path_join( String( name ) + ".tscn" );
+	const String path = VisualScene( name );
 	Ref<PackedScene> scene = ResourceLoader::get_singleton()->load( path, "PackedScene" );
 	if ( scene.is_null() )
 	{

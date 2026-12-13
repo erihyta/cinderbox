@@ -1,6 +1,6 @@
 // Sword (M279): a blade, the slice's first weapon made for it.
 //
-// What the sword is and does to bodies is its look's (client/prefabs/sword.tscn and its sheet,
+// What the sword is and does to bodies is its look's (client/scenes/prefabs/sword.tscn and its sheet,
 // sword.cbsheet), so it is predicted:
 //   left mouse button   a swing: the pack (sword.hold, the mannequin's sword clips) plays it, and at
 //                       its sword.strike marker a box where the player looks, pitch and all (the

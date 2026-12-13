@@ -1312,7 +1312,7 @@ rule CbReaction line 275 head 272
   wait_for_server: bool true
   subject: text "^^"
   place: int 1
-  scene: text "res://vfx/hit_puff.tscn"
+  scene: text "res://scenes/vfx/hit_puff.tscn"
   scene_lifetime: float 1
 rule CbReaction line 276 head 272
   when: int 0
@@ -1323,7 +1323,7 @@ rule CbReaction line 276 head 272
   wait_for_server: bool true
   subject: text "^^"
   place: int 2
-  scene: text "res://vfx/spark.tscn"
+  scene: text "res://scenes/vfx/spark.tscn"
   scene_lifetime: float 1
 rule CbReaction line 277 head 272
   when: int 0
@@ -1335,7 +1335,7 @@ rule CbReaction line 277 head 272
   subject: text "^^"
   place: int 3
   place_node: text "Muzzle"
-  scene: text "res://vfx/tracer.tscn"
+  scene: text "res://scenes/vfx/tracer.tscn"
 rule CbReaction line 280 head 272
   when: int 0
   event: text "cov.hit_one"
@@ -1373,7 +1373,7 @@ rule CbReaction line 284 head 272
   subject: text "^^"
   place: int 0
   scene_parent: text "Muzzle"
-  scene: text "res://vfx/muzzle_flash.tscn"
+  scene: text "res://scenes/vfx/muzzle_flash.tscn"
   scene_lifetime: float 0.3
 rule CbReaction line 285 head 272
   when: int 0
@@ -1446,7 +1446,7 @@ rule CbReaction line 19 head 290
     - "not $other:is_character"
   subject: text "^^"
   place: int 1
-  scene: text "res://vfx/hit_puff.tscn"
+  scene: text "res://scenes/vfx/hit_puff.tscn"
   scene_lifetime: float 1
 rule CbReaction line 19 head 291
   when: int 0
@@ -1464,14 +1464,14 @@ rule CbReaction line 19 head 291
     - "$other:is_player"
   subject: text "^^"
   place: int 1
-  scene: text "res://vfx/hit_puff.tscn"
+  scene: text "res://scenes/vfx/hit_puff.tscn"
   scene_lifetime: float 1
 rule CbReaction line 18 head 292
   when: int 0
   event: text "cov.said"
   subject: text "^^"
   place: int 1
-  scene: text "res://vfx/hit_puff.tscn"
+  scene: text "res://scenes/vfx/hit_puff.tscn"
   scene_lifetime: float 1
 rule CbReaction line 294 head 293
   when: int 1

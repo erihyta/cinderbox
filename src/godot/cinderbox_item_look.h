@@ -354,7 +354,7 @@ public:
 
 	// In the editor: the item in a hand. A stand-in figure (the bones of the SDK's skeleton, as
 	// boxes) stands beside the item and holds a copy of it by its carrying grip, in the pose of one
-	// of the project's baked animation packs (res://anim/<pack>/: the first there is, or the one
+	// of the project's baked animation packs (.cinderbox/anim/<pack>/: the first there is, or the one
 	// named), its other hand where the item's settings put it. It is posed by what poses players in
 	// the game, so what is seen is what the game will do with this item on the placeholder
 	// character. preview_aim: with the carrying arm aimed level, as a mod that makes its holder
@@ -409,7 +409,7 @@ public:
 	// Its motions: {text, parts, error}: the motions file the server will compile from its sheets, and
 	// the parts file bake_to_project writes (motions/<kind>.cfg, M294); text "" with no error when it has none.
 	godot::Dictionary bake_motions() const;
-	// The inspector's button, and what saving the scene does: writes res://items/<kind>.cfg.
+	// The inspector's button, and what saving the scene does: writes .cinderbox/items/<kind>.cfg.
 	// The motion blocks of the rules sheets under the item, as a motion set named like the kind: each
 	// for whoever has the item; with `parts`, the parts file it carries (motions/<kind>.cfg, M294).
 	// Empty with no error: it has none.
@@ -501,7 +501,7 @@ protected:
 
 // What a link looks like (sim/motions.h: a line a motion throws, a grappling hook's rope): a scene
 // one metre long along its -Z, which the game stretches from the player to the link's end for as
-// long as the link is out, flying or holding. Put it in the mod's vfx/reactions_<name>.tscn, next
+// long as the link is out, flying or holding. Put it in the mod's reactions_<name>.tscn, next
 // to its CbReaction nodes.
 class CbLinkLook : public godot::Node
 {

@@ -116,11 +116,11 @@ func _check_cooked() -> void:
 	_check("read by the package reader", item.open(Workshop.find_item("melee", sha)) == "" and item.get_mod() == "melee")
 	print("    %s" % item.describe().strip_edges().replace("\n", "\n    "))
 	_check("with what the server reads", item.find_chunk("simcfg", "items/melee.bat.cfg") >= 0
-		and item.find_chunk("sheet", "res://prefabs/bat.cbsheet") >= 0)
+		and item.find_chunk("sheet", "res://rules/bat.cbsheet") >= 0)
 	_check("and no pack (M305)", item.find_chunk("pack", "pack.zip") < 0)
 	_check("used: its looks and files kept for the game", Workshop.use("melee", Workshop.find_item("melee", sha)) == ""
 		and CbPackageFile.cooked_files("res://items/").has("res://items/melee.bat.cfg")
-		and CbPackageFile.cooked_text("res://items/melee.bat.cfg").contains("scene res://prefabs/bat.tscn"))
+		and CbPackageFile.cooked_text("res://items/melee.bat.cfg").contains("scene res://scenes/prefabs/bat.tscn"))
 	_check("cooked as another mod: refused", Workshop.use("sword", Workshop.find_item("melee", sha)).contains("melee"))
 	# A byte changed: the reader says what (the chunk's hash), and nothing of it is used.
 	var bytes := FileAccess.get_file_as_bytes(cooked)

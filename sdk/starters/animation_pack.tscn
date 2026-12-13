@@ -1,13 +1,13 @@
 [gd_scene format=3]
 
-[ext_resource type="PackedScene" path="res://placeholder/skeleton.tscn" id="1_8ryhr"]
-[ext_resource type="Animation" path="res://placeholder/clips/Idle.res" id="2_t3x2l"]
-[ext_resource type="Animation" path="res://placeholder/clips/Jog_Fwd.res" id="3_miwui"]
-[ext_resource type="Animation" path="res://placeholder/clips/Jump.res" id="4_fg6l5"]
-[ext_resource type="Animation" path="res://placeholder/clips/Jump_Land.res" id="5_bqkrh"]
-[ext_resource type="Animation" path="res://placeholder/clips/Jump_Start.res" id="6_nonpl"]
-[ext_resource type="Animation" path="res://placeholder/clips/Sprint.res" id="7_if5uk"]
-[ext_resource type="Animation" path="res://placeholder/clips/Walk.res" id="8_3l5yf"]
+[ext_resource type="PackedScene" path="res://addons/cinderbox/placeholder/skeleton.tscn" id="1_8ryhr"]
+[ext_resource type="Animation" path="res://addons/cinderbox/placeholder/clips/Idle.res" id="2_t3x2l"]
+[ext_resource type="Animation" path="res://addons/cinderbox/placeholder/clips/Jog_Fwd.res" id="3_miwui"]
+[ext_resource type="Animation" path="res://addons/cinderbox/placeholder/clips/Jump.res" id="4_fg6l5"]
+[ext_resource type="Animation" path="res://addons/cinderbox/placeholder/clips/Jump_Land.res" id="5_bqkrh"]
+[ext_resource type="Animation" path="res://addons/cinderbox/placeholder/clips/Jump_Start.res" id="6_nonpl"]
+[ext_resource type="Animation" path="res://addons/cinderbox/placeholder/clips/Sprint.res" id="7_if5uk"]
+[ext_resource type="Animation" path="res://addons/cinderbox/placeholder/clips/Walk.res" id="8_3l5yf"]
 
 [sub_resource type="AnimationLibrary" id="AnimationLibrary_ris1f"]
 _data = {
@@ -160,13 +160,13 @@ The AnimationTree is the default one in full: FullBody (the whole body's locomot
 
 Replaces lists the layers this pack ships. It is UpperBody: FullBody is here to see your upper body over a walking character, and is not baked. Add FullBody to replace the locomotion too.
 
-The clips are in the AnimationPlayer node (Animation panel, Manage Animations): the placeholder's, from placeholder/clips. Add your own there, from animation_packs/source. Skeleton3D is what they play on (there is no model: the editor draws the bones): leave it.
+The clips are in the AnimationPlayer node (Animation panel, Manage Animations): the placeholder's, from addons/cinderbox/placeholder/clips. Add your own there, from assets/clips. Skeleton3D is what they play on (there is no model: the editor draws the bones): leave it.
 
 UpperBody's Hold plays the placeholder's Idle: put your own clip there. For a use (a shot, a swing), add a state and a transition whose condition is the server mod's event (MODNAME.used), and one back with Switch Mode At End.
 
 Transitions use the game's names: forward_speed, speed, grounded, jumped, airborne_time, state_time, a stance, an event. Move's position comes from Graph Inputs on this node.
 
-Saving this scene bakes it into res://anim/MODNAME.animations/."
+Saving this scene bakes it."
 
 [node name="Skeleton3D" parent="." unique_id=170629037 instance=ExtResource("1_8ryhr")]
 unique_name_in_owner = true

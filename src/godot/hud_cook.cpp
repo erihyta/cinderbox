@@ -1,4 +1,5 @@
 #include "hud_cook.h"
+#include "look_cook.h"
 
 #include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/label_settings.hpp>
@@ -550,7 +551,12 @@ Node* BuildHud( const package::Package& cooked, size_t chunk )
 				node->set( spec->name, resources[size_t( v.numbers[0] )] );
 				continue;
 			}
-			node->set( spec->name, FromField( *spec, v, TypeOf( node, spec->name ) ) );
+			Variant value = FromField( *spec, v, TypeOf( node, spec->name ) );
+			if ( spec->type == package::kSheet )
+			{
+				value = cooked_looks::PathIn( cooked, String::utf8( cooked.chunks[chunk].name.c_str() ), value );
+			}
+			node->set( spec->name, value );
 		}
 		if ( c.parent >= 0 )
 		{

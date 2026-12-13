@@ -28,7 +28,7 @@ cb_target_warnings(cb_server)
 
 # What the mods declare, for the editor (docs/looks.md, "Names"): after every build of the server,
 # the names of every mod compiled into it are written next to each project that authors a look
-# (the game, the SDK, every mod's and character's client project) as cinderbox_names.cfg. The
+# (the game, the SDK, every mod's and character's client project) as .cinderbox/names.cfg. The
 # extension completes them while typing and says which ones nobody declares; publishing a look
 # checks against the same file. Written only when it changed.
 file(GLOB CB_NAMES_PROJECTS LIST_DIRECTORIES true CONFIGURE_DEPENDS
@@ -37,8 +37,9 @@ list(APPEND CB_NAMES_PROJECTS "${PROJECT_SOURCE_DIR}/godot" "${PROJECT_SOURCE_DI
 set(CB_NAMES_COMMANDS "")
 foreach(project ${CB_NAMES_PROJECTS})
 	if(EXISTS "${project}/project.godot")
-		list(APPEND CB_NAMES_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy_if_different
-			"${CMAKE_BINARY_DIR}/bin/cinderbox_names.cfg" "${project}/cinderbox_names.cfg")
+		list(APPEND CB_NAMES_COMMANDS COMMAND ${CMAKE_COMMAND} -E make_directory "${project}/.cinderbox"
+			COMMAND ${CMAKE_COMMAND} -E copy_if_different
+			"${CMAKE_BINARY_DIR}/bin/cinderbox_names.cfg" "${project}/.cinderbox/names.cfg")
 	endif()
 endforeach()
 add_custom_command(TARGET cb_server POST_BUILD

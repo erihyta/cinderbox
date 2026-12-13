@@ -1,5 +1,6 @@
 #include "sheet_v1.h"
 
+#include "project_layout.h"
 #include "sheet_dump.h"
 #include "sheet_text.h"
 #include "sheet_tree.h"
@@ -90,7 +91,7 @@ Strings SheetsInFolder( const std::string& folder )
 	for ( fs::recursive_directory_iterator it( root, fs::directory_options::skip_permission_denied, error ), end; it != end; it.increment( error ) )
 	{
 		const std::string name = it->path().filename().string();
-		if ( it->is_directory( error ) && ( name.empty() || name[0] == '.' || name == "bin" || name == "starters" || name == "placeholder" ) )
+		if ( it->is_directory( error ) && project::HoldsNothing( name ) )
 		{
 			it.disable_recursion_pending();
 			continue;

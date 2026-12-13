@@ -22,7 +22,7 @@ they were deleted.
 
 ```
 a sheet's abilities ──the server compiles them──> the motions (M294: from the mod's sheets and
-   (the editor's bake records the parts       the parts its bake recorded, motions/<set>.cfg)
+   (the editor's bake records the parts       the parts its bake recorded, .cinderbox/motions)
     of the scene they name)
                                                      │ the schema (welcome, recordings)
    your press ──> your simulation runs the motion ───┤
@@ -38,7 +38,7 @@ players where your game showed them when it ran, up to `cb_server --lag-compensa
 | Half | Where | What |
 |---|---|---|
 | The rules | `server_mods/<mod>/<mod>.cpp` | declares the action, the fields and the events the motions name, names the set (`declare.Motions( "dash.moves" )`), and decides who may: a field a condition reads |
-| The motions | `server_mods/<mod>/client/motion_sets/<name>.tscn` | a `CbMotionSet` with a `CbRules` sheet (a `player` file) under it; saving the scene bakes `motions/<motion_set>.cfg` (the parts of the scene its motions name: the server compiles the sheet, M294) |
+| The motions | `server_mods/<mod>/client/scenes/motions/<name>.tscn` | a `CbMotionSet` with a `CbRules` sheet (a `player` file) under it; saving the scene bakes it (the parts of the scene its motions name: the server compiles the sheet, M294) |
 
 ```cpp
 // server_mods/dash/dash.cpp: the names, and how many dashes a player has. Not the dash, not its key.
@@ -50,8 +50,8 @@ ctx.Set( SlotTarget( slot ), m_charges, charges + 1 );   // one back every 2 s
 ```
 
 ```
-Moves        CbMotionSet   motion_set "dash.moves"              (motion_sets/dash_moves.tscn)
-└── Rules    CbRules       motion_sets/dash_moves.cbsheet:
+Moves        CbMotionSet   motion_set "dash.moves"              (scenes/motions/dash_moves.tscn)
+└── Rules    CbRules       rules/dash_moves.cbsheet:
 
 cbsheet 2
 player dash.moves
@@ -86,7 +86,7 @@ its lines under them (*what happens to whom*): [sheets.md](sheets.md#abilities).
 Under a `CbItem`, a sheet's abilities that start on its use are what using the item does (its own
 key, or the use button with it in the hand):
 
-The boots' sheet (`server_mods/dash/client/prefabs/boots.cbsheet`, a `CbRules` under the item):
+The boots' sheet (`server_mods/dash/client/rules/boots.cbsheet`, a `CbRules` under the item):
 
 ```
 cbsheet 2
@@ -113,7 +113,7 @@ text: steps that wait (`wait until grounded`, `wait 0.5 s`, `wait until X or T`)
 [sheets.md](sheets.md).
 
 ```
-# prefabs/slam.cbsheet (abridged): a dive, and where it lands said on the tick after it touches the ground
+# rules/slam.cbsheet (abridged): a dive, and where it lands said on the tick after it touches the ground
 ability Slam
 	starts when use pressed and not grounded
 	cooldown 5 s
@@ -126,7 +126,7 @@ ability Slam
 ```
 
 ```
-# prefabs/boots.cbsheet (abridged)
+# rules/boots.cbsheet (abridged)
 ability Use
 	starts when use pressed and dash.charges > 0
 	cooldown 0.4 s
@@ -144,7 +144,7 @@ ability Use
 | `push`, `force`, `movement`, `launch`, `let`, `for each` ... | what an ability's lines do ([effects](#effects-on-whom-in-which-direction), [sheets.md](sheets.md#what-a-line-does)) |
 
 - **An item's abilities are its sheet's.** (The boots, the slam, the guard and the dash strike were nodes once;
-  converted to sheets, their `motions/*.cfg` came out the same.)
+  converted to sheets, their `.cinderbox/motions/*.cfg` came out the same.)
 
 - **One motion**: the item's motion named `Use` (the server compiles it from the sheet): in a
   condition `motion.<kind>.Use`, in a sheet `active <kind>.Use` (the boots' pose weighs by `motion.dash.boots.Use`), for a
@@ -261,15 +261,15 @@ A probe is a line a motion throws at what the player looks at: a sheet's
 `server_mods/grapple` is an item whose sheet has the hook's motion, its pose, and a look. Its C++
 declares the two events; the scene and its sheet say the rest, a hook for every life among it.
 
-The hook is an [item with its own key](items.md#using-an-item) (`prefabs/hook.tscn`, a `CbItem`
+The hook is an [item with its own key](items.md#using-an-item) (`scenes/prefabs/hook.tscn`, a `CbItem`
 with `use` "Once a press" and `use_key` Q): the key uses it where it is, nothing comes into
 the hand (or select it and press the use button), and the engine records `grapple.hook.used` on that tick in every simulation. The motion
 starts on that event, and ends on the same event, so the throw is predicted like any press.
 
 ```
-Hook          CbItem     kind "grapple.hook", use: once a press, use_key Q, slot 4   (prefabs/hook.tscn)
+Hook          CbItem     kind "grapple.hook", use: once a press, use_key Q, slot 4   (scenes/prefabs/hook.tscn)
 │                        animation_pack grapple.hook_arm: the left arm's throw, while motion.grapple.hook.Throwing
-└── Rules     CbRules    prefabs/hook.cbsheet:
+└── Rules     CbRules    rules/hook.cbsheet:
 
 ability Throw
     starts when use pressed and not linked
@@ -324,8 +324,8 @@ compiles to the motion's probe (below: version 1 called it a `cast`).
 ### The rope: `CbLinkLook`
 
 ```
-GrappleReactions            (vfx/reactions_grapple.tscn)
-├── Rope    CbLinkLook      motion "grapple.hook/Use"   scene vfx/grapple_rope.tscn   from "RightHand"
+GrappleReactions            (scenes/vfx/reactions_grapple.tscn)
+├── Rope    CbLinkLook      motion "grapple.hook/Use"   scene scenes/vfx/grapple_rope.tscn   from "RightHand"
 └── Rules   CbRules         reactions_grapple.cbsheet: on grapple.fired the throw's sound at the
                             hand; on grapple.hooked a puff at the cue's point
 ```
@@ -353,15 +353,15 @@ A cast is a line: it has no body, nobody sees it coming, nothing can step out of
 
 | Mod | The grenade | Goes off | Slot, key | |
 |---|---|---|---|---|
-| `frag` | `frag.grenade` (`prefabs/frag.tscn`) | when its fuse is out: 2.5 s after it left the hand, wherever it rolled | 6, H | on |
-| `grenade` | `grenade.shell` (`prefabs/shell.tscn`) | on its first hard hit (`ctx.Hits`) | 7 | off (`disabled`): start it by name |
+| `frag` | `frag.grenade` (`scenes/prefabs/frag.tscn`) | when its fuse is out: 2.5 s after it left the hand, wherever it rolled | 6, H | on |
+| `grenade` | `grenade.shell` (`scenes/prefabs/shell.tscn`) | on its first hard hit (`ctx.Hits`) | 7 | off (`disabled`): start it by name |
 
 **Thrown from the hand**: the grenade is an item the player carries (out of sight). Its own key
 (H), or the use button with it selected, plays the throw on the left arm; the throw clip's marker lets go; what leaves is the grenade that
 was carried, not a new one.
 
 ```
-Frag    CbItem   kind "frag.grenade"   use: once a press   slot 6   use_key H   (prefabs/frag.tscn)
+Frag    CbItem   kind "frag.grenade"   use: once a press   slot 6   use_key H   (scenes/prefabs/frag.tscn)
 │                animation_pack frag.throw_arm
 │                mass 0.4   friction 0.8   bounce 0.45
 ├── Body  CollisionShape3D   a sphere, 9 cm
@@ -385,7 +385,7 @@ ability Blast                          # the grenade's own (as item): see sheets
     ...
 ```
 
-The pack (`animation_packs/throw_arm.tscn`) is an overlay on the left arm while `Throwing` is on;
+The pack (`scenes/animations/throw_arm.tscn`) is an overlay on the left arm while `Throwing` is on;
 its clip (`source/Throw.res`) carries the marker `frag.release` at 0.27 s. Every simulation plays
 the clip, so the release is on the same tick everywhere (`net_frag`: 18 ticks after the press;
 the client's throw is the server's). The mod gives a new grenade 1.2 s after a player has none
@@ -456,7 +456,7 @@ The double jump and the jetpack ship this way, off by default
 player its first tank; everything else is the set.
 
 ```
-# motion_sets/flight_moves.cbsheet (the sheet of flight_moves.tscn's CbMotionSet, "flight.moves"; its
+# rules/flight_moves.cbsheet (the sheet of flight_moves.tscn's CbMotionSet, "flight.moves"; its
 # names are the mod's common file's)
 ability FlyOn
     starts when fly pressed and not flight.on
@@ -533,7 +533,7 @@ The event a motion emits is recorded in the simulation that ran it, the viewer's
 | A wrong guess | the reaction stays played | the rollback un-counts the event |
 
 ```
-DashReactions                 (vfx/reactions_dash.tscn)
+DashReactions                 (scenes/vfx/reactions_dash.tscn)
 ├── Dashed        on dash.started       subject $at   a puff at its feet + a whoosh
 └── DoubleJumped  on dash.double_jump   subject $at   the jump's puff + its sound, higher
 ```
@@ -544,7 +544,7 @@ with `"[{key:dash}]  DASH {dash.charges} / {dash.max}"`, and the count drops on 
 ## Baked file
 
 **Since M294 the server compiles the motions** from the mod's sheets, and the item carries no
-motion compiled elsewhere. What it carries as `motions/<motion_set>.cfg` (or `motions/<kind>.cfg` for
+motion compiled elsewhere. What it carries as `.cinderbox/motions/<motion_set>.cfg` (or `<kind>.cfg` for
 an item) is what the sheets' motions name of the scene, recorded by the editor's bake: its kind and
 use (an item's), its sheets by path, and for each the markers, paths and shapes its lines name,
 every number as the bake had it. Written on save and when the mod is published; never edited.
@@ -554,7 +554,7 @@ cinderbox_parts	1
 # what made it
 kind	frag.grenade
 use	1
-sheet	prefabs/frag.cbsheet
+sheet	rules/frag.cbsheet
 shapes	Blast	root	0	0	0	1
 piece	8	0	0	0
 ```
@@ -647,8 +647,8 @@ player's names is, whether it is frozen; 0 for none), and inside a find `scale:f
 
 | Step | Who |
 |---|---|
-| Bake | saving the scene, the **Bake motions** button, `tools\publish_mod.ps1` (`bake_motions.gd`): the parts file |
-| Ship | the mod's item: `motions/*.cfg` (parts) and the sheets are packed, `motion_sets/*.tscn` is not |
+| Bake | saving the scene, the **Bake motions** button, `tools\publish_mod.ps1` (`bake_mod.gd`): the parts file |
+| Ship | the mod's package: the sheets and the baked parts; the set's scene stays the editor's |
 | Compile | the server, from the item's sheets and parts (its SHA-256 checked); a set it cannot compile does nothing |
 | Send | in the schema: the welcome, and a recording's header |
 | Compile | every simulation, against the schema's names (`CompileMotions`) |

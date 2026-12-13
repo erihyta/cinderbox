@@ -23,7 +23,7 @@
 	</tutorials>
 	<members>
 		<member name="sheet" type="String" setter="set_sheet" getter="get_sheet" default="&quot;&quot;">
-			The rules sheet: the path of a [code].cbsheet[/code] file of this project ([code]res://vfx/brawl.cbsheet[/code]). A sheet moved or renamed is named here again; until then the node, the bake and publishing say it is not there.
+			The rules sheet: the path of a [code].cbsheet[/code] file of this project ([code]res://rules/reactions_brawl.cbsheet[/code]). A sheet moved or renamed is named here again; until then the node, the bake and publishing say it is not there.
 		</member>
 	</members>
 </class>

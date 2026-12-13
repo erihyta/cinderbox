@@ -19,7 +19,7 @@ extends SceneTree
 ##       Upper: Rest (blend 0: the base plays alone)
 ##
 ## The upper layer is a place for items' packs: a held bat or gun swaps in its pack's UpperBody
-## (server_mods/*/client/animation_packs), which has the item's states, clips and markers. Everything
+## (server_mods/*/client/scenes/animations), which has the item's states, clips and markers. Everything
 ## here is what an author would do by hand in the editor; open the scene and edit freely.
 ##
 ## `-- --pack=source` builds characters/ual_mannequin/ from the library's paid Source version instead

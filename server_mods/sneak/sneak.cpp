@@ -6,7 +6,7 @@
 // Server option: sneak.speed (m/s while sneaking, default 1.5; 0 leaves the speeds alone).
 //
 // The pack is authored in Godot like a character's own state machine (server_mods/sneak/client,
-// anim/sneak.crouch, made by godot/addons/cinderbox_maps/make_sneak_pack.gd) and fitted to whatever
+// scenes/animations/crouch.tscn, made by godot/addons/cinderbox_maps/make_sneak_pack.gd) and fitted to whatever
 // character the server runs. This file only decides when.
 
 #include "mod_api.h"

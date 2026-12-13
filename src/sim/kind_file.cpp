@@ -66,10 +66,10 @@ bool KindName( const std::string& name )
 std::string KindText( const LevelKind& kind, const std::string& scene )
 {
 	const EntityTemplate& t = kind.kind;
-	std::string text = "cinderbox_kind 1\n";
-	text += "# The kind " + t.name + ", baked from its scene (" + scene + "): its body as the server makes it. Edit the scene and bake again.\n";
+	std::string text = "cinderbox_kind 2\n";
+	text += "# The kind " + t.name + ", baked from its scene: its body as the server makes it. Edit the scene and bake again.\n";
 	text += "kind " + t.name + "\n";
-	text += "visual " + t.visual + "\n";
+	text += "scene " + scene + "\n";
 	if ( kind.motions )
 	{
 		text += "motions\n";
@@ -168,6 +168,7 @@ bool ReadKind( const std::string& text, LevelKind& out, std::string& error )
 	std::string line;
 	int number = 0;
 	bool header = false;
+	bool scene = false;
 	auto fail = [&]( const std::string& why ) {
 		error = "line " + std::to_string( number ) + ": " + why;
 		return false;
@@ -190,9 +191,9 @@ bool ReadKind( const std::string& text, LevelKind& out, std::string& error )
 		{
 			std::string version;
 			in >> version;
-			if ( key != "cinderbox_kind" || version != "1" )
+			if ( key != "cinderbox_kind" || version != "2" )
 			{
-				return fail( "not a kind's file (cinderbox_kind 1)" );
+				return fail( "not a kind's file (cinderbox_kind 2): publish the mod again" );
 			}
 			header = true;
 			continue;
@@ -205,14 +206,11 @@ bool ReadKind( const std::string& text, LevelKind& out, std::string& error )
 			{
 				return fail( "a kind is named MOD.NAME (props.crate)" );
 			}
+			out.kind.visual = out.kind.name; // (drawn as its scene, which the game finds by the kind)
 		}
-		else if ( key == "visual" )
+		else if ( key == "scene" )
 		{
-			in >> out.kind.visual;
-			if ( Plain( out.kind.visual ) == false )
-			{
-				return fail( "its look is a scene of the mod's prefabs, by its name (crate)" );
-			}
+			scene = true; // (which one is the game's to read)
 		}
 		else if ( key == "motions" )
 		{
@@ -407,12 +405,12 @@ bool ReadKind( const std::string& text, LevelKind& out, std::string& error )
 		}
 		else
 		{
-			return fail( "\"" + key + "\": kind, visual, motions, component, shape, part or joint" );
+			return fail( "\"" + key + "\": kind, scene, motions, component, shape, part or joint" );
 		}
 	}
-	if ( header == false || out.kind.name.empty() || out.kind.visual.empty() || out.shapes.empty() )
+	if ( header == false || out.kind.name.empty() || scene == false || out.shapes.empty() )
 	{
-		error = "a kind's file names its kind and its look, and has a shape";
+		error = "a kind's file names its kind and its scene, and has a shape";
 		return false;
 	}
 	return true;

@@ -4,6 +4,8 @@
 #include "anim_set.h"
 #include "sheet_motions.h"
 #include "sheet_parts.h"
+#include "project_files.h"
+#include "project_layout.h"
 #include "cinderbox_skeleton.h"
 #include "joint_math.h"
 #include "cue_director.h"
@@ -154,7 +156,7 @@ void CbItem::_bind_methods()
 	ClassDB::bind_method( D_METHOD( "set_preview_aim", "value" ), &CbItem::set_preview_aim );
 	ClassDB::bind_method( D_METHOD( "get_preview_aim" ), &CbItem::get_preview_aim );
 	ADD_PROPERTY( PropertyInfo( Variant::BOOL, "preview_aim", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_EDITOR ), "set_preview_aim", "get_preview_aim" );
-	ADD_PROPERTY( PropertyInfo( Variant::STRING, "preview_pack", PROPERTY_HINT_PLACEHOLDER_TEXT, "the first in res://anim", PROPERTY_USAGE_EDITOR ),
+	ADD_PROPERTY( PropertyInfo( Variant::STRING, "preview_pack", PROPERTY_HINT_PLACEHOLDER_TEXT, "the project's first", PROPERTY_USAGE_EDITOR ),
 				  "set_preview_pack", "get_preview_pack" );
 	ADD_PROPERTY( PropertyInfo( Variant::STRING, "preview_cue", PROPERTY_HINT_PLACEHOLDER_TEXT, "melee.swing", PROPERTY_USAGE_EDITOR ), "set_preview_cue",
 				  "get_preview_cue" );
@@ -318,7 +320,7 @@ String ShapeProblem( const CollisionShape3D* body )
 // What the preview runs with.
 struct CbItem::PreviewRun
 {
-	ModSchema schema; // the names this checkout's mods declare (cinderbox_names.cfg): events, stances, layers
+	ModSchema schema; // the names this checkout's mods declare (.cinderbox/names.cfg): events, stances, layers
 	AnimState anim;	  // where the pack's state machine is
 	ModEventRecord events[kModEventHistory];
 	uint32_t eventCount = 0;
@@ -403,7 +405,7 @@ void CbItem::fire_preview_cue( const String& cue )
 	}
 	else
 	{
-		UtilityFunctions::push_warning( "Item preview: no mod declares the event \"", cue, "\" (cinderbox_names.cfg): the state machine does not hear it." );
+		UtilityFunctions::push_warning( "Item preview: no mod declares the event \"", cue, "\" : the state machine does not hear it." );
 	}
 	// And what the item's own predictions set with it: a stance, for as long as the prediction
 	// keeps it (the server's mod sets it for as long as its rule says; this is the look's guess).
@@ -563,19 +565,18 @@ void CbItem::PreviewStage( Node3D* under, const Transform3D& handAt, bool firstP
 		held["in_use"] = true;
 		stage->set_state( copy, held );
 		stage->set_meta( kAge, 0 );
-		// The mod's world reactions too (res://vfx/reactions*.tscn: a swing's sound, a hit's puff),
+		// The mod's world reactions too (its reactions*.tscn scenes: a swing's sound, a hit's puff),
 		// as the game has them under its director. Once: beside the figure, not in the picture
 		// of the view as well (a sound would play twice).
-		if ( firstPerson == false && DirAccess::dir_exists_absolute( "res://vfx" ) )
+		if ( firstPerson == false )
 		{
-			PackedStringArray files = DirAccess::get_files_at( "res://vfx" );
-			for ( const String& file : files )
+			for ( const String& path : ProjectScenes() )
 			{
-				if ( file.begins_with( "reactions" ) == false || file.ends_with( ".tscn" ) == false )
+				if ( path.get_file().begins_with( "reactions" ) == false )
 				{
 					continue;
 				}
-				Ref<PackedScene> world = ResourceLoader::get_singleton()->load( String( "res://vfx/" ) + file, "PackedScene" );
+				Ref<PackedScene> world = ResourceLoader::get_singleton()->load( path, "PackedScene" );
 				if ( Node* reactions = world.is_valid() ? world->instantiate() : nullptr )
 				{
 					stage->add_child( reactions );
@@ -658,11 +659,12 @@ void CbItem::_process( double delta )
 	String pack = m_previewPack.is_empty() ? m_animationPack : m_previewPack;
 	if ( pack.is_empty() )
 	{
-		PackedStringArray packs = DirAccess::get_directories_at( "res://anim" );
+		PackedStringArray packs = DirAccess::get_directories_at( BakedFile( "anim" ) );
 		packs.sort();
 		pack = packs.is_empty() ? String() : packs[0];
 	}
-	std::string folder = std::string( ( String( "res://anim/" ) + pack ).utf8().get_data() );
+	const String base = BakedFile( "anim/" + pack );
+	std::string folder = std::string( base.utf8().get_data() );
 	if ( folder != m_previewLoaded )
 	{
 		m_previewLoaded = folder;
@@ -671,10 +673,9 @@ void CbItem::_process( double delta )
 		m_previewGraph.reset();
 		if ( pack.is_empty() )
 		{
-			UtilityFunctions::push_warning( "Item preview: this project has no baked animation pack (res://anim/<pack>/). Save a CbAnimPack scene first." );
+			UtilityFunctions::push_warning( "Item preview: this project has no animation pack. Save a CbAnimPack scene first." );
 			return;
 		}
-		String base = String( "res://anim/" ) + pack;
 		anim::FileReader read = [base]( const std::string& file, std::string& bytes ) {
 			PackedByteArray data = FileAccess::get_file_as_bytes( base.path_join( String::utf8( file.c_str() ) ) );
 			bytes.assign( reinterpret_cast<const char*>( data.ptr() ), size_t( data.size() ) );
@@ -692,7 +693,7 @@ void CbItem::_process( double delta )
 		// The names its conditions read are this checkout's mods' (the file the server's build writes
 		// into the project): a state entered on "pistol.fired", a stance "melee_swing".
 		auto run = std::make_shared<PreviewRun>();
-		PackedStringArray declared = FileAccess::get_file_as_string( "res://cinderbox_names.cfg" ).split( "\n" );
+		PackedStringArray declared = FileAccess::get_file_as_string( String( "res://" ) + project::kNamesFile ).split( "\n" );
 		for ( const String& line : declared )
 		{
 			PackedStringArray parts = line.strip_edges().split( "\t" );
@@ -1295,7 +1296,7 @@ Dictionary CbItem::bake() const
 	{
 		if ( m_hud.begins_with( "res://" ) == false || m_hud.contains( " " ) )
 		{
-			return fail( "hud is a scene of this project (res://ui/my_hud.tscn)" );
+			return fail( "hud is a scene of this project (res://scenes/ui/my_hud.tscn)" );
 		}
 		text += "hud " + m_hud + "\n";
 		text += String( "hudshows " ) + ( m_hudShows == HUD_CARRIED ? "carried" : "hand" ) + "\n";
@@ -1417,23 +1418,11 @@ void CbItem::bake_to_project()
 		UtilityFunctions::push_error( "Item bake failed (", get_scene_file_path(), "): ", baked["error"] );
 		return;
 	}
-	DirAccess::make_dir_recursive_absolute( "res://items" );
-	String path = "res://items/" + get_kind().strip_edges() + ".cfg";
-	PackedByteArray bytes = String( baked["text"] ).to_utf8_buffer();
 	BakeMotionsToProject();
-	// A bake that changes nothing touches nothing: it runs on every save and every publish.
-	if ( FileAccess::file_exists( path ) && FileAccess::get_file_as_bytes( path ) == bytes )
+	if ( WriteBaked( BakedFile( "items/" + get_kind().strip_edges() + ".cfg" ), String( baked["text"] ).to_utf8_buffer() ) )
 	{
-		return;
+		UtilityFunctions::print( "Baked item ", get_kind(), ". Publish the mod for servers to get it." );
 	}
-	Ref<FileAccess> file = FileAccess::open( path, FileAccess::WRITE );
-	if ( file.is_null() )
-	{
-		UtilityFunctions::push_error( "Item bake: cannot write ", path );
-		return;
-	}
-	file->store_buffer( bytes );
-	UtilityFunctions::print( "Baked item ", get_kind(), " into ", path, ". Publish the mod for servers to get it." );
 }
 
 void CbItem::BakeMotionsToProject() const
@@ -1443,7 +1432,7 @@ void CbItem::BakeMotionsToProject() const
 	String error;
 	std::string parts;
 	std::string text = BakeMotions( error, &parts );
-	String path = "res://motions/" + get_kind().strip_edges() + ".cfg";
+	const String path = BakedFile( "motions/" + get_kind().strip_edges() + ".cfg" );
 	if ( text.empty() )
 	{
 		// None any more: the file an earlier bake of this item left goes (never a CbMotionSet's).
@@ -1459,20 +1448,10 @@ void CbItem::BakeMotionsToProject() const
 		UtilityFunctions::push_error( "Item bake: a sheet with motions is kept inside the scene: save it as a .cbsheet file (the server compiles its motions from the file)" );
 		return;
 	}
-	DirAccess::make_dir_recursive_absolute( "res://motions" );
-	PackedByteArray bytes = String::utf8( parts.c_str() ).to_utf8_buffer();
-	if ( FileAccess::file_exists( path ) && FileAccess::get_file_as_bytes( path ) == bytes )
+	if ( WriteBaked( path, String::utf8( parts.c_str() ).to_utf8_buffer() ) )
 	{
-		return;
+		UtilityFunctions::print( "Baked item ", get_kind(), "'s motions." );
 	}
-	Ref<FileAccess> file = FileAccess::open( path, FileAccess::WRITE );
-	if ( file.is_null() )
-	{
-		UtilityFunctions::push_error( "Item bake: cannot write ", path );
-		return;
-	}
-	file->store_buffer( bytes );
-	UtilityFunctions::print( "Baked item ", get_kind(), "'s motions into ", path );
 }
 
 } // namespace cb::gd

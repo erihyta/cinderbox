@@ -246,7 +246,7 @@ What a body is is said one way wherever a scene describes one (`CbBody`; `CbItem
 - Every simulation builds the same body from them: weight decides what a player's push, a hook's
   pull and a rope share with it; friction and bounce are the physics engine's.
 - A map's are baked into the `.cbmap` (in thousandths: the simulation's `Material` and `Body`
-  components), an item's into its `items/<kind>.cfg` (`mass`, and `friction` / `bounce` / `rolling` /
+  components), an item's into its baked file (`mass`, and `friction` / `bounce` / `rolling` /
   `drag` when they are not the usual).
 
 ## Entities and kinds
@@ -278,8 +278,8 @@ mod's crate, beach ball and plank).
 
 | | |
 |---|---|
-| The scene | `res://prefabs/<name>.tscn`, its root a `CbEntity` whose `kind` is named after the mod (`props.crate`), one `CbBody` under it (its shapes, its meshes): what a map's kind has |
-| Baked | saving it, or publishing the mod: its body to `res://kinds/<kind>.cfg` (the map's words: its shapes, what it weighs, how it grips) |
+| The scene | one under `res://scenes`, its root a `CbEntity` whose `kind` is named after the mod (`props.crate`), one `CbBody` under it (its shapes, its meshes): what a map's kind has |
+| Baked | saving it, or publishing the mod: its body (the map's words: its shapes, what it weighs, how it grips) |
 | On a server | when the mod runs, its kinds join the map's (one the map has by that name stays the map's), so every player gets them with the map; each is drawn as its scene, cooked in the mod's package |
 | Made | `spawn props.crate at aim, within 30 m` in a sheet; `ctx.SpawnKind` by its place in `ctx.Map().templates` in C++ |
 | Its sheet | a `CbRules` in the scene whose sheet is `entity MOD.KIND` ([sheets](sheets.md#an-entitys-sheet)): each entity of the kind runs it (the props mod's thruster, balloon and button). Its abilities are baked with it (`motions/<kind>.cfg`) |

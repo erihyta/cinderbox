@@ -1,0 +1,33 @@
+[gd_scene format=3 uid="uid://dbj0g7e6woqni"]
+
+[sub_resource type="SphereShape3D" id="Body"]
+radius = 0.08
+
+[sub_resource type="StandardMaterial3D" id="Mat"]
+albedo_color = Color(0.45, 0.3, 0.95, 1)
+emission_enabled = true
+emission = Color(0.55, 0.35, 1, 1)
+emission_energy_multiplier = 1.5
+
+[sub_resource type="SphereMesh" id="Mesh"]
+material = SubResource("Mat")
+radius = 0.08
+height = 0.16
+
+[node name="Telekinesis" type="CbItem" unique_id=948014706]
+display_name = "Telekinesis"
+use = 1
+slot = 6
+kind = "brawl.telekinesis"
+
+[node name="Body" type="CbBody" parent="." unique_id=947384957]
+mass = 0.5
+
+[node name="Shape" type="CollisionShape3D" parent="Body" unique_id=200500246]
+shape = SubResource("Body")
+
+[node name="Mesh" type="MeshInstance3D" parent="." unique_id=1887305588]
+mesh = SubResource("Mesh")
+
+[node name="Rules" type="CbRules" parent="." unique_id=1085873727]
+sheet = "res://rules/telekinesis.cbsheet"

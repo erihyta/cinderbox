@@ -1,8 +1,8 @@
 // Cannon: walls broken by what hits them, not by a blast.
 //
-// The cannon is not in this file. It is an item (client/prefabs/cannon.tscn, a CbItem used once a
+// The cannon is not in this file. It is an item (client/scenes/prefabs/cannon.tscn, a CbItem used once a
 // press, its own key N, wherever it is carried) whose use launches a new cannon ball
-// (client/prefabs/ball.tscn) along the look, gone again after 10 s. And what a ball does to a wall
+// (client/scenes/prefabs/ball.tscn) along the look, gone again after 10 s. And what a ball does to a wall
 // is the ball's scene too: its CbItem's "Breaks walls" settings (break_speed, break_hole,
 // break_through). The simulation itself breaks the wall a ball meets that fast, in the step it
 // meets it, so every player's own simulation does it on the same tick as the server: no waiting

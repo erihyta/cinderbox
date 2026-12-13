@@ -4,6 +4,8 @@
 #include "cinderbox_item_look.h"
 #include "pose.h" // CinderboxSkeleton holds a PoseEvaluator
 #include "cinderbox_skeleton.h"
+#include "project_files.h"
+#include "supported_nodes.h"
 #include "sheet_v1.h"
 
 #include <godot_cpp/classes/directional_light3d.hpp>
@@ -305,6 +307,10 @@ void CbAutoBakePlugin::_enter_tree()
 	m_motionInspector.instantiate();
 	add_inspector_plugin( m_motionInspector );
 	OfferNodes();
+	PaintSupportedIcons();
+	// (The editor makes its theme anew when its settings change. Painted once the change is told: the
+	// painting changes the theme too, and what is painted already is left.)
+	EditorInterface::get_singleton()->get_base_control()->connect( "theme_changed", callable_mp_static( &PaintSupportedIcons ), CONNECT_DEFERRED );
 	OfferTest();
 	MakeViewPanel();
 	// A sheet is a text file (M297.3; from M284 to M297.2 a resource, in a Sheet screen of its own):
@@ -336,6 +342,7 @@ void CbAutoBakePlugin::_enter_tree()
 void CbAutoBakePlugin::_exit_tree()
 {
 	disconnect( "scene_saved", Callable( this, "on_scene_saved" ) );
+	EditorInterface::get_singleton()->get_base_control()->disconnect( "theme_changed", callable_mp_static( &PaintSupportedIcons ) );
 	remove_inspector_plugin( m_motionInspector );
 	m_motionInspector.unref();
 	remove_tool_menu_item( "Format Sheet" );
@@ -373,9 +380,9 @@ void CbAutoBakePlugin::on_scene_saved( const String& path )
 		{
 			item->bake_to_project();
 		}
-		// A mod's kind (a scene whose root is a CbEntity, in its prefabs).
+		// A mod's kind (a scene whose root is a CbEntity; a map's entities are no kinds).
 		auto* kind = Object::cast_to<CbEntity>( Object::cast_to<Node>( roots[i] ) );
-		if ( kind != nullptr && item == nullptr && kind->get_scene_file_path() == path && path.begins_with( "res://prefabs/" ) )
+		if ( kind != nullptr && item == nullptr && kind->get_scene_file_path() == path && IsModScene( path ) )
 		{
 			kind->bake_kind_to_project();
 		}

@@ -1801,7 +1801,7 @@ void TestSheetsGolden()
 	namespace fs = std::filesystem;
 	const fs::path root = CB_SOURCE_DIR;
 	// (The rifle's sheet is local, as the rest of its licensed look: not in the repository.)
-	const std::set<std::string> local = { "server_mods/gun/client/prefabs/rifle.cbsheet" };
+	const std::set<std::string> local = { "server_mods/gun/client/rules/rifle.cbsheet" };
 	std::vector<std::string> sheets;
 	std::error_code error;
 	for ( fs::recursive_directory_iterator it( root, fs::directory_options::skip_permission_denied, error ), end; it != end; it.increment( error ) )
@@ -1913,11 +1913,11 @@ void TestMotionsGolden()
 	for ( fs::directory_iterator mod( root / "server_mods", error ), end; mod != end; mod.increment( error ) )
 	{
 		const fs::path client = mod->path() / "client";
-		if ( fs::is_directory( client / "motions" ) == false )
+		if ( fs::is_directory( client / ".cinderbox" / "motions" ) == false )
 		{
 			continue;
 		}
-		for ( fs::directory_iterator it( client / "motions", error ), done; it != done; it.increment( error ) )
+		for ( fs::directory_iterator it( client / ".cinderbox" / "motions", error ), done; it != done; it.increment( error ) )
 		{
 			if ( it->path().extension() != ".cfg" )
 			{
@@ -5187,7 +5187,7 @@ void TestPredictedEventsHeard()
 // right) are each read or refused, never more (the fuzzer's job in CI, a short run here everywhere).
 std::vector<uint8_t> PackageOzz()
 {
-	std::ifstream in( std::string( CB_SOURCE_DIR ) + "/characters/critter/client/characters/critter/clip_0.ozz", std::ios::binary );
+	std::ifstream in( std::string( CB_SOURCE_DIR ) + "/characters/critter/client/.cinderbox/characters/critter/clip_0.ozz", std::ios::binary );
 	return std::vector<uint8_t>( std::istreambuf_iterator<char>( in ), std::istreambuf_iterator<char>() );
 }
 
@@ -5546,7 +5546,7 @@ void TestPackageCook()
 	CHECK( projects >= 20 && sheets >= 30 && ozz >= 20 && editorFiles == false );
 	// What the server reads, where it looks for it.
 	for ( const char* want : { "gun:items/gun.pistol.cfg", "gun:anim/gun.pistol_hold/anim.cfg", "gun:anim/gun.pistol_hold/skeleton.ozz",
-							   "brawl:res://prefabs/fist.cbsheet", "critter:characters/critter/hitboxes.cfg",
+							   "brawl:res://rules/fist.cbsheet", "critter:characters/critter/hitboxes.cfg",
 							   "critter:characters/critter/skeleton.ozz" } )
 	{
 		if ( names.count( want ) == 0 )
@@ -5687,7 +5687,7 @@ void TestOzzCheck()
 	std::printf( "    shipped: %d skeletons and %d clips pass, %d refused\n", skeletons, clips, refused );
 	CHECK( skeletons >= 3 && clips >= 20 && refused == 0 );
 
-	const std::string critter = std::string( CB_SOURCE_DIR ) + "/characters/critter/client/characters/critter/";
+	const std::string critter = std::string( CB_SOURCE_DIR ) + "/characters/critter/client/.cinderbox/characters/critter/";
 	const std::vector<uint8_t> skeleton = load( critter + "skeleton.ozz" );
 	const std::vector<uint8_t> clip = load( critter + "clip_0.ozz" );
 	auto put32 = []( std::vector<uint8_t>& b, size_t at, uint32_t v ) {
@@ -9706,7 +9706,7 @@ void TestModKinds()
 									   { -0.2f, -0.2f, 0.2f },	{ 0.2f, -0.2f, 0.2f },	{ -0.2f, 0.2f, 0.2f },	{ 0.2f, 0.2f, 0.2f } };
 	LevelKind kind;
 	kind.kind.name = "t.crate";
-	kind.kind.visual = "crate";
+	kind.kind.visual = "t.crate"; // (drawn as its scene, by its name)
 	kind.kind.components = { MakeComponent( "Material", { { "mass", 12.0f }, { "friction", 0.5f } } ), MakeIntComponent( "Body", { { "type", 2 } } ),
 							 MakeComponent( "Prop", { { "lifetime_seconds", 0.0f } } ) };
 	LevelBox box{ { 0.0f, 0.1f, 0.0f }, { 0.3f, 0.25f, 0.3f }, 0.0f, 0.5f };
@@ -9715,7 +9715,7 @@ void TestModKinds()
 	hull.hull = 0;
 	kind.shapes = { box, hull };
 	kind.hulls = { cube };
-	const std::string text = KindText( kind, "res://prefabs/crate.tscn" );
+	const std::string text = KindText( kind, "res://scenes/prefabs/crate.tscn" );
 	LevelKind back;
 	std::string error;
 	const bool read = ReadKind( text, back, error );
@@ -9723,7 +9723,7 @@ void TestModKinds()
 	{
 		std::printf( "    %s\n%s\n", error.c_str(), text.c_str() );
 	}
-	CHECK( read && back.kind.name == "t.crate" && back.kind.visual == "crate" && back.kind.components.size() == 3 && back.shapes.size() == 2 &&
+	CHECK( read && back.kind.name == "t.crate" && back.kind.visual == "t.crate" && back.kind.components.size() == 3 && back.shapes.size() == 2 &&
 		   back.hulls.size() == 1 && back.hulls[0].size() == 8 );
 	if ( read == false || back.shapes.size() != 2 || back.kind.components.size() != 3 )
 	{
@@ -9742,7 +9742,7 @@ void TestModKinds()
 		std::string why;
 		return at != std::string::npos && ReadKind( changed, ignored, why ) == false;
 	};
-	CHECK( refused( "cinderbox_kind 1", "cinderbox_map 1" ) && refused( "\nkind t.crate", "\nkind crate" ) &&
+	CHECK( refused( "cinderbox_kind 2", "cinderbox_map 2" ) && refused( "cinderbox_kind 2", "cinderbox_kind 1" ) && refused( "\nscene ", "\n# " ) && refused( "\nkind t.crate", "\nkind crate" ) &&
 		   refused( "\nkind t.crate", "\nkind t.cr/ate" ) && refused( "component Prop", "component Wheel" ) &&
 		   refused( "points -0.200000 -0.200000 -0.200000", "points -0.200000 -0.200000 0.200000" ) == false );
 	// Added to a map that has a hull of its own already: its hull after the map's; a second of the
@@ -9757,7 +9757,7 @@ void TestModKinds()
 	SerializeMap( map, bytes );
 	LevelLayout loaded;
 	CHECK( DeserializeMap( bytes.data(), bytes.size(), loaded, error ) && loaded.templates.size() == map.templates.size() &&
-		   loaded.templates[index].name == "t.crate" );
+		   loaded.templates[index].name == "t.crate" && loaded.templates[index].visual == "t.crate" );
 	// (A name of two dots in a row, or ending in one, is no kind's.)
 	for ( const char* bad : { "t..crate", "t.crate." } )
 	{
@@ -9766,6 +9766,11 @@ void TestModKinds()
 		std::vector<uint8_t> wrongBytes;
 		SerializeMap( wrong, wrongBytes );
 		LevelLayout ignored;
+		CHECK( DeserializeMap( wrongBytes.data(), wrongBytes.size(), ignored, error ) == false );
+		wrong = map;
+		wrong.templates[index].visual = bad;
+		wrongBytes.clear();
+		SerializeMap( wrong, wrongBytes );
 		CHECK( DeserializeMap( wrongBytes.data(), wrongBytes.size(), ignored, error ) == false );
 	}
 	// Made: what it weighs, its two shapes.
@@ -10599,7 +10604,7 @@ void TestKindOfSeveralBodies()
 	}
 	std::string error;
 	LevelKind read;
-	const bool readBack = ReadKind( KindText( car, "res://prefabs/car.tscn" ), read, error );
+	const bool readBack = ReadKind( KindText( car, "res://scenes/prefabs/car.tscn" ), read, error );
 	if ( readBack == false )
 	{
 		std::printf( "    %s\n", error.c_str() );
@@ -10608,7 +10613,7 @@ void TestKindOfSeveralBodies()
 		   std::fabs( read.kind.parts[1].position.x - 1.2f ) < 1e-4f && read.kind.joints[1].kind == uint8_t( BodyJoint::Hinge ) &&
 		   read.kind.joints[1].b == 2 && std::fabs( read.kind.joints[1].axis.x - 1.0f ) < 1e-4f );
 	LevelKind wrong;
-	CHECK( ReadKind( "cinderbox_kind 1\nkind t.bad\nvisual bad\nshape box 0 0 0 1 1 1 0 0 0\njoint hinge 0 3 0 0 0 0 0 0 1 0 0 0 0\n", wrong, error ) == false );
+	CHECK( ReadKind( "cinderbox_kind 2\nkind t.bad\nscene res://scenes/bad.tscn\nshape box 0 0 0 1 1 1 0 0 0\njoint hinge 0 3 0 0 0 0 0 0 1 0 0 0 0\n", wrong, error ) == false );
 	// The map: both kinds; written and read back.
 	LevelLayout map = FlatMap();
 	AddKind( map, car );
@@ -17036,7 +17041,7 @@ void MannequinSchema( ModSchema& schema )
 	{
 		std::string mod = pack, name = mod.substr( mod.find( '/' ) + 1 ), text;
 		mod.resize( mod.find( '/' ) );
-		CHECK( anim::DiskReader( std::string( CB_SOURCE_DIR ) + "/server_mods/" + mod + "/client/anim/" + name )( "graph.cfg", text ) );
+		CHECK( anim::DiskReader( std::string( CB_SOURCE_DIR ) + "/server_mods/" + mod + "/client/.cinderbox/anim/" + name )( "graph.cfg", text ) );
 		schema.animPacks.push_back( { mod, name, text } );
 	}
 }
@@ -17056,7 +17061,7 @@ void LoadShippedPacks( const ModSchema& schema, const anim::AnimSet* character, 
 	{
 		const AnimPackInfo& pack = schema.animPacks[i];
 		std::shared_ptr<const anim::AnimSet> set = anim::AnimSet::Load(
-			anim::DiskReader( std::string( CB_SOURCE_DIR ) + "/server_mods/" + pack.mod + "/client/anim/" + pack.name ), pack.name, error, warnings );
+			anim::DiskReader( std::string( CB_SOURCE_DIR ) + "/server_mods/" + pack.mod + "/client/.cinderbox/anim/" + pack.name ), pack.name, error, warnings );
 		CHECK( set != nullptr );
 		if ( set == nullptr )
 		{
@@ -17317,7 +17322,7 @@ void TestMannequinCharacter()
 // it, killed with a ragdoll asked for, falls as none.
 void TestAnySkeleton()
 {
-	const std::string dir = std::string( CB_SOURCE_DIR ) + "/characters/critter/client/characters/critter";
+	const std::string dir = std::string( CB_SOURCE_DIR ) + "/characters/critter/client/.cinderbox/characters/critter";
 	std::string error, warnings;
 	std::shared_ptr<const anim::AnimSet> critter = anim::AnimSet::Load( dir, error, warnings );
 	CHECK( critter != nullptr );

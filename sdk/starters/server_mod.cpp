@@ -6,13 +6,13 @@
 //
 // It declares exactly the names the starter scenes use, so the project works as it is made:
 //
-//   MODNAME.item       an item kind      prefabs/MODNAME.tscn (a CbItem: its body, grips, look)
+//   MODNAME.item       an item kind      scenes/prefabs/MODNAME.tscn (a CbItem: its body, grips, look)
 //   MODNAME.used       an event          sent when a player uses the item: its reactions play
-//   MODNAME_use        an action (X)     the starter motion's key (motion_sets/MODNAME_moves.tscn)
+//   MODNAME_use        an action (X)     the starter motion's key (rules/MODNAME_moves.cbsheet)
 //   MODNAME.charges    a field           how many of that motion a player has left
 //   MODNAME.moved      an event          the motion sends it
-//   MODNAME.moves      a motion set      baked from motion_sets/MODNAME_moves.tscn
-//   MODNAME.animations an animation pack baked from animation_packs/MODNAME_animations.tscn
+//   MODNAME.moves      a motion set      baked from scenes/motions/MODNAME_moves.tscn
+//   MODNAME.animations an animation pack baked from scenes/animations/MODNAME_animations.tscn
 //
 // Rename, add and remove freely: the editor knows these names after the next build of the server
 // (it offers them, and warns about one nobody declares), and publishing the look checks them.

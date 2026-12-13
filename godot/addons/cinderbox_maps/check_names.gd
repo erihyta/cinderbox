@@ -9,7 +9,7 @@ extends SceneTree
 ## event, a field in a condition or a format, a motion's action, a launch's item kind, and the sheet
 ## of its rules: what it cannot read, its expressions that are not ones, and every name they read
 ## (sheet_names.h, as cb_sheet check says them). A .cbsheet no scene uses is read the same way.
-## The names are in res://cinderbox_names.cfg, which the server's build writes (cb_server
+## The names are in res://.cinderbox/names.cfg, which the server's build writes (cb_server
 ## --dump-names). Without that file there is nothing to check against, and nothing is said.
 ## Exit code 1 if a name is not declared.
 
@@ -18,7 +18,7 @@ func _files(dir: String, ending: String, into: PackedStringArray) -> void:
 		if file.ends_with(ending):
 			into.append(dir.path_join(file))
 	for sub in DirAccess.get_directories_at(dir):
-		if not sub.begins_with(".") and sub != "addons" and sub != "bin":
+		if not sub.begins_with(".") and sub != "addons":
 			_files(dir.path_join(sub), ending, into)
 
 
@@ -32,7 +32,7 @@ func _sheets_of(node: Node, into: Dictionary) -> void:
 func _initialize() -> void:
 	var names := CbNames.new()
 	if not names.is_known():
-		print("names: not checked (no res://cinderbox_names.cfg: build the server to get one)")
+		print("names: not checked (no res://.cinderbox/names.cfg: build the server to get one)")
 		quit(0)
 		return
 	var scenes := PackedStringArray()

@@ -10,7 +10,7 @@
 //   # what made it
 //   kind	gun.pistol                         an item's (none for a motion set)
 //   use	1                                  how the item is used (its CbItem's use)
-//   sheet	prefabs/pistol.cbsheet             a sheet, then what its motions name:
+//   sheet	rules/pistol.cbsheet               a sheet, then what its motions name:
 //   marker	Muzzle	ZX	ZY	ZZ	X	Y	Z            its forward axis and its place
 //   path	Arc	X	Y	Z	...                    kPathSamples points
 //   shapes	Blast	root	MX	MY	MZ	N            a node's shapes (root or own frame, moved by M): N pieces
@@ -79,7 +79,7 @@ struct OwnerParts
 	int use = 0;
 	struct Sheet
 	{
-		std::string path; // its file in the item ("prefabs/pistol.cbsheet")
+		std::string path; // its file in the item ("rules/pistol.cbsheet")
 		Parts parts;
 	};
 	std::vector<Sheet> sheets;
@@ -92,7 +92,7 @@ bool ReadParts( const std::string& text, OwnerParts& out, std::string& error );
 // One sheet of an owner, and the scene that answers for the nodes it names.
 struct SheetSource
 {
-	std::string name; // as its mistakes say it ("prefabs/pistol.cbsheet", or "(a sheet of its own)")
+	std::string name; // as its mistakes say it ("rules/pistol.cbsheet", or "(a sheet of its own)")
 	std::string path; // its file in the project, for the parts ("": kept in a scene)
 	std::string text;
 	const Scene* scene = nullptr;

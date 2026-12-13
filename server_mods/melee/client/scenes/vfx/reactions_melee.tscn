@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+; How the melee mod sounds, as world reactions (rules/reactions_melee.cbsheet); the
+; bat's own swing, glow and sparks are rules/bat.cbsheet (the swing a motion every simulation runs
+; since M282, so it is seen and heard at once without a guess).
+
+[node name="MeleeReactions" type="Node3D"]
+
+[node name="Rules" type="CbRules" parent="."]
+sheet = "res://rules/reactions_melee.cbsheet"

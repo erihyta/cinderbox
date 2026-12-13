@@ -28,7 +28,7 @@ struct Info
 // The reaction inspector's texts: one per group, and one about the node ("").
 const Info kReactionInfo[] = {
 	{ "", "Reacts to the game with no code: on a cue, or while conditions hold, it changes how things look.",
-	  "[b]Where[/b]: in any scene the game draws (a held item, a character, a prop) or in a vfx/reactions_*.tscn.\n"
+	  "[b]Where[/b]: in any scene the game draws (a held item, a character, a prop) or in a scene named reactions_*.tscn.\n"
 	  "[b]Paths[/b] start from anchors: [b]^[/b] my entity · [b]^^[/b] my holder · [b]$at[/b] / [b]$other[/b] the cue's "
 	  "entities · [b]$local[/b] the viewer · [b]$world[/b]. To type one into a path field, use the field's ⋮ menu, "
 	  "Edit.\n"

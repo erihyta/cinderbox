@@ -4,19 +4,20 @@ extends SceneTree
 ##
 ##   godot --headless --path godot --script res://addons/cinderbox_maps/make_weapon_clips.gd [-- --mod=NAME]
 ##
-##   server_mods/gun/client/animation_packs/source/      Pistol_Idle.res, Pistol_Shoot.res
-##   server_mods/melee/client/animation_packs/source/    Sword_Idle.res, Sword_Attack.res
-##   server_mods/brawl/client/animation_packs/source/    Punch_Jab.res, Punch_Cross.res
+##   server_mods/gun/client/assets/clips/      Pistol_Idle.res, Pistol_Shoot.res
+##   server_mods/melee/client/assets/clips/    Sword_Idle.res, Sword_Attack.res
+##   server_mods/brawl/client/assets/clips/    Punch_Jab.res, Punch_Cross.res
+##   server_mods/sneak/client/assets/clips/    Crouch_Idle.res, Crouch_Fwd.res
 ##
 ## --mod=NAME takes only that mod's clips (the others keep what was edited in them: the bat's
 ## melee.done marker was added in the editor).
 ##
-## The packs that play them are scenes in those projects (animation_packs/*.tscn), edited in the
+## The packs that play them are scenes in those projects (scenes/animations/*.tscn), edited in the
 ## editor. Run this again only to take the clips from the source again: it overwrites the files,
 ## and what was edited in them.
 
 const SOURCE := "res://characters/mannequin/source/UAL1_Standard.glb"
-const PLACEHOLDER := "../sdk/placeholder/skeleton.tscn"
+const PLACEHOLDER := "../sdk/addons/cinderbox/placeholder/skeleton.tscn"
 # mod, clip, loops, markers ({name: seconds})
 const CLIPS := [
 	["gun", "Pistol_Idle", true, {}],
@@ -29,6 +30,8 @@ const CLIPS := [
 	# next punch may start (a cancel window's opening).
 	["brawl", "Punch_Jab", false, {"brawl.fist.strike": 0.2, "brawl.fist.ready": 0.55}],
 	["brawl", "Punch_Cross", false, {"brawl.fist.strike": 0.27, "brawl.fist.ready": 0.75}],
+	["sneak", "Crouch_Idle", true, {}],
+	["sneak", "Crouch_Fwd", true, {}],
 ]
 
 
@@ -55,7 +58,7 @@ func _initialize() -> void:
 	for entry in CLIPS:
 		if only != "" and entry[0] != only:
 			continue
-		var out := root.path_join("server_mods/%s/client/animation_packs/source" % entry[0])
+		var out := root.path_join("server_mods/%s/client/assets/clips" % entry[0])
 		DirAccess.make_dir_recursive_absolute(out)
 		var animation := player.get_animation(entry[1]).duplicate(true) as Animation
 		animation.loop_mode = Animation.LOOP_LINEAR if entry[2] else Animation.LOOP_NONE

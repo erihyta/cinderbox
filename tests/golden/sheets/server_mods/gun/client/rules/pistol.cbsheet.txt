@@ -1,0 +1,209 @@
+rule motion line 100030 head 0
+  name: text "Fire"
+  trigger: text "use"
+  use: text "pressed"
+  conditions: texts
+    - "item:gun.rounds > 0 and not item:gun.reloading"
+  cooldown: float 0.2
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "item:gun.rounds -= 1"
+              guard: text ""
+              line: int 100033
+          - dict
+              verb: text "emit"
+              kind: text "emit"
+              text: text "item.use"
+              guard: text ""
+              line: int 100034
+rule motion line 100038 head 0
+  name: text "Dry"
+  trigger: text "use"
+  use: text "pressed"
+  conditions: texts
+    - "item:gun.rounds <= 0 and not item:gun.reloading"
+  cooldown: float 0.2
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "emit"
+              kind: text "emit"
+              text: text "item.use_failed"
+              guard: text ""
+              line: int 100041
+          - dict
+              verb: text "start"
+              kind: text "start"
+              text: text "Reload"
+              guard: text ""
+              line: int 100042
+rule motion line 100046 head 0
+  name: text "Reload"
+  trigger: text "press"
+  action: text "reload"
+  conditions: texts
+    - "not item:gun.reloading and item:gun.rounds < item:gun.magazine"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "item:gun.reloading = 1"
+              guard: text ""
+              line: int 100048
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "item:gun.reload_left = 1.5"
+              guard: text ""
+              line: int 100049
+          - dict
+              verb: text "emit"
+              kind: text "emit"
+              text: text "item.reload"
+              guard: text ""
+              line: int 100050
+rule motion line 100054 head 0
+  name: text "Reloaded"
+  trigger: text "when"
+  expression: text "item:gun.reloading and item:gun.reload_left <= 0"
+  item: text "carried"
+  steps: list
+    - dict
+        statements: list
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "item:gun.reloading = 0"
+              guard: text ""
+              line: int 100057
+          - dict
+              verb: text "change"
+              kind: text "change"
+              text: text "item:gun.rounds = item:gun.magazine"
+              guard: text ""
+              line: int 100058
+rule CbReaction line 16 head 33
+  when: int 0
+  event: text "item.use"
+  subject: text "^^"
+  place: int 0
+  scene_parent: text "Muzzle"
+  scene: text "res://scenes/vfx/muzzle_flash.tscn"
+  scene_lifetime: float 0.3
+rule CbReaction line 17 head 33
+  when: int 0
+  event: text "item.use"
+  subject: text "^^"
+  place: int 4
+  place_node: text "Muzzle"
+  sound: text "res://assets/sfx/gunshot.wav"
+  volume_db: float -5
+  pitch_jitter: float 0.06
+  max_distance: float 70
+rule CbReaction line 18 head 36
+  when: int 0
+  event: text "item.reach"
+  subject: text "^^"
+  place: int 3
+  place_node: text "Muzzle"
+  scene: text "res://scenes/vfx/tracer.tscn"
+  scene_lifetime: float 0.06
+rule CbReaction line 19 head 37
+  when: int 0
+  event: text "item.use2"
+  subject: text "^^"
+  place: int 3
+  place_node: text "Muzzle"
+  scene: text "res://scenes/vfx/scan_beam.tscn"
+  scene_lifetime: float 0.15
+rule CbReaction line 20 head 37
+  when: int 0
+  event: text "item.use2"
+  subject: text "^^"
+  place: int 4
+  place_node: text "Muzzle"
+  sound: text "res://assets/sfx/dry_click.wav"
+  volume_db: float -4
+  pitch_scale: float 1.8
+  max_distance: float 25
+rule CbPrediction line 41 head 0 prediction
+  action: text "use2"
+  cue: text "item.use2"
+  conditions: texts
+    - "not hand.gun.reloading and not combat.dead"
+  cooldown: float 1
+rule CbReaction line 21 head 42
+  when: int 0
+  event: text "item.use_failed"
+  subject: text "^^"
+  place: int 4
+  place_node: text "Muzzle"
+  sound: text "res://assets/sfx/dry_click.wav"
+  volume_db: float -8
+  max_distance: float 12
+rule CbReaction line 22 head 43
+  when: int 0
+  event: text "item.reload"
+  subject: text "^^"
+  place: int 4
+  place_node: text "Muzzle"
+  sound: text "res://assets/sfx/reload.wav"
+  volume_db: float -10
+  max_distance: float 25
+rule CbReaction line 23 head 46
+  when: int 0
+  event: text "item.hit"
+  conditions: texts
+    - "not $other:is_character"
+  subject: text "^^"
+  place: int 1
+  sound: text "res://assets/sfx/ricochet.wav"
+  volume_db: float -16
+  pitch_jitter: float 0.3
+  max_distance: float 30
+rule CbReaction line 23 head 46
+  when: int 0
+  event: text "item.hit"
+  conditions: texts
+    - "not $other:is_character"
+  subject: text "^^"
+  place: int 1
+  scene: text "res://scenes/vfx/bullet_spark.tscn"
+  scene_lifetime: float 1
+rule CbReaction line 24 head 47
+  when: int 0
+  event: text "item.hit"
+  conditions: texts
+    - "$other:is_character"
+  subject: text "^^"
+  place: int 1
+  sound: text "res://assets/sfx/body_hit.wav"
+  volume_db: float -8
+  pitch_jitter: float 0.15
+  max_distance: float 40
+rule CbReaction line 24 head 47
+  when: int 0
+  event: text "item.hit"
+  conditions: texts
+    - "$other:is_character"
+  subject: text "^^"
+  place: int 1
+  scene: text "res://scenes/vfx/hit_puff.tscn"
+  scene_lifetime: float 1
+rule CbReaction line 25 head 48
+  when: int 0
+  event: text "item.hit"
+  conditions: texts
+    - "$other:is_character and is_local"
+  subject: text "^^"
+  place: int 4
+  place_node: text "^^/Head"
+  sound: text "res://assets/sfx/hit_marker.wav"
+  volume_db: float -6

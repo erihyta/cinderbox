@@ -4,7 +4,7 @@
 // under the crosshair; R twice quickly, every one you froze. Let go, it keeps its speed: a flick
 // throws it. Players cannot be grabbed.
 //
-// The gun is not in this file. It is an item (client/prefabs/physgun.tscn, a CbItem used while its
+// The gun is not in this file. It is an item (client/scenes/prefabs/physgun.tscn, a CbItem used while its
 // button is held) whose sheet (physgun.cbsheet) is all of it: every simulation runs it from the
 // player's input, and what it does to bodies (the pull, the turn, a freeze) reaches every machine
 // as the server's physics events, on the same tick. This file only declares its item and its slot.

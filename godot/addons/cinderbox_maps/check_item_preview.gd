@@ -1,7 +1,7 @@
 extends SceneTree
 ## Draws an item's in-hand preview (CbItem.preview_hold) outside the editor and saves the picture:
 ##
-##   godot --path server_mods/<mod>/client --script <repo>/godot/addons/cinderbox_maps/check_item_preview.gd -- --scene=res://prefabs/bat.tscn --out=<file.png> [--aim] [--view]
+##   godot --path server_mods/<mod>/client --script <repo>/godot/addons/cinderbox_maps/check_item_preview.gd -- --scene=res://scenes/prefabs/bat.tscn --out=<file.png> [--aim] [--view]
 ##
 ## The stand-in figure should hold the item by its carrying grip, drawn as the game draws it (M303.4:
 ## its scene cooked in memory). Exit code 1 when there is no figure, when what is in its hand is not

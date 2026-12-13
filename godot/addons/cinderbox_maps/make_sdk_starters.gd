@@ -15,14 +15,14 @@ extends SceneTree
 ## upper body over it in the editor, and is not baked. Add "FullBody" to the list to replace the
 ## locomotion as well. It uses only the placeholder's clips.
 ##
-## tools\sdk.ps1 -New <mod> copies it into the mod's project (animation_packs/), named after the
+## tools\sdk.ps1 -New <mod> copies it into the mod's project (scenes/animations/), named after the
 ## mod. Nothing is baked here: a pack bakes when its scene is saved in the editor, and when the mod
 ## is published.
 
-const SKELETON := "res://placeholder/skeleton.tscn"
+const SKELETON := "res://addons/cinderbox/placeholder/skeleton.tscn"
 # The placeholder's clips, as files: a pack's AnimationPlayer holds clips by file, so a mod's own
 # are added the same way.
-const CLIPS := "res://placeholder/clips/"
+const CLIPS := "res://addons/cinderbox/placeholder/clips/"
 # Along forward speed (m/s): which clip, played backward or not, and the point's name in the editor.
 const MOVE := [
 	[-3.0, "Jog_Fwd", true, "Jog backward"],
@@ -38,13 +38,13 @@ const ABOUT := "An animation pack: state machines that replace a character's own
 	+ "(spine, arms, head), and UpperBodyBlend, which lays one over the other and has the bone filter.\n\n" \
 	+ "Replaces lists the layers this pack ships. It is UpperBody: FullBody is here to see your upper body over a " \
 	+ "walking character, and is not baked. Add FullBody to replace the locomotion too.\n\n" \
-	+ "The clips are in the AnimationPlayer node (Animation panel, Manage Animations): the placeholder's, from placeholder/clips. " \
-	+ "Add your own there, from animation_packs/source. Skeleton3D is what they play on (there is no model: the editor draws the bones): leave it.\n\n" \
+	+ "The clips are in the AnimationPlayer node (Animation panel, Manage Animations): the placeholder's, from addons/cinderbox/placeholder/clips. " \
+	+ "Add your own there, from assets/clips. Skeleton3D is what they play on (there is no model: the editor draws the bones): leave it.\n\n" \
 	+ "UpperBody's Hold plays the placeholder's Idle: put your own clip there. For a use (a shot, a swing), add a state " \
 	+ "and a transition whose condition is the server mod's event (MODNAME.used), and one back with Switch Mode At End.\n\n" \
 	+ "Transitions use the game's names: forward_speed, speed, grounded, jumped, airborne_time, state_time, a stance, an event. " \
 	+ "Move's position comes from Graph Inputs on this node.\n\n" \
-	+ "Saving this scene bakes it into res://anim/MODNAME.animations/."
+	+ "Saving this scene bakes it."
 
 
 func _initialize() -> void:

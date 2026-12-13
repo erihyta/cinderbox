@@ -62,7 +62,7 @@ static func use(mod: String, path: String) -> String:
 		why = "it was cooked as %s's item" % item.get_mod()
 	if why != "":
 		return why
-	item.add_looks(PackedStringArray())
+	item.add_looks()
 	return ""
 
 

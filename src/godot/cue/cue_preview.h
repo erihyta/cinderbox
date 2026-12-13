@@ -6,7 +6,7 @@
 // two stand-in players (player_0, player_1: a body and RightHand / LeftHand / Head sockets):
 //   Held item   the scene is player_0/RightHand/Item (so ^^ is player_0)
 //   Character   the scene is player_0
-//   World       the scene sits under the director, like a vfx/reactions*.tscn
+//   World       the scene sits under the director, like a reactions*.tscn
 // Then: fire a cue (its name, $at, $other, value, strength; the point is $other's chest), set any
 // state name the scene's conditions read on any entity, pick the local player. Screen effects flash
 // and shake the preview. The stage is only a copy: nothing here touches the edited scene.

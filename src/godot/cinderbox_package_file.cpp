@@ -11,11 +11,15 @@
 
 #include <cmath>
 #include <functional>
+#include "cinderbox_character.h"
 #include "cinderbox_drawn_item.h"
 #include "cinderbox_person.h"
 #include "cue_rules.h"
 #include "hud_cook.h"
 #include "look_cook.h"
+#include "project_files.h"
+#include "project_layout.h"
+#include "supported_nodes.h"
 
 #include <godot_cpp/variant/utility_functions.hpp>
 
@@ -464,9 +468,24 @@ Node* CbPackageFile::build_scene( const String& path )
 	return cooked_looks::Build( path );
 }
 
-void CbPackageFile::add_looks( const PackedStringArray& skip ) const
+void CbPackageFile::add_looks() const
 {
-	cooked_looks::Add( std::make_shared<const cb::package::Package>( m_item ), skip );
+	cooked_looks::Add( std::make_shared<const cb::package::Package>( m_item ) );
+}
+
+PackedStringArray CbPackageFile::project_scenes( const String& type )
+{
+	return ProjectScenes( type );
+}
+
+PackedStringArray CbPackageFile::supported_nodes()
+{
+	return SupportedNodes();
+}
+
+String CbPackageFile::path_from( const String& from, const String& path )
+{
+	return cooked_looks::PathFrom( from, path );
 }
 
 Dictionary CbPackageFile::cook( const String& project, const String& mod, const String& out )
@@ -484,8 +503,8 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 		result["error"] = FromUtf8( why );
 		return result;
 	}
-	// Its item kinds' looks (M300): each scene an items/<kind>.cfg names, loaded (the modder's own
-	// project: it is theirs) and cooked; kept to be compared with what was cooked.
+	// Its looks: each of its scenes, loaded (the modder's own project: it is theirs) and cooked; kept to
+	// be compared with what was cooked.
 	std::vector<std::pair<String, Node*>> scenes;
 	struct Character
 	{
@@ -506,148 +525,74 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 		}
 		memdelete( root );
 	};
-	auto known = [&]( const String& path ) {
-		return std::any_of( scenes.begin(), scenes.end(), [&]( const auto& s ) { return s.first == path; } ) ||
-			   std::any_of( huds.begin(), huds.end(), [&]( const auto& s ) { return s.first == path; } );
-	};
 	if ( running )
 	{
 		LookCooker cooker( item );
 		const size_t files = item.chunks.size();
-		for ( size_t i = 0; i < files; ++i )
-		{
-			const cb::package::Chunk& chunk = item.chunks[i];
-			if ( chunk.kind != cb::package::ChunkKind::SimCfg || chunk.name.rfind( "items/", 0 ) != 0 )
-			{
-				continue;
-			}
-			for ( const String& line : FromUtf8( std::string( chunk.bytes.begin(), chunk.bytes.end() ) ).split( "\n" ) )
-			{
-				const String path = line.begins_with( "scene " ) ? line.substr( 6 ).strip_edges() : String();
-				if ( path.is_empty() || std::any_of( scenes.begin(), scenes.end(), [&]( const auto& s ) { return s.first == path; } ) )
-				{
-					continue;
-				}
-				Ref<PackedScene> scene = ResourceLoader::get_singleton()->load( path, "PackedScene" );
-				Node* root = scene.is_valid() ? scene->instantiate() : nullptr;
-				if ( root == nullptr )
-				{
-					leftOut.push_back( path + String( ": its scene cannot be loaded" ) );
-					continue;
-				}
-				cooker.Cook( root, Utf8( path ), leftOut );
-				scenes.emplace_back( path, root );
-			}
-		}
-		// Its effects and its world reactions (M302): every scene in res://vfx (what a reaction's
-		// "create NAME" makes, and the reactions_*.tscn the game loads).
-		if ( DirAccess::dir_exists_absolute( "res://vfx" ) )
-		{
-			PackedStringArray vfx = DirAccess::get_files_at( "res://vfx" );
-			vfx.sort();
-			for ( const String& file : vfx )
-			{
-				const String path = String( "res://vfx/" ) + file;
-				if ( file.ends_with( ".tscn" ) == false || std::any_of( scenes.begin(), scenes.end(), [&]( const auto& s ) { return s.first == path; } ) )
-				{
-					continue;
-				}
-				Ref<PackedScene> scene = ResourceLoader::get_singleton()->load( path, "PackedScene" );
-				Node* root = scene.is_valid() ? scene->instantiate() : nullptr;
-				if ( root == nullptr )
-				{
-					leftOut.push_back( path + String( ": its scene cannot be loaded" ) );
-					continue;
-				}
-				// (A pickup's prompt is a HUD's: a 3D label of our list, M304.)
-				if ( IsHudScene( root ) )
-				{
-					cookHud( path, root );
-					continue;
-				}
-				cooker.Cook( root, Utf8( path ), leftOut );
-				scenes.emplace_back( path, root );
-			}
-		}
-		// Its other prefabs (M305: a map template's visual, the chest's): looks, as an item's are.
-		if ( DirAccess::dir_exists_absolute( "res://prefabs" ) )
-		{
-			PackedStringArray prefabs = DirAccess::get_files_at( "res://prefabs" );
-			prefabs.sort();
-			for ( const String& file : prefabs )
-			{
-				const String path = String( "res://prefabs/" ) + file;
-				if ( file.ends_with( ".tscn" ) == false || known( path ) )
-				{
-					continue;
-				}
-				Ref<PackedScene> scene = ResourceLoader::get_singleton()->load( path, "PackedScene" );
-				Node* root = scene.is_valid() ? scene->instantiate() : nullptr;
-				if ( root == nullptr )
-				{
-					leftOut.push_back( path + String( ": its scene cannot be loaded" ) );
-					continue;
-				}
-				cooker.Cook( root, Utf8( path ), leftOut );
-				scenes.emplace_back( path, root );
-			}
-		}
-		// A map's scene is not cooked yet (its own step, E11): a restyle of one is said, not shipped.
-		if ( DirAccess::dir_exists_absolute( "res://maps" ) )
-		{
-			for ( const String& file : DirAccess::get_files_at( "res://maps" ) )
-			{
-				if ( file.ends_with( ".tscn" ) )
-				{
-					leftOut.push_back( String( "res://maps/" ) + file + String( ": maps are not cooked (a step of their own, E11)" ) );
-				}
-			}
-		}
-		// Its HUDs (M304): every scene in res://ui (the mod's hud_*.tscn, its items' and skills' own
-		// HUDs), and any other an item names (its cfg's "hud" line).
-		std::vector<String> hudPaths;
-		if ( DirAccess::dir_exists_absolute( "res://ui" ) )
-		{
-			PackedStringArray ui = DirAccess::get_files_at( "res://ui" );
-			ui.sort();
-			for ( const String& file : ui )
-			{
-				if ( file.ends_with( ".tscn" ) )
-				{
-					hudPaths.push_back( String( "res://ui/" ) + file );
-				}
-			}
-		}
-		for ( size_t i = 0; i < files; ++i )
-		{
-			const cb::package::Chunk& chunk = item.chunks[i];
-			if ( chunk.kind != cb::package::ChunkKind::SimCfg || chunk.name.rfind( "items/", 0 ) != 0 )
-			{
-				continue;
-			}
-			for ( const String& line : FromUtf8( std::string( chunk.bytes.begin(), chunk.bytes.end() ) ).split( "\n" ) )
-			{
-				const String path = line.begins_with( "hud " ) ? line.substr( 4 ).strip_edges() : String();
-				if ( path.is_empty() == false && std::find( hudPaths.begin(), hudPaths.end(), path ) == hudPaths.end() )
-				{
-					hudPaths.push_back( path );
-				}
-			}
-		}
-		for ( const String& path : hudPaths )
-		{
-			if ( known( path ) )
-			{
-				continue;
-			}
+		// Every scene of the project but what is baked (an animation pack, a motion set) and its
+		// characters (below): a HUD by its root, anything else a look.
+		std::vector<std::pair<String, String>> characterScenes; // a character's name, its scene
+		auto load = [&]( const String& path ) -> Node* {
 			Ref<PackedScene> scene = ResourceLoader::get_singleton()->load( path, "PackedScene" );
 			Node* root = scene.is_valid() ? scene->instantiate() : nullptr;
 			if ( root == nullptr )
 			{
 				leftOut.push_back( path + String( ": its scene cannot be loaded" ) );
+			}
+			return root;
+		};
+		for ( const String& path : ProjectScenes() )
+		{
+			const String type = SceneRootType( path );
+			if ( type == String( "CbAnimPack" ) || type == String( "CbMotionSet" ) )
+			{
 				continue;
 			}
-			cookHud( path, root );
+			// (A character's ragdoll is beside it: critter_ragdoll.tscn.)
+			if ( path.ends_with( "_ragdoll.tscn" ) && SceneRootType( path.trim_suffix( "_ragdoll.tscn" ) + String( ".tscn" ) ) == String( "CbCharacter" ) )
+			{
+				continue;
+			}
+			if ( path.begins_with( "res://restyles/maps/" ) )
+			{
+				leftOut.push_back( path + String( ": maps are not cooked yet" ) );
+				continue;
+			}
+			Node* root = load( path );
+			if ( root == nullptr )
+			{
+				continue;
+			}
+			if ( auto* character = Object::cast_to<CbCharacter>( root ) )
+			{
+				characterScenes.emplace_back( character->get_character_name().strip_edges(), path );
+				memdelete( root );
+				continue;
+			}
+			if ( IsHudScene( root ) )
+			{
+				cookHud( path, root );
+				continue;
+			}
+			cooker.Cook( root, Utf8( path ), leftOut );
+			scenes.emplace_back( path, root );
+		}
+		// What its items and kinds name is among them (a HUD moved away, a baked file left behind).
+		for ( size_t i = 0; i < files; ++i )
+		{
+			const std::string file = item.chunks[i].name;
+			if ( item.chunks[i].kind != cb::package::ChunkKind::SimCfg || ( file.rfind( "items/", 0 ) != 0 && file.rfind( "kinds/", 0 ) != 0 ) )
+			{
+				continue;
+			}
+			for ( const String& line : FromUtf8( std::string( item.chunks[i].bytes.begin(), item.chunks[i].bytes.end() ) ).split( "\n" ) )
+			{
+				const String path = line.begins_with( "scene " ) || line.begins_with( "hud " ) ? line.substr( line.find( " " ) + 1 ).strip_edges() : String();
+				if ( path.is_empty() == false && ( IsModScene( path ) == false || ResourceLoader::get_singleton()->exists( path ) == false ) )
+				{
+					leftOut.push_back( FromUtf8( file ) + String( ": names " ) + path + String( ", which is no scene under res://scenes" ) );
+				}
+			}
 		}
 		// Its sounds (M302): every .wav of the project (res://assets/sfx/NAME.wav is what a reaction's
 		// "sound NAME" plays), as it is, when Godot imports it as it is (no loop, trim or change): the
@@ -655,8 +600,7 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 		std::function<void( const String& )> sounds = [&]( const String& dir ) {
 			for ( const String& sub : DirAccess::get_directories_at( dir ) )
 			{
-				if ( sub.begins_with( "." ) == false && sub != String( "bin" ) && sub != String( "starters" ) && sub != String( "placeholder" ) &&
-					 sub != String( "addons" ) )
+				if ( cb::project::HoldsNothing( Utf8( sub ) ) == false )
 				{
 					sounds( dir.path_join( sub ) );
 				}
@@ -704,41 +648,33 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 		};
 		sounds( "res://" );
 
-		// Its characters' looks (M301): each characters/<name>/ the project baked (anim.cfg), its
-		// character.tscn and ragdoll.tscn, each with the animation set the item carries for it.
-		for ( size_t i = 0; i < files; ++i )
+		// Its characters' looks: each character's scene and its ragdoll's, each with the animation set
+		// baked of it. In the package they are where the game has its own characters' (by their name).
+		for ( const auto& [name, scenePath] : characterScenes )
 		{
-			const cb::package::Chunk& chunk = item.chunks[i];
-			const std::string& file = chunk.name;
-			if ( chunk.kind != cb::package::ChunkKind::SimCfg || file.rfind( "characters/", 0 ) != 0 || file.size() < 20 ||
-				 file.compare( file.size() - 9, 9, "/anim.cfg" ) != 0 )
-			{
-				continue;
-			}
-			const std::string name = file.substr( 11, file.size() - 20 );
 			std::string error;
-			std::shared_ptr<const anim::AnimSet> set = AnimSetOfItem( item, name, error );
-			for ( const char* sceneFile : { "character.tscn", "ragdoll.tscn" } )
+			std::shared_ptr<const anim::AnimSet> set = AnimSetOfItem( item, Utf8( name ), error );
+			for ( const bool ragdoll : { false, true } )
 			{
-				const String path = String( "res://characters/" ) + FromUtf8( name ) + String( "/" ) + String( sceneFile );
-				if ( ResourceLoader::get_singleton()->exists( path ) == false )
+				const String path = ragdoll ? scenePath.trim_suffix( ".tscn" ) + String( "_ragdoll.tscn" ) : scenePath;
+				if ( ragdoll && ResourceLoader::get_singleton()->exists( path ) == false )
 				{
 					continue;
 				}
-				Ref<PackedScene> scene = set != nullptr ? Ref<PackedScene>( ResourceLoader::get_singleton()->load( path, "PackedScene" ) ) : Ref<PackedScene>();
-				Node* root = scene.is_valid() ? scene->instantiate() : nullptr;
+				Node* root = set != nullptr ? load( path ) : nullptr;
 				std::shared_ptr<CharacterLook> nodes = root != nullptr ? CharacterLook::FromSceneNodes( root, *set ) : nullptr;
 				if ( nodes == nullptr )
 				{
-					leftOut.push_back( path + String( ": its scene cannot be loaded, or its animations (" ) + FromUtf8( error ) + String( ")" ) );
+					leftOut.push_back( path + String( ": its animations (" ) + FromUtf8( error ) + String( ")" ) );
 					if ( root != nullptr )
 					{
 						memdelete( root );
 					}
 					continue;
 				}
-				cooker.CookCharacter( root, Utf8( path ), *nodes, leftOut );
-				characters.push_back( { path, root, set, nodes } );
+				const String place = "res://characters/" + name + ( ragdoll ? "/ragdoll.tscn" : "/character.tscn" );
+				cooker.CookCharacter( root, Utf8( place ), *nodes, leftOut );
+				characters.push_back( { place, root, set, nodes } );
 			}
 		}
 	}
@@ -881,7 +817,10 @@ void CbPackageFile::_bind_methods()
 	ClassDB::bind_method( D_METHOD( "get_chunk_sha256", "index" ), &CbPackageFile::get_chunk_sha256 );
 	ClassDB::bind_method( D_METHOD( "find_chunk", "kind", "name" ), &CbPackageFile::find_chunk );
 	ClassDB::bind_method( D_METHOD( "describe" ), &CbPackageFile::describe );
-	ClassDB::bind_method( D_METHOD( "add_looks", "skip" ), &CbPackageFile::add_looks );
+	ClassDB::bind_method( D_METHOD( "add_looks" ), &CbPackageFile::add_looks );
+	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "project_scenes", "type" ), &CbPackageFile::project_scenes, DEFVAL( String() ) );
+	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "supported_nodes" ), &CbPackageFile::supported_nodes );
+	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "path_from", "from", "path" ), &CbPackageFile::path_from );
 	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "cook", "project", "mod", "out" ), &CbPackageFile::cook );
 	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "build_scene", "path" ), &CbPackageFile::build_scene );
 	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "check_drawn_look", "root", "steps" ), &CbPackageFile::check_drawn_look );

@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M328: clean mod projects: `rules/`, `scenes/`, `assets/`, the baked files hidden; orange icons for the nodes a mod may use; each mod's files its own in the game | done |
 | M327: Godot 4.8: the tools, CI and every project; the motion set's name is `motion_set`; the tools' Godot version in one file | done |
 | M326.1: `CbWheel` and `CbSeat`: a car made in the editor, no sheet (wheel joints, steering, suspension, a driver's and a passenger's seat) | done |
 | M326.0.1: CI: the Godot checks unzip Godot with Python (the Windows runner lost unzip) | done |
@@ -794,6 +795,33 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M328** (done; [step 6e](../ROADMAP.md#6e-the-studios-groundwork)): **clean mod projects** ([the layout](server-mods.md#a-mods-project)).
+- **The layout**: every mod's project is `rules/`, `scenes/`, `assets/` and `addons/cinderbox/` (the SDK's
+  parts). What is baked, and the names the server's mods declare, are in `.cinderbox/`, which Godot
+  hides. What a scene is, its root says, so the folders under `scenes/` are the modder's; only HUDs shown
+  all the time (`hud_*.tscn`), world reactions (`reactions*.tscn`) and a sheet's short names (`effect NAME`,
+  `sound NAME`) go by name. The game's own project keeps its folders.
+- **Each mod's files its own**: in the game they are under `res://mods/<mod>/`, so two mods may name
+  their files alike (the last one read won before); what a file names is its own mod's, else the game's.
+  A client mod's restyles are in `restyles/`, at the path the game has what they replace.
+- **Orange icons** in the editor for the nodes a mod may use, Godot's and ours, from one list
+  (`supported_nodes.h`); `check_supported_nodes` holds the list to what cooks, over all 175 nodes and
+  controls of Godot's.
+- **A mod's kind is drawn by its name** (`props.crate`), its scene in its file (version 2): protocol 120.
+- **Fixed on the way: a mod's car parted the games from the server** (since M326). The server simulated
+  the kinds it added to the map from numbers the map's file rounds, and each game read the rounded
+  ones: a spawned buggy's wheels and joints differed in their last bits, and the world desynced until
+  it was sent again. The server now simulates the map it sends, read back (`mod_kind_spawned`).
+- **Found on the way**: a `SoftBody3D` cooked as a mesh that lies still (left out now, said); the sneak
+  mod's pack was baked by a script with no scene to open (a scene now: the same bytes); a baked file
+  whose scene was gone stayed and shipped (it goes at the next publish, as nobody sees it).
+- **One bake script** (`bake_mod.gd`) where there were four; `export_presets.cfg`, left from the packs, gone.
+- **Checked**: 229 tests; the Godot checks (98); the sheets compile as before but for their paths, and
+  every clip bakes to the same bytes; every mod published again; a new mod from the SDK; the game
+  exported and played with the example client mod; unattended playtests (0 desyncs).
+- **Left**: the editor prints Godot's own `Unreferenced static string` lines as it closes with our
+  extension loaded (before this too).
 
 **M327** (done; [step 6e](../ROADMAP.md#6e-the-studios-groundwork)): **Godot 4.8**.
 - **The version in one place**: `tools/godot_version.txt`. Every tool finds Godot through

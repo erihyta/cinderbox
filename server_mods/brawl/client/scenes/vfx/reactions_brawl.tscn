@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://cavec52etvhnb"]
+
+[node name="BrawlReactions" type="Node3D" unique_id=1105811613]
+
+[node name="Rules" type="CbRules" parent="." unique_id=1208182264]
+sheet = "res://rules/reactions_brawl.cbsheet"

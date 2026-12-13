@@ -101,7 +101,7 @@ void CinderboxClient::add_item( const String& kind, const String& config )
 		String line = raw.strip_edges();
 		if ( line.begins_with( "scene " ) )
 		{
-			m_itemLooks[key] = line.substr( 6 ).strip_edges();
+			m_itemLooks[key] = cooked_looks::PathFrom( "res://items/" + kind.strip_edges() + ".cfg", line.substr( 6 ).strip_edges() );
 			m_plainItemLooks.erase( key );
 		}
 		else if ( line.begins_with( "name " ) )
@@ -478,8 +478,8 @@ Node3D* CinderboxClient::CreateNode( uint64_t visual, const present::Visual& v )
 			}
 		}
 	}
-	// A prefab a package brings (M305: a map template's visual, the chest's) or a player's mod
-	// restyles (M305.1: a prop's box): built from its cooked look.
+	// A mod's kind (its scene, or the chest's) or a prefab a player's mod restyles (a prop's box): built
+	// from its cooked look.
 	if ( node == nullptr )
 	{
 		std::string visual = v.templateIndex < m_frame.templateVisuals.size() ? m_frame.templateVisuals[v.templateIndex] : std::string();
@@ -489,7 +489,7 @@ Node3D* CinderboxClient::CreateNode( uint64_t visual, const present::Visual& v )
 					 : v.kind == present::VisualKind::Prop	? ( v.shape == ShapeKind::Sphere ? "prop_sphere" : "prop_box" )
 															: "";
 		}
-		const String path = m_prefabDir.path_join( String::utf8( visual.c_str() ) + String( ".tscn" ) );
+		const String path = visual.empty() ? String() : VisualScene( visual );
 		if ( visual.empty() == false && cooked_looks::Has( path ) )
 		{
 			Node* built = cooked_looks::Build( path );

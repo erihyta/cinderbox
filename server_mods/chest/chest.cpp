@@ -4,7 +4,7 @@
 // The engine has the mechanism: a container's items are held by it, out of sight, in its slots; a
 // player looking at one within reach opens it with the inventory (the Open intent, in its own input,
 // so it is predicted), and drags items between its slots and the chest's; walking away closes it.
-// What a chest looks like is this mod's look (client/prefabs/chest.tscn).
+// What a chest looks like is this mod's look (client/scenes/prefabs/chest.tscn).
 //
 // This file is the rules: what a chest is (a template it declares: "chest", a static box with
 // chest.slots slots, drawn as "chest"), where they stand (chest.count of them, in a ring

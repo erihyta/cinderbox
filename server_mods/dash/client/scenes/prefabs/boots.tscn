@@ -1,0 +1,57 @@
+[gd_scene format=3]
+
+; The dash, as an item: whoever carries the boots can dash. They are used once a press (use), from
+; the hand like any item, or by their own key, V (use_key), wherever they are carried: nothing
+; changes hands. Players choose their own key on the Keys page.
+;
+; What a use does is the "use" rule of its sheet (boots.cbsheet): it bakes with the item into one
+; motion, "Use" (.cinderbox/items/dash.boots.cfg, .cinderbox/motions/dash.boots.cfg).
+; Its pose is its pack's (scenes/animations/boots_dash.tscn, dash.boots_dash): a layer laid over the
+; whole body while motion.dash.boots.Use is on.
+;
+; The server mod (server_mods/dash/dash.cpp) takes the item from here (declare.ItemsOfLook()),
+; declares the fields and events the use reads and says, and gives the charges back.
+
+[sub_resource type="BoxShape3D" id="Body"]
+size = Vector3(0.12, 0.14, 0.28)
+
+[sub_resource type="StandardMaterial3D" id="Leather"]
+albedo_color = Color(0.2, 0.42, 0.75, 1)
+roughness = 0.7
+
+[sub_resource type="BoxMesh" id="Foot"]
+material = SubResource("Leather")
+size = Vector3(0.11, 0.06, 0.28)
+
+[sub_resource type="BoxMesh" id="Shaft"]
+material = SubResource("Leather")
+size = Vector3(0.1, 0.12, 0.11)
+
+[node name="Boots" type="CbItem"]
+kind = "dash.boots"
+display_name = "Dash boots"
+use = 1
+animation_pack = "dash.boots_dash"
+slot = 5
+use_key = "V"
+carry_grip = NodePath("Carry")
+
+[node name="Body" type="CbBody" parent="."]
+mass = 0.6
+
+[node name="Shape" type="CollisionShape3D" parent="Body"]
+shape = SubResource("Body")
+
+[node name="Foot" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.04, 0)
+mesh = SubResource("Foot")
+
+[node name="Shaft" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0.08)
+mesh = SubResource("Shaft")
+
+[node name="Carry" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.09, 0.08)
+
+[node name="Rules" type="CbRules" parent="."]
+sheet = "res://rules/boots.cbsheet"
