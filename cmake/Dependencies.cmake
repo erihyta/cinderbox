@@ -42,6 +42,11 @@ FetchContent_Declare(flecs
 #   contact's freed triangle cache left its address there: CI's macOS build saw it, M247).
 # - box3d-mesh-cache-zero.patch: a mesh contact's new triangle cache is zeroed whole, not only its
 #   union's first member (the rest held stack bytes: CI's Linux clang saw them, M250).
+# - box3d-snapshot-surfaces.patch: a snapshot names a triangle mesh or a height field by its header
+#   (its hash, its size) instead of copying it: both ends have the level's (level_surface.h).
+# - box3d-manifold-blocks.patch: memory for contacts of many triangles is taken as they come. It was taken
+#   for 512 contacts of each number of triangles up to the most seen: a box on bumpy ground of small
+#   triangles took 52 MB, or ended the server.
 set(BOX3D_DISABLE_SIMD OFF CACHE BOOL "" FORCE)
 set(BOX3D_DOUBLE_PRECISION OFF CACHE BOOL "" FORCE)
 find_package(Git REQUIRED)
@@ -63,6 +68,12 @@ FetchContent_Declare(box3d
 		-P ${CMAKE_CURRENT_LIST_DIR}/ApplyPatch.cmake
 	COMMAND "${CMAKE_COMMAND}" -DGIT=${GIT_EXECUTABLE}
 		-DPATCH=${CMAKE_CURRENT_LIST_DIR}/patches/box3d-mesh-cache-zero.patch
+		-P ${CMAKE_CURRENT_LIST_DIR}/ApplyPatch.cmake
+	COMMAND "${CMAKE_COMMAND}" -DGIT=${GIT_EXECUTABLE}
+		-DPATCH=${CMAKE_CURRENT_LIST_DIR}/patches/box3d-snapshot-surfaces.patch
+		-P ${CMAKE_CURRENT_LIST_DIR}/ApplyPatch.cmake
+	COMMAND "${CMAKE_COMMAND}" -DGIT=${GIT_EXECUTABLE}
+		-DPATCH=${CMAKE_CURRENT_LIST_DIR}/patches/box3d-manifold-blocks.patch
 		-P ${CMAKE_CURRENT_LIST_DIR}/ApplyPatch.cmake
 )
 

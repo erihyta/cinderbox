@@ -5,7 +5,10 @@
 #include "components.h"
 #include "reflect.h"
 
+#include <memory>
+#include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace cb
@@ -45,6 +48,46 @@ struct LevelHeightField
 	b3Vec3 scale = { 1.0f, 1.0f, 1.0f };
 	std::vector<float> heights;	 // countX * countZ, row by row (z), on the position grid
 	std::vector<uint8_t> holes;	 // (countX - 1) * (countZ - 1), or empty: none
+};
+
+struct LevelSurface; // level_surface.h
+
+// A big part of a map (a triangle mesh, a height field): held once however many copies of the map there
+// are, and not changed once it is in one. What Box3D makes of it is made once too (SurfaceOf).
+template <typename T>
+class LevelPart
+{
+public:
+	LevelPart( T value )
+		: m_held( std::make_shared<Holder>( std::move( value ) ) )
+	{
+	}
+	const T& operator*() const
+	{
+		return m_held->value;
+	}
+	const T* operator->() const
+	{
+		return &m_held->value;
+	}
+
+	struct Holder
+	{
+		explicit Holder( T v )
+			: value( std::move( v ) )
+		{
+		}
+		const T value;
+		mutable std::once_flag once;
+		mutable std::shared_ptr<const LevelSurface> surface;
+	};
+	const Holder& Held() const
+	{
+		return *m_held;
+	}
+
+private:
+	std::shared_ptr<const Holder> m_held;
 };
 
 // A character's body the map places, nobody driving it (a CbEntity naming a character): the server spawns it when
@@ -131,8 +174,8 @@ struct LevelLayout
 	// The hulls' points, each list in its piece's own frame (centred and turned with it, the
 	// scale already in), on the position grid. Box3D builds the same hull from them everywhere.
 	std::vector<std::vector<b3Vec3>> hulls;
-	std::vector<LevelMesh> meshes;
-	std::vector<LevelHeightField> heightFields;
+	std::vector<LevelPart<LevelMesh>> meshes;
+	std::vector<LevelPart<LevelHeightField>> heightFields;
 	// Bodies of several shapes (a template's CollisionShape3D children): each set's pieces in the
 	// body's own frame (a piece's center is its offset from the body's origin).
 	std::vector<std::vector<LevelBox>> shapeSets;

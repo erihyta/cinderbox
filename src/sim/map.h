@@ -21,6 +21,9 @@
 //   u32 fieldCount,   per height field: u32 countX, u32 countZ, i32 scale[3],
 //                                 i32 height each (countX * countZ, row by row along z),
 //                                 u32 holeCount, u32 cell each (a hole)         (version 7 on)
+//     (version 17 on: a mesh's vertices, all x, all y, all z; its indices; a height field's heights
+//      each as how far it is from what its neighbours say, near 0 for most: every lowest byte, then
+//      every next one. As large as before, and deflated a third.)
 //   u32 staticCount,  per static: a piece
 //   u32 setCount,     per set:    u32 pieceCount, each a piece (in the body's frame)  (version 6 on)
 //     a piece: u8 kind, u8 pad[3], i32 center[3], i32 halfExtents[3], i32 pitch, i32 yaw, i32 roll,
@@ -67,9 +70,9 @@
 namespace cb
 {
 
-// 16: a wheel's joint (a CbWheel). 15: a template's parts and the joints between them (a kind of several bodies). 14: joints between its bodies (a CbJoint). 13: places mods name (a CbSpawn's tag). 12: characters' bodies the map places. 11: a breakable's glue. 10: which pieces of a breakable hold it up, and which touch (holes). 9: breakable templates (their pieces). 8: a prop's rolling and drag. 7: triangle meshes and height fields. 6: bodies of several shapes, a template's look, an
+// 17: meshes and heights as differences. 16: a wheel's joint (a CbWheel). 15: a template's parts and the joints between them (a kind of several bodies). 14: joints between its bodies (a CbJoint). 13: places mods name (a CbSpawn's tag). 12: characters' bodies the map places. 11: a breakable's glue. 10: which pieces of a breakable hold it up, and which touch (holes). 9: breakable templates (their pieces). 8: a prop's rolling and drag. 7: triangle meshes and height fields. 6: bodies of several shapes, a template's look, an
 // instance's roll. 5: hulls. 4: a static's shape and roll. 3: a prop's body.
-inline constexpr uint32_t kMapVersion = 16;
+inline constexpr uint32_t kMapVersion = 17;
 // A kind of several bodies: its parts and joints at most.
 inline constexpr uint32_t kMaxTemplateParts = 32;
 inline constexpr uint32_t kMaxTemplateJoints = 64;
@@ -101,6 +104,11 @@ inline constexpr uint32_t kMapSetPieceLimit = 64;
 inline constexpr uint32_t kMapMeshVertexLimit = 262144;
 inline constexpr uint32_t kMapMeshTriangleLimit = 524288;
 inline constexpr uint32_t kMapHeightFieldSideLimit = 2049;
+// What a map may come to: what moves and what stands (pieces of the level, props, placed entities, each
+// piece of a breakable: every one is a body in the physics world, which the server sends to who joins),
+// and its file.
+inline constexpr uint32_t kMapThingLimit = 16384;
+inline constexpr size_t kMapByteLimit = size_t( 64 ) << 20;
 
 // Largest magnitude a quantized value can hold (int -> float stays exact below 2^24).
 inline constexpr float kMapPositionLimit = 16000.0f;
@@ -117,6 +125,12 @@ bool MapHullBuilds( const std::vector<b3Vec3>& points );
 // Rounds every value in the layout onto the storage grid, so that serializing and reading it back
 // yields exactly the same floats. Call this on any layout built in code.
 void QuantizeLayout( LevelLayout& layout );
+
+// The bodies a world of this map starts with.
+size_t MapThings( const LevelLayout& layout );
+
+// Whether a map of `bytes` bytes is one a server can run and send; else `error` says why, and what to do.
+bool MapFits( const LevelLayout& layout, size_t bytes, std::string& error );
 
 // `layout` must already be quantized; values off the grid are rounded (and large ones clamped).
 void SerializeMap( const LevelLayout& layout, std::vector<uint8_t>& out );

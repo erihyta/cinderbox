@@ -293,6 +293,7 @@ private:
 		double disconnectedAt = 0.0;
 		double lastResyncAt = -1e9;
 		bool needsSnapshot = false; // send Welcome/Resync before the next tick
+		bool hasMap = false;		// the game said it has the level: its player joins, the world can be sent
 		bool welcomed = false;		// has received a Welcome for the current connection
 		bool inWorld = false;		// Join event has been issued
 		uint32_t ackTick = 0;		// the client has every frame with tick < ackTick
@@ -396,6 +397,7 @@ private:
 
 	void HandleEvent( const net::NetEvent& ev, double now );
 	void HandleHello( net::PeerId peer, const net::MsgHello& hello, double now );
+	void HasMap( Client& client, double now );
 	void HandleInput( Client& client, const net::MsgInput& msg, double now );
 	uint32_t SeenBackLimit( const Client& client ) const;
 	Client* FindByPeer( net::PeerId peer );
@@ -647,6 +649,7 @@ private:
 	LevelLayout m_map;
 	bool m_mapBodiesPlaced = false; // its characters' bodies spawned (the first tick)
 	std::vector<uint8_t> m_mapBytes;
+	std::vector<uint8_t> m_mapMessage; // the level as it is sent (MsgMap), made once
 	uint64_t m_mapHash = 0;
 	std::vector<uint64_t> m_hashes;
 

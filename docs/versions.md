@@ -12,6 +12,7 @@ Earlier versions were not written down: the protocol's 1 to 3, the replay's 1, t
 
 | Version | What changed |
 |---|---|
+| 125 | The level goes first, in a message of its own (`Map`), and the world once the game has it (`HaveMap`): a `Hello` names the level it has already. The world's image names the level's meshes and terrain instead of carrying them. Maps of version 17 (meshes and heights as differences) (M332) |
 | 124 | The packages servers name hold looks and characters as scenes (package version 4, M331): a game of 123 reads none of them |
 | 123 | The packages servers name hold HUDs as scenes and pictures (package version 3, M330): a game of 122 reads none of them |
 | 122 | The welcome's map, world and schema deflated, each with its size (M329.1) |
@@ -140,6 +141,7 @@ Earlier versions were not written down: the protocol's 1 to 3, the replay's 1, t
 
 | Version | What changed |
 |---|---|
+| 64 | The map apart from the header, as the protocol's 125 sends it; maps of version 17 (M332) |
 | 63 | The header's map, world and schema deflated (the protocol's 122) |
 | 62 | Toss's hit and what it breaks (a, b, c as the protocol's 93); a kill while down hits the ragdoll it keeps |
 | 61 | A frame's joins and leaves counted in a varint |

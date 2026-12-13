@@ -3,6 +3,7 @@
 // Thin ENet wrapper. ENet (and windows.h) stay inside transport.cpp so they never reach the
 // code that includes this.
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -12,6 +13,9 @@ namespace cb::net
 {
 
 using PeerId = uint32_t;
+
+// The largest message either end takes (a level: MsgMap).
+inline constexpr size_t kMaxMessageBytes = size_t( 32 ) << 20;
 
 // Initializes ENet once for the process (safe to call from any thread, any number of times).
 void EnsureNetworkInitialized();

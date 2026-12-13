@@ -2,7 +2,7 @@
 
 Written 2026-12-13; rewritten the same day around the generic bake (the owner: no binding each node and
 property by hand, and Terrain3D and other plugins to come).
-**Approved 2026-12-13, with what [§7](#7-decided-by-the-owner-2026-12-13-as-proposed) proposes.** Built so far: M330, M331.
+**Approved 2026-12-13, with what [§7](#7-decided-by-the-owner-2026-12-13-as-proposed) proposes.** Built so far: M330 to M332.
 [ROADMAP 6e](../ROADMAP.md#6e-the-studios-groundwork) has the parts before it.
 
 **The aim**: what a modder makes in Godot is what the game shows, with no list of properties kept by
@@ -124,6 +124,16 @@ drawn with its textures. What its adapter must do:
 | Plants (`Terrain3DMeshAsset.scene_file`) | a scene inside a resource: baked as one, or left out at first |
 | Size | about 3.7 MB a square kilometre packed, heights at full precision (half would be 1.7 MB, but up to 25 cm off what one walks on) |
 
+**It loads its whole terrain at once**: streaming its regions in and out is [still being
+made](https://terrain3d.readthedocs.io/en/latest/docs/tips.html). What that means for us:
+
+| | |
+|---|---|
+| Drawing | costs the same however large the terrain: its ground is drawn finer near the camera by itself |
+| Memory | about 13 MB of the graphics card's a square kilometre (heights, what is painted where, a colour): 50 MB for 2 x 2 km, 200 MB for 4 x 4 |
+| How large a map can be | our colliders end at about 4 x 4 km before that matters ([maps.md](maps.md#how-big-a-level-may-be)) |
+| A map larger than that | needs streaming of the whole level (the server's colliders, plants, buildings), not of the terrain alone: a step of its own, not planned |
+
 ## 4. Maps as mods
 
 A map's project is a mod's ([the layout](server-mods.md#a-mods-project)):
@@ -158,7 +168,7 @@ Each is merged, pushed and playable on its own.
 |---|---|---|---|
 | **M330** ([done](HISTORY.md)) | **The generic bake, and HUDs on it**: the scene chunk, the approved list, the builder, textures. HUDs' hand-written lists go. Then a trial of Terrain3D on it, nothing kept | every HUD looks the same; one with pictures works; damaged packages never crash the game; what Terrain3D needs is written down | large |
 | **M331** ([done](HISTORY.md)) | **Items, effects and characters on it**: their lists go, every mod is published again | every look compares equal to its scene, and the crowd bench's nodes stay flat; an item with textures and one with a shader of ours | large |
-| **M332** | **Colliders of a real map's size**: the level's memory sized right; a mesh or terrain no longer in the world's image; the bake refuses what will not fit, with why | half a million triangles and a 2049 x 2049 terrain start, play and are joined with 0 desyncs | medium |
+| **M332** ([done](HISTORY.md)) | **Colliders of a real map's size**: the level's memory sized right; a mesh or terrain no longer in the world's image; the bake refuses what will not fit, with why | half a million triangles and a 2049 x 2049 terrain start, play and are joined with 0 desyncs | medium |
 | **M333** | **A map in a package**: `CbMap`, mods without C++, `--map NAME`, the welcome names the map, the map drawn from its package, its sky and fog | two games join a map the base game does not have, at night in fog; a missing or wrong package says so; the game's own sky is back after leaving | large |
 | **M334** | **Ours move**: `arena` and `test_ground` mods of their own, `example_arena` the SDK's starter; the old way of loading gone; the manual's "make a map" | tests, presets and playtests run on the moved maps, reference hashes the same | medium |
 | **M335** | **Terrain3D**: in the game and the SDK, its adapter, its colliders | a sculpted, painted terrain is walked on in two games with 0 desyncs | medium |
@@ -178,6 +188,7 @@ stranger's map must not be able to stop a server. Ours move late, so the game st
 | Plugins after Terrain3D | one at a time, when there is a need |
 | Godot 4.8's texture streaming | whether textures built from bytes can use it: with the optimizing, at the end |
 | Another map without restarting the server; a player's own restyle of a map | once maps are packages |
+| Levels streamed in and out | up to about 4 x 4 km nothing needs it; past that the server's colliders need it as much as the terrain does |
 
 ## 7. Decided by the owner (2026-12-13: as proposed)
 

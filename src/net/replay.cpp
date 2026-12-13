@@ -9,7 +9,7 @@ namespace cb::net
 namespace
 {
 constexpr uint32_t kMagic = 0x50524243u; // "CBRP"
-constexpr uint32_t kVersion = 63; // each version's change: docs/versions.md (add a row when raising it)
+constexpr uint32_t kVersion = 64; // each version's change: docs/versions.md (add a row when raising it)
 constexpr uint8_t kRecordFrame = 1;
 constexpr uint8_t kRecordChecksum = 2;
 } // namespace
@@ -29,12 +29,16 @@ bool ReplayWriter::Open( const std::string& path, uint64_t fingerprint, const Si
 		return false;
 	}
 
-	// The config goes through the Welcome encoder so both stay in sync.
+	// The map, and the config through the Welcome encoder, so both stay in sync.
+	MsgMap level;
+	level.hash = MapHash( map.data(), map.size() );
+	level.map = map;
+	std::vector<uint8_t> mapBytes;
+	Encode( level, mapBytes );
 	MsgWelcome header;
 	header.fingerprint = fingerprint;
 	header.config = config;
-	header.map = map;
-	header.mapHash = MapHash( map.data(), map.size() );
+	header.mapHash = level.hash;
 	header.schema = schema;
 	std::vector<uint8_t> bytes;
 	Encode( header, bytes );
@@ -43,6 +47,7 @@ bool ReplayWriter::Open( const std::string& path, uint64_t fingerprint, const Si
 	ByteWriter w( out );
 	w.Write( kMagic );
 	w.Write( kVersion );
+	w.WriteBlob( mapBytes );
 	w.WriteBlob( bytes );
 	std::fwrite( out.data(), 1, out.size(), m_file );
 
@@ -120,6 +125,15 @@ bool ReplayReader::Open( const std::string& path, std::string& error )
 	}
 	std::vector<uint8_t> headerBytes;
 	r.ReadBlob( headerBytes );
+	ByteReader mr( headerBytes.data(), headerBytes.size() );
+	MsgMap level;
+	if ( r.Ok() == false || ReadType( mr ) != MsgType::Map || Decode( mr, level ) == false )
+	{
+		error = "corrupt replay map";
+		return false;
+	}
+	headerBytes.clear();
+	r.ReadBlob( headerBytes );
 	ByteReader hr( headerBytes.data(), headerBytes.size() );
 	MsgWelcome header;
 	if ( r.Ok() == false || ReadType( hr ) != MsgType::Welcome || Decode( hr, header ) == false )
@@ -129,7 +143,7 @@ bool ReplayReader::Open( const std::string& path, std::string& error )
 	}
 	m_fingerprint = header.fingerprint;
 	m_config = header.config;
-	m_mapBytes = std::move( header.map );
+	m_mapBytes = std::move( level.map );
 	if ( DecodeSchema( header.schema.data(), header.schema.size(), m_schema ) == false )
 	{
 		error = "corrupt mod schema in the replay header";

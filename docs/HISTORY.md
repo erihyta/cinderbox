@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M332: levels of a real map's size: half a million triangles and 2 x 2 km of terrain; the map sent once, before the world; the bake refuses what does not fit, with why | done |
 | M331: items, effects and characters on the generic bake: materials with pictures, two shaders of the game's own, decals, words, every animation track of values | done |
 | M330: the generic bake: a package keeps every node and property of a scene, the game builds the kinds it approves; HUDs on it, pictures in packages; Terrain3D tried | done |
 | M329.1: fix: a join over a poor link ends (the world deflated, the frames after it kept longer) | done |
@@ -799,6 +800,27 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M332** (done; [step 6e's plan](step6e-plan.md)): **levels of a real map's size**.
+- **A level's meshes and terrain are in no world's memory** (`level_surface.h`): built once, shared by every
+  copy of the level. The joining player's game builds its own and the server only names them. 99,000
+  triangles ended the server before; 522,000 and a 2049 x 2049 terrain take 0.3 s to build now.
+- **The map goes first** (`MsgMap`), the world once the game has it, so a big level cannot outlast the
+  frames kept for a joining player; the player comes into the world then. It is not sent again to a game
+  that comes back. Over 150 ms and 1% loss the largest joins in 15 s, every time.
+- **Map version 17**: heights and triangles as differences from their neighbours: 25 MB of the largest are
+  4 MB to send (11 before).
+- **The bake refuses what does not fit** (a mesh, a height map, 16,384 bodies, 64 MB in all) and says what
+  to do; before it left it out, and players fell through.
+- **Found and fixed**: Box3D took memory for 512 contacts of every size up to the most triangles a body
+  ever touched at once, so a few props on ground of small triangles took 52 MB or ended the server
+  (`box3d-manifold-blocks.patch`: 5 MB now). Bots' navigation took 1.1 GB on a kilometre of terrain and
+  found nothing: past 640 m a side it is not tried until M336, and the log says so. A drawn effect could
+  be freed while still in the world (an error in a log).
+- **Tried and dropped**: counting a step's working memory one contact at a time in Box3D (no difference).
+- **Checked**: `map_big`, `net_big_map` (the level over a poor link, coming back), `check_map_surfaces`; a
+  level of that size made in Godot, played unattended by two games and two bots (0 desyncs); the
+  reference hashes the same. Protocol 125, replays 64.
 
 **M331** (done; [step 6e's plan](step6e-plan.md)): **items, effects and characters on the generic bake**.
 - **A look in a package is its scene**, every node and property, as a HUD's. The hand-written lists of

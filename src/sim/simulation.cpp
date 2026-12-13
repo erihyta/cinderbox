@@ -4,6 +4,7 @@
 #include "anim_graph.h"
 #include "box3d_shim.h"
 #include "detmath.h"
+#include "level_surface.h"
 #include "level.h"
 #include "map.h"
 #include "motions.h"
@@ -670,66 +671,17 @@ b3ShapeId Simulation::CreateShapeSet( b3BodyId body, const std::vector<LevelBox>
 
 b3ShapeId Simulation::CreateSurfaceShape( b3BodyId body, const LevelBox& piece )
 {
-	const LevelLayout& layout = m_map;
-	if ( m_levelArena == nullptr )
-	{
-		// As much as the level's surfaces could take while they are built (their trees, the work).
-		size_t bytes = size_t( 16 ) << 20;
-		for ( const LevelMesh& mesh : layout.meshes )
-		{
-			bytes += mesh.vertices.size() * 64 + mesh.indices.size() * 64;
-		}
-		for ( const LevelHeightField& field : layout.heightFields )
-		{
-			bytes += field.heights.size() * 16;
-		}
-		m_levelArena = std::make_unique<PhysicsArena>( bytes );
-	}
+	// (Built once for the process, in no world's memory: level_surface.h. The map keeps it.)
 	const b3ShapeDef def = MakeShapeDef( CatStatic, {} );
-	if ( piece.kind == ShapeKind::Mesh && piece.hull < layout.meshes.size() )
+	if ( piece.kind == ShapeKind::Mesh && piece.hull < m_map.meshes.size() )
 	{
-		const LevelMesh& mesh = layout.meshes[piece.hull];
-		b3MeshData* data = nullptr;
-		{
-			PhysicsArena::Scope level( *m_levelArena );
-			b3MeshDef meshDef = {};
-			meshDef.vertices = const_cast<b3Vec3*>( mesh.vertices.data() );
-			meshDef.indices = reinterpret_cast<int32_t*>( const_cast<uint32_t*>( mesh.indices.data() ) );
-			meshDef.vertexCount = int( mesh.vertices.size() );
-			meshDef.triangleCount = int( mesh.indices.size() / 3 );
-			meshDef.identifyEdges = true;
-			data = b3CreateMesh( &meshDef, nullptr, 0 );
-		}
-		return data != nullptr ? b3CreateMeshShape( body, &def, data, { 1.0f, 1.0f, 1.0f } ) : b3ShapeId{};
+		const std::shared_ptr<const LevelSurface> surface = SurfaceOf( m_map.meshes[piece.hull] );
+		return surface != nullptr ? b3CreateMeshShape( body, &def, static_cast<const b3MeshData*>( surface->Data() ), { 1.0f, 1.0f, 1.0f } ) : b3ShapeId{};
 	}
-	if ( piece.kind == ShapeKind::HeightField && piece.hull < layout.heightFields.size() )
+	if ( piece.kind == ShapeKind::HeightField && piece.hull < m_map.heightFields.size() )
 	{
-		const LevelHeightField& field = layout.heightFields[piece.hull];
-		b3HeightFieldData* data = nullptr;
-		{
-			PhysicsArena::Scope level( *m_levelArena );
-			std::vector<uint8_t> materials( size_t( field.countX - 1 ) * ( field.countZ - 1 ), 0 );
-			for ( size_t cell = 0; cell < field.holes.size() && cell < materials.size(); ++cell )
-			{
-				materials[cell] = field.holes[cell] != 0 ? uint8_t( B3_HEIGHT_FIELD_HOLE ) : uint8_t( 0 );
-			}
-			float lowest = field.heights.empty() ? 0.0f : field.heights[0], highest = lowest;
-			for ( float height : field.heights )
-			{
-				lowest = std::min( lowest, height );
-				highest = std::max( highest, height );
-			}
-			b3HeightFieldDef fieldDef = {};
-			fieldDef.heights = const_cast<float*>( field.heights.data() );
-			fieldDef.materialIndices = materials.data();
-			fieldDef.scale = field.scale;
-			fieldDef.countX = int( field.countX );
-			fieldDef.countZ = int( field.countZ );
-			fieldDef.globalMinimumHeight = lowest;
-			fieldDef.globalMaximumHeight = highest > lowest ? highest : lowest + 1.0f;
-			data = b3CreateHeightField( &fieldDef );
-		}
-		return data != nullptr ? b3CreateHeightFieldShape( body, &def, data ) : b3ShapeId{};
+		const std::shared_ptr<const LevelSurface> surface = SurfaceOf( m_map.heightFields[piece.hull] );
+		return surface != nullptr ? b3CreateHeightFieldShape( body, &def, static_cast<const b3HeightFieldData*>( surface->Data() ) ) : b3ShapeId{};
 	}
 	return {};
 }
@@ -4122,6 +4074,9 @@ void AppendToVector( void* context, const void* data, size_t size )
 {
 	AppendBytes( *static_cast<std::vector<uint8_t>*>( context ), data, size );
 }
+// Writing a world's image takes memory while it is written: not the world's, whose snapshots would
+// carry what it left from then on. (Address space; what is used of it is what the image needs.)
+constexpr size_t kImageWork = size_t( 1 ) << 30;
 } // namespace
 
 std::string Simulation::PhysicsByteSection( size_t at )
@@ -4181,14 +4136,16 @@ std::string Simulation::PhysicsStructSizes()
 
 void Simulation::PhysicsWorldBytes( std::vector<uint8_t>& out )
 {
-	PhysicsArena::Scope scope( *m_arena );
+	PhysicsArena work( kImageWork );
+	PhysicsArena::Scope scope( work );
 	out.clear();
 	cbx_SerializeWorld( m_physicsWorld, AppendToVector, &out );
 }
 
 uint64_t Simulation::PhysicsWorldHash()
 {
-	PhysicsArena::Scope scope( *m_arena );
+	PhysicsArena work( kImageWork );
+	PhysicsArena::Scope scope( work );
 	std::vector<uint8_t> bytes;
 	cbx_SerializeWorld( m_physicsWorld, AppendToVector, &bytes );
 	return HashBytes( kHashSeed, bytes.data(), bytes.size() );
@@ -4196,7 +4153,8 @@ uint64_t Simulation::PhysicsWorldHash()
 
 void Simulation::SavePortable( std::vector<uint8_t>& out )
 {
-	PhysicsArena::Scope scope( *m_arena );
+	PhysicsArena work( kImageWork );
+	PhysicsArena::Scope scope( work );
 	SerializeEcs( m_hashScratch );
 	out.clear();
 	AppendValue( out, uint32_t( m_hashScratch.size() ) );
@@ -4225,11 +4183,21 @@ bool Simulation::LoadPortable( const std::vector<uint8_t>& in )
 	}
 
 	PhysicsArena::Scope scope( *m_arena );
-	// A mesh's or height field's data the world will point at: kept by the simulation, 8-aligned.
-	auto keep = []( void* context, size_t size ) -> void* {
-		auto& kept = *static_cast<std::vector<std::unique_ptr<uint64_t[]>>*>( context );
-		kept.push_back( std::make_unique<uint64_t[]>( ( size + 7 ) / 8 ) );
-		return kept.back().get();
+	// The level's meshes and height fields are this map's own: the image names them.
+	auto find = []( void* context, bool mesh, uint64_t hash, size_t byteCount ) -> const void* {
+		const LevelLayout& map = *static_cast<const LevelLayout*>( context );
+		auto among = [&]( const auto& parts ) -> const void* {
+			for ( const auto& part : parts )
+			{
+				const std::shared_ptr<const LevelSurface> surface = SurfaceOf( part );
+				if ( surface != nullptr && surface->hash == hash && surface->byteCount == byteCount )
+				{
+					return surface->Data();
+				}
+			}
+			return nullptr;
+		};
+		return mesh ? among( map.meshes ) : among( map.heightFields );
 	};
 	for ( b3WorldId world : { m_physicsWorld, m_characterWorld } )
 	{
@@ -4238,7 +4206,7 @@ bool Simulation::LoadPortable( const std::vector<uint8_t>& in )
 			return false;
 		}
 		const uint32_t bytes = rd.Read<uint32_t>();
-		if ( bytes > in.size() - rd.cursor || cbx_DeserializeWorld( world, in.data() + rd.cursor, bytes, keep, &m_keptGeometry ) == false )
+		if ( bytes > in.size() - rd.cursor || cbx_DeserializeWorld( world, in.data() + rd.cursor, bytes, find, &m_map ) == false )
 		{
 			return false;
 		}

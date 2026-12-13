@@ -1610,6 +1610,9 @@ DrawnItem::~DrawnItem()
 	{
 		if ( d.object != nullptr )
 		{
+			// Out of the world first, as a node leaves it: its particles go before its instance does, and
+			// the renderer may still have had them to draw.
+			RS()->instance_set_scenario( d.object->get_instance(), RID() );
 			memdelete( d.object ); // (its instance with it)
 		}
 	}

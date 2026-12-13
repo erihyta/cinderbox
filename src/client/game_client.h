@@ -266,6 +266,7 @@ public:
 
 private:
 	void HandleEvent( const net::NetEvent& ev, double now );
+	void HandleMap( net::MsgMap& msg, net::PeerId peer );
 	void HandleWelcome( net::MsgWelcome& msg, double now );
 	void Advance( double now, const InputSampler& sampleInput );
 	void OnServerTick( uint32_t tickAfter, double now );
@@ -330,7 +331,8 @@ private:
 	SimConfig m_config;
 	// The map the server sent on join. The session is rebuilt when it changes.
 	LevelLayout m_map;
-	uint64_t m_mapHash = 0;
+	uint64_t m_mapHash = 0;		   // the level it has (MsgMap), 0: none yet
+	uint64_t m_sessionMapHash = 0; // the one its session was made for
 	ModSchema m_schema;
 	uint64_t m_schemaGeneration = 0;
 	std::array<std::string, kMaxPlayers> m_names;

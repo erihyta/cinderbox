@@ -20,6 +20,10 @@ namespace cb
 namespace
 {
 
+// The cells of 0.2 m one navigation mesh is made on at most: 640 m by 640. Past it a kilometre of terrain
+// took 1.1 GB and found nowhere to walk, and two kilometres four times that.
+constexpr int64_t kMaxCells = int64_t( 3200 ) * 3200;
+
 // The triangles of what does not move, in world space.
 struct Soup
 {
@@ -218,6 +222,13 @@ bool NavMesh::Build( Simulation& sim, const NavAgent& agent, std::string& error 
 			rcFreePolyMeshDetail( detail );
 		}
 	} work;
+	if ( int64_t( cfg.width ) * cfg.height > kMaxCells )
+	{
+		const int side = int( std::sqrt( double( kMaxCells ) ) * double( cfg.cs ) );
+		error = "the level is " + std::to_string( int( float( cfg.width ) * cfg.cs ) ) + " x " + std::to_string( int( float( cfg.height ) * cfg.cs ) ) +
+				" m, and one navigation mesh covers " + std::to_string( side ) + " x " + std::to_string( side );
+		return false;
+	}
 	work.solid = rcAllocHeightfield();
 	if ( rcCreateHeightfield( &ctx, *work.solid, cfg.width, cfg.height, cfg.bmin, cfg.bmax, cfg.cs, cfg.ch ) == false )
 	{

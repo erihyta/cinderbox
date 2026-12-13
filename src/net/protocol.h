@@ -23,7 +23,7 @@
 namespace cb::net
 {
 
-inline constexpr uint32_t kProtocolVersion = 124; // each version's change: docs/versions.md (add a row when raising it)
+inline constexpr uint32_t kProtocolVersion = 125; // each version's change: docs/versions.md (add a row when raising it)
 inline constexpr uint16_t kDefaultPort = 7777;
 
 enum Channel : uint8_t
@@ -52,6 +52,8 @@ enum class MsgType : uint8_t
 	State = 15, // S -> C, the hybrid: the server's characters' state (state_codec.h), unreliable
 	InputLoss = 16, // S -> C (M261): how many of its input packets the server did not get lately
 	Rows = 17,		// S -> C (M292): a list's rows a mod published (a shop's offers)
+	Map = 18,		// S -> C: the level, before anything of the world
+	HaveMap = 19,	// C -> S: it has the level: now the world (a Welcome)
 };
 
 // How a server keeps its clients' worlds (ROADMAP step 3), its choice for everyone. Inputs: every
@@ -77,7 +79,22 @@ struct MsgHello
 	uint32_t version = kProtocolVersion;
 	uint64_t fingerprint = 0;
 	uint64_t reconnectToken = 0;
+	uint64_t mapHash = 0; // the level it has already (it played here a moment ago), 0: none
 	std::string name; // what the player wants to be called; the server sanitizes it
+};
+
+// S -> C, after a Hello that does not name it: the server's baked level (a .cbmap, see sim/map.h). It
+// may be many megabytes, and over a poor link take longer than the server keeps frames for: so it goes
+// first, and the world, with the frames after it, once the game says it has it (HaveMap). It never
+// changes: a game that comes back, or is sent the world again, is not sent it again.
+struct MsgMap
+{
+	uint64_t hash = 0;
+	std::vector<uint8_t> map;
+};
+struct MsgHaveMap
+{
+	uint64_t hash = 0;
 };
 
 // S -> C, whenever the roster changes, and after every Welcome. The names of the players in the
@@ -167,8 +184,8 @@ std::string SanitizeName( const std::string& name, PlayerSlot slot );
 // frame snapshotTick - 1 (the delta base and the prediction seed). The hybrid: the frames bring
 // the physics, and the characters' states come every `stateEvery` ticks.
 //
-// `map` is the server's baked level (a .cbmap, see sim/map.h). The client builds its simulation
-// from these bytes, so it can never run a different level: entities created later (a player
+// `mapHash` names the level the world is in (MsgMap, sent before). The client builds its simulation
+// from those bytes, so it can never run a different level: entities created later (a player
 // spawning, a prop) depend on the map, and a mismatch would desync.
 //
 // `schema` names what the server's mods declared (sim/mod_schema.h): board fields, mod events and
@@ -183,7 +200,6 @@ struct MsgWelcome
 	uint32_t snapshotTick = 0;
 	InputArray baseInputs{};
 	uint64_t mapHash = 0;
-	std::vector<uint8_t> map;
 	std::vector<uint8_t> image;
 	std::vector<uint8_t> schema;
 	NetModel model = NetModel::Inputs;
@@ -236,6 +252,8 @@ inline constexpr uint32_t kMaxInputsPerPacket = 32;
 uint32_t InputRepeats( uint32_t lossPerMille, uint32_t most );
 
 void Encode( const MsgHello& m, std::vector<uint8_t>& out );
+void Encode( const MsgMap& m, std::vector<uint8_t>& out );
+void Encode( const MsgHaveMap& m, std::vector<uint8_t>& out );
 void Encode( const MsgWelcome& m, std::vector<uint8_t>& out );
 void Encode( const MsgReject& m, std::vector<uint8_t>& out );
 void Encode( const MsgChecksum& m, std::vector<uint8_t>& out );
@@ -251,6 +269,8 @@ void Encode( const MsgInfoRequest& m, std::vector<uint8_t>& out );
 void Encode( const MsgInfo& m, std::vector<uint8_t>& out );
 
 bool Decode( ByteReader& r, MsgHello& m );
+bool Decode( ByteReader& r, MsgMap& m );
+bool Decode( ByteReader& r, MsgHaveMap& m );
 bool Decode( ByteReader& r, MsgWelcome& m );
 bool Decode( ByteReader& r, MsgReject& m );
 bool Decode( ByteReader& r, MsgChecksum& m );

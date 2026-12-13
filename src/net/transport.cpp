@@ -122,6 +122,10 @@ bool Transport::Listen( uint16_t port, uint32_t maxPeers )
 	address.host = ENET_HOST_ANY;
 	address.port = port;
 	m_impl->host = enet_host_create( &address, maxPeers, ChannelCount, 0, 0 );
+	if ( m_impl->host != nullptr )
+	{
+		m_impl->host->maximumPacketSize = kMaxMessageBytes;
+	}
 	return m_impl->host != nullptr;
 }
 
@@ -134,6 +138,7 @@ bool Transport::Connect( const std::string& hostName, uint16_t port )
 		{
 			return false;
 		}
+		m_impl->host->maximumPacketSize = kMaxMessageBytes;
 	}
 
 	ENetAddress address{};

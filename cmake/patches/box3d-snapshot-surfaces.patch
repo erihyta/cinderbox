@@ -1,0 +1,25 @@
+diff --git a/src/recording.c b/src/recording.c
+index 0f47fc1..5b517ef 100644
+--- a/src/recording.c
++++ b/src/recording.c
+@@ -1156,7 +1156,9 @@ uint32_t b3RecInternHull( b3Recording* rec, const b3HullData* hull )
+ 
+ uint32_t b3RecInternMesh( b3Recording* rec, const b3MeshData* mesh )
+ {
+-	int byteCount = mesh->byteCount;
++	// Its header alone, which has its hash and its size: a snapshot names it, both ends have it, and it
++	// may be tens of megabytes (cinderbox).
++	int byteCount = (int)sizeof( b3MeshData );
+ 	uint8_t* bytes = b3Alloc( (size_t)byteCount );
+ 	memcpy( bytes, mesh, (size_t)byteCount );
+ 	uint64_t h = b3Hash64NonZero( bytes, byteCount );
+@@ -1165,7 +1167,8 @@ uint32_t b3RecInternMesh( b3Recording* rec, const b3MeshData* mesh )
+ 
+ uint32_t b3RecInternHeightField( b3Recording* rec, const b3HeightFieldData* hf )
+ {
+-	int byteCount = hf->byteCount;
++	// (As a mesh: its header alone.)
++	int byteCount = (int)sizeof( b3HeightFieldData );
+ 	uint8_t* bytes = b3Alloc( (size_t)byteCount );
+ 	memcpy( bytes, hf, (size_t)byteCount );
+ 	uint64_t h = b3Hash64NonZero( bytes, byteCount );

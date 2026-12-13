@@ -89,6 +89,7 @@ struct BakeContext
 {
 	LevelLayout layout;
 	Array warnings;
+	PackedStringArray refused; // what does not fit in a map: nothing is baked
 	int spawnCount = 0;
 	// Each look node's number (MapLookNodes).
 	std::unordered_map<const Node*, uint32_t> looks;
@@ -401,10 +402,17 @@ bool AddMesh( const BakedShape& baked, const String& name, BakeContext& ctx, Lev
 		}
 		mesh.indices.insert( mesh.indices.end(), { corner[0], corner[2], corner[1] } );
 	}
-	if ( mesh.indices.empty() || mesh.vertices.size() > kMapMeshVertexLimit || mesh.indices.size() / 3 > kMapMeshTriangleLimit )
+	if ( mesh.indices.empty() )
 	{
-		ctx.warnings.push_back( String( "skipped " ) + name + vformat( ": a mesh needs a triangle and at most %d vertices and %d triangles",
-																		int( kMapMeshVertexLimit ), int( kMapMeshTriangleLimit ) ) );
+		ctx.warnings.push_back( String( "skipped " ) + name + ": a mesh with no triangle of any size" );
+		return false;
+	}
+	if ( mesh.vertices.size() > kMapMeshVertexLimit || mesh.indices.size() / 3 > kMapMeshTriangleLimit )
+	{
+		ctx.refused.push_back( name + vformat( ": a mesh of %d vertices and %d triangles, and one may have %d and %d: give it a simpler one to collide "
+											   "with, or cut it into several",
+											   int64_t( mesh.vertices.size() ), int64_t( mesh.indices.size() / 3 ), int( kMapMeshVertexLimit ),
+											   int( kMapMeshTriangleLimit ) ) );
 		return false;
 	}
 	piece.kind = ShapeKind::Mesh;
@@ -418,11 +426,16 @@ bool AddMesh( const BakedShape& baked, const String& name, BakeContext& ctx, Lev
 // hole in every cell it is a corner of.
 bool AddHeightField( const BakedShape& baked, const String& name, BakeContext& ctx, LevelBox& piece )
 {
-	if ( baked.countX > int( kMapHeightFieldSideLimit ) || baked.countZ > int( kMapHeightFieldSideLimit ) || baked.scale.x <= 0.0f ||
-		 baked.scale.y <= 0.0f || baked.scale.z <= 0.0f )
+	if ( baked.scale.x <= 0.0f || baked.scale.y <= 0.0f || baked.scale.z <= 0.0f )
 	{
-		ctx.warnings.push_back( String( "skipped " ) + name + vformat( ": a height map is at most %d points a side, and scaled up",
-																		int( kMapHeightFieldSideLimit ) ) );
+		ctx.warnings.push_back( String( "skipped " ) + name + ": a height map's scale is above 0" );
+		return false;
+	}
+	if ( baked.countX > int( kMapHeightFieldSideLimit ) || baked.countZ > int( kMapHeightFieldSideLimit ) )
+	{
+		ctx.refused.push_back( name + vformat( ": a height map of %d x %d points, and one may be %d a side: cut it into several side by side, or put "
+											   "its points further apart",
+											   baked.countX, baked.countZ, int( kMapHeightFieldSideLimit ) ) );
 		return false;
 	}
 	LevelHeightField field;
@@ -1530,7 +1543,7 @@ Dictionary CinderboxMapBaker::bake( Node* root, const String& path )
 		piece["kind"] = kKinds[int( box.kind )];
 		if ( box.kind == ShapeKind::Mesh )
 		{
-			const LevelMesh& mesh = ctx.layout.meshes[box.hull];
+			const LevelMesh& mesh = *ctx.layout.meshes[box.hull];
 			PackedVector3Array vertices;
 			for ( const b3Vec3& v : mesh.vertices )
 			{
@@ -1546,7 +1559,7 @@ Dictionary CinderboxMapBaker::bake( Node* root, const String& path )
 		}
 		if ( box.kind == ShapeKind::HeightField )
 		{
-			const LevelHeightField& field = ctx.layout.heightFields[box.hull];
+			const LevelHeightField& field = *ctx.layout.heightFields[box.hull];
 			piece["count"] = Vector2i( int( field.countX ), int( field.countZ ) );
 			piece["scale"] = Vector3( field.scale.x, field.scale.y, field.scale.z );
 			int holes = 0;
@@ -1579,6 +1592,12 @@ Dictionary CinderboxMapBaker::bake( Node* root, const String& path )
 	result["spawn_found"] = ctx.spawnCount > 0;
 	result["warnings"] = ctx.warnings;
 
+	// (Not baked without what does not fit: a level with a hole where its floor was is worse than none.)
+	if ( ctx.refused.is_empty() == false )
+	{
+		result["error"] = "too big: " + String( "; " ).join( ctx.refused );
+		return result;
+	}
 	if ( ctx.layout.statics.empty() && ctx.layout.instances.empty() )
 	{
 		result["error"] = "the scene has no static CbBody or CbEntity nodes";
@@ -1594,9 +1613,14 @@ Dictionary CinderboxMapBaker::bake( Node* root, const String& path )
 	QuantizeLayout( ctx.layout );
 	std::vector<uint8_t> bytes;
 	SerializeMap( ctx.layout, bytes );
+	std::string error;
+	if ( MapFits( ctx.layout, bytes.size(), error ) == false )
+	{
+		result["error"] = "too big: " + String::utf8( error.c_str() );
+		return result;
+	}
 
 	String globalPath = ProjectSettings::get_singleton()->globalize_path( path );
-	std::string error;
 	if ( WriteMapFile( std::string( globalPath.utf8().get_data() ), bytes, error ) == false )
 	{
 		result["error"] = String( error.c_str() );

@@ -1,0 +1,102 @@
+diff --git a/src/block_allocator.c b/src/block_allocator.c
+index ebc6d79..77064e9 100644
+--- a/src/block_allocator.c
++++ b/src/block_allocator.c
+@@ -17,18 +17,23 @@ b3BlockAllocator b3CreateBlockAllocator( int elementSize, int initialCount )
+ 
+ 	b3Array_Create( allocator.blocks );
+ 	allocator.elementSize = elementSize;
++	allocator.exponent = B3_BLOCK_EXPONENT;
++	while ( allocator.exponent > 0 && ( elementSize << allocator.exponent ) > 128 * 1024 )
++	{
++		allocator.exponent -= 1;
++	}
+ 	allocator.freeList = NULL;
+ 	allocator.nextIndex = 0;
+ 	allocator.allocationCount = 0;
+ 
+ 	if ( initialCount > 0 )
+ 	{
+-		int count = ( initialCount + B3_BLOCK_SIZE - 1 ) >> B3_BLOCK_EXPONENT;
++		int count = ( initialCount + ( 1 << allocator.exponent ) - 1 ) >> allocator.exponent;
+ 		b3Array_Resize( allocator.blocks, count );
+ 
+ 		for ( int i = 0; i < allocator.blocks.count; ++i )
+ 		{
+-			allocator.blocks.data[i].memory = b3Alloc( B3_BLOCK_SIZE * elementSize );
++			allocator.blocks.data[i].memory = b3Alloc( (size_t)elementSize << allocator.exponent );
+ 		}
+ 	}
+ 
+@@ -39,7 +44,7 @@ void b3DestroyBlockAllocator( b3BlockAllocator* allocator )
+ {
+ 	for ( int i = 0; i < allocator->blocks.count; ++i )
+ 	{
+-		b3Free( allocator->blocks.data[i].memory, B3_BLOCK_SIZE * allocator->elementSize );
++		b3Free( allocator->blocks.data[i].memory, (size_t)allocator->elementSize << allocator->exponent );
+ 	}
+ 
+ 	b3Array_Destroy( allocator->blocks );
+@@ -61,7 +66,7 @@ void* b3AllocateElement( b3BlockAllocator* allocator )
+ 
+ 	int index = allocator->nextIndex++;
+ 
+-	int requiredBlockCount = ( index >> B3_BLOCK_EXPONENT ) + 1;
++	int requiredBlockCount = ( index >> allocator->exponent ) + 1;
+ 
+ 	if ( requiredBlockCount > allocator->blocks.count )
+ 	{
+@@ -70,12 +75,12 @@ void* b3AllocateElement( b3BlockAllocator* allocator )
+ 
+ 		for ( int i = oldCount; i < requiredBlockCount; ++i )
+ 		{
+-			allocator->blocks.data[i].memory = b3Alloc( B3_BLOCK_SIZE * allocator->elementSize );
++			allocator->blocks.data[i].memory = b3Alloc( (size_t)allocator->elementSize << allocator->exponent );
+ 		}
+ 	}
+ 
+-	int blockIndex = index >> B3_BLOCK_EXPONENT;
+-	int blockOffset = index & ( B3_BLOCK_SIZE - 1 );
++	int blockIndex = index >> allocator->exponent;
++	int blockOffset = index & ( ( 1 << allocator->exponent ) - 1 );
+ 
+ 	return allocator->blocks.data[blockIndex].memory + blockOffset * allocator->elementSize;
+ }
+diff --git a/src/block_allocator.h b/src/block_allocator.h
+index 1c62ed8..f7ee29d 100644
+--- a/src/block_allocator.h
++++ b/src/block_allocator.h
+@@ -22,6 +22,7 @@ typedef struct b3BlockAllocator
+ 	b3Array( b3Block ) blocks;
+ 	void* freeList;
+ 	int elementSize;
++	int exponent; // a block holds 2 to this many elements: fewer of large ones (cinderbox)
+ 	int nextIndex;
+ 	int allocationCount;
+ } b3BlockAllocator;
+diff --git a/src/physics_world.c b/src/physics_world.c
+index 29c13c7..9787bfc 100644
+--- a/src/physics_world.c
++++ b/src/physics_world.c
+@@ -2444,7 +2444,7 @@ void b3World_DumpMemoryStats( b3WorldId worldId )
+ 	{
+ 		b3BlockAllocator* allocator = world->manifoldAllocators.data + i;
+ 		manifoldBlockBytes += b3Array_ByteCount( allocator->blocks );
+-		manifoldBlockBytes += allocator->blocks.count * B3_BLOCK_SIZE * allocator->elementSize;
++		manifoldBlockBytes += allocator->blocks.count * ( allocator->elementSize << allocator->exponent );
+ 	}
+ 	total += (uint64_t)manifoldArrayBytes + manifoldBlockBytes;
+ 
+diff --git a/src/physics_world.h b/src/physics_world.h
+index 8bd3df8..6aaa6fc 100644
+--- a/src/physics_world.h
++++ b/src/physics_world.h
+@@ -323,7 +323,7 @@ static inline b3Manifold* b3AllocateManifolds( b3World* world, int count )
+ 	int currentCount = world->manifoldAllocators.count;
+ 	for ( int i = currentCount; i < count; ++i )
+ 	{
+-		b3BlockAllocator allocator = b3CreateBlockAllocator( ( i + 1 ) * sizeof( b3Manifold ), 2 * B3_BLOCK_SIZE );
++		b3BlockAllocator allocator = b3CreateBlockAllocator( ( i + 1 ) * sizeof( b3Manifold ), i == 0 ? 2 * B3_BLOCK_SIZE : 0 );
+ 		b3Array_Push( world->manifoldAllocators, allocator );
+ 	}
+ 

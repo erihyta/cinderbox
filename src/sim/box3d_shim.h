@@ -33,10 +33,11 @@ void cbx_StructSizes( char* out, int capacity );
 void cbx_DescribeContactByte( const uint8_t* snap, int size, int section, int at, char* out, int capacity );
 
 // Overwrites an existing world in place. Returns false on a corrupt or incompatible image.
-// `keep` gives lasting memory for what the world keeps pointing at (a triangle mesh's, a height
-// field's data): it outlives the call, and the world's own arena never has it.
-typedef void* cbx_KeepFcn( void* context, size_t size );
-bool cbx_DeserializeWorld( b3WorldId worldId, const uint8_t* data, size_t size, cbx_KeepFcn* keep, void* keepContext );
+// `find` gives a triangle mesh (else a height field) of the level the image names, by its hash and size:
+// the image carries none, and what it names outlives the world. NULL: there is none, and the image is
+// refused.
+typedef const void* cbx_FindFcn( void* context, bool mesh, uint64_t hash, size_t byteCount );
+bool cbx_DeserializeWorld( b3WorldId worldId, const uint8_t* data, size_t size, cbx_FindFcn* find, void* findContext );
 
 #ifdef __cplusplus
 }

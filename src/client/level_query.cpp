@@ -46,10 +46,8 @@ float LevelQuery::FreeDistance( b3Vec3 origin, b3Vec3 direction, float maxDistan
 		}
 		statics.instances = std::move( kept );
 		statics.spawnTemplate = kNoTemplate;
-		SimConfig config;
-		config.physicsArenaMB = 64;
 		m_level.reset();
-		m_level = std::make_unique<Simulation>( config, statics );
+		m_level = std::make_unique<Simulation>( SimConfig(), statics );
 		m_builtHash = m_pendingHash;
 	}
 	return m_level->StaticFreeDistance( origin, direction, maxDistance, radius );
