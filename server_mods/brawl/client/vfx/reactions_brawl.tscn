@@ -1,10 +1,6 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://cavec52etvhnb"]
 
-; How the brawler's kit looks and sounds, as world reactions: all of it is the rules sheet beside
-; this scene (brawl.cbsheet). The CbRules node reads it; each rule becomes a reaction under it when
-; the scene is used.
+[node name="BrawlReactions" type="Node3D" unique_id=1105811613]
 
-[node name="BrawlReactions" type="Node3D"]
-
-[node name="Rules" type="CbRules" parent="."]
+[node name="Rules" type="CbRules" parent="." unique_id=1208182264]
 sheet = "res://vfx/brawl.cbsheet"

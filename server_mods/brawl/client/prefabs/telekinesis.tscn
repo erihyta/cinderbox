@@ -15,12 +15,12 @@ radius = 0.08
 height = 0.16
 
 [node name="Telekinesis" type="CbItem" unique_id=948014706]
-kind = "brawl.telekinesis"
 display_name = "Telekinesis"
 use = 1
 slot = 6
+kind = "brawl.telekinesis"
 
-[node name="Body" type="CbBody" parent="."]
+[node name="Body" type="CbBody" parent="." unique_id=947384957]
 mass = 0.5
 
 [node name="Shape" type="CollisionShape3D" parent="Body" unique_id=200500246]
