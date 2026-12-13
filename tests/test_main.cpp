@@ -5256,15 +5256,23 @@ void TestPackageFormat()
 		{
 			same = same && EncodeLook( *look ) == made.chunks[i].bytes;
 		}
-		if ( const Hud* hud = std::get_if<Hud>( &read.chunks[i].read ) )
+		if ( const Scene* scene = std::get_if<Scene>( &read.chunks[i].read ) )
 		{
-			same = same && EncodeHud( *hud ) == made.chunks[i].bytes && hud->controls.size() == 5 && hud->resources.size() == 2 &&
-				   hud->controls[2].fields[1].text == "Charges {sample.charges}" && hud->controls[3].fields[2].texts.size() == 1;
+			const Value& cells = scene->nodes.back().properties[1].value;
+			same = same && EncodeScene( *scene ) == made.chunks[i].bytes && scene->nodes.size() == 8 && scene->resources.size() == 4 &&
+				   scene->nodes[2].properties[1].value.text == "Charges {sample.charges}" && scene->nodes[3].properties[2].value.texts.size() == 1 &&
+				   scene->chunks.size() == 2 && cells.kind == ValueKind::Table && cells.values[1].floats.size() == 3;
+		}
+		if ( const Texture* texture = std::get_if<Texture>( &read.chunks[i].read ) )
+		{
+			same = same && EncodeTexture( *texture ) == made.chunks[i].bytes && texture->height == 4 &&
+				   texture->pixels.size() == TextureBytes( texture->format, texture->width, texture->height, texture->mipmaps );
 		}
 	}
 	CHECK( same );
-	// (Parts: the looks' 15, the effect's link among them (M305), and the HUD's 5 controls, M304.)
-	CHECK( read.budgets.triangles == 12 && read.budgets.vertices == 24 && read.budgets.parts == 20 && read.budgets.soundMilliseconds == 149 );
+	// (Parts: the looks' 15, the effect's link among them, and the HUD's 8 nodes.)
+	CHECK( read.budgets.triangles == 12 && read.budgets.vertices == 24 && read.budgets.parts == 23 && read.budgets.soundMilliseconds == 149 &&
+		   read.budgets.textureBytes == 236 );
 	std::printf( "    the sample: %zu bytes, %zu chunks (an ozz clip of %zu bytes among them); read back the same\n", bytes.size(), read.chunks.size(), ozz.size() );
 
 	// Mistakes, one each: what is changed (in the item, then written; or in its bytes), and what the
@@ -5335,17 +5343,32 @@ void TestPackageFormat()
 			}
 		}
 	};
-	// (The HUD: the sample's, M304.)
-	auto hudOf = [&]( Package& item, const std::function<void( Hud& )>& change ) {
+	// (The HUD, a scene.)
+	auto sceneOf = [&]( Package& item, const std::function<void( Scene& )>& change ) {
 		Package back;
 		std::string ignored;
 		const std::vector<uint8_t> b = Write( item );
 		Read( b.data(), b.size(), back, ignored );
-		Chunk& c = chunkOf( item, ChunkKind::Hud );
-		Hud h = std::get<Hud>( chunkOf( back, ChunkKind::Hud ).read );
-		change( h );
-		c.bytes = EncodeHud( h );
+		Scene scene = std::get<Scene>( chunkOf( back, ChunkKind::Scene ).read );
+		change( scene );
+		chunkOf( item, ChunkKind::Scene ).bytes = EncodeScene( scene );
 	};
+	// (One of its nodes' property, by their names.)
+	auto propertyOf = []( Scene& scene, const std::string& node, const std::string& name ) -> Value& {
+		for ( SceneNode& n : scene.nodes )
+		{
+			for ( Property& p : n.properties )
+			{
+				if ( n.name == node && scene.names[p.name] == name )
+				{
+					return p.value;
+				}
+			}
+		}
+		static Value none;
+		return none;
+	};
+	auto textureOf = [&]( Package& item, const std::function<void( std::vector<uint8_t>& )>& change ) { change( chunkOf( item, ChunkKind::Texture ).bytes ); };
 	auto materialOf = [&]( Package& item, const std::function<void( Material& )>& change ) {
 		Chunk& c = chunkOf( item, ChunkKind::Material );
 		Material m;
@@ -5450,19 +5473,46 @@ void TestPackageFormat()
 		{ "a link to a scene not in the package", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[5].linkScene = "res://vfx/gone.tscn"; } ); }, {}, "not a look of the package" },
 		{ "a link to a scene that climbs", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[5].linkScene = "res://../x.tscn"; } ); }, {}, "its motion, its scene" },
 		{ "a link from a socket with a slash", [&]( Package& i ) { effectOf( i, []( Look& l ) { l.parts[5].linkFrom = "A/B"; } ); }, {}, "its motion, its scene" },
-		{ "a control of a kind not listed", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[1].kind = 99; } ); }, {}, "a kind the list does not have" },
-		{ "a control field not listed", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[1].fields.push_back( { 999, { 1 } } ); } ); }, {}, "control field the list" },
-		{ "a text that is not UTF-8", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[2].fields[1].text = "\xFF\xFE"; } ); }, {}, "a text (UTF-8" },
-		{ "a text too long", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[2].fields[1].text = std::string( 5000, 'a' ); } ); }, {}, "a text (UTF-8" },
-		{ "a style that is label settings", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[1].fields[4].numbers[0] = 1; } ); }, {}, "no style box" },
-		{ "label settings past the resources", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[2].fields[3].numbers[0] = 9; } ); }, {}, "no label settings" },
-		{ "a path above the HUD", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[3].fields[0].text = "../../.."; } ); }, {}, "climbing no higher" },
-		{ "a path down and up", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[3].fields[0].text = "Charges/../.."; } ); }, {}, "climbing no higher" },
-		{ "a second root", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[2].parent = -1; } ); }, {}, "the root is not first" },
-		{ "two controls of one name", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[3].name = "Charges"; } ); }, {}, "name its parent has twice" },
-		{ "a HUD's sheet not in the package", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.controls[4].fields[0].text = "res://ui/gone.cbsheet"; } ); }, {}, "not in the package" },
-		{ "a HUD's resource of a third kind", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.resources[0].kind = 3; } ); }, {}, "a kind the reader does not know" },
-		{ "a style field out of range", [&]( Package& i ) { hudOf( i, []( Hud& h ) { h.resources[0].fields[1].numbers[0] = 99999; } ); }, {}, "out of its range" },
+		{ "a HUD of an older game", [&]( Package& i ) { chunkOf( i, ChunkKind::Scene ).kind = ChunkKind::Hud; }, {}, "publish it again" },
+		{ "a scene for something else", [&]( Package& i ) { chunkOf( i, ChunkKind::Scene ).bytes[0] = 9; }, {}, "a scene for something" },
+		{ "a scene that does not unpack", [&]( Package& i ) { chunkOf( i, ChunkKind::Scene ).bytes[20] ^= 0x55; }, {}, "unpack" },
+		{ "a scene that says it unpacks to 60 MB", [&]( Package& i ) { put32( chunkOf( i, ChunkKind::Scene ).bytes, 2, 60u << 20 ); }, {}, "more than it can be" },
+		{ "a scene that says it unpacks to 4 GB", [&]( Package& i ) { put32( chunkOf( i, ChunkKind::Scene ).bytes, 2, 0xFFFFFFFF ); }, {}, "its size, unpacked" },
+		{ "a node of no kind", [&]( Package& i ) { sceneOf( i, []( Scene& s ) { s.nodes[1].kind = 999; } ); }, {}, "of no kind" },
+		{ "a property twice", [&]( Package& i ) { sceneOf( i, []( Scene& s ) { s.nodes[1].properties.push_back( s.nodes[1].properties[0] ); } ); }, {}, "or twice" },
+		{ "a text that is not UTF-8", [&]( Package& i ) { sceneOf( i, [&]( Scene& s ) { propertyOf( s, "Charges", "text_format" ).text = "\xFF\xFE"; } ); }, {}, "a text (UTF-8" },
+		{ "a text too long", [&]( Package& i ) { sceneOf( i, [&]( Scene& s ) { propertyOf( s, "Charges", "text_format" ).text = std::string( kMaxSceneText + 1, 'a' ); } ); }, {}, "a text (UTF-8" },
+		{ "a number that is none", [&]( Package& i ) { sceneOf( i, [&]( Scene& s ) { propertyOf( s, "Panel", "anchor_left" ).number = std::nan( "" ); } ); }, {}, "not a number" },
+		{ "a vector with no number", [&]( Package& i ) { sceneOf( i, [&]( Scene& s ) { propertyOf( s, "Ramp", "custom_minimum_size" ).floats[1] = INFINITY; } ); }, {}, "not a number" },
+		{ "a resource past the last", [&]( Package& i ) { sceneOf( i, [&]( Scene& s ) { propertyOf( s, "Ramp", "texture" ).whole = 4; } ); }, {}, "does not come before it" },
+		{ "a resource that holds itself", [&]( Package& i ) { sceneOf( i, []( Scene& s ) { s.resources[3].properties[0].value.whole = 3; } ); }, {}, "does not come before it" },
+		{ "a texture that is a sound", [&]( Package& i ) { sceneOf( i, [&]( Scene& s ) { propertyOf( s, "Board", "texture" ).whole = 8; } ); }, {}, "no texture chunk" },
+		{ "a path above the scene", [&]( Package& i ) { sceneOf( i, [&]( Scene& s ) { propertyOf( s, "Shown", "target" ).text = "../../.."; } ); }, {}, "out of the scene" },
+		{ "a path down and up, and out", [&]( Package& i ) { sceneOf( i, [&]( Scene& s ) { propertyOf( s, "Shown", "target" ).text = "A/../../../../B"; } ); }, {}, "out of the scene" },
+		{ "a path from the top", [&]( Package& i ) { sceneOf( i, [&]( Scene& s ) { propertyOf( s, "Shown", "target" ).text = "/root/Game"; } ); }, {}, "out of the scene" },
+		{ "a path by a name, then out", [&]( Package& i ) { sceneOf( i, [&]( Scene& s ) { propertyOf( s, "Shown", "target" ).text = "%Panel/../.."; } ); }, {}, "out of the scene" },
+		{ "a second root", [&]( Package& i ) { sceneOf( i, []( Scene& s ) { s.nodes[2].parent = kNoParent; } ); }, {}, "the root is not first" },
+		{ "two nodes of one name", [&]( Package& i ) { sceneOf( i, []( Scene& s ) { s.nodes[3].name = "Charges"; } ); }, {}, "name its parent has twice" },
+		{ "a node's name with a slash", [&]( Package& i ) { sceneOf( i, []( Scene& s ) { s.nodes[3].name = "A/B"; } ); }, {}, "a name a node cannot have" },
+		{ "lists in lists without end", [&]( Package& i ) {
+			 sceneOf( i, [&]( Scene& s ) {
+				 Value v;
+				 for ( int k = 0; k < 12; ++k )
+				 {
+					 Value outer;
+					 outer.kind = ValueKind::List;
+					 outer.values.push_back( v );
+					 v = outer;
+				 }
+				 propertyOf( s, "Gadget", "cells" ) = v;
+			 } );
+		 },
+		  {}, "lists in lists" },
+		{ "a picture's blocks cut", [&]( Package& i ) { textureOf( i, []( std::vector<uint8_t>& b ) { b.resize( b.size() - 3 ); } ); }, {}, "unpack" },
+		{ "a picture larger than it says", [&]( Package& i ) { textureOf( i, []( std::vector<uint8_t>& b ) { b[2] = 4; } ); }, {}, "wanted" },
+		{ "a picture of no size", [&]( Package& i ) { textureOf( i, []( std::vector<uint8_t>& b ) { b[2] = b[3] = 0; } ); }, {}, "a picture of 0" },
+		{ "a picture of 8192", [&]( Package& i ) { textureOf( i, []( std::vector<uint8_t>& b ) { b[3] = 0x20; } ); }, {}, "a picture of 8200" },
+		{ "a picture of a format nobody knows", [&]( Package& i ) { textureOf( i, []( std::vector<uint8_t>& b ) { b[0] = 99; } ); }, {}, "of a format" },
 		{ "budgets that lie", {}, [&]( std::vector<uint8_t>& b ) {
 			 // (The manifest's last 20 bytes are the budgets: triangles first.)
 			 const uint32_t manifest = uint32_t( b[8] ) | uint32_t( b[9] ) << 8 | uint32_t( b[10] ) << 16 | uint32_t( b[11] ) << 24;
@@ -5495,6 +5545,48 @@ void TestPackageFormat()
 	}
 	std::printf( "    %d of %zu mistakes refused, each with why\n", caught, mistakes.size() );
 	CHECK( caught == int( mistakes.size() ) );
+
+	// A scene of one's own shape with absurd values (a package made by hand) is read, or refused: what
+	// is in it is the game's to judge (check_damaged_packages.gd builds them).
+	const Scene& sample = std::get<Scene>( chunkOf( read, ChunkKind::Scene ).read );
+	uint64_t random = 0x2545F4914F6CDD1Dull;
+	int whole = 0;
+	for ( int i = 0; i < 5000; ++i )
+	{
+		Scene scene = sample;
+		DamageScene( scene, { "Control", "Label", "HTTPRequest", "Gradient", "Script" }, random );
+		Package item = made;
+		chunkOf( item, ChunkKind::Scene ).bytes = EncodeScene( scene );
+		const std::vector<uint8_t> b = Write( item );
+		Package out;
+		whole += Read( b.data(), b.size(), out, why ) ? 1 : 0;
+	}
+	std::printf( "    %d of 5000 damaged scenes still of the right shape\n", whole );
+	CHECK( whole > 3000 );
+}
+
+// Where a node path may go, and which names a node may have: what keeps a package's scene to itself.
+void TestScenePaths()
+{
+	using namespace cb::package;
+	for ( const char* inside : { "", ".", "Panel", "../Panel", "Box/Title", "..", "../../Panel", "%Stats", "%Stats/Box/..", ":visible", "Light:light_energy", "Ünïcode/B 2" } )
+	{
+		CHECK( PathInside( inside, 2 ) );
+	}
+	for ( const char* outside : { "/root", "/", "../../..", "../../../Panel", "Box/../../../..", "%Stats/../..", "%", "A//B", "A/", "@Node@2" } )
+	{
+		CHECK( PathInside( outside, 2 ) == false );
+	}
+	CHECK( NodeNameFits( "Health 2" ) && NodeNameFits( "Ünïcode" ) && NodeNameFits( "a-b_c" ) );
+	for ( const char* name : { "", "a/b", "a:b", "a.b", "@x", "%x", "a\nb", "\xFF" } )
+	{
+		CHECK( NodeNameFits( name ) == false );
+	}
+	CHECK( NodeNameFits( std::string( 129, 'a' ) ) == false );
+	// What a picture takes, as Godot counts it.
+	CHECK( TextureBytes( TextureFormat::Bc7, 1024, 1024, true ) == 1398128 && TextureBytes( TextureFormat::Bc1, 1024, 1024, true ) == 699064 );
+	CHECK( TextureBytes( TextureFormat::Bc6hu, 1024, 512, true ) == 699088 && TextureBytes( TextureFormat::Bc4, 2048, 2048, true ) == 2796216 );
+	CHECK( TextureBytes( TextureFormat::Rgba8, 5, 3, false ) == 60 && TextureBytes( TextureFormat::Bc7, 5, 3, false ) == 32 );
 }
 
 // M299: every client project of the checkout cooked as Publish cooks it (CookFolder: the files the
@@ -19497,6 +19589,7 @@ int main( int argc, char** argv )
 		{ "motions_meet", TestMotionsMeet },
 		{ "predicted_events_heard", TestPredictedEventsHeard },
 		{ "package_format", TestPackageFormat },
+		{ "scene_paths", TestScenePaths },
 		{ "package_mutations", TestPackageMutations },
 		{ "ozz_check", TestOzzCheck },
 		{ "sheet_names", TestSheetNames },

@@ -2,7 +2,7 @@
 
 Written 2026-12-13; rewritten the same day around the generic bake (the owner: no binding each node and
 property by hand, and Terrain3D and other plugins to come).
-**Proposed: nothing here is built until the owner approves it.**
+**Approved 2026-12-13, with what [§7](#7-decided-by-the-owner-2026-12-13-as-proposed) proposes.** Built so far: M330.
 [ROADMAP 6e](../ROADMAP.md#6e-the-studios-groundwork) has the parts before it.
 
 **The aim**: what a modder makes in Godot is what the game shows, with no list of properties kept by
@@ -93,7 +93,8 @@ properties checked by Godot's own. The package, its hashes, its reader and the s
 |---|---|
 | Stored | ready for the graphics card: BC7 for colour, BC5 for normals, BC4 for one channel, BC6H for a sky; plain numbers for terrain heights. No PNG or JPEG is decoded on a player's machine |
 | Where | wherever a property takes one: materials, our shaders, HUDs, icons, decals, skies |
-| Largest | 2048 x 2048 (5.6 MB); a sky 4096 x 2048 (11 MB) |
+| Made by | Godot's import: what it compressed for the graphics card is kept as it is (a mod's project is set to its best quality, BC7). One it did not compress stays exact up to 256 x 256, and is made BC7 above |
+| Largest | 4096 a side and 16 MB: 2048 x 2048 in colour is 5.6 MB, a sky of 4096 x 2048 is 11 MB |
 
 ## 3. What stays our own work
 
@@ -108,6 +109,20 @@ properties checked by Godot's own. The package, its hashes, its reader and the s
 properties. Its terrain is files in a folder, read by Godot's loader, so the adapter bakes each region's
 pictures as chunks and hands them back in the game (`Terrain3DData.add_region`). The map's bake takes
 the same heights for our colliders, and the plugin's own collision is switched off.
+
+Tried at M330's end (1.1.0 on Godot 4.8, its demo's three square kilometres, nothing kept): made again
+from its properties and bare pictures, with no folder, it has the same heights to the last bit and is
+drawn with its textures. What its adapter must do:
+
+| | |
+|---|---|
+| In the tree first, then `region_size`, then `add_region` for each | used before it is in the tree it crashes; with another size it takes the regions and has no heights |
+| `data_directory` left empty, `collision_mode` 0, `free_editor_textures` off | else it reads files by Godot's loader, makes colliders nobody uses, drops its textures |
+| The control picture kept to the bit | its floats are whole numbers (which texture, a hole) |
+| Its camera given by the game | `clipmap_target` and the like name a node: the bake keeps no node as a value yet |
+| Its shader's values | a table (`_shader_parameters`): to look at before it is approved |
+| Plants (`Terrain3DMeshAsset.scene_file`) | a scene inside a resource: baked as one, or left out at first |
+| Size | about 3.7 MB a square kilometre packed, heights at full precision (half would be 1.7 MB, but up to 25 cm off what one walks on) |
 
 ## 4. Maps as mods
 
@@ -141,12 +156,12 @@ Each is merged, pushed and playable on its own.
 
 | # | What | Done when | Size |
 |---|---|---|---|
-| **M330** | **The generic bake, and HUDs on it**: the scene chunk, the approved list, the builder, textures. HUDs' hand-written lists go. Then a trial of Terrain3D on it, nothing kept | every HUD looks the same; one with pictures works; damaged packages never crash the game; what Terrain3D needs is written down | large |
+| **M330** ([done](HISTORY.md)) | **The generic bake, and HUDs on it**: the scene chunk, the approved list, the builder, textures. HUDs' hand-written lists go. Then a trial of Terrain3D on it, nothing kept | every HUD looks the same; one with pictures works; damaged packages never crash the game; what Terrain3D needs is written down | large |
 | **M331** | **Items, effects and characters on it**: their lists go, every mod is published again | every look compares equal to its scene, and the crowd bench's nodes stay flat; an item with textures and one with a shader of ours | large |
 | **M332** | **Colliders of a real map's size**: the level's memory sized right; a mesh or terrain no longer in the world's image; the bake refuses what will not fit, with why | half a million triangles and a 2049 x 2049 terrain start, play and are joined with 0 desyncs | medium |
 | **M333** | **A map in a package**: `CbMap`, mods without C++, `--map NAME`, the welcome names the map, the map drawn from its package, its sky and fog | two games join a map the base game does not have, at night in fog; a missing or wrong package says so; the game's own sky is back after leaving | large |
 | **M334** | **Ours move**: `arena` and `test_ground` mods of their own, `example_arena` the SDK's starter; the old way of loading gone; the manual's "make a map" | tests, presets and playtests run on the moved maps, reference hashes the same | medium |
-| **M335** | **Terrain3D**: in the game and the SDK, its adapter, its colliders | a sculpted, painted terrain is walked on in two games with 0 desyncs | medium, unknown until M330's trial |
+| **M335** | **Terrain3D**: in the game and the SDK, its adapter, its colliders | a sculpted, painted terrain is walked on in two games with 0 desyncs | medium |
 | **M336** | **Bots on big maps**: the navigation mesh in tiles, on several threads | bots cross a 1025 x 1025 terrain; the server is up within a few seconds | medium |
 
 **Why this order**: HUDs are nodes already, the smallest thing to prove the bake on. Terrain3D is tried
@@ -164,9 +179,9 @@ stranger's map must not be able to stop a server. Ours move late, so the game st
 | Godot 4.8's texture streaming | whether textures built from bytes can use it: with the optimizing, at the end |
 | Another map without restarting the server; a player's own restyle of a map | once maps are packages |
 
-## 7. For the owner to decide
+## 7. Decided by the owner (2026-12-13: as proposed)
 
-| # | Question | Proposed |
+| # | Question | Decided |
 |---|---|---|
 | 1 | The Fracture button (cuts a wall into pieces) is only in the game's own project, and the arena leaves it | **it comes along**: in a mod's project too, only while a breakable entity is selected |
 | 2 | The largest package. Today 16 MB in a store | **128 MB for one with a map** (about 30 materials at 1024 x 1024); others stay at 16 |
@@ -182,6 +197,6 @@ stranger's map must not be able to stop a server. Ours move late, so the game st
 | Looks change by accident | each compared with its scene when published, as now |
 | A new Godot renames a property or changes a default | what happens to any Godot scene; the package says which Godot it was made with, and every mod is checked when we move |
 | Building looks makes joining slower | measured in M331 with every mod on |
-| Terrain3D does not fit | known at M330's end; terrain from `HeightMapShape3D` and a mesh works today |
+| Terrain3D does not fit | tried: it does ([§3](#3-what-stays-our-own-work)) |
 | The game's copy of map and kinds differs from the server's | both put together by the same code, the whole's hash checked before playing |
 | The simulation changes by accident | reference hashes compared at every milestone |

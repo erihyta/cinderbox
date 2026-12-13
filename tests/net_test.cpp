@@ -3744,12 +3744,12 @@ void TestChat()
 // resending run out, so nobody is sent it twice (each time it took as long, and no join ever ended).
 void TestJoining()
 {
-	Harness h( 47914, {}, std::string( CB_SOURCE_DIR ) + "/godot/maps/test_ground.cbmap" );
+	Harness h( 47792, {}, std::string( CB_SOURCE_DIR ) + "/godot/maps/test_ground.cbmap" );
 	net::NetSimConfig link;
 	link.latencyMs = 75;
 	link.jitterMs = 10;
 	link.lossPercent = 2.0f;
-	h.AddNetSim( 47915, link );
+	h.AddNetSim( 47793, link );
 	for ( int i = 0; i < 4; ++i )
 	{
 		const double from = h.Now();
@@ -5404,7 +5404,7 @@ void TestModKindSpawned()
 {
 	std::vector<std::unique_ptr<mods::ServerMod>> extra;
 	extra.push_back( std::make_unique<CarMod>() );
-	Harness h( 47912, {}, {}, {}, {}, std::move( extra ) );
+	Harness h( 47791, {}, {}, {}, {}, std::move( extra ) );
 	h.AddBot();
 	h.RunUntil( 5.0 );
 	h.Report();

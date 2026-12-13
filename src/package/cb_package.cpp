@@ -101,14 +101,27 @@ int main( int argc, char** argv )
 		const Package whole = SamplePackage( ozz );
 		int written = 0;
 		written += Save( dir / "sample.cbpackage", Write( whole ) ) ? 1 : 0;
+		// (Its scenes not deflated: what a fuzzer changes is then the scene's own bytes.)
+		Package plain = whole;
+		const std::vector<uint8_t> bytes = Write( whole );
+		Package read;
+		std::string why;
+		for ( size_t c = 0; Read( bytes.data(), bytes.size(), read, why ) && c < plain.chunks.size(); ++c )
+		{
+			if ( const Scene* scene = std::get_if<Scene>( &read.chunks[c].read ) )
+			{
+				plain.chunks[c].bytes = EncodeScene( *scene, false );
+			}
+		}
+		written += Save( dir / "plain.cbpackage", Write( plain ) ) ? 1 : 0;
 		for ( size_t c = 0; c < whole.chunks.size(); ++c )
 		{
 			Package one;
 			one.mod = whole.mod;
 			one.chunks.push_back( whole.chunks[c] );
-			if ( one.chunks.back().kind == ChunkKind::Look || one.chunks.back().kind == ChunkKind::Hud )
+			if ( one.chunks.back().kind == ChunkKind::Look || one.chunks.back().kind == ChunkKind::Scene )
 			{
-				continue; // (a look names its meshes and materials, a HUD its sheets: not alone)
+				continue; // (a look names its meshes and materials, a scene its textures: not alone)
 			}
 			written += Save( dir / ( "chunk" + std::to_string( c ) + ".cbpackage" ), Write( one ) ) ? 1 : 0;
 		}

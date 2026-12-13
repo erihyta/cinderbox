@@ -12,6 +12,7 @@ Earlier versions were not written down: the protocol's 1 to 3, the replay's 1, t
 
 | Version | What changed |
 |---|---|
+| 123 | The packages servers name hold HUDs as scenes and pictures (package version 3, M330): a game of 122 reads none of them |
 | 122 | The welcome's map, world and schema deflated, each with its size (M329.1) |
 | 121 | A mod's spawn of a kind may rest on a face: its command's `c` is the face's normal (`ctx.PlaceKind`, M329) |
 | 120 | A map's kind may be drawn by a name MOD.NAME: a mod's kind as its own scene, a container as a scene of its mod (M328). A mod's package: its sheets and scenes by their new places, its kinds' files version 2 (the scene's path, not a prefab's name) |

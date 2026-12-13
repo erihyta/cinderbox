@@ -215,14 +215,20 @@ are typed by hand, and one typed wrong used to read as 0 and say nothing. The ed
 
 The HUD reads the board too, through script-free nodes any HUD scene can use.
 
-**What a HUD is made of** (M304: a mod's HUD reaches players cooked, its controls built by our code,
-no Godot loader reading it): `CanvasLayer`, `Control`, `Label`, `Panel`, `PanelContainer`,
-`MarginContainer`, `VBoxContainer`, `HBoxContainer`, `GridContainer`, `CenterContainer`,
-`ProgressBar`, `TextureRect`, `ColorRect`, the nodes below, a `CbRules` sheet and `CbPromptLabel`;
-styles as `StyleBoxFlat`, text as `LabelSettings` (no font of its own yet). Their layout, colours,
-sizes and texts are fields of a fixed list (`package_format.cpp`, `kControlFields`): what a scene sets
-outside it (a `Button`, a tooltip, a font, a script) stops the publish, said (since M305 an item
-carries no pack to fall back on). Each cooked HUD is built again at publish and compared with its scene,
+**What a HUD is made of**: Godot's controls and the nodes below. The package keeps every node and every
+property you set; the game builds the kinds it approves (their icons are orange), with all their
+properties:
+
+| | |
+|---|---|
+| Layers and boxes | `CanvasLayer` (up to layer 49: the game's menus are on 50), `Control`, `Panel`, the containers (`Panel`, `Margin`, `Center`, `VBox`, `HBox`, `Grid`, `VFlow`, `HFlow`, `AspectRatio`), separators |
+| What it shows | `Label`, `ColorRect`, `TextureRect`, `NinePatchRect`, `ProgressBar`, `TextureProgressBar` |
+| Looks | the style boxes (`Flat`, `Texture`, `Line`, `Empty`), `LabelSettings`, gradients, parts of a picture (`AtlasTexture`) |
+| Pictures | any Godot imports. One your import compressed for the graphics card is kept as it made it; another stays exact up to 256 x 256 and is compressed at the best quality above. At most 4096 a side and 16 MB |
+
+Another kind (a `Button`, a `Theme`, a font) leaves an empty node in its place, so what is under it still
+shows; publishing says so and goes on. A script never goes into a package, and a number is kept within
+what Godot's inspector lets it be. Each HUD is built again at publish and compared with its scene,
 property by property.
 
 | Node | Does |

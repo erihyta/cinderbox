@@ -1,4 +1,5 @@
 #include "look_cook.h"
+#include "scene_bake.h"
 
 #include "anim_set.h"
 #include "pose.h" // (CinderboxSkeleton holds a PoseEvaluator)
@@ -10,7 +11,6 @@
 #include "cinderbox_vehicle.h"	  // CbSeat
 #include "cinderbox_prompt.h"
 #include "cue_rules.h"
-#include "hud_cook.h"
 #include "project_layout.h"
 
 #include <godot_cpp/classes/animation.hpp>
@@ -290,9 +290,14 @@ struct Fresher
 	OmniLight3D* omni = nullptr;
 	SpotLight3D* spot = nullptr;
 };
-Fresher& Freshest()
+Fresher& FreshestSlot()
 {
 	static Fresher f;
+	return f;
+}
+Fresher& Freshest()
+{
+	Fresher& f = FreshestSlot();
 	if ( f.particles == nullptr )
 	{
 		f.particles = memnew( GPUParticles3D );
@@ -305,11 +310,16 @@ Fresher& Freshest()
 }
 void LetGoOfFreshest()
 {
-	Fresher& f = Freshest();
-	memdelete( f.particles );
-	memdelete( f.omni );
-	memdelete( f.spot );
-	f = Fresher{};
+	// (Not made here for the first time: Godot is going, and a material made now waits for ever on the
+	// threads that would compile its shader.)
+	Fresher& f = FreshestSlot();
+	if ( f.particles != nullptr )
+	{
+		memdelete( f.particles );
+		memdelete( f.omni );
+		memdelete( f.spot );
+		f = Fresher{};
+	}
 }
 
 const Ref<StandardMaterial3D>& Fresh()
@@ -2598,7 +2608,7 @@ void Add( std::shared_ptr<const package::Package> cooked )
 			SheetTexts()[scene] = { String::utf8( reinterpret_cast<const char*>( chunk.bytes.data() ), int64_t( chunk.bytes.size() ) ), mod };
 			continue;
 		}
-		if ( chunk.kind == package::ChunkKind::Hud )
+		if ( chunk.kind == package::ChunkKind::Scene )
 		{
 			Huds()[scene] = { cooked, i };
 			continue;
@@ -2690,7 +2700,7 @@ Node* Build( const String& scene )
 		{
 			UtilityFunctions::print( "Cinderbox: ", scene, " built from its item's cooked HUD" ); // (once a scene)
 		}
-		return BuildHud( *hud->second.first, hud->second.second );
+		return BuildBaked( *hud->second.first, hud->second.second );
 	}
 	const package::Look* look = std::get_if<package::Look>( &cooked->chunks[chunk].read );
 	if ( look == nullptr || look->complete == false || look->character )
@@ -2797,7 +2807,7 @@ void Clear()
 	SheetTexts().clear();
 	Huds().clear();
 	Files().clear();
-	ClearHudDefaults();
+	ClearSceneDefaults();
 	FreshSlot().unref();
 	LetGoOfFreshest();
 }

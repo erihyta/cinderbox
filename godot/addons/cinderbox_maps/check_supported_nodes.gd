@@ -5,7 +5,7 @@ extends SceneTree
 ##   godot --headless --path godot --script res://addons/cinderbox_maps/check_supported_nodes.gd
 ##
 ## Every 3D node Godot has, and the plain ones beside them, is put in a look; every control in a HUD.
-## One on the list cooks whole, one that is not on it is left out. Exit code 1 if any does not hold.
+## One on the list is there whole, one that is not on it is left out. Exit code 1 if any does not hold.
 
 ## On the list for a character's scene or an animation pack's, where another node cooks them.
 const CHARACTERS := ["Skeleton3D", "AnimationTree", "Camera3D"]
@@ -56,7 +56,7 @@ func _cooks_in_a_hud(type: String) -> bool:
 	root.add_child(node)
 	var cooked: Dictionary = CbPackageFile.cook_hud(root)
 	root.free()
-	var cooks: bool = cooked.get("built") != null and (cooked.get("left_out", PackedStringArray()) as PackedStringArray).is_empty()
+	var cooks: bool = cooked.get("built") != null and (cooked.get("not_shown", PackedStringArray()) as PackedStringArray).is_empty()
 	if cooked.get("built") != null:
 		cooked["built"].free()
 	return cooks

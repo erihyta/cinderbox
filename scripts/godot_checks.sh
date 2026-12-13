@@ -48,7 +48,7 @@ for project in godot server_mods/*/client characters/*/client mods_src/* sdk; do
 	fi
 done
 
-for name in anim_tree drawn_effects drawn_look drawn_reactions fracture grips guard hud_cook item_cues item_parts look map_bodies map_breakable map_joints map_shapes map_surfaces \
+for name in anim_tree damaged_packages drawn_effects drawn_look drawn_reactions fracture grips guard hud_cook item_cues item_parts look map_bodies map_breakable map_joints map_shapes map_surfaces \
 	motion_blocks movement persons predictions prompt rules sheet_editor sound_samples supported_nodes; do
 	run "$name" --path godot --script "res://addons/cinderbox_maps/check_$name.gd"
 done
@@ -90,14 +90,14 @@ done
 for project in server_mods/*/client characters/*/client; do
 	if [[ -f "$project/project.godot" ]]; then
 		mod="$(basename "$(dirname "$project")")"
-		run "cook-${project//\//-}" --path "$project" --script "$checks/cook_package.gd" -- "$mod" "$(native "$tmp/$mod.cbpackage")"
+		run "cook-${project//\//-}" --path "$project" --script "$checks/cook_package.gd" -- "$mod" "$(native "$tmp/$mod.cbpackage")" --strict
 	fi
 done
 # A player's own mod (M305.1): cooked the same way, then used as the game uses it.
 for project in mods_src/*; do
 	if [[ -f "$project/project.godot" ]]; then
 		mod="$(basename "$project")"
-		run "cook-${project//\//-}" --path "$project" --script "$checks/cook_package.gd" -- "$mod" "$(native "$tmp/$mod.cbpackage")"
+		run "cook-${project//\//-}" --path "$project" --script "$checks/cook_package.gd" -- "$mod" "$(native "$tmp/$mod.cbpackage")" --strict
 	fi
 done
 run restyle --path godot --script res://addons/cinderbox_maps/check_restyle.gd -- "$(native "$tmp/example_neon.cbpackage")" "$(native "$tmp/restyle")"

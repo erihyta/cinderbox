@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M330: the generic bake: a package keeps every node and property of a scene, the game builds the kinds it approves; HUDs on it, pictures in packages; Terrain3D tried | done |
 | M329.1: fix: a join over a poor link ends (the world deflated, the frames after it kept longer) | done |
 | M329: `/spawn NAME`, a chat command for every item and entity; the `vehicles` mod; the car off the tool gun | done |
 | M328: clean mod projects: `rules/`, `scenes/`, `assets/`, the baked files hidden; orange icons for the nodes a mod may use; each mod's files its own in the game | done |
@@ -797,6 +798,24 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M330** (done; [step 6e's plan](step6e-plan.md)): **the generic bake, and HUDs on it**.
+- **A scene in a package is every node and property of it**, by Godot's own lists (`scene_bake.cpp`,
+  `scene_format.h`): the 158 hand-written fields of HUDs are gone. The game builds the kinds on one list
+  (`approved_kinds.cpp`, a line each; the editor's orange icons come from it) with all their properties,
+  each number within Godot's own limits. Another kind leaves an empty node in its place; publishing says
+  so and goes on (it stopped before).
+- **Pictures**: what Godot's import compressed for the graphics card is kept as it is, a small one
+  exactly, a larger one as BC7. New mods' projects import at the best quality.
+- **New for HUDs**: `NinePatchRect`, `TextureProgressBar`, flow and aspect ratio boxes, separators, the
+  other style boxes, gradients, tooltips. A HUD's layer is at most 49: one can no longer cover the menus.
+- **`check_damaged_packages`**: 3,000 scenes of every approved kind, damaged as by hand, built without a
+  crash, with no window and drawn by the graphics card.
+- **Terrain3D tried** (1.1.0): it can be made again from bare pictures; what its adapter needs is in the plan.
+- **Found and fixed**: the game, or an editor, that had cooked nothing hung when closed (it made a
+  particle material while Godot was leaving); a chunk's name could hold a zero byte; two pairs of net
+  tests shared a port and failed when run at once.
+- **Checked**: 233 tests, 102 Godot checks, GCC; every mod published again (protocol 123, package version 3).
 
 **M329.1** (done): **fix: a join that never ended**. Found by M329's unattended playtest: one of two games
 at 150 ms and 1% loss each way was sent the world again and again, and never played.
