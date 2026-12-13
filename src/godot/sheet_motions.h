@@ -3,7 +3,7 @@
 // A sheet's abilities (docs/sheets.md), baked to the lines of a motions file of
 // version 3 for the simulation (sim/motions.h): what a mod's players can do besides walking and
 // jumping, with no code. The editor bakes them to check them and to record the parts of the scene
-// they name (a set's into its motions/<set_name>.cfg, CbMotionSet; an item's into
+// they name (a set's into its motions/<motion_set>.cfg, CbMotionSet; an item's into
 // motions/<kind>.cfg, CbItem); the server compiles the same from the sheets and those parts (M294). Until M268 the motion nodes (CbMotion, CbProbe,
 // CbImpulse, CbForce, CbLink, CbMove, CbLaunch) baked to the same file, and a sheet's statements
 // were baked through them; a sheet is the one way now.

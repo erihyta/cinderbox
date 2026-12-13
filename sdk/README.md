@@ -11,7 +11,7 @@ machines. No game and no server are needed to author. The rules are the mod's C+
 | 1. Build the extension (once, and after engine changes) | `cmake --build --preset godot-export` |
 | 2. Put it into this project | `powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -Setup` |
 | 3. Make a mod's project from this one | `powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -New <mod>` |
-| 4. Open `server_mods\<mod>\client` in Godot 4.7 and author | |
+| 4. Open `server_mods\<mod>\client` in Godot 4.8 and author | |
 | 5. Try it | **Test mod** in the editor's toolbar, or `tools\test_mod.ps1 -Mod <mod>` ([below](#a-new-mod-both-halves)) |
 | 6. Publish again while it runs | `powershell -ExecutionPolicy Bypass -File tools\publish_mod.ps1 -Mod <mod>`: the running game shows the new look within a second or two |
 

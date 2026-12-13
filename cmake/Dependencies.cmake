@@ -151,7 +151,7 @@ foreach(t ozz_base ozz_animation ozz_animation_offline ozz_options ozz_geometry)
 		set_target_properties(${t} PROPERTIES COMPILE_WARNING_AS_ERROR OFF)
 	endif()
 endforeach()
-# --- godot-cpp 4.5 (API 4.5, runs in Godot 4.5 and later; the project targets 4.7) ---
+# --- godot-cpp 4.5 (API 4.5, runs in Godot 4.5 and later; the project targets 4.8) ---
 if(CB_BUILD_GODOT)
 	set(GODOTCPP_TARGET "${CB_GODOT_TARGET}" CACHE STRING "" FORCE)
 	set(GODOTCPP_ENABLE_TESTING OFF CACHE BOOL "" FORCE)

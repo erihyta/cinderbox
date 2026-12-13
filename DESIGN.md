@@ -41,7 +41,7 @@ looks (packages, no scripts) <── viewer (Godot) <── ViewFrame <── a 
 | Animation | ozz-animation 0.17.0, scalar (non-SIMD) build; skeletons and clips baked from Godot scenes |
 | Networking | ENet (UDP); a dedicated headless server |
 | Pathfinding | Recast & Detour 1.6.0, server only (a navigation mesh built at start; not part of the simulation) |
-| Client | Godot 4.7 through two GDExtensions (godot-cpp 4.5 API): a viewer and a peer |
+| Client | Godot 4.8 through two GDExtensions (godot-cpp 4.5 API): a viewer and a peer |
 | Game rules | C++ server mods compiled into `cb_server` (`server_mods/`); they change the world only through commands |
 | Looks | Godot scenes in resource packs; scripts are refused by two checks (the first tightened in M262: [Packages and packs](#packages-and-packs)) |
 | Build output | `%LOCALAPPDATA%/cinderbox-build/<project folder>/<preset>`: outside OneDrive, one per checkout |

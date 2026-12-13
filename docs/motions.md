@@ -38,7 +38,7 @@ players where your game showed them when it ran, up to `cb_server --lag-compensa
 | Half | Where | What |
 |---|---|---|
 | The rules | `server_mods/<mod>/<mod>.cpp` | declares the action, the fields and the events the motions name, names the set (`declare.Motions( "dash.moves" )`), and decides who may: a field a condition reads |
-| The motions | `server_mods/<mod>/client/motion_sets/<name>.tscn` | a `CbMotionSet` with a `CbRules` sheet (a `player` file) under it; saving the scene bakes `motions/<set_name>.cfg` (the parts of the scene its motions name: the server compiles the sheet, M294) |
+| The motions | `server_mods/<mod>/client/motion_sets/<name>.tscn` | a `CbMotionSet` with a `CbRules` sheet (a `player` file) under it; saving the scene bakes `motions/<motion_set>.cfg` (the parts of the scene its motions name: the server compiles the sheet, M294) |
 
 ```cpp
 // server_mods/dash/dash.cpp: the names, and how many dashes a player has. Not the dash, not its key.
@@ -50,7 +50,7 @@ ctx.Set( SlotTarget( slot ), m_charges, charges + 1 );   // one back every 2 s
 ```
 
 ```
-Moves        CbMotionSet   set_name "dash.moves"                (motion_sets/dash_moves.tscn)
+Moves        CbMotionSet   motion_set "dash.moves"              (motion_sets/dash_moves.tscn)
 └── Rules    CbRules       motion_sets/dash_moves.cbsheet:
 
 cbsheet 2
@@ -544,7 +544,7 @@ with `"[{key:dash}]  DASH {dash.charges} / {dash.max}"`, and the count drops on 
 ## Baked file
 
 **Since M294 the server compiles the motions** from the mod's sheets, and the item carries no
-motion compiled elsewhere. What it carries as `motions/<set_name>.cfg` (or `motions/<kind>.cfg` for
+motion compiled elsewhere. What it carries as `motions/<motion_set>.cfg` (or `motions/<kind>.cfg` for
 an item) is what the sheets' motions name of the scene, recorded by the editor's bake: its kind and
 use (an item's), its sheets by path, and for each the markers, paths and shapes its lines name,
 every number as the bake had it. Written on save and when the mod is published; never edited.

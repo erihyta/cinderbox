@@ -29,8 +29,8 @@ struct Info
 	const char* detail;
 };
 
-const Info kSetInfo = { "", "A mod's motions: the motion blocks of the rules sheets under it, which the server compiles; the parts of the scene they name are baked to motions/<set_name>.cfg.",
-						"[b]set_name[/b]: what the server mod asks for: declare.Motions( \"dash.moves\" ).\n"
+const Info kSetInfo = { "", "A mod's motions: the motion blocks of the rules sheets under it, which the server compiles; the parts of the scene they name are baked to motions/<motion_set>.cfg.",
+						"[b]motion_set[/b]: what the server mod asks for: declare.Motions( \"dash.moves\" ).\n"
 						"[b]Baking[/b]: saving the scene, the Bake button, and publishing the mod. A bake that changes "
 						"nothing writes nothing.\n"
 						"[b]As many motions as the mods have[/b]: a player keeps 16 bytes for each, all its mods' sets together." };
@@ -41,9 +41,9 @@ const Info kSetInfo = { "", "A mod's motions: the motion blocks of the rules she
 
 void CbMotionSet::_bind_methods()
 {
-	ClassDB::bind_method( D_METHOD( "set_set_name", "name" ), &CbMotionSet::set_set_name );
-	ClassDB::bind_method( D_METHOD( "get_set_name" ), &CbMotionSet::get_set_name );
-	ADD_PROPERTY( PropertyInfo( Variant::STRING, "set_name", PROPERTY_HINT_PLACEHOLDER_TEXT, "dash.moves" ), "set_set_name", "get_set_name" );
+	ClassDB::bind_method( D_METHOD( "set_motion_set", "name" ), &CbMotionSet::set_motion_set );
+	ClassDB::bind_method( D_METHOD( "get_motion_set" ), &CbMotionSet::get_motion_set );
+	ADD_PROPERTY( PropertyInfo( Variant::STRING, "motion_set", PROPERTY_HINT_PLACEHOLDER_TEXT, "dash.moves" ), "set_motion_set", "get_motion_set" );
 	ClassDB::bind_method( D_METHOD( "bake" ), &CbMotionSet::bake );
 	ClassDB::bind_method( D_METHOD( "bake_to_project" ), &CbMotionSet::bake_to_project );
 	ClassDB::bind_method( D_METHOD( "get_bake_button" ), &CbMotionSet::get_bake_button );
@@ -61,7 +61,7 @@ std::string CbMotionSet::Bake( String& error, std::string* parts ) const
 	String name = m_name.strip_edges();
 	if ( name.is_empty() || name.contains( "/" ) || name.contains( " " ) || name.contains( "\\" ) || MotionTextPlain( name ) == false )
 	{
-		error = "set_name must be one word (dash.moves): the server mod asks for the set by it";
+		error = "motion_set must be one word (dash.moves): the server mod asks for the set by it";
 		return std::string();
 	}
 	// The motion blocks of its sheets (a CbRules under it, holding a .cbsheet), as the server compiles

@@ -4,10 +4,10 @@
 // ability of a sheet (a player file: docs/sheets.md); a CbMotionSet is the scene a mod's sets of them
 // live in, with its sheets under it:
 //
-//   Moves               CbMotionSet   set_name "dash.moves"       (motion_sets/dash_moves.tscn)
+//   Moves               CbMotionSet   motion_set "dash.moves"     (motion_sets/dash_moves.tscn)
 //   └── Rules           CbRules       file "res://motion_sets/dash_moves.cbsheet"
 //
-// The set bakes to res://motions/<set_name>.cfg when its scene is saved (and when the mod is
+// The set bakes to res://motions/<motion_set>.cfg when its scene is saved (and when the mod is
 // published): the parts of the scene its sheets' motions name (M294); the server mod names it:
 // declare.Motions( "dash.moves" ). The server compiles the motions from that and the sheets, sends
 // them to every client, and every simulation runs them (sim/motions.h),
@@ -36,23 +36,23 @@ class CbMotionSet : public godot::Node
 public:
 	// Its motions file (what the server compiles from its sheets): its header, then the motion blocks of
 	// every rules sheet under it, in tree order; with `parts`, the parts file the mod carries
-	// (motions/<set_name>.cfg, M294). "" with `error` when it cannot be baked.
+	// (motions/<motion_set>.cfg, M294). "" with `error` when it cannot be baked.
 	std::string Bake( godot::String& error, std::string* parts = nullptr ) const;
 	godot::PackedStringArray _get_configuration_warnings() const override;
 
-	void set_set_name( const godot::String& v )
+	void set_motion_set( const godot::String& v )
 	{
 		m_name = v;
 		update_configuration_warnings();
 	}
-	godot::String get_set_name() const
+	godot::String get_motion_set() const
 	{
 		return m_name;
 	}
 
 	// The set: { text, parts, error, motions } (text is empty when it cannot be baked).
 	godot::Dictionary bake() const;
-	// What the Bake button and saving the scene do: writes res://motions/<set_name>.cfg (its parts,
+	// What the Bake button and saving the scene do: writes res://motions/<motion_set>.cfg (its parts,
 	// M294), only when its bytes change.
 	void bake_to_project();
 	godot::Callable get_bake_button();

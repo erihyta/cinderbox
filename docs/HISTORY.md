@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M327: Godot 4.8: the tools, CI and every project; the motion set's name is `motion_set`; the tools' Godot version in one file | done |
 | M326.1: `CbWheel` and `CbSeat`: a car made in the editor, no sheet (wheel joints, steering, suspension, a driver's and a passenger's seat) | done |
 | M326.0.1: CI: the Godot checks unzip Godot with Python (the Windows runner lost unzip) | done |
 | M326: kinds of several bodies (parts and joints in one scene, spawned and undone as one); the props mod's buggy, the tool gun's car | done |
@@ -793,6 +794,19 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M327** (done; [step 6e](../ROADMAP.md#6e-the-studios-groundwork)): **Godot 4.8**.
+- **The version in one place**: `tools/godot_version.txt`. Every tool finds Godot through
+  `tools/godot.ps1` (eight scripts each named the version before) and CI downloads what the file says.
+- **`CbMotionSet`'s `set_name` is `motion_set`**: its old name is also the name of a method every Godot
+  node has, which 4.8 refuses: the set's name read as empty and saving its scene erased it.
+- **Nothing else changed**: the extension runs in 4.8 as it was built (godot-cpp's 4.5 API); every
+  mod's package cooks to the bytes already published, and the maps bake as in 4.7.2, so nothing is
+  published again.
+- **Found on the way**: the export copied player mods as `.zip`, what they were until M305.1
+  (`.cbpackage` now).
+- **Checked on 4.8**: the Godot checks (97); 228 tests; a new mod made from the SDK; the game
+  exported and played unattended on a server; an unattended playtest of two games (0 desyncs).
 
 **M326.1** (done; [step 6d](step6d-plan.md#7-vehicles-as-nodes-decided-2026-12-10)): **`CbWheel` and `CbSeat`**.
 - **`CbWheel`** (a `CbJoint`, as Godot's VehicleWheel3D for its own physics): in a car's scene the joint

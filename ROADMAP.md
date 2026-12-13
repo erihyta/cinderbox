@@ -24,7 +24,7 @@ planned says so. Detail of finished steps is in the history.
 | The simulation | flecs and Box3D, deterministic on six builds (Windows: Clang, GCC, MSVC; Linux: GCC, Clang; macOS arm64: Clang); CI compares snapshots and the pose hash across all of them |
 | Netcode | an authoritative server, two network models (the server's choice). **Hybrid** (the default since 2026-11-01): every client steps the physics from the server's events, never sent as state; other characters are puppets of a few bytes; your own is predicted; lag compensation. **Inputs**: every client simulates everything from everyone's inputs. Replays, view files, bots, a network simulator, a chaos test |
 | Scale | 1023 players a server; 255 fighting in one crowd hold 60 Hz on the server and draw at 47 frames a second; 1023 in one crowd run below 60 Hz ([docs/scaling.md](docs/scaling.md)) |
-| The client | Godot 4.7 with the engine as a GDExtension; draws whatever a source hands it (a server, a replay, a view file) and runs no mod's code; reads a mod only from its package, through our own reader (no Godot loader sees a mod's bytes); every body drawn one way, through the RenderingServer |
+| The client | Godot 4.8 with the engine as a GDExtension; draws whatever a source hands it (a server, a replay, a view file) and runs no mod's code; reads a mod only from its package, through our own reader (no Godot loader sees a mod's bytes); every body drawn one way, through the RenderingServer |
 | Bodies | a character per body, any skeleton, possession of a body or a prop, NPCs a mod drives on the server's navigation mesh |
 | Animation | Godot AnimationTrees baked to a deterministic subset (blend spaces, TimeScale, crossfade curves, OneShot, Add2, nested machines) that the simulation runs; packs and overlays items bring; far bodies posed less often (M259) |
 | Sounds | an item's sounds are WAVs our reader checks and reads; Godot is given their samples, never the file |
@@ -84,8 +84,9 @@ Which steps launch needs: [the road](#the-road).
 | 6.5 | [The sheet compiler, for real](#65-the-sheet-compiler-for-real) | **done** (M293 to M297.6, 2026-11-26 to 29; the owner's playtest 2026-11-29: nothing wrong): from [the step 6 review](docs/step6-review.md); [the plan](docs/step6.5-plan.md), M293 to M297. M293 done: one front end (a sheet read as a tree), version 0 and the converter gone, every rule the same. M294 done: the server compiles every mod's motions from its sheets. M295 done: no limit that shrinks as mods are added (`active` any motion, any number of tags, `every` uncapped). M296 done: one way to say where (`at P attached`), tags declared and checked, `down`, `per second`, `steer`, a field from a param, a HUD reads a motion's cooldown, `item.ruled` derived. M297 built: the shipped sheets on the new words (brawl's `cd_*` fields gone, the bots ask the motions; the guns' numbers once; units; lets); the playtest by hand is the owner's. M297.1 to M297.3: a player's own shot shown at once again; the pistol declares its second use; a sheet a text file again, opened in the script editor (the Sheet tab gone) | yes: 6b makes the sheet compiler the reader for strangers' content |
 | 6b | [Cooked items](#6b-cooked-items) | **its milestones done** (M298 to M306, 2026-11-29 to 2026-12-01: [HISTORY](docs/HISTORY.md), [the plan](docs/step6b-plan.md)): an item is cooked and read by our own reader alone, no Godot loader sees a mod's bytes, what is inside an item is fuzzed; the step closes when the owner says. A HUD list's rows still grow with players (kept as is: a suggested change under [A thousand in one crowd](#a-thousand-in-one-crowd)) | yes: before anyone else's items reach players |
 | 6c | [The sheet language, settled](#6c-the-sheet-language-settled) | **started** (added 2026-12-02): the language the review's chat made up from scratch, as version 2 (decided: D1 to D6), no server section and no lag compensation in a sheet; M309 written, [version 2's spec](docs/sheets.md); M310 done, version 2 read wherever a sheet is; M311 done, what it needs of the simulation (the telekinesis shipped in it); M312 done, every sheet in it, version 1 no longer read; M313 done, the physics gun a mod, played by hand still the owner's; M313.1 done, the owner's second review checked; M314 done, its choices ([§6](docs/step6c-plan.md#6-the-second-review)); M315 done, a body's authority: static or not, moved, turned, sized ([§7](docs/step6c-plan.md#7-a-bodys-authority-proposed-and-decided-2026-12-04-built-in-m315)); M316 done, joints (the tool gun's first piece); M316.1 done, a field's start value set; M317 done, the tool gun ([§8](docs/step6c-plan.md#8-the-tool-gun-the-owners-2026-12-05)); M318 done, despawn, the remover; spawn proposed ([§9](docs/step6c-plan.md#9-spawn-proposed-2026-12-05-the-owner-decides)), then moved to [6d](#6d-the-sandbox) ([the plan](docs/step6c-plan.md)) | yes: before modders copy the shipped sheets |
-| 6d | [The sandbox](#6d-the-sandbox) | **next** (decided 2026-12-06: before 4c, 4b, 7 and 8): a physics sandbox as the default hybrid game; the world's words first (entity, body, kind, package), then spawn, undo, sheets on things in the world ([the plan](docs/step6d-plan.md)); M319 done, packages (`.cbpackage`); M320 done, a ragdoll's parts are bodies; M320.1 done, `character` and `player`; M321 done, `CbEntity` and `CbBody`; M321.1 done, `CbJoint`; M322 done, items and characters as kinds; M323 done, spawn (`spawn KIND at aim`, the duplicator); M323.1 done, a mod's own kinds (`props.crate`); M324 done, undo (the tool gun mod's Z); M325 done, an entity's sheet (a thruster, a balloon); M325.1 done, use (`CbPrompt`, a button); M325.2 done, a wheel on an axle; M325.3 done, a seat: a car you drive; M326 done, kinds of several bodies; M326.1 done, `CbWheel` and `CbSeat`: a car made in the editor ([§7](docs/step6d-plan.md#7-vehicles-as-nodes-decided-2026-12-10)) | yes: its words are what step 10's API is made of |
-| 4c | [The slice, continued](#4c-the-slice-continued) | after 6d: what step 4 left, the owner's weapons on the new sheets | yes |
+| 6d | [The sandbox](#6d-the-sandbox) | **done** (M319 to M326.1, 2026-12-06 to 12; decided 2026-12-06: before 4c, 4b, 7 and 8): a physics sandbox as the default hybrid game; the world's words first (entity, body, kind, package), then spawn, undo, sheets on things in the world ([the plan](docs/step6d-plan.md)); M319 done, packages (`.cbpackage`); M320 done, a ragdoll's parts are bodies; M320.1 done, `character` and `player`; M321 done, `CbEntity` and `CbBody`; M321.1 done, `CbJoint`; M322 done, items and characters as kinds; M323 done, spawn (`spawn KIND at aim`, the duplicator); M323.1 done, a mod's own kinds (`props.crate`); M324 done, undo (the tool gun mod's Z); M325 done, an entity's sheet (a thruster, a balloon); M325.1 done, use (`CbPrompt`, a button); M325.2 done, a wheel on an axle; M325.3 done, a seat: a car you drive; M326 done, kinds of several bodies; M326.1 done, `CbWheel` and `CbSeat`: a car made in the editor ([§7](docs/step6d-plan.md#7-vehicles-as-nodes-decided-2026-12-10)) | yes: its words are what step 10's API is made of |
+| 6e | [The studio's groundwork](#6e-the-studios-groundwork) | **started** (decided 2026-12-13): Godot 4.8 (M327, done); clean mod projects; `/spawn` and a `vehicles` mod; maps as mods | yes: every later mod, ours and others', is laid out this way |
+| 4c | [The slice, continued](#4c-the-slice-continued) | after 6e: what step 4 left, the owner's weapons on the new sheets | yes |
 | 4b | [The alpha](#4b-the-alpha) | after 4c: strangers on one official server, official items only | yes, before 9 to 11 |
 | 7 | [Timing from the clip](#7-timing-from-the-clip) | after [6d](#6d-the-sandbox), when the slice asks | as far as the slice needs |
 | 8 | [Body parts with priorities](#8-body-parts-with-priorities) | after [6d](#6d-the-sandbox), when the slice asks | as far as the slice needs |
@@ -586,9 +587,29 @@ one, a corpse eleven), a **kind** what an entity is made from (a scene with a `C
 **package** a published file (`.cbpackage`, was a cooked item). Spawn takes a kind, despawn an entity;
 the physics gun holds a body. "Prop" goes.
 
+### 6e. The studio's groundwork
+
+**Decided (the owner, 2026-12-12 and 13)**: the Godot editor is a game studio for everything a mod
+is, maps included. Four milestones, in order; the last has its own plan first.
+
+| # | What | Done when |
+|---|---|---|
+| 1 | **Godot 4.8** (M327, done): tools, CI and every project; the motion set's name property renamed | every Godot check passes on 4.8 |
+| 2 | **Clean mod projects**: `rules/` (sheets, their tests), `scenes/` (prefabs, UI, effects, animations), `assets/` (imported models, sounds, textures, clips), `addons/cinderbox/` (the extension, the placeholder), and a hidden `.cinderbox/` for everything baked. Nodes we support orange in the editor instead of Godot's red; the others stay red (`Trail3D` today). Each mod's files its own in the game, whatever another mod calls its files | no baked file shows in Godot's FileSystem dock; every mod republished |
+| 3 | **`/spawn NAME` and a `vehicles` mod**: one chat command for everything (an item, an entity; the closest name), a server setting, on for everyone in the sandbox, the typed line kept out of chat. The buggy moves to its own mod, and the car leaves the tool gun | anything is spawned by name |
+| 4 | **Maps are mods**: no content of a kind of its own; textures, mesh and terrain colliders, a sky in packages | a map ships like any other mod |
+
+| Also decided | Means |
+|---|---|
+| One Godot project per mod | mods are not merged into one project, ours neither, and nothing may assume a server is one project |
+| No in-game level editor, for now | maps are made in Godot |
+| No turning a package back into nodes | a package is read and drawn, never edited |
+| No mods' entities placed on maps, for now | spawning is the server's job ([kept open](#postponed-kept-open)) |
+| A trail node later (`Trail3D`, new in Godot 4.8) | not part of this step |
+
 ### 4c. The slice, continued
 
-Step 4 goes on where M281 left it (paused for steps 5, 6, 6b, 6c and 6d, 2026-11-21 and 2026-12-06), its outline's rows
+Step 4 goes on where M281 left it (paused for steps 5, 6, 6b, 6c, 6d and 6e, 2026-11-21 to 2026-12-13), its outline's rows
 not done: teammates not shoved (row 7, if it comes back), the owner's weapons and skills on the new
 sheets (row 8; telekinesis among them), played by hand every week (row 10). Also from step 4: the
 walls restored (each round, and some seconds after a wall's last hit, the rubble cleared: proposed
@@ -665,8 +686,8 @@ again on 2026-11-17: open, [step 0](#0-decisions).)
 | `EditorDebuggerPlugin` | the F1 motion lines, fields, events and rollbacks in the editor during a test |
 | `EditorScenePostImportPlugin` | a dropped `.glb` becomes a `CbCharacter` (what `make_mannequin.gd` does as a script) |
 
-Also: **one authoring project**, every mod in `res://mods/<id>/` and the cooker refusing files
-outside it (today 21 Godot projects share one `res://` when loaded); **one Play** (save, bake, start
+Also (one authoring project for every mod was proposed here: decided against, [6e](#6e-the-studios-groundwork));
+**one Play** (save, bake, start
 a local server and the game, reload on save) on every platform; **starters by kind** (an ability, a
 weapon, a game mode, a character, an avatar); names offered inside expressions; an item used in
 its preview, with someone else in it and the character's own mesh; the modders' docs in standard
@@ -812,6 +833,18 @@ it.
 |---|---|
 | An entity's keys its sheet's inputs, forwarded as `EntityKey` events by action (M325) | a key set at placing is then a field of the entity that picks the action |
 | The tool gun's spawn a sheet line (`spawn KIND at aim, …`) | a setting given at placing is one more word on it |
+
+**A mod's entities placed on a map** (the owner, 2026-12-13, skipped from [step 6e](#6e-the-studios-groundwork)):
+a buggy a map maker puts on their level. Spawning is the server's job today. The owner's rule:
+players never download the same entity's assets from both the mod's and the map's workshop pages.
+Comes back when map makers ask, or the owner finds a way they like.
+
+| Keep | Why |
+|---|---|
+| A map could store just the name, `props.buggy`, and where it stands: never the entity's files | they come only from the mod's own package, so nothing is downloaded twice |
+| A mod's kinds merged into the map's before the simulation is made (`GameServer`, `AddKind`) | a name on the map then finds its kind |
+| The game reads a package's looks in any project (`CbPackageFile`) | the editor can show the entity whole, as one node |
+| The test map's `critter`, placed by name | the same way, already working (a one-body kind: one of several needs `BuildLevel` to make its parts) |
 
 ## Before launch
 
