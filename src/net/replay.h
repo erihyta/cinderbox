@@ -4,7 +4,7 @@
 // plus periodic state checksums. Because the simulation is deterministic, that is enough to
 // reproduce every tick of the session exactly.
 //
-// Layout: "CBRP", u32 version, a Welcome (fingerprint, config, map, mod schema), then records of
+// Layout: "CBRP", u32 version, the map (MsgMap), a Welcome (fingerprint, config, mod schema), then records of
 //   u8 type (1 = frame, 2 = checksum), u32 payload size, payload.
 // Frames are delta-coded like on the wire. A truncated last record (crash) is ignored.
 

@@ -33,7 +33,7 @@ for what is solid: an **entity** (`CbEntity`: what is made, owned and removed to
 4. Run the server on it: `cb_server --map arena` (it finds `maps/arena.cbmap` next to the server,
    in the working folder, or in a checkout's `godot/maps`), or name the file: `--map path\arena.cbmap`.
 
-The server sends the baked map to every client when it joins, so clients always play the server's
+The server sends the baked map to every client when it first joins, before the world, so clients always play the server's
 level and can never disagree about it. Clients then look for `res://maps/<name>.tscn` to draw it; if
 they do not have that scene, they draw the baked collision boxes instead, which is what the
 built-in sandbox does.
@@ -198,8 +198,8 @@ of it) is the map's simple prop list, as a crate is.
 | `CapsuleShape3D` | a capsule along its Y (scaled unevenly across: its larger scale, with a warning) |
 | `CylinderShape3D` | a hull: two rims of 16 points (any scale kept: an oval drum stays oval) |
 | `ConvexPolygonShape3D` | a hull of its points (4 to 1024; Box3D keeps at most 128 corners) |
-| `ConcavePolygonShape3D` | a triangle mesh (a cave, an arch, stairs; up to 262,144 vertices). **Level geometry only** (a static body's, alone) |
-| `HeightMapShape3D` | a height field (terrain; up to 2049 points a side), scaled; a point that is not a number is a hole in the cells around it. **Level geometry only** |
+| `ConcavePolygonShape3D` | a triangle mesh (a cave, an arch, stairs). **Level geometry only** (a static body's, alone) |
+| `HeightMapShape3D` | a height field (terrain), scaled; a point that is not a number is a hole in the cells around it. **Level geometry only** |
 | anything else | skipped, with a warning |
 
 - A disabled `CollisionShape3D` is skipped, and so is a hull whose points lie in a plane.
@@ -225,6 +225,25 @@ before this (version 3: boxes without roll; version 4: no hulls; version 5: one 
 version 6: no triangle meshes or height fields; version 7: no rolling or drag; version 8: no
 breakables; version 9: no holes, so any break brings a whole wall down; version 10: no glue) still
 load. A placed entity turns with roll too.
+
+### How big a level may be
+
+| | At most |
+|---|---|
+| A triangle mesh | 524,288 triangles and 262,144 vertices: a bigger one is cut into several |
+| A height map | 2049 points a side: 2 x 2 km at a point a metre, 4 x 4 km at one every 2 m. Several may stand side by side |
+| Bodies (pieces of the level, props, entities, each piece of a breakable) | 16,384 |
+| The whole baked map | 64 MB: about 3.5 million triangles, or 3 of the largest height maps |
+
+- **What is too big stops the bake**, and it says which shape and what to do. The map baked before stays.
+- **Many small pieces cost more than one mesh**: 10,000 boxes take 2.3 ms of every tick and 9 MB of what is
+  sent to who joins; half a million triangles in one mesh, nothing measurable. Pieces that stand together
+  (a fence, a staircase) are better one mesh.
+- **Collide with something simpler than what is drawn**: a body touches at most 256 triangles at once, so
+  on a mesh with triangles of a few centimetres it may sink in.
+- **Joining**: the largest level is 4 MB to send, about 15 s at 150 ms and 1% loss; the player comes into
+  the world when it is there.
+- **Bots** find ways on levels up to 640 x 640 m for now (the server's log says when it is bigger).
 
 ## A body
 

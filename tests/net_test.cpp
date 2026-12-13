@@ -2,6 +2,7 @@
 //
 //   cb_net_tests [name]
 
+#include "big_map.h"
 #include "server_query.h"
 #include "detmath.h"
 #include "bot_brain.h"
@@ -2887,11 +2888,11 @@ void TestProtocol()
 			ByteReader r( packet.data(), packet.size() );
 			CHECK( ReadType( r ) == MsgType::Welcome );
 			CHECK( Decode( r, got ) && got.config == welcome.config );
-			// Its map, its world and its schema go deflated: the same read back, an empty one too; one
+			// Its world and its schema go deflated: the same read back, an empty one too; one
 			// cut short, or one that says it inflates to more than it can, refused.
-			CHECK( got.map.empty() && got.image.empty() && got.schema.empty() );
+			CHECK( got.image.empty() && got.schema.empty() );
 			MsgWelcome full = welcome;
-			full.map.assign( 5000, 7 );
+			full.schema.assign( 5000, 7 );
 			for ( uint32_t i = 0; i < 40000; ++i )
 			{
 				full.image.push_back( uint8_t( ( i * i ) >> 7 ) );
@@ -2899,12 +2900,12 @@ void TestProtocol()
 			std::vector<uint8_t> deflated;
 			Encode( full, deflated );
 			ByteReader rf( deflated.data(), deflated.size() );
-			CHECK( ReadType( rf ) == MsgType::Welcome && Decode( rf, got ) && got.map == full.map && got.image == full.image && got.schema.empty() );
+			CHECK( ReadType( rf ) == MsgType::Welcome && Decode( rf, got ) && got.image == full.image && got.schema == full.schema );
 			ByteReader cut( deflated.data(), deflated.size() - 2000 );
 			CHECK( ReadType( cut ) == MsgType::Welcome && Decode( cut, got ) == false );
-			const size_t mapAt = packet.size() - ( 3 * 8 + 2 ); // (three empty ones, each two sizes; the model, the states' pace)
+			const size_t imageAt = packet.size() - ( 2 * 8 + 2 ); // (two empty ones, each two sizes; the model, the states' pace)
 			std::vector<uint8_t> bomb = packet;
-			bomb[mapAt + 3] = 0x03; // (48 MB of it, from nothing)
+			bomb[imageAt + 3] = 0x03; // (48 MB of it, from nothing)
 			ByteReader rb( bomb.data(), bomb.size() );
 			CHECK( ReadType( rb ) == MsgType::Welcome && Decode( rb, got ) == false );
 			welcome.config.move.values[int( MoveParam::Gravity )] = -1.0f;
@@ -3348,6 +3349,12 @@ void TestProtocol()
 			case MsgType::Welcome:
 				Decode( r, w );
 				break;
+			case MsgType::Map:
+			{
+				MsgMap level;
+				Decode( r, level );
+				break;
+			}
 			case MsgType::Input:
 				Decode( r, in );
 				break;
@@ -3767,6 +3774,73 @@ void TestJoining()
 		CHECK( bot.client->GetStats().welcomes == 1 );
 		CHECK( bot.client->GetStats().desyncs == 0 && bot.client->GetStats().checksumsVerified > 0 );
 	}
+}
+
+// A level of many megabytes (terrain and a mesh of small triangles), over 75 ms and 1% lost each way: it
+// goes first, the player comes into the world when its game has it, and the world, sent then, is there
+// before the frames after it run out. Nobody is sent the level twice: not for the world again, nor for
+// coming back.
+void TestBigMap()
+{
+	const char* big = std::getenv( "CB_BIG_MAP" ); // ("512 2049": the largest there may be)
+	unsigned meshSide = 200, fieldSide = 769;
+	if ( big != nullptr )
+	{
+		std::sscanf( big, "%u %u", &meshSide, &fieldSide );
+	}
+	const std::string path = ( std::filesystem::temp_directory_path() / "cinderbox_big_map_test.cbmap" ).string();
+	{
+		std::vector<uint8_t> bytes;
+		std::string error;
+		SerializeMap( test::BigMap( meshSide, fieldSide ), bytes );
+		CHECK( WriteMapFile( path, bytes, error ) );
+	}
+	{
+		Harness h( 47794, {}, path );
+		net::NetSimConfig link;
+		link.latencyMs = 75;
+		link.jitterMs = 5;
+		link.lossPercent = 1.0f;
+		h.AddNetSim( 47795, link );
+		uint64_t forLevel = 0;
+		for ( int i = 0; i < 2; ++i )
+		{
+			const double from = h.Now();
+			const uint64_t sent = h.server.GetStats().bytesSent;
+			h.AddBot();
+			h.RunUntil( h.Now() + 0.5 );
+			// (Its level still on its way: nobody stands in the world for it.)
+			const bool waits = h.bots.back().client->MapHash() == 0;
+			CHECK( waits == false || h.server.Sim().PlayerNetId( PlayerSlot( i ) ) == 0 );
+			while ( h.bots.back().client->State() != ClientState::Playing && h.Now() - from < 90.0 )
+			{
+				h.RunUntil( h.Now() + 0.05 );
+			}
+			forLevel = h.server.GetStats().bytesSent - sent;
+			std::printf( "    joined in %.1f s (%.1f MB sent meanwhile)\n", h.Now() - from, double( forLevel ) / 1048576.0 );
+			CHECK( h.bots.back().client->State() == ClientState::Playing );
+		}
+		h.RunUntil( h.Now() + 3.0 );
+		// Comes back: the world again, not the level.
+		const uint64_t sent = h.server.GetStats().bytesSent;
+		const double from = h.Now();
+		h.bots[1].client->DropConnectionHard();
+		while ( h.Now() - from < 1.0 || ( h.bots[1].client->State() != ClientState::Playing && h.Now() - from < 30.0 ) )
+		{
+			h.RunUntil( h.Now() + 0.05 );
+		}
+		const uint64_t again = h.server.GetStats().bytesSent - sent;
+		std::printf( "    came back in %.1f s (%.1f MB sent meanwhile)\n", h.Now() - from, double( again ) / 1048576.0 );
+		CHECK( again < forLevel / 2 );
+		h.RunUntil( h.Now() + 3.0 );
+		h.Report();
+		for ( Bot& bot : h.bots )
+		{
+			CHECK( bot.client->GetStats().desyncs == 0 && bot.client->GetStats().checksumsVerified > 0 );
+		}
+		CHECK( h.bots[0].client->GetStats().welcomes == 1 && h.bots[1].client->GetStats().welcomes == 2 );
+	}
+	std::filesystem::remove( path );
 }
 
 // What a typed name means (the spawn mod's closest_name.h): its own name, its mod's with it, the start
@@ -9717,6 +9791,7 @@ int main( int argc, char** argv )
 		{ "mod_kind_spawned", TestModKindSpawned },
 		{ "spawn_command", TestSpawnCommand },
 		{ "joining", TestJoining },
+		{ "big_map", TestBigMap },
 		{ "closest_name", TestClosestName },
 		{ "any_skeleton", TestAnySkeleton },
 		{ "possession", TestPossession },

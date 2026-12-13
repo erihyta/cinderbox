@@ -5,6 +5,8 @@ extends SceneTree
 ##   - a HeightMapShape3D: a height field from its corner (Godot's is centred), scaled, a point that
 ##     is not a number a hole in the four cells around it;
 ##   - either under an entity's body, or in an item, is refused and said (Box3D moves no body of one).
+##   - what does not fit in a map (a height map or a mesh too large, too many pieces) stops the bake, with
+##     why; a height map as large as one may be bakes.
 ##
 ##   godot --headless --path godot --script res://addons/cinderbox_maps/check_map_surfaces.gd
 ##
@@ -102,5 +104,54 @@ func _initialize() -> void:
 	item.free()
 
 	root.free()
+	_too_big()
 	print("%d failure(s)" % _failures)
 	quit(1 if _failures > 0 else 0)
+
+
+## A level of one static body with these shapes, baked: why it was refused ("": it was not).
+func _bakes(shapes: Array[Shape3D]) -> String:
+	var root := Node3D.new()
+	var level := CbBody.new()
+	level.set("static", true)
+	level.name = "Ground"
+	root.add_child(level)
+	for i in shapes.size():
+		_shape(level, shapes[i], Transform3D(Basis(), Vector3(i % 100 * 2, i / 100 * 2, 0)))
+	var result: Dictionary = CinderboxMapBaker.new().bake(root, "user://check_map_too_big.cbmap")
+	root.free()
+	return "" if result["ok"] else String(result["error"])
+
+
+func _height_map(side: int) -> HeightMapShape3D:
+	var map := HeightMapShape3D.new()
+	map.map_width = side
+	map.map_depth = side
+	var data := PackedFloat32Array()
+	data.resize(side * side)
+	map.map_data = data
+	return map
+
+
+func _too_big() -> void:
+	var why := _bakes([_height_map(2049)])
+	_check("a height map of 2049 points a side bakes", why == "", why)
+	why = _bakes([_height_map(2050)])
+	_check("one of 2050 stops the bake, and why", why.contains("2050 x 2050") and why.contains("2049 a side"), why)
+	var faces := PackedVector3Array()
+	faces.resize(3 * 525000)
+	for i in 525000:
+		var at := Vector3(i % 1000, 0, i / 1000)
+		faces[3 * i] = at
+		faces[3 * i + 1] = at + Vector3(0.5, 0, 0)
+		faces[3 * i + 2] = at + Vector3(0, 0, 0.5)
+	var mesh := ConcavePolygonShape3D.new()
+	mesh.set_faces(faces)
+	why = _bakes([mesh])
+	_check("a mesh of 525,000 triangles stops it", why.contains("525000 triangles") and why.contains("524288"), why)
+	var box := BoxShape3D.new()
+	var boxes: Array[Shape3D] = []
+	boxes.resize(16385)
+	boxes.fill(box)
+	why = _bakes(boxes)
+	_check("16,385 pieces stop it, and what to do instead", why.contains("16385 bodies") and why.contains("one mesh"), why)

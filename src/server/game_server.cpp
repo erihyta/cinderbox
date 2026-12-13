@@ -505,10 +505,22 @@ bool GameServer::Start( const ServerOptions& options )
 		}
 		else
 		{
-			Log( "the map with the mods' kinds cannot be read back (%s): no game can read it either", error.c_str() );
+			Log( "the map with the mods' kinds cannot be read (%s): no game could either", error.c_str() );
+			return false;
 		}
 	}
 	m_mapHash = MapHash( m_mapBytes.data(), m_mapBytes.size() );
+	{
+		MsgMap sent;
+		sent.hash = m_mapHash;
+		sent.map = m_mapBytes;
+		Encode( sent, m_mapMessage );
+		if ( m_mapMessage.size() > kMaxMessageBytes )
+		{
+			Log( "the map is %zu MB to send, and a message may be %zu: no game could join", m_mapMessage.size() >> 20, kMaxMessageBytes >> 20 );
+			return false;
+		}
+	}
 	// A spawn naming a kind neither the map nor a running mod has spawns nothing: said, once.
 	if ( m_motions )
 	{
@@ -931,6 +943,14 @@ void GameServer::HandleEvent( const NetEvent& ev, double now )
 					HandleHello( ev.peer, hello, now );
 				}
 			}
+			else if ( *type == MsgType::HaveMap && c != nullptr && c->hasMap == false )
+			{
+				MsgHaveMap msg;
+				if ( Decode( r, msg ) && msg.hash == m_mapHash )
+				{
+					HasMap( *c, now );
+				}
+			}
 			else if ( *type == MsgType::Input && c != nullptr && c->welcomed )
 			{
 				MsgInput msg;
@@ -1040,8 +1060,6 @@ void GameServer::HandleHello( PeerId peer, const MsgHello& hello, double now )
 		target->used = true;
 		target->slot = slot;
 		target->token = NextRandom( m_tokenState ) | 1;
-		target->inWorld = true;
-		m_pendingEvents.push_back( { PlayerEventType::Join, slot } );
 		m_stats.joins += 1;
 		target->name = UniqueName( SanitizeName( hello.name, slot ), *target );
 		Log( "peer %u joins as slot %u (%s)", peer, slot, target->name.c_str() );
@@ -1057,6 +1075,28 @@ void GameServer::HandleHello( PeerId peer, const MsgHello& hello, double now )
 	for ( auto& s : target->inputs )
 	{
 		s.tick = UINT32_MAX;
+	}
+	target->hasMap = false;
+	if ( hello.mapHash == m_mapHash )
+	{
+		HasMap( *target, now );
+	}
+	else
+	{
+		m_transport.Send( peer, ChannelReliable, m_mapMessage, true );
+	}
+}
+
+// The game has the level: its player comes into the world (nobody stands there while a big one is on its
+// way), and the world goes to it.
+void GameServer::HasMap( Client& client, double now )
+{
+	client.hasMap = true;
+	client.lastResyncAt = now;
+	if ( client.inWorld == false )
+	{
+		client.inWorld = true;
+		m_pendingEvents.push_back( { PlayerEventType::Join, client.slot } );
 	}
 }
 
@@ -1201,7 +1241,7 @@ void GameServer::SendSnapshots()
 	bool built = false;
 	for ( Client& c : m_clients )
 	{
-		if ( c.used == false || c.connected == false || c.needsSnapshot == false )
+		if ( c.used == false || c.connected == false || c.needsSnapshot == false || ( c.hasMap == false && c.fake == false ) )
 		{
 			continue;
 		}
@@ -1235,7 +1275,6 @@ void GameServer::SendSnapshots()
 		welcome.snapshotTick = m_sim->Tick();
 		welcome.baseInputs = m_lastInputs;
 		welcome.mapHash = m_mapHash;
-		welcome.map = m_mapBytes;
 		welcome.image = m_image;
 		welcome.schema = m_schemaBytes;
 		welcome.model = m_options.netModel;

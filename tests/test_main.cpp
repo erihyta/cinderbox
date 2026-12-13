@@ -14,6 +14,8 @@
 #include "anim_lead.h"
 #include "kind_file.h"
 #include "map.h"
+#include "big_map.h"
+#include "level_surface.h"
 #include "pose.h"
 #include "pose_tools.h"
 #include "capture.h"
@@ -970,8 +972,8 @@ void TestMapSurfaces()
 	std::string error;
 	CHECK( DeserializeMap( bytes.data(), bytes.size(), loaded, error ) );
 	CHECK( SameLayout( map, loaded ) );
-	CHECK( loaded.meshes.size() == 1 && loaded.meshes[0].indices == map.meshes[0].indices && loaded.heightFields.size() == 1 &&
-		   loaded.heightFields[0].heights == map.heightFields[0].heights && loaded.heightFields[0].holes == map.heightFields[0].holes );
+	CHECK( loaded.meshes.size() == 1 && loaded.meshes[0]->indices == map.meshes[0]->indices && loaded.heightFields.size() == 1 &&
+		   loaded.heightFields[0]->heights == map.heightFields[0]->heights && loaded.heightFields[0]->holes == map.heightFields[0]->holes );
 
 	Simulation sim( TestConfig(), loaded );
 	std::vector<uint32_t> balls;
@@ -1076,9 +1078,69 @@ void TestMapSurfaces()
 	SerializeMap( bad, bytes );
 	CHECK( DeserializeMap( bytes.data(), bytes.size(), loaded, error ) == false );
 	bad = map;
-	bad.meshes[0].indices[0] = 99;
+	trough.indices[0] = 99;
+	bad.meshes[0] = trough;
 	SerializeMap( bad, bytes );
 	CHECK( DeserializeMap( bytes.data(), bytes.size(), loaded, error ) == false );
+}
+
+// A big level: its mesh and its terrain are in no world's memory, snapshot or image (an image names them,
+// and one of another level is refused); props on small triangles take no more memory than others; the
+// file is the same read back, and small once deflated. What does not fit in a map is refused, with why.
+void TestMapBig()
+{
+	const LevelLayout made = test::BigMap( 128, 385 );
+	std::vector<uint8_t> bytes, again;
+	SerializeMap( made, bytes );
+	LevelLayout map;
+	std::string error;
+	CHECK( DeserializeMap( bytes.data(), bytes.size(), map, error ) );
+	SerializeMap( map, again );
+	CHECK( again == bytes && map.meshes[0]->indices == made.meshes[0]->indices && map.heightFields[0]->heights == made.heightFields[0]->heights );
+
+	Simulation sim( TestConfig(), map ), other( TestConfig(), map );
+	InputFrame frame;
+	auto steps = [&]( Simulation& s, int n ) {
+		for ( int i = 0; i < n; ++i )
+		{
+			frame.tick = s.Tick();
+			s.Step( frame );
+		}
+	};
+	steps( sim, 120 );
+	Snapshot snapshot;
+	sim.Save( snapshot );
+	std::vector<uint8_t> image;
+	sim.SavePortable( image );
+	const size_t surfaces = SurfaceOf( map.meshes[0] )->byteCount + SurfaceOf( map.heightFields[0] )->byteCount;
+	std::printf( "    %.1f MB of surfaces; a snapshot %.1f MB, the world's image %.0f KB\n", double( surfaces ) / 1048576.0,
+				 double( snapshot.physics.size() ) / 1048576.0, double( image.size() ) / 1024.0 );
+	CHECK( snapshot.physics.size() < size_t( 12 ) << 20 );
+	CHECK( image.size() < size_t( 1 ) << 20 );
+	CHECK( other.LoadPortable( image ) && other.ComputeHash() == sim.ComputeHash() );
+	std::printf( "    the mesh %016" PRIx64 ", the terrain %016" PRIx64 "\n", SurfaceOf( map.meshes[0] )->hash, SurfaceOf( map.heightFields[0] )->hash );
+	// (Every build makes the same of them, or a game could not go on with a server's world.)
+	CHECK( SurfaceOf( map.meshes[0] )->hash == 0x8c387faa67ec96caull && SurfaceOf( map.heightFields[0] )->hash == 0xd70a6d1e85b154cfull );
+	// (Both use the same surfaces, built once.)
+	CHECK( SurfaceOf( sim.Map().meshes[0] )->Data() == SurfaceOf( other.Map().meshes[0] )->Data() );
+	steps( sim, 120 );
+	steps( other, 120 );
+	CHECK( other.ComputeHash() == sim.ComputeHash() && other.PhysicsWorldHash() == sim.PhysicsWorldHash() );
+	// Another level's world.
+	LevelLayout elsewhere = map;
+	LevelHeightField raised = *map.heightFields[0];
+	raised.heights[1000] += 1.0f;
+	elsewhere.heightFields[0] = raised;
+	Simulation stranger( TestConfig(), elsewhere );
+	CHECK( stranger.LoadPortable( image ) == false );
+
+	// Too much for a map.
+	LevelLayout many = map;
+	many.statics.resize( kMapThingLimit + 1, { { 0.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f }, 0.0f, 0.0f } );
+	SerializeMap( many, again );
+	CHECK( MapFits( map, bytes.size(), error ) && MapFits( many, again.size(), error ) == false && error.find( "16384" ) != std::string::npos );
+	CHECK( DeserializeMap( again.data(), again.size(), map, error ) == false );
+	CHECK( MapFits( map, kMapByteLimit + 1, error ) == false && error.find( "64 MB" ) != std::string::npos );
 }
 
 // Rolling and drag (a body's, as a map's prop has them): of three balls rolled off the same ramp,
@@ -18743,24 +18805,98 @@ int CompareHashes( const char* path )
 // and check the continued run against the loading build's own reference.
 constexpr uint32_t kPortableTick = 300;
 
+// What a map of `meshSide` by `meshSide` points of mesh and `fieldSide` by `fieldSide` of terrain costs
+// (cb_tests --big-map 512 2049 [FILE: the map written there]).
+int BigMapCosts( uint32_t meshSide, uint32_t fieldSide, const char* path )
+{
+	auto started = std::chrono::steady_clock::now();
+	auto took = [&]() {
+		const auto now = std::chrono::steady_clock::now();
+		const double ms = std::chrono::duration<double, std::milli>( now - started ).count();
+		started = now;
+		return ms;
+	};
+	const double mb = 1024.0 * 1024.0;
+	const LevelLayout made = test::BigMap( meshSide, fieldSide );
+	std::printf( "made: %zu triangles, %u x %u points of terrain, %.0f ms\n", made.meshes[0]->indices.size() / 3, fieldSide, fieldSide, took() );
+	std::vector<uint8_t> bytes;
+	SerializeMap( made, bytes );
+	std::printf( "written: %.1f MB, %.0f ms\n", double( bytes.size() ) / mb, took() );
+	if ( path != nullptr )
+	{
+		std::ofstream( path, std::ios::binary ).write( reinterpret_cast<const char*>( bytes.data() ), std::streamsize( bytes.size() ) );
+		took();
+	}
+	LevelLayout map;
+	std::string error;
+	if ( DeserializeMap( bytes.data(), bytes.size(), map, error ) == false )
+	{
+		std::printf( "refused: %s\n", error.c_str() );
+		return 1;
+	}
+	std::printf( "read: %.0f ms\n", took() );
+	Simulation sim( TestConfig(), map );
+	std::printf( "a world of it: %.0f ms", took() );
+	Simulation other( TestConfig(), map );
+	std::printf( ", another %.0f ms\n", took() );
+	for ( const auto& surface : { SurfaceOf( map.meshes[0] ), SurfaceOf( map.heightFields[0] ) } )
+	{
+		std::printf( "  %s: %.1f MB as Box3D keeps it, %016" PRIx64 "\n", surface->kind == ShapeKind::Mesh ? "the mesh" : "the terrain",
+					 double( surface->byteCount ) / mb, surface->hash );
+	}
+	InputFrame frame;
+	frame.events.push_back( { PlayerEventType::Join, 0 } );
+	for ( int i = 0; i < 300; ++i )
+	{
+		frame.tick = sim.Tick();
+		sim.Step( frame );
+		frame.events.clear();
+	}
+	std::printf( "300 ticks: %.2f ms each\n", took() / 300.0 );
+	Snapshot snapshot;
+	sim.Save( snapshot );
+	std::printf( "a rollback snapshot: %.1f MB, %.1f ms\n", double( snapshot.physics.size() ) / mb, took() );
+	std::vector<uint8_t> image;
+	sim.SavePortable( image );
+	std::printf( "the world's image: %.1f KB, %.1f ms", double( image.size() ) / 1024.0, took() );
+	const bool loaded = other.LoadPortable( image );
+	std::printf( "; read: %.1f ms, %s\n", took(), loaded && other.ComputeHash() == sim.ComputeHash() ? "the same world" : "NOT THE SAME" );
+	return loaded ? 0 : 1;
+}
+
+// The worlds one build saves and every other goes on with: the reference run's, and the same on a level
+// with a mesh and terrain (named in the image: every build must make the same of them).
+const LevelLayout& PortableLevel( int which )
+{
+	static const LevelLayout surfaces = test::BigMap( 96, 129 );
+	return which == 0 ? GetLevelLayout() : surfaces;
+}
+
 int SavePortableFile( const char* path )
 {
 	auto frames = test::MakeScenario( {} );
-	Simulation sim( TestConfig() );
-	for ( uint32_t t = 0; t < kPortableTick; ++t )
+	std::vector<uint8_t> out;
+	for ( int which = 0; which < 2; ++which )
 	{
-		sim.Step( frames[t] );
+		Simulation sim( TestConfig(), PortableLevel( which ) );
+		for ( uint32_t t = 0; t < kPortableTick; ++t )
+		{
+			sim.Step( frames[t] );
+		}
+		std::vector<uint8_t> image;
+		sim.SavePortable( image );
+		const uint32_t size = uint32_t( image.size() );
+		out.insert( out.end(), reinterpret_cast<const uint8_t*>( &size ), reinterpret_cast<const uint8_t*>( &size ) + sizeof( size ) );
+		out.insert( out.end(), image.begin(), image.end() );
 	}
-	std::vector<uint8_t> image;
-	sim.SavePortable( image );
 	FILE* f = std::fopen( path, "wb" );
-	if ( f == nullptr || std::fwrite( image.data(), 1, image.size(), f ) != image.size() )
+	if ( f == nullptr || std::fwrite( out.data(), 1, out.size(), f ) != out.size() )
 	{
 		std::printf( "cannot write %s\n", path );
 		return 1;
 	}
 	std::fclose( f );
-	std::printf( "wrote %zu bytes\n", image.size() );
+	std::printf( "wrote %zu bytes\n", out.size() );
 	return 0;
 }
 
@@ -18772,38 +18908,61 @@ int LoadPortableFile( const char* path )
 		std::printf( "cannot open %s\n", path );
 		return 1;
 	}
-	std::vector<uint8_t> image;
+	std::vector<uint8_t> in;
 	uint8_t buf[65536];
 	size_t n;
 	while ( ( n = std::fread( buf, 1, sizeof( buf ), f ) ) > 0 )
 	{
-		image.insert( image.end(), buf, buf + n );
+		in.insert( in.end(), buf, buf + n );
 	}
 	std::fclose( f );
 
 	auto frames = test::MakeScenario( {} );
-	auto reference = RunReference( frames, TestConfig() );
-	Simulation sim( TestConfig() );
-	if ( sim.LoadPortable( image ) == false )
+	size_t at = 0;
+	for ( int which = 0; which < 2; ++which )
 	{
-		std::printf( "LoadPortable failed\n" );
-		return 1;
-	}
-	for ( uint32_t t = kPortableTick; t < frames.size(); ++t )
-	{
-		if ( sim.ComputeHash() != reference[t] )
+		const char* const level = which == 0 ? "the built-in level" : "a level with a mesh and terrain";
+		uint32_t size = 0;
+		if ( in.size() - at >= sizeof( size ) )
 		{
-			std::printf( "MISMATCH at tick %u\n", t );
+			std::memcpy( &size, in.data() + at, sizeof( size ) );
+			at += sizeof( size );
+		}
+		if ( size == 0 || size > in.size() - at )
+		{
+			std::printf( "%s is cut short\n", path );
 			return 1;
 		}
-		sim.Step( frames[t] );
+		const std::vector<uint8_t> image( in.begin() + long( at ), in.begin() + long( at + size ) );
+		at += size;
+		Simulation reference( TestConfig(), PortableLevel( which ) );
+		for ( uint32_t t = 0; t < kPortableTick; ++t )
+		{
+			reference.Step( frames[t] );
+		}
+		Simulation sim( TestConfig(), PortableLevel( which ) );
+		if ( sim.LoadPortable( image ) == false )
+		{
+			std::printf( "LoadPortable failed (%s)\n", level );
+			return 1;
+		}
+		for ( uint32_t t = kPortableTick; t < frames.size(); ++t )
+		{
+			if ( sim.ComputeHash() != reference.ComputeHash() )
+			{
+				std::printf( "MISMATCH at tick %u (%s)\n", t, level );
+				return 1;
+			}
+			sim.Step( frames[t] );
+			reference.Step( frames[t] );
+		}
+		if ( sim.ComputeHash() != reference.ComputeHash() )
+		{
+			std::printf( "MISMATCH at the last tick (%s)\n", level );
+			return 1;
+		}
+		std::printf( "%s: %zu ticks after loading match\n", level, frames.size() - kPortableTick );
 	}
-	if ( sim.ComputeHash() != reference.back() )
-	{
-		std::printf( "MISMATCH at final tick\n" );
-		return 1;
-	}
-	std::printf( "portable snapshot continued identically for %zu ticks\n", frames.size() - kPortableTick );
 	return 0;
 }
 
@@ -19375,6 +19534,10 @@ int main( int argc, char** argv )
 					 AnimPoseHash( *set, true, false ), AnimPoseHash( *set, false, true ) );
 		return 0;
 	}
+	if ( argc >= 4 && std::strcmp( argv[1], "--big-map" ) == 0 )
+	{
+		return BigMapCosts( uint32_t( std::atoi( argv[2] ) ), uint32_t( std::atoi( argv[3] ) ), argc > 4 ? argv[4] : nullptr );
+	}
 	if ( argc == 3 && std::strcmp( argv[1], "--save-portable" ) == 0 )
 	{
 		return SavePortableFile( argv[2] );
@@ -19402,6 +19565,7 @@ int main( int argc, char** argv )
 		{ "map_shapes", TestMapShapes },
 		{ "map_bodies", TestMapBodies },
 		{ "map_surfaces", TestMapSurfaces },
+		{ "map_big", TestMapBig },
 		{ "rolling", TestRolling },
 		{ "breakable", TestBreakable },
 		{ "holes", TestHoles },

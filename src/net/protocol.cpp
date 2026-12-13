@@ -1,5 +1,7 @@
 #include "protocol.h"
 
+#include "map.h"
+
 #include "miniz.h"
 
 #include <algorithm>
@@ -12,6 +14,7 @@ namespace
 {
 
 constexpr uint32_t kMaxBlobBytes = 64u * 1024u * 1024u;
+static_assert( kMapByteLimit <= kMaxBlobBytes );
 constexpr int kDeflateLevel = 1; // (a joining game waits for the link, not for this: the fastest)
 constexpr size_t kMaxReasonLength = 256;
 
@@ -232,7 +235,7 @@ bool ReadInputs( ByteReader& r, InputArray& inputs )
 std::optional<MsgType> ReadType( ByteReader& r )
 {
 	uint8_t t = r.Read<uint8_t>();
-	if ( r.Ok() == false || t < uint8_t( MsgType::Hello ) || t > uint8_t( MsgType::Rows ) )
+	if ( r.Ok() == false || t < uint8_t( MsgType::Hello ) || t > uint8_t( MsgType::HaveMap ) )
 	{
 		return std::nullopt;
 	}
@@ -265,7 +268,35 @@ void Encode( const MsgHello& m, std::vector<uint8_t>& out )
 	w.Write( m.version );
 	w.Write( m.fingerprint );
 	w.Write( m.reconnectToken );
+	w.Write( m.mapHash );
 	WriteShortString( w, m.name, kMaxPlayerName );
+}
+
+void Encode( const MsgMap& m, std::vector<uint8_t>& out )
+{
+	Begin( out, MsgType::Map );
+	ByteWriter w( out );
+	w.Write( m.hash );
+	WriteDeflated( w, m.map );
+}
+
+bool Decode( ByteReader& r, MsgMap& m )
+{
+	m.hash = r.Read<uint64_t>();
+	return ReadDeflated( r, m.map ) && r.Ok();
+}
+
+void Encode( const MsgHaveMap& m, std::vector<uint8_t>& out )
+{
+	Begin( out, MsgType::HaveMap );
+	ByteWriter w( out );
+	w.Write( m.hash );
+}
+
+bool Decode( ByteReader& r, MsgHaveMap& m )
+{
+	m.hash = r.Read<uint64_t>();
+	return r.Ok();
 }
 
 bool Decode( ByteReader& r, MsgHello& m )
@@ -277,6 +308,7 @@ bool Decode( ByteReader& r, MsgHello& m )
 	{
 		return true; // an older client: let the server reject it by version
 	}
+	m.mapHash = r.Read<uint64_t>();
 	return ReadShortString( r, m.name, kMaxPlayerName ) && r.Ok();
 }
 
@@ -604,7 +636,6 @@ void Encode( const MsgWelcome& m, std::vector<uint8_t>& out )
 	w.Write( m.snapshotTick );
 	WriteInputs( w, m.baseInputs );
 	w.Write( m.mapHash );
-	WriteDeflated( w, m.map );
 	WriteDeflated( w, m.image );
 	WriteDeflated( w, m.schema );
 	w.Write( uint8_t( m.model ) );
@@ -627,7 +658,7 @@ bool Decode( ByteReader& r, MsgWelcome& m )
 		return false;
 	}
 	m.mapHash = r.Read<uint64_t>();
-	if ( ReadDeflated( r, m.map ) == false || ReadDeflated( r, m.image ) == false || ReadDeflated( r, m.schema ) == false )
+	if ( ReadDeflated( r, m.image ) == false || ReadDeflated( r, m.schema ) == false )
 	{
 		return false;
 	}

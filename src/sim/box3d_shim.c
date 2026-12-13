@@ -21,7 +21,8 @@
 #include <string.h>
 
 // Image layout: u32 snapshotSize, snapshot bytes, u32 geometryCount, then per geometry:
-// u32 kind, u32 byteCount, bytes.
+// u32 kind, u32 byteCount, bytes; of a triangle mesh or a height field not its bytes but its hash (u64):
+// both ends have the level's.
 
 size_t cbx_WorldStructSize( void )
 {
@@ -138,6 +139,11 @@ int cbx_SnapSections( const char** names, int* starts, int capacity )
 	return b3SnapSectionCount;
 }
 
+static bool OfTheLevel( uint32_t kind )
+{
+	return kind == (uint32_t)b3_geometryMesh || kind == (uint32_t)b3_geometryHeightField;
+}
+
 void cbx_SerializeWorld( b3WorldId worldId, cbx_WriteFcn* write, void* context )
 {
 	b3World* world = b3GetWorldFromId( worldId );
@@ -155,6 +161,15 @@ void cbx_SerializeWorld( b3WorldId worldId, cbx_WriteFcn* write, void* context )
 	{
 		const b3GeometryEntry* e = reg->entries.data + i;
 		WriteU32( write, context, (uint32_t)e->kind );
+		if ( OfTheLevel( (uint32_t)e->kind ) )
+		{
+			// (Its header is all the registry has of it: box3d-snapshot-surfaces.patch.)
+			const bool mesh = e->kind == b3_geometryMesh;
+			const uint64_t hash = mesh ? ( (const b3MeshData*)e->bytes )->hash : ( (const b3HeightFieldData*)e->bytes )->hash;
+			WriteU32( write, context, (uint32_t)( mesh ? ( (const b3MeshData*)e->bytes )->byteCount : ( (const b3HeightFieldData*)e->bytes )->byteCount ) );
+			write( context, &hash, sizeof( hash ) );
+			continue;
+		}
 		WriteU32( write, context, (uint32_t)e->byteCount );
 		write( context, e->bytes, (size_t)e->byteCount );
 	}
@@ -194,7 +209,7 @@ static uint32_t ReadU32( Cursor* c )
 	return v;
 }
 
-bool cbx_DeserializeWorld( b3WorldId worldId, const uint8_t* data, size_t size, cbx_KeepFcn* keep, void* keepContext )
+bool cbx_DeserializeWorld( b3WorldId worldId, const uint8_t* data, size_t size, cbx_FindFcn* find, void* findContext )
 {
 	Cursor c = { data, size, 0, true };
 
@@ -207,7 +222,7 @@ bool cbx_DeserializeWorld( b3WorldId worldId, const uint8_t* data, size_t size, 
 	}
 
 	// Slots borrow the input bytes. Hulls are cloned into the world; a mesh or a height field is used
-	// where it is, so it gets lasting memory of its own (`keep`). This project makes no compounds. A
+	// where it is, the level's own (`find`). This project makes no compounds. A
 	// hull is read as a struct where it lies, so it is copied to memory of its own too, aligned, for
 	// as long as the world is read (M270: UBSan saw one at an odd address of the image).
 	b3RegistrySlot* slots = NULL;
@@ -226,9 +241,10 @@ bool cbx_DeserializeWorld( b3WorldId worldId, const uint8_t* data, size_t size, 
 	{
 		uint32_t kind = ReadU32( &c );
 		uint32_t byteCount = ReadU32( &c );
-		const uint8_t* bytes = Take( &c, byteCount );
-		const bool kept = kind == (uint32_t)b3_geometryMesh || kind == (uint32_t)b3_geometryHeightField;
-		if ( ( kind != (uint32_t)b3_geometryHull && kept == false ) || bytes == NULL )
+		const bool named = OfTheLevel( kind );
+		uint64_t hash = 0;
+		const uint8_t* bytes = Take( &c, named ? sizeof( hash ) : byteCount );
+		if ( ( kind != (uint32_t)b3_geometryHull && named == false ) || bytes == NULL )
 		{
 			c.ok = false;
 			break;
@@ -249,16 +265,15 @@ bool cbx_DeserializeWorld( b3WorldId worldId, const uint8_t* data, size_t size, 
 			memcpy( aligned, bytes, byteCount );
 			bytes = aligned;
 		}
-		if ( kept )
+		if ( named )
 		{
-			uint8_t* copy = keep != NULL ? (uint8_t*)keep( keepContext, byteCount ) : NULL;
-			if ( copy == NULL )
+			memcpy( &hash, bytes, sizeof( hash ) );
+			bytes = find != NULL ? (const uint8_t*)find( findContext, kind == (uint32_t)b3_geometryMesh, hash, byteCount ) : NULL;
+			if ( bytes == NULL )
 			{
 				c.ok = false;
 				break;
 			}
-			memcpy( copy, bytes, byteCount );
-			bytes = copy;
 		}
 		slots[i].kind = (b3GeometryKind)kind;
 		slots[i].byteCount = (int)byteCount;

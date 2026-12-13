@@ -7,6 +7,7 @@ add_library(cb_sim_data STATIC
 	anim_graph.cpp
 	kind_file.cpp
 	level.cpp
+	level_surface.cpp
 	map.cpp
 	mod_schema.cpp
 	motions.cpp

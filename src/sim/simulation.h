@@ -1092,11 +1092,6 @@ private:
 	StepProfile m_profile;
 	flecs::world m_world;
 	std::unique_ptr<PhysicsArena> m_arena;
-	// The level's triangle meshes and height fields: static, never changed, so out of the world's
-	// arena (a snapshot does not copy them, a restore leaves them where they are). Made only for a
-	// map that has them; what a portable load brings is kept in `m_keptGeometry`.
-	std::unique_ptr<PhysicsArena> m_levelArena;
-	std::vector<std::unique_ptr<uint64_t[]>> m_keptGeometry;
 	std::unique_ptr<PhysicsTasks> m_tasks;
 	b3WorldId m_physicsWorld = {};
 	b3WorldId m_characterWorld = {};

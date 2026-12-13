@@ -169,6 +169,7 @@ void GameClient::HandleEvent( const NetEvent& ev, double now )
 				MsgHello hello;
 				hello.fingerprint = BuildFingerprint();
 				hello.reconnectToken = m_token;
+				hello.mapHash = m_mapHash;
 				hello.name = m_options.playerName;
 				Encode( hello, m_buffer );
 				m_transport.Send( ev.peer, ChannelReliable, m_buffer, true );
@@ -192,6 +193,16 @@ void GameClient::HandleEvent( const NetEvent& ev, double now )
 
 			switch ( *type )
 			{
+				case MsgType::Map:
+				{
+					// (Only while joining: what it plays in stays what it is.)
+					MsgMap msg;
+					if ( m_state == ClientState::AwaitingWelcome && Decode( r, msg ) )
+					{
+						HandleMap( msg, ev.peer );
+					}
+					break;
+				}
 				case MsgType::Welcome:
 				{
 					MsgWelcome msg;
@@ -311,6 +322,25 @@ void GameClient::HandleEvent( const NetEvent& ev, double now )
 	}
 }
 
+void GameClient::HandleMap( MsgMap& msg, PeerId peer )
+{
+	LevelLayout map;
+	std::string error;
+	if ( cb::MapHash( msg.map.data(), msg.map.size() ) != msg.hash || DeserializeMap( msg.map.data(), msg.map.size(), map, error ) == false )
+	{
+		m_rejectReason = "bad map from the server: " + ( error.empty() ? std::string( "its bytes are not the ones it names" ) : error );
+		m_state = ClientState::Rejected;
+		Log( "rejected: %s", m_rejectReason.c_str() );
+		return;
+	}
+	m_map = std::move( map );
+	m_mapHash = msg.hash;
+	MsgHaveMap have;
+	have.hash = msg.hash;
+	Encode( have, m_buffer );
+	m_transport.Send( peer, ChannelReliable, m_buffer, true );
+}
+
 void GameClient::HandleWelcome( MsgWelcome& msg, double now )
 {
 	if ( msg.fingerprint != BuildFingerprint() )
@@ -343,11 +373,9 @@ void GameClient::HandleWelcome( MsgWelcome& msg, double now )
 		}
 	}
 
-	LevelLayout map;
-	std::string mapError;
-	if ( DeserializeMap( msg.map.data(), msg.map.size(), map, mapError ) == false )
+	if ( m_mapHash == 0 || msg.mapHash != m_mapHash )
 	{
-		m_rejectReason = "bad map from the server: " + mapError;
+		m_rejectReason = "the server's world is in a level it did not send";
 		m_state = ClientState::Rejected;
 		Log( "rejected: %s", m_rejectReason.c_str() );
 		return;
@@ -358,7 +386,7 @@ void GameClient::HandleWelcome( MsgWelcome& msg, double now )
 		// The hybrid: the server's world, its physics followed from here on (a new session each
 		// time: its physics and its prediction start at the snapshot's tick).
 		m_session.reset();
-		m_hybrid = std::make_unique<HybridSession>( msg.config, msg.slot, m_options.maxRollbackTicks + msg.stateEvery, map );
+		m_hybrid = std::make_unique<HybridSession>( msg.config, msg.slot, m_options.maxRollbackTicks + msg.stateEvery, m_map );
 		m_hybrid->Sim().SetPhysicsThreaded( m_options.physicsThreaded );
 		m_hybrid->Sim().SetCharacters( characters );
 		std::string packWarnings;
@@ -378,11 +406,11 @@ void GameClient::HandleWelcome( MsgWelcome& msg, double now )
 	{
 		m_hybrid.reset();
 		// A different map means a different level, so the session cannot be reused.
-		bool rebuild = m_session == nullptr || !( msg.config == m_config ) || msg.slot != m_slot || msg.mapHash != m_mapHash;
+		bool rebuild = m_session == nullptr || !( msg.config == m_config ) || msg.slot != m_slot || msg.mapHash != m_sessionMapHash;
 		if ( rebuild )
 		{
 			m_session = std::make_unique<RollbackSession>( msg.config, msg.slot, m_options.minRollbackTicks,
-														   m_options.maxRollbackTicks, map );
+														   m_options.maxRollbackTicks, m_map );
 			m_session->SetReconcileEvery( m_options.reconcileEveryTicks );
 			m_session->Sim().SetPhysicsThreaded( m_options.physicsThreaded );
 		}
@@ -418,13 +446,12 @@ void GameClient::HandleWelcome( MsgWelcome& msg, double now )
 	}
 	m_hybridDesyncAskedAt = -1.0;
 	m_config = msg.config;
-	m_map = std::move( map );
 	if ( !( schema == m_schema ) || m_schemaGeneration == 0 )
 	{
 		m_schema = std::move( schema );
 		m_schemaGeneration += 1;
 	}
-	m_mapHash = msg.mapHash;
+	m_sessionMapHash = msg.mapHash;
 	m_slot = msg.slot;
 	m_liteTick = msg.snapshotTick;
 	m_liteConfirmed = msg.snapshotTick;

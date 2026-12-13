@@ -259,7 +259,7 @@ numbers are in [docs/scaling.md](docs/scaling.md).
 
 | Channel | Carries |
 |---|---|
-| 0, reliable | `Hello` (protocol version, build fingerprint, name, token), `Welcome` (config, slot, and the map, the schema and a portable snapshot, deflated), `Reject`, checksums, names, private fields, typed text, resync requests |
+| 0, reliable | `Hello` (protocol version, build fingerprint, name, token, the level it has already), `Map` (the level, deflated, once) and its answer `HaveMap`, `Welcome` (config, slot, and the schema and a portable snapshot, deflated), `Reject`, checksums, names, private fields, typed text, resync requests |
 | 1, unreliable | Client: its newest inputs, each in as many packets as the server's count of its lost packets asks (4 at least; always 12 before M261), the tick it has frames up to, and in the hybrid the state it keeps as a base. Server, inputs model: every tick, all frames from the client's acknowledgement on, delta-chained; a lost batch costs nothing because the next repeats it. Hybrid: frames with the states (above) |
 
 - Inputs model frames go out in three packets each (the hybrid's in two, with its states), one per
@@ -537,8 +537,12 @@ checks hold and do not: [Packages and packs](#packages-and-packs)).
 - A map is a Godot scene with marker nodes (`CbEntity`, `CbBody`, `CbJoint`, `CbSpawn`)
   **baked** to a `.cbmap` of fixed-point values (1/1024 m, 1/4096 rad), so every platform reads the
   same floats. Scene-tree order is creation order, and so part of the format.
-- The server sends the map in the welcome; clients draw the scene it was baked from (or the baked
+- The server sends the map first, then, once the game has it, the world (a big level may take longer
+  than frames are kept for). A game that comes back is not sent it again. Clients draw the scene it was baked from (or the baked
   shapes when they do not have it).
+- **A level's meshes and terrain** are built once a process (`level_surface.h`), in no world's memory: a
+  snapshot does not copy them, and a world's image names them by hash, so a server cannot hand a game
+  one of its own making.
 - **The component registry** (`reflect.h`) is the one description of what an author may attach to an
   entity, read by the Godot inspector, the baker and the simulation. Values are identified by name
   hash; unknown ones are dropped and the rest clamped, so a map cannot push the simulation outside

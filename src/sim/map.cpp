@@ -84,6 +84,43 @@ void AppendPos( std::vector<uint8_t>& out, const b3Vec3& v )
 	AppendI32( out, MapQuantize( v.z, kMapPositionScale ) );
 }
 
+// What a value differs from what is expected of it by, small for small differences either way.
+uint32_t Difference( uint32_t value, uint32_t expected )
+{
+	const int32_t d = int32_t( value - expected );
+	return ( uint32_t( d ) << 1 ) ^ uint32_t( d >> 31 );
+}
+uint32_t Undone( uint32_t difference, uint32_t expected )
+{
+	return expected + ( ( difference >> 1 ) ^ ( 0u - ( difference & 1u ) ) );
+}
+
+// What a height is expected to be: on the plane of the three before it (its neighbours in x, in z, and
+// the one between).
+uint32_t ExpectedHeight( const std::vector<uint32_t>& heights, size_t x, size_t z, size_t countX )
+{
+	const size_t at = z * countX + x;
+	if ( x == 0 )
+	{
+		return z == 0 ? 0u : heights[at - countX];
+	}
+	return z == 0 ? heights[at - 1] : heights[at - 1] + heights[at - countX] - heights[at - countX - 1];
+}
+
+// Whole numbers byte by byte: every lowest byte, then every next one (the upper ones are nearly all 0).
+void AppendPlanes( std::vector<uint8_t>& out, const std::vector<uint32_t>& values )
+{
+	const size_t n = values.size(), at = out.size();
+	out.resize( at + 4 * n );
+	for ( size_t i = 0; i < n; ++i )
+	{
+		for ( size_t plane = 0; plane < 4; ++plane )
+		{
+			out[at + plane * n + i] = uint8_t( values[i] >> ( 8 * plane ) );
+		}
+	}
+}
+
 struct Reader
 {
 	const uint8_t* data;
@@ -117,6 +154,25 @@ struct Reader
 			return 0;
 		}
 		return data[cursor++];
+	}
+
+	// (As AppendPlanes wrote them; how many is checked against the size before.)
+	std::vector<uint32_t> Planes( size_t n )
+	{
+		std::vector<uint32_t> values;
+		if ( ok == false || n > ( size - cursor ) / 4 )
+		{
+			ok = false;
+			return values;
+		}
+		values.resize( n );
+		const uint8_t* p = data + cursor;
+		for ( size_t i = 0; i < n; ++i )
+		{
+			values[i] = uint32_t( p[i] ) | uint32_t( p[n + i] ) << 8 | uint32_t( p[2 * n + i] ) << 16 | uint32_t( p[3 * n + i] ) << 24;
+		}
+		cursor += 4 * n;
+		return values;
 	}
 
 	b3Vec3 Pos()
@@ -285,20 +341,24 @@ void QuantizeLayout( LevelLayout& layout )
 			SnapVec( point, kMapPositionScale );
 		}
 	}
-	for ( LevelMesh& mesh : layout.meshes )
+	for ( LevelPart<LevelMesh>& part : layout.meshes )
 	{
+		LevelMesh mesh = *part;
 		for ( b3Vec3& vertex : mesh.vertices )
 		{
 			SnapVec( vertex, kMapPositionScale );
 		}
+		part = std::move( mesh );
 	}
-	for ( LevelHeightField& field : layout.heightFields )
+	for ( LevelPart<LevelHeightField>& part : layout.heightFields )
 	{
+		LevelHeightField field = *part;
 		SnapVec( field.scale, kMapPositionScale );
 		for ( float& height : field.heights )
 		{
 			Snap( height, kMapPositionScale );
 		}
+		part = std::move( field );
 	}
 	for ( LevelProp& prop : layout.props )
 	{
@@ -334,6 +394,34 @@ void QuantizeLayout( LevelLayout& layout )
 	Snap( layout.spawnRadius, kMapPositionScale );
 }
 
+size_t MapThings( const LevelLayout& layout )
+{
+	size_t things = layout.statics.size() + layout.props.size() + layout.bodies.size();
+	for ( const LevelInstance& instance : layout.instances )
+	{
+		const EntityTemplate* t = instance.templateIndex < layout.templates.size() ? &layout.templates[instance.templateIndex] : nullptr;
+		things += t == nullptr ? 1 : std::max<size_t>( { t->pieces.size(), t->parts.size() + 1, 1 } );
+	}
+	return things;
+}
+
+bool MapFits( const LevelLayout& layout, size_t bytes, std::string& error )
+{
+	if ( const size_t things = MapThings( layout ); things > kMapThingLimit )
+	{
+		error = std::to_string( things ) + " bodies (pieces of the level, props, entities, breakables' pieces), and a map may have " +
+				std::to_string( kMapThingLimit ) + ": make many pieces of the level that stand together one mesh (a ConcavePolygonShape3D)";
+		return false;
+	}
+	if ( bytes > kMapByteLimit )
+	{
+		error = std::to_string( bytes >> 20 ) + " MB, and a map may be " + std::to_string( kMapByteLimit >> 20 ) +
+				" MB: its meshes and terrain have more triangles than that holds (a triangle is about 18 bytes, a point of terrain 4)";
+		return false;
+	}
+	return true;
+}
+
 void SerializeMap( const LevelLayout& layout, std::vector<uint8_t>& out )
 {
 	out.clear();
@@ -359,31 +447,51 @@ void SerializeMap( const LevelLayout& layout, std::vector<uint8_t>& out )
 	}
 
 	AppendU32( out, uint32_t( layout.meshes.size() ) );
-	for ( const LevelMesh& mesh : layout.meshes )
+	for ( const LevelPart<LevelMesh>& part : layout.meshes )
 	{
+		const LevelMesh& mesh = *part;
+		std::vector<uint32_t> differences;
 		AppendU32( out, uint32_t( mesh.vertices.size() ) );
-		for ( const b3Vec3& vertex : mesh.vertices )
+		for ( float b3Vec3::* axis : { &b3Vec3::x, &b3Vec3::y, &b3Vec3::z } )
 		{
-			AppendPos( out, vertex );
+			uint32_t before = 0;
+			for ( const b3Vec3& vertex : mesh.vertices )
+			{
+				const uint32_t value = uint32_t( MapQuantize( vertex.*axis, kMapPositionScale ) );
+				differences.push_back( Difference( value, before ) );
+				before = value;
+			}
 		}
+		AppendPlanes( out, differences );
+		differences.clear();
 		AppendU32( out, uint32_t( mesh.indices.size() / 3 ) );
-		for ( size_t i = 0; i + 2 < mesh.indices.size(); i += 3 )
+		uint32_t before = 0;
+		for ( size_t i = 0; i < mesh.indices.size() / 3 * 3; ++i )
 		{
-			AppendU32( out, mesh.indices[i] );
-			AppendU32( out, mesh.indices[i + 1] );
-			AppendU32( out, mesh.indices[i + 2] );
+			differences.push_back( Difference( mesh.indices[i], before ) );
+			before = mesh.indices[i];
 		}
+		AppendPlanes( out, differences );
 	}
 	AppendU32( out, uint32_t( layout.heightFields.size() ) );
-	for ( const LevelHeightField& field : layout.heightFields )
+	for ( const LevelPart<LevelHeightField>& part : layout.heightFields )
 	{
+		const LevelHeightField& field = *part;
 		AppendU32( out, field.countX );
 		AppendU32( out, field.countZ );
 		AppendPos( out, field.scale );
+		std::vector<uint32_t> heights, differences;
+		heights.reserve( field.heights.size() );
 		for ( float height : field.heights )
 		{
-			AppendI32( out, MapQuantize( height, kMapPositionScale ) );
+			heights.push_back( uint32_t( MapQuantize( height, kMapPositionScale ) ) );
 		}
+		differences.reserve( heights.size() );
+		for ( size_t i = 0; i < heights.size(); ++i )
+		{
+			differences.push_back( Difference( heights[i], ExpectedHeight( heights, i % field.countX, i / field.countX, field.countX ) ) );
+		}
+		AppendPlanes( out, differences );
 		uint32_t holes = 0;
 		for ( uint8_t hole : field.holes )
 		{
@@ -561,6 +669,10 @@ bool DeserializeMap( const uint8_t* data, size_t size, LevelLayout& out, std::st
 		error = "not a map file";
 		return false;
 	}
+	if ( size > kMapByteLimit )
+	{
+		return MapFits( LevelLayout(), size, error );
+	}
 
 	Reader rd{ data, size, 4 };
 	uint32_t version = rd.U32();
@@ -633,9 +745,23 @@ bool DeserializeMap( const uint8_t* data, size_t size, LevelLayout& out, std::st
 				return false;
 			}
 			mesh.vertices.resize( vertexCount );
+			if ( version >= 17 )
+			{
+				const std::vector<uint32_t> differences = rd.Planes( size_t( vertexCount ) * 3 );
+				size_t i = 0;
+				for ( float b3Vec3::* axis : { &b3Vec3::x, &b3Vec3::y, &b3Vec3::z } )
+				{
+					uint32_t value = 0;
+					for ( b3Vec3& vertex : mesh.vertices )
+					{
+						value = i < differences.size() ? Undone( differences[i++], value ) : 0u;
+						vertex.*axis = MapDequantize( int32_t( value ), kMapPositionScale );
+					}
+				}
+			}
 			for ( b3Vec3& vertex : mesh.vertices )
 			{
-				vertex = rd.Pos();
+				vertex = version >= 17 ? vertex : rd.Pos();
 			}
 			uint32_t triangleCount = rd.U32();
 			if ( rd.ok == false || triangleCount < 1 || triangleCount > kMapMeshTriangleLimit || triangleCount > ( size - rd.cursor ) / 12 )
@@ -644,9 +770,13 @@ bool DeserializeMap( const uint8_t* data, size_t size, LevelLayout& out, std::st
 				return false;
 			}
 			mesh.indices.resize( size_t( triangleCount ) * 3 );
-			for ( uint32_t& index : mesh.indices )
+			const std::vector<uint32_t> differences = version >= 17 ? rd.Planes( mesh.indices.size() ) : std::vector<uint32_t>();
+			uint32_t before = 0;
+			for ( size_t k = 0; k < mesh.indices.size(); ++k )
 			{
-				index = rd.U32();
+				uint32_t& index = mesh.indices[k];
+				index = version < 17 ? rd.U32() : k < differences.size() ? Undone( differences[k], before ) : 0u;
+				before = index;
 				if ( index >= vertexCount )
 				{
 					error = "a mesh's triangle names a vertex it does not have";
@@ -676,9 +806,18 @@ bool DeserializeMap( const uint8_t* data, size_t size, LevelLayout& out, std::st
 				return false;
 			}
 			field.heights.resize( size_t( points ) );
-			for ( float& height : field.heights )
+			if ( version >= 17 )
 			{
-				height = MapDequantize( rd.I32(), kMapPositionScale );
+				std::vector<uint32_t> heights = rd.Planes( size_t( points ) );
+				for ( size_t k = 0; k < heights.size(); ++k )
+				{
+					heights[k] = Undone( heights[k], ExpectedHeight( heights, k % field.countX, k / field.countX, field.countX ) );
+					field.heights[k] = MapDequantize( int32_t( heights[k] ), kMapPositionScale );
+				}
+			}
+			for ( size_t k = 0; version < 17 && k < field.heights.size(); ++k )
+			{
+				field.heights[k] = MapDequantize( rd.I32(), kMapPositionScale );
 			}
 			const uint32_t cells = ( field.countX - 1 ) * ( field.countZ - 1 );
 			uint32_t holes = rd.U32();
@@ -1112,6 +1251,10 @@ bool DeserializeMap( const uint8_t* data, size_t size, LevelLayout& out, std::st
 	if ( rd.ok == false )
 	{
 		error = "truncated map";
+		return false;
+	}
+	if ( MapFits( layout, size, error ) == false )
+	{
 		return false;
 	}
 	out = std::move( layout );
