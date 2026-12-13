@@ -2887,6 +2887,26 @@ void TestProtocol()
 			ByteReader r( packet.data(), packet.size() );
 			CHECK( ReadType( r ) == MsgType::Welcome );
 			CHECK( Decode( r, got ) && got.config == welcome.config );
+			// Its map, its world and its schema go deflated: the same read back, an empty one too; one
+			// cut short, or one that says it inflates to more than it can, refused.
+			CHECK( got.map.empty() && got.image.empty() && got.schema.empty() );
+			MsgWelcome full = welcome;
+			full.map.assign( 5000, 7 );
+			for ( uint32_t i = 0; i < 40000; ++i )
+			{
+				full.image.push_back( uint8_t( ( i * i ) >> 7 ) );
+			}
+			std::vector<uint8_t> deflated;
+			Encode( full, deflated );
+			ByteReader rf( deflated.data(), deflated.size() );
+			CHECK( ReadType( rf ) == MsgType::Welcome && Decode( rf, got ) && got.map == full.map && got.image == full.image && got.schema.empty() );
+			ByteReader cut( deflated.data(), deflated.size() - 2000 );
+			CHECK( ReadType( cut ) == MsgType::Welcome && Decode( cut, got ) == false );
+			const size_t mapAt = packet.size() - ( 3 * 8 + 2 ); // (three empty ones, each two sizes; the model, the states' pace)
+			std::vector<uint8_t> bomb = packet;
+			bomb[mapAt + 3] = 0x03; // (48 MB of it, from nothing)
+			ByteReader rb( bomb.data(), bomb.size() );
+			CHECK( ReadType( rb ) == MsgType::Welcome && Decode( rb, got ) == false );
 			welcome.config.move.values[int( MoveParam::Gravity )] = -1.0f;
 			Encode( welcome, packet );
 			ByteReader r2( packet.data(), packet.size() );
