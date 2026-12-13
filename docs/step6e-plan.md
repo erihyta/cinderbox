@@ -1,41 +1,117 @@
-# Step 6e, part 4: maps are mods
+# Step 6e, part 4: the generic bake, and maps as mods
 
-Written 2026-12-13. **Proposed: nothing here is built until the owner approves it.**
+Written 2026-12-13; rewritten the same day around the generic bake (the owner: no binding each node and
+property by hand, and Terrain3D and other plugins to come).
+**Proposed: nothing here is built until the owner approves it.**
 [ROADMAP 6e](../ROADMAP.md#6e-the-studios-groundwork) has the parts before it.
 
-**The aim**: anyone makes a map in a Godot project of their own, with their textures, terrain and sky,
-publishes it as a package, and a server plays it with `--map NAME`. Players get it from the workshop
-like any mod's look, never from the server.
+**The aim**: what a modder makes in Godot is what the game shows, with no list of properties kept by
+hand; and anyone ships a map like any other mod, with textures, terrain and a sky.
 
 ## 1. Where it stands
 
-| | Today | So |
+Three bakes today:
+
+| | Stored as | Read by |
 |---|---|---|
-| Where a map lives | `godot/maps/`, in the base game. The game loads `res://maps/NAME.tscn` from its own files | nobody but us can ship one |
-| Textures | no package can hold one, an item's neither | every mod is plain colours |
-| Sky, sun, fog | the game's own (`godot/game.tscn`), the same on every map | no night, no fog |
-| Colliders | triangle meshes and terrain already bake, and stand on the server and in every game | the pieces are there; their size is not (next table) |
-| How a map reaches a player | whole, in the server's welcome | fine for ours (the arena: 84 KB), not for a real one |
-| A mod | must have a C++ file, even an empty one (`vehicles.cpp`) | a stranger's map cannot be one |
+| **The simulation's**: colliders, joints, items' bodies, animations, sheets | our formats (`.cbmap`, ozz, cfgs, sheets) | the server and every game |
+| **Looks and HUDs** | a package's chunks, from lists written by hand: 228 fields, 10 kinds of parts, 25 of controls | the game: characters, items and effects drawn with no nodes, HUDs as nodes our code builds |
+| **Maps** | not baked: Godot scenes inside the base game | Godot's own loader |
 
-**Measured for this plan** (throwaway maps, this machine):
+What the hand-written lists cost: Godot stores 136 properties of its standard material and we carry 23,
+none of them a texture; an `Environment` has 100 and we carry none. Every new kind is code in four
+places (format, bake, builder, comparison).
 
-| A map with | What happens today |
+**Measured for this plan** (throwaway scenes and maps, this machine):
+
+| Tried | What happened |
 |---|---|
-| a mesh of 64,000 triangles | works |
-| a mesh of 99,000 triangles | **the server stops as it starts**: the memory set aside for the level's meshes runs out. The bake allows 524,288 |
-| terrain of 513 x 513 points | works. Joining brings 1.3 MB: the map, then **the same terrain again** in the world's image. The bots' navigation mesh takes 6 s |
-| terrain of 1025 x 1025 | stands, but **no navigation mesh**: bots find no way anywhere. Joining would bring about 5 MB |
+| A bake that names no property, over the arena (12,025 nodes) | built back with nothing different in 76 ms; 136 KB deflated |
+| The same over a sky with fog, a shader with two textures, CSG, `GridMap`, a decal, a reflection probe, a fog volume, an animation | nothing different |
+| 48 kinds, each stored property given absurd values (5,207 of them) | **22 crash or hang Godot**, nearly all a count in the billions (`SphereMesh.rings`) |
+| The same, numbers kept within **Godot's own limits** for each property and raw arrays refused (2,971) | **none** |
+| A map mesh of 99,000 triangles | **the server stops as it starts**: the level's memory runs out (64,000 works; the bake allows 524,288) |
+| Terrain of 513 x 513 points | joining brings it twice, in the map and in the world's image: 1.3 MB |
+| Terrain of 1025 x 1025 | no navigation mesh: bots find no way anywhere |
 
-At 150 ms with loss, 350 KB took 1 to 7 s to arrive, and a server keeps 17 s of frames for who is
-joining: a map with real terrain could not be joined over a poor link.
+Not seen by these trials: what the graphics card does with absurd values (they ran with no window), and
+Terrain3D, which is not tried yet.
 
-**Tried, and it works**: textures as GPU-ready blocks, made in Godot with no window (a 1024 x 1024 in
-0.2 s) and built from plain bytes in the game; an HDR sky picture the same way.
+## 2. The generic bake
 
-## 2. How it will be
+**The bake keeps everything; the game builds what it approves.**
 
-**A map's project** is a mod's project ([the layout](server-mods.md#a-mods-project)), nothing new in it:
+```
+scene chunk   resources: kind, {property: value}                 a material, an Environment, a BoxMesh
+              nodes:     kind, name, parent, {property: value}
+              value:     a number, a vector, a colour, a text, a path inside the scene, a list,
+                         a resource of the scene, or a raw chunk (a mesh, a texture, a sound)
+```
+
+| | |
+|---|---|
+| What is written | every node and resource, each property Godot stores that is not its kind's default. By Godot's own lists: no property is named in our code |
+| What is never written | scripts, signals, groups, metadata |
+| What the game builds | **approved kinds** only. One it does not approve leaves an empty node in its place, so what is under it still shows |
+| A kind approved later | packages already published show it, with no publishing again |
+| The editor | orange icons come from the same list; publishing says what this game will not show, and goes on |
+| One builder | a map and a HUD: its nodes go in the game. A character, an item, an effect: built once, read into its drawn look as today, and freed, so nodes still never grow with players |
+
+**Approving a kind** is a line: its name and where it may be (a map, a HUD, a drawn look). Before the
+line: does it act by itself (a web request, a window, the microphone), does it read a file by its path,
+does it hold raw arrays?
+
+### What keeps it safe
+
+Anyone can write a package by hand, so the game trusts nothing in it:
+
+| Checked | |
+|---|---|
+| Kinds | on the approved list, for that use |
+| Properties | one the kind has and stores, of its type |
+| Numbers | within the limits Godot itself gives the property; where it gives none, ours |
+| Raw data | meshes, textures and sounds only as chunks of ours, checked byte by byte as now; any other raw array only for a kind we looked at (`GridMap`'s cells) |
+| Paths | inside the scene, never out of it, never to a file |
+| Animations | value tracks on what the bake may store; a called method only from our list |
+| Shaders | **only ours, by name**; their textures and values come along whatever they are. A modder's own shader stays refused (decided 2026-11-21) |
+| Amounts | nodes, resources, depth, vertices and texture bytes capped |
+
+The reader stays plain C++, fuzzed in CI. New: a Godot check that builds thousands of damaged packages.
+
+**Why not Godot's `.pck` with the scripts blocked**: scripts are not the only way in. A
+[translation file can run code](https://seclists.org/oss-sec/2026/q4/396) (2026-10-26, unpatched then),
+another [reads past its memory](https://seclists.org/oss-sec/2026/q4/157), and Godot's makers answered
+that the second is not a security issue. We would keep a Godot of our own and need the approved list anyway.
+
+**What this changes of [step 6b](step6b-plan.md)**: a part was "a kind from a fixed list and named
+fields, never a class name for Godot to build". It becomes a class name from the approved list, its
+properties checked by Godot's own. The package, its hashes, its reader and the store stay.
+
+### Textures
+
+| | |
+|---|---|
+| Stored | ready for the graphics card: BC7 for colour, BC5 for normals, BC4 for one channel, BC6H for a sky; plain numbers for terrain heights. No PNG or JPEG is decoded on a player's machine |
+| Where | wherever a property takes one: materials, our shaders, HUDs, icons, decals, skies |
+| Largest | 2048 x 2048 (5.6 MB); a sky 4096 x 2048 (11 MB) |
+
+## 3. What stays our own work
+
+| | Why |
+|---|---|
+| The simulation's data | the server runs no Godot, and every machine must compute the same |
+| Raw data: meshes, textures, sounds | it must be checked before use; a short list that hardly grows |
+| What is drawn without nodes | the drawing code knows meshes, lights and particles. Another kind on an item or a character is not shown, and publishing says so |
+| A plugin | ships inside our game and SDK, never in a mod; a small adapter if it keeps its data outside its properties |
+
+**Terrain3D** (MIT; its page says Godot 4.5 to 4.8+). Its node, material and texture list are ordinary
+properties. Its terrain is files in a folder, read by Godot's loader, so the adapter bakes each region's
+pictures as chunks and hands them back in the game (`Terrain3DData.add_region`). The map's bake takes
+the same heights for our colliders, and the plugin's own collision is switched off.
+
+## 4. Maps as mods
+
+A map's project is a mod's ([the layout](server-mods.md#a-mods-project)):
 
 ```
 server_mods/arena/client/
@@ -47,89 +123,65 @@ server_mods/arena/client/
 
 | | |
 |---|---|
-| `CbMap` | a new node, the root of a map's scene: what a scene is, its root says, as with `CbItem` and `CbEntity`. The nodes inside are today's (`CbBody`, `CbEntity`, `CbJoint`, `CbSpawn`) |
-| Baking | saving the scene bakes it, as with every other scene of a mod (the arena: 60 ms). No Bake Map button |
-| The package | the baked map, its look, its textures, and whatever else the mod has |
-| A server | `--map arena`: the package `arena`'s map. A mod with several maps: `--map arena.night`. Only the map played is asked of players |
+| `CbMap` | a new node, the root of a map's scene. The nodes inside are today's |
+| Baking | saving the scene bakes it (the arena: 60 ms). No Bake Map button |
+| The package | the baked map, its scene by the generic bake (without the colliders), and whatever else the mod has |
+| A server | `--map arena`; a mod with several maps: `--map arena.night`. Only the map played is asked of players |
 | A mod without C++ | a package alone is a mod: its kinds, sheets and HUDs run. `vehicles.cpp` goes |
 | Joining | the welcome names the map's package and brings only the kinds the server's mods add. The game puts the two together and checks the hash of the whole, or refuses and says why |
-| Replays | keep the whole map inside, so one plays with no packages |
-| A map from a file, the built-in sandbox | still sent whole, for tests and tools |
+| Sky, sun, fog, decals, `GridMap` and CSG looks | kinds to approve, nothing more. A map with no sky has the game's own |
+| Replays, a map from a file, the built-in sandbox | the whole map inside, as now |
 
 **Kept from what was decided**: no other mods' entities on a map; no level and spawn list apart; one
-project per mod, none merged; a package is never turned back into nodes; no shaders of a modder's.
+project per mod, none merged; a package is never turned back into nodes in the editor.
 
-### Textures (for every mod, not only maps)
-
-| | |
-|---|---|
-| Where | a material's colour, normal, roughness, metallic, occlusion and emission; a HUD's `TextureRect`; an item's icon |
-| Laid on how | scale, offset, triplanar (a wall tiled with no UVs), filter and repeat |
-| Stored | BC7 for colour, BC5 for normals, BC4 for one channel, BC6H for a sky. Never a PNG or JPEG: no picture is decoded on a player's machine |
-| Largest | 2048 x 2048 (5.6 MB); a sky 4096 x 2048 (11 MB) |
-| Checked | format, size and bytes match, before anything is made; fuzzed with the rest of the reader |
-
-### The look
-
-- The whole map is one look, each entity's part marked by its number, as the bake numbers them today:
-  the arena has 394 meshes of its own and 3,518 kinds (nearly all pieces of walls), too many for a look
-  each, and past a look's 4,096 parts.
-- Drawn with no nodes, as items are. The arena's scene is 12,025 nodes in the game today.
-- What can be in it: what an item's look can (the orange nodes: meshes, lights, particles, animations).
-
-### Sky and light
-
-| | |
-|---|---|
-| Nodes | one `WorldEnvironment`, up to four `DirectionalLight3D` |
-| Sky | a plain colour, Godot's procedural or physical sky, or a panorama picture |
-| Also | ambient light, fog, tonemap, glow, SSAO, brightness, contrast and saturation |
-| A map without them | has the game's own, as now |
-| Left out, and said so when publishing | SDFGI, VoxelGI, volumetric fog, screen-space reflections: a map must not decide that a weak machine cannot play it |
-
-## 3. Milestones
+## 5. Milestones
 
 Each is merged, pushed and playable on its own.
 
 | # | What | Done when | Size |
 |---|---|---|---|
-| **M330** | **Textures in packages**, for every mod | an item and a HUD with textures look the same cooked as in Godot; broken ones are refused | large |
-| **M331** | **Colliders of a real map's size**: the level's memory sized right; a mesh or terrain no longer in the world's image; the bake refuses what will not fit, with why | half a million triangles and a 2049 x 2049 terrain start, play and are joined with 0 desyncs | medium |
-| **M332** | **A map in a package**: `CbMap`, baked on save; mods without C++; `--map NAME`; the welcome names the map | two games join a map the base game does not have; a missing or wrong package says so; `vehicles.cpp` gone | large |
-| **M333** | **Its look from the package** | the arena, cooked, compares equal to its scene and adds no node | medium |
-| **M334** | **Sky, sun and fog** | a night map with fog, and the game's own sky back after leaving | medium |
-| **M335** | **Ours move**: `arena` and `test_ground` mods of their own, `example_arena` the SDK's starter; `godot/maps` and the old way of loading gone; the manual's "make a map" | every test, preset and playtest runs on the moved maps, reference hashes the same | medium |
-| **M336** | **Bots on big maps**: the navigation mesh in tiles, built on several threads | bots cross a 1025 x 1025 terrain; the server is up within a few seconds | medium |
+| **M330** | **The generic bake, and HUDs on it**: the scene chunk, the approved list, the builder, textures. HUDs' hand-written lists go. Then a trial of Terrain3D on it, nothing kept | every HUD looks the same; one with pictures works; damaged packages never crash the game; what Terrain3D needs is written down | large |
+| **M331** | **Items, effects and characters on it**: their lists go, every mod is published again | every look compares equal to its scene, and the crowd bench's nodes stay flat; an item with textures and one with a shader of ours | large |
+| **M332** | **Colliders of a real map's size**: the level's memory sized right; a mesh or terrain no longer in the world's image; the bake refuses what will not fit, with why | half a million triangles and a 2049 x 2049 terrain start, play and are joined with 0 desyncs | medium |
+| **M333** | **A map in a package**: `CbMap`, mods without C++, `--map NAME`, the welcome names the map, the map drawn from its package, its sky and fog | two games join a map the base game does not have, at night in fog; a missing or wrong package says so; the game's own sky is back after leaving | large |
+| **M334** | **Ours move**: `arena` and `test_ground` mods of their own, `example_arena` the SDK's starter; the old way of loading gone; the manual's "make a map" | tests, presets and playtests run on the moved maps, reference hashes the same | medium |
+| **M335** | **Terrain3D**: in the game and the SDK, its adapter, its colliders | a sculpted, painted terrain is walked on in two games with 0 desyncs | medium, unknown until M330's trial |
+| **M336** | **Bots on big maps**: the navigation mesh in tiles, on several threads | bots cross a 1025 x 1025 terrain; the server is up within a few seconds | medium |
 
-**Why this order**: textures are useful the day they land, whatever happens to the rest. M331 comes
-before M332 because a stranger's map must not be able to stop a server. Ours move last, so the game
-stays playable all along. M336 can wait or go: only bots need it.
+**Why this order**: HUDs are nodes already, the smallest thing to prove the bake on. Terrain3D is tried
+in M330 so that a surprise comes before the rest is built on it. M332 comes before M333 because a
+stranger's map must not be able to stop a server. Ours move late, so the game stays playable all along.
 
-## 4. Not in this step
+## 6. Not in this step
 
 | Later | Why not now |
 |---|---|
-| Baked light (`LightmapGI`) | the largest single piece, and baked shadows stay behind when a wall breaks |
-| Terrain blending several textures | Godot needs a shader for it; when it comes it is a material of ours, as decided 2026-11-21. Until then: one texture, vertex colours, or several meshes |
-| `GridMap`, CSG nodes | they can bake to meshes and colliders later; instanced scenes do the job now |
-| Decals, reflection probes, looping sounds at a place | each is small; when a map asks |
-| Another map without restarting the server | a game mode's feature, not a package's |
-| A player's own restyle of a map | once maps are packages |
+| Baked light (`LightmapGI`) | its textures are of another shape, and baked shadows stay behind when a wall breaks |
+| Colliders from `GridMap` and CSG | their looks come along; their shapes need our bake. Until then: `CollisionShape3D`s |
+| Shaders written by modders | a decision of its own: no files or network, but one can freeze the graphics card |
+| Plugins after Terrain3D | one at a time, when there is a need |
+| Godot 4.8's texture streaming | whether textures built from bytes can use it: with the optimizing, at the end |
+| Another map without restarting the server; a player's own restyle of a map | once maps are packages |
 
-## 5. For the owner to decide
+## 7. For the owner to decide
 
 | # | Question | Proposed |
 |---|---|---|
-| 1 | The Fracture button (cuts a wall into pieces) is only in the game's own project today. The arena leaves that project | **it comes along**: shown in a mod's project too, only while a breakable entity is selected. The same button, nothing new |
-| 2 | How big may a map's package be? Today a package is at most 16 MB in a store | **128 MB for one with a map** (about 30 materials at 1024 x 1024); others stay at 16 |
-| 3 | Colour textures: best quality, or half the download (BC1: no smooth transparency, banding in gradients) | **best quality** |
-| 4 | M336, bots on big maps | **in this step, last** |
+| 1 | The Fracture button (cuts a wall into pieces) is only in the game's own project, and the arena leaves it | **it comes along**: in a mod's project too, only while a breakable entity is selected |
+| 2 | The largest package. Today 16 MB in a store | **128 MB for one with a map** (about 30 materials at 1024 x 1024); others stay at 16 |
+| 3 | Colour textures: best quality, or half the download (no smooth transparency, bands in gradients) | **best quality** |
+| 4 | Costly sky effects (SDFGI, volumetric fog, screen-space reflections) come along with `Environment` | **allowed**; a graphics setting that turns them off comes later, with the owner's OK |
+| 5 | M336, bots on big maps | **in this step, last** |
 
-## 6. Risks
+## 8. Risks
 
 | Risk | What is done about it |
 |---|---|
-| The game's copy of map and kinds differs from the server's | both are put together by the same code, and the whole's hash is checked before playing |
-| A stranger's map slows every player | the store's limits on triangles, textures, lights and parts; how fast it draws is looked at when we optimize |
-| The simulation changes by accident | the baked files stay as they are: the reference hashes are compared at every milestone |
-| Loading 128 MB takes long | measured in M333 on a map of that size; read on a thread if it is felt |
+| An approved kind does something nobody thought of | the questions before each line, Godot's own limits, the damaged packages built in CI; a kind can be taken off the list without publishing anything again |
+| Looks change by accident | each compared with its scene when published, as now |
+| A new Godot renames a property or changes a default | what happens to any Godot scene; the package says which Godot it was made with, and every mod is checked when we move |
+| Building looks makes joining slower | measured in M331 with every mod on |
+| Terrain3D does not fit | known at M330's end; terrain from `HeightMapShape3D` and a mesh works today |
+| The game's copy of map and kinds differs from the server's | both put together by the same code, the whole's hash checked before playing |
+| The simulation changes by accident | reference hashes compared at every milestone |
