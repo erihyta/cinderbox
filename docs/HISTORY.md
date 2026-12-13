@@ -808,6 +808,8 @@ at 150 ms and 1% loss each way was sent the world again and again, and never pla
   at the first try, at 5% loss too.
 - **Checked**: `net_joining` (four games join at 2% loss, each sent the world once; before the fix they were
   sent it twelve times, and three of them had yet to play after 20 s); protocol 122, replays 63.
+- **M329.1.1**: an empty one of the three (a server without mods has no schema) reached miniz as a null
+  pointer, which CI's sanitizer refused; it is not deflated now.
 
 **M329** (done; [step 6e](../ROADMAP.md#6e-the-studios-groundwork)): **`/spawn` and the `vehicles` mod**.
 - **`/spawn NAME`** (the `spawn` mod, on by default): the closest name of every item and kind the server

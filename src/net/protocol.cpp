@@ -174,15 +174,19 @@ bool ReadConfig( ByteReader& r, SimConfig& c )
 // the server keeps the frames that follow it. Deflated it is a tenth of that.)
 void WriteDeflated( ByteWriter& w, const std::vector<uint8_t>& blob )
 {
-	std::vector<uint8_t> packed( size_t( mz_compressBound( mz_ulong( blob.size() ) ) ) );
-	mz_ulong size = mz_ulong( packed.size() );
-	if ( mz_compress2( packed.data(), &size, blob.data(), mz_ulong( blob.size() ), kDeflateLevel ) != MZ_OK )
+	std::vector<uint8_t> packed;
+	if ( blob.empty() == false )
 	{
-		size = 0; // (no memory for it: the game cannot read it, and says so)
+		packed.resize( size_t( mz_compressBound( mz_ulong( blob.size() ) ) ) );
+		mz_ulong size = mz_ulong( packed.size() );
+		if ( mz_compress2( packed.data(), &size, blob.data(), mz_ulong( blob.size() ), kDeflateLevel ) != MZ_OK )
+		{
+			size = 0; // (no memory for it: the game cannot read it, and says so)
+		}
+		packed.resize( size );
 	}
-	packed.resize( size );
 	w.Write( uint32_t( blob.size() ) );
-	w.WriteBlob( packed );
+	w.WriteBlob( packed ); // (nothing of an empty one: a server without mods has no schema)
 }
 
 // Nothing of it is trusted: its size is bounded before anything is made, and the bytes inflate to
@@ -191,15 +195,20 @@ bool ReadDeflated( ByteReader& r, std::vector<uint8_t>& out )
 {
 	const uint32_t size = r.Read<uint32_t>();
 	const uint32_t packed = r.Read<uint32_t>();
-	const uint8_t* p = size <= kMaxBlobBytes && packed <= kMaxBlobBytes ? r.Take( packed ) : nullptr;
+	out.clear();
+	if ( size == 0 )
+	{
+		return r.Ok() && packed == 0;
+	}
 	// (Deflate makes nothing smaller than a thousandth: a small packet cannot ask for a large world.)
-	if ( p == nullptr || r.Ok() == false || size / 1100 > packed )
+	const uint8_t* p = size <= kMaxBlobBytes && packed <= kMaxBlobBytes && size / 1100 <= packed ? r.Take( packed ) : nullptr;
+	if ( p == nullptr || r.Ok() == false )
 	{
 		return false;
 	}
 	out.resize( size );
 	mz_ulong got = size;
-	return size == 0 || ( mz_uncompress( out.data(), &got, p, packed ) == MZ_OK && got == size );
+	return mz_uncompress( out.data(), &got, p, packed ) == MZ_OK && got == size;
 }
 
 void WriteInputs( ByteWriter& w, const InputArray& inputs )
