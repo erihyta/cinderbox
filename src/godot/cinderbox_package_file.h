@@ -7,13 +7,14 @@
 // holds is used from it (add_looks: looks, HUDs, sounds, sheets, files); nothing of it goes through a
 // Godot loader (M305: a package carries no pack). Cooking makes one (cook: cook_package.gd, run by
 // tools/cook_mod.ps1): the project's simulation files and sheets (package_cook.h), its looks (look_cook.h),
-// HUDs (hud_cook.h) and sounds, each compared with its scene.
+// HUDs (scene_bake.h) and sounds, each compared with its scene.
 
 #include "package_format.h"
 
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/audio_stream_wav.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
+#include <godot_cpp/classes/texture2d.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
@@ -32,7 +33,7 @@ public:
 	// The mod it was cooked as.
 	godot::String get_mod() const;
 	int get_chunk_count() const;
-	// simcfg, ozz, sheet, mesh, material, look, sound or pack.
+	// simcfg, ozz, sheet, mesh, material, look, sound, scene or texture.
 	godot::String get_chunk_kind( int index ) const;
 	godot::String get_chunk_name( int index ) const;
 	godot::PackedByteArray get_chunk_bytes( int index ) const;
@@ -57,7 +58,8 @@ public:
 	// project, whose item kinds' looks are cooked too: their scenes are loaded) as `mod`'s package, with
 	// the Godot pack at `pack` inside ("": none), and writes it to `out` after reading it back with the
 	// reader and comparing each look with its scene. {"error": why not ("" when written), "left_out":
-	// what of the scenes is not cooked (their looks are not complete), "looks": how many}.
+	// what of the scenes is not cooked (their looks are not complete), "not_shown": what the package
+	// holds and this game does not show (a HUD's), "looks": how many}.
 	static godot::Dictionary cook( const godot::String& project, const godot::String& mod, const godot::String& out );
 	// The nodes of a scene the packages cooked whole (M302: the world's reactions, presentation.gd);
 	// null: none, the scene is loaded as before.
@@ -82,10 +84,20 @@ public:
 	static godot::Node* person( godot::Node* home );
 	// What a drawn item draws (for checks): { meshes, parts, rules }; empty when it is none.
 	static godot::Dictionary describe_drawn( godot::Node* drawn );
-	// A HUD scene cooked in memory as publish cooks it (M304), read back and built by our code:
-	// { built: the HUD's nodes (the caller's to free), controls, styles, differences: where the built
-	// one is not the scene, left_out: why it is not cooked }.
+	// A HUD scene baked in memory as publish bakes it (scene_bake.h), read back and built as the game
+	// builds it: { built: its nodes (the caller's to free), nodes, resources, pictures: how many,
+	// differences: where the built one is not the scene, not_shown: what the game leaves out, and why,
+	// error: why it is no scene a package can hold }.
 	static godot::Dictionary cook_hud( godot::Node* root );
+	// What a picture is once it is in a package (for checks): { format, width, height, mipmaps, bytes },
+	// and the picture the game makes of it. Empty when a package takes none of it, with why.
+	static godot::Dictionary baked_picture( const godot::Ref<godot::Texture2D>& picture );
+	// For check_damaged_packages.gd: `root` baked, then damaged as somebody writing packages by hand
+	// could (DamageScene, with the numbers `seed` draws), read, and built: its nodes, the caller's to
+	// put in the tree and free. Null when the reader refused it.
+	static godot::Node* damaged_scene( godot::Node* root, int64_t seed );
+	// The kinds of nodes and resources the game builds (approved_kinds.h).
+	static godot::PackedStringArray approved_kinds();
 	// What the opened packages hold (M305: what the game listed in the mounted packs): the cooked scenes
 	// (looks and HUDs) whose paths in the game start with `prefix`; the simulation files likewise
 	// (res://items/: the item kinds' cfgs) and one's text.

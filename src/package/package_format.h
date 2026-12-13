@@ -19,10 +19,7 @@
 // u8 shadow, u32 layers, u8 skinned and its binds: u16 count, each u16 bone and 12 floats; a bone or a
 // socket: str8 bone).
 //
-// A HUD chunk (M304): u16 resource count, each (u8 kind: 1 a StyleBoxFlat, 2 a LabelSettings; its
-// fields); u16 control count, each (u8 kind of the control list, str8 name, i16 parent, its fields).
-// Fields are u16 count, each u16 id and its value: its channels as floats, a text (str16), texts (u16
-// count, each str16), or a resource's index (u16).
+// A scene chunk (a HUD) and a texture chunk: scene_format.h.
 //
 // The manifest:
 //
@@ -37,6 +34,8 @@
 // The chunks follow the manifest back to back, in its order, and fill the file to its end.
 // (str8: a u8 length and the bytes; str16: a u16 length.)
 
+#include "scene_format.h"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -48,9 +47,10 @@ namespace cb::package
 {
 
 inline constexpr uint32_t kFormatVersion = 1;
-// The game a package is cooked for; the reader reads every one up to its own. 2: a player part says
-// the animation it plays when its look is shown (its autoplay).
-inline constexpr uint32_t kEngineVersion = 2;
+// The game a package is cooked for; the reader reads every one up to its own. 3: HUDs as scenes, and
+// textures (a package with a HUD of before is refused: publish it again). 2: a player part says the
+// animation it plays when its look is shown (its autoplay).
+inline constexpr uint32_t kEngineVersion = 3;
 
 // The caps: what a chunk, a package and each kind of thing may be at most.
 inline constexpr uint64_t kMaxPackageBytes = 64u << 20;
@@ -72,10 +72,6 @@ inline constexpr uint32_t kMaxMaterialFields = 64;
 inline constexpr uint32_t kMaxParts = 4096; // a look's
 inline constexpr uint32_t kMaxSoundMilliseconds = 60000;
 inline constexpr uint32_t kMaxSoundRate = 96000;
-inline constexpr uint32_t kMaxControls = 1024;	  // a HUD's
-inline constexpr uint32_t kMaxHudResources = 256; // its style boxes and label settings
-inline constexpr size_t kMaxHudText = 4096;		  // a text field's bytes
-inline constexpr size_t kMaxHudTexts = 256;		  // a list of texts' entries
 
 enum class ChunkKind : uint8_t
 {
@@ -88,7 +84,9 @@ enum class ChunkKind : uint8_t
 	Sound = 7,	  // a WAV file, whole (E2: Godot reads it, after the header is checked here)
 	Pack = 8,	  // a Godot pack (zip) of what was not cooked yet (M299 to M304): refused since M305, when
 				  // nothing of a package goes through a Godot loader
-	Hud = 9,	  // a HUD scene: controls of a fixed list, each with its fields (E6, M304)
+	Hud = 9,	  // a HUD made before engine version 3: refused
+	Scene = 10,	  // a scene, every node and property of it (scene_format.h): a HUD's
+	Texture = 11, // a picture, ready for the graphics card
 };
 const char* ChunkKindName( ChunkKind kind );
 
@@ -176,20 +174,6 @@ enum class FieldKind : uint8_t
 	Material,
 	Emitter,
 	Light,
-	Control,	   // a HUD's controls' (M304): Godot's and our HUD nodes' property names
-	StyleBox,	   // a StyleBoxFlat's
-	LabelSettings, // a LabelSettings'
-};
-// What a field holds besides numbers (M304: a HUD's).
-enum FieldType : uint8_t
-{
-	kNumbers = 0,
-	kText = 1,			// a text (UTF-8, at most kMaxHudText)
-	kTexts = 2,			// a list of texts
-	kStyle = 3,			// a StyleBoxFlat of the HUD, by its index
-	kLabelSettings = 4, // a LabelSettings of the HUD, by its index
-	kPath = 5,			// a node path from the control: names, "." and "..", climbing no higher than the HUD
-	kSheet = 6,			// a sheet of the package, by its res:// path
 };
 struct FieldSpec
 {
@@ -199,24 +183,17 @@ struct FieldSpec
 	bool integral;	  // a bool or an enum: whole numbers only
 	bool color;		  // 3 or 4 channels: a colour (else a vector)
 	float lo, hi;	  // each channel's range
-	uint8_t type = kNumbers;
 };
 const std::vector<FieldSpec>& FieldList( FieldKind kind );
 const FieldSpec* FieldOf( FieldKind kind, uint16_t id );
 
-// An emitter's or a light's field's value (a material's are MaterialValue's, the same); a HUD's
-// texts in `text` and `texts`, a resource's index in numbers[0].
+// An emitter's or a light's field's value (a material's are MaterialValue's, the same).
 struct FieldValue
 {
 	uint16_t field = 0;
 	std::array<float, 4> numbers{};
-	std::string text;
-	std::vector<std::string> texts;
 	bool operator==( const FieldValue& ) const = default;
 };
-// The fields of `kind` called `name` (a HUD's may have two: a number and a text, as Range's value and
-// CbKey's).
-std::vector<const FieldSpec*> FieldsNamed( FieldKind kind, const std::string& name );
 
 // What an animation's track may change (M302): a fixed list, Godot's property names.
 struct TrackProperty
@@ -386,46 +363,6 @@ struct Look
 	bool operator==( const Look& ) const = default;
 };
 
-// --- A HUD (M304, E6): controls of a fixed list, their fields, their style resources ----------------
-
-// The controls a HUD may have: Godot's and our HUD nodes, by class name.
-struct ControlKind
-{
-	uint8_t id;
-	const char* name;
-};
-const std::vector<ControlKind>& ControlKinds();
-const ControlKind* ControlKindOf( uint8_t id );
-const ControlKind* ControlKindNamed( const std::string& name );
-
-struct HudResource
-{
-	enum : uint8_t
-	{
-		kStyleBoxFlat = 1,
-		kLabelSettings = 2,
-	};
-	uint8_t kind = kStyleBoxFlat;
-	std::vector<FieldValue> fields;
-	bool operator==( const HudResource& ) const = default;
-};
-
-struct Control
-{
-	uint8_t kind = 1;
-	std::string name;
-	int16_t parent = -1; // a control before this one (-1: the HUD's root)
-	std::vector<FieldValue> fields;
-	bool operator==( const Control& ) const = default;
-};
-
-struct Hud
-{
-	std::vector<HudResource> resources;
-	std::vector<Control> controls; // control 0 its scene's root
-	bool operator==( const Hud& ) const = default;
-};
-
 // --- A sound: a WAV file (E2), its header read here -------------------------------------------------
 
 struct Sound
@@ -466,7 +403,7 @@ struct Chunk
 	std::string name;
 	std::vector<uint8_t> bytes;
 	// What the reader made of it (the kinds that are not plain bytes or text).
-	std::variant<std::monostate, Mesh, Material, Look, Sound, Hud> read;
+	std::variant<std::monostate, Mesh, Material, Look, Sound, Scene, Texture> read;
 };
 
 struct Package
@@ -489,7 +426,6 @@ std::vector<uint8_t> EncodeMesh( const Mesh& mesh );
 std::vector<uint8_t> EncodeMaterial( const Material& material );
 // (`engineVersion`: the game it is cooked for: 1 has no player's autoplay.)
 std::vector<uint8_t> EncodeLook( const Look& look, uint32_t engineVersion = kEngineVersion );
-std::vector<uint8_t> EncodeHud( const Hud& hud );
 // What a package's chunks use (the manifest's budgets): the reader's sum, for the writer.
 Budgets BudgetsOf( const Package& item );
 

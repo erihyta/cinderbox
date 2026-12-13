@@ -28,14 +28,14 @@ What cooks (the cook compares each with its scene, and stops at what it cannot c
 - **looks** (props, items, effects, a character): meshes with
   `StandardMaterial3D` materials, `GPUParticles3D` effects, lights, `AnimationPlayer` value tracks,
   a rules sheet (`CbRules`), markers and nodes;
-- **HUDs**: the controls of a fixed list, their styles (`StyleBoxFlat`) and text settings
-  (`LabelSettings`), and the [HUD nodes](../docs/looks.md#hud-nodes);
+- **HUDs**: every node and property of the scene, its pictures with them; the game shows the
+  [kinds it approves](../docs/looks.md#hud-nodes) and publishing says what it does not;
 - **sounds** (`.wav`: PCM of 8, 16 or 24 bits, or float; mono or stereo; imported as they are);
 - **sheets** (`.cbsheet`).
 
-Not yet: textures and fonts (no mod uses one), shaders (never: materials are a fixed list), a map's
+Not yet: textures on materials (a HUD's pictures are), fonts, shaders, a map's
 scene (`restyles/maps/`: a step of its own), the built-in rig's `prefabs/player.tscn` and `ragdoll.tscn`. A
-script, or a node or property outside the lists, stops the cook.
+script, or a node or property of a look outside the lists, stops the cook.
 
 ## Files the game looks up
 

@@ -140,15 +140,17 @@ first; Godot crashes as it quits after a project's first import with the extensi
 in M269, older than it; not after a later import), so that step's exit code is not asked.
 
 **Packages** (M298, M299): `cb_tests package_format` (a package of every chunk kind read back byte
-for byte; 40 hand-made mistakes, each refused with what it says), `package_mutations` (20,000 damaged
+for byte; 91 hand-made mistakes, each refused with what it says; 5,000 scenes with absurd values, read), `package_mutations` (20,000 damaged
 packages: read and written back the same, or refused with why), `package_cook` (every client project of
 the checkout cooked and read back). The Godot checks' `cook-*` (M300): every project cooked as
 Publish cooks it, each look compared with its scene (a character's too, M301: bones, skins,
 sockets); `check_look` cooks the game's own characters in memory and compares them; `check_drawn_look` (M303)
 gives a look drawn through the RenderingServer and the same look built as nodes the same steps and
-compares their parts after each; `check_hud_cook` (M304) cooks a HUD like the mods' in memory,
-builds it again and compares every property, and says what is not cooked (a class or a property the
-list lacks, another style box, a script); `check_sound_samples` (M305) gives a WAV of each kind the
+compares their parts after each; `check_hud_cook` bakes a HUD like the mods' and one with pictures,
+builds them again and compares every property, and has what the game does not show said and the rest
+shown (a kind not approved, a script, a path out of the scene, a number too large);
+`check_damaged_packages` builds 3,000 scenes of every approved kind, damaged as somebody writing a
+package by hand could, and only asks that the game is still there; `check_sound_samples` (M305) gives a WAV of each kind the
 reader takes to Godot as the game does, its samples and not the file, and refuses the rest;
 `check_persons` has reactions act on persons out of the tree: what they create is drawn where a socket
 is, or following the person or its socket as it moves, and the person stays out of the tree, a held

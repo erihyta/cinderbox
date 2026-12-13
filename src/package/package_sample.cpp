@@ -1,7 +1,10 @@
 #include "package_sample.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <set>
+#include <utility>
 
 namespace cb::package
 {
@@ -268,45 +271,110 @@ Package SamplePackage( const std::vector<uint8_t>& ozz )
 	second.bytes = SampleWav( 50 );
 	item.chunks.push_back( std::move( second ) );
 
-	// A HUD (M304): a layer, a panel with its style, a label of a field with its settings, a binding
-	// that shows the panel, and the sheet's rules.
-	Hud hud;
-	HudResource panelStyle;
-	panelStyle.kind = HudResource::kStyleBoxFlat;
-	panelStyle.fields = { { 1, { 0.05f, 0.05f, 0.07f, 0.88f } }, { 10, { 8 } }, { 24, { 12 } } };
-	HudResource labelSettings;
-	labelSettings.kind = HudResource::kLabelSettings;
-	labelSettings.fields = { { 2, { 18 } }, { 3, { 1, 0.85f, 0.35f, 1 } } };
-	hud.resources = { panelStyle, labelSettings };
-	auto control = [&]( const char* kind, const char* name, int16_t parent, std::vector<FieldValue> fields ) {
-		Control c;
-		c.kind = ControlKindNamed( kind )->id;
+	// Two pictures (a checkerboard with its mipmaps, a row of blocks) and a HUD: a layer, a panel with
+	// its style, a field's label with its settings, a picture, a binding that shows the panel, the
+	// sheet's rules, and a control of a kind no game knows.
+	Texture board;
+	board.format = TextureFormat::Rgba8;
+	board.mipmaps = true;
+	board.width = 8;
+	board.height = 4;
+	for ( uint64_t i = 0; i < TextureBytes( board.format, board.width, board.height, true ); ++i )
+	{
+		board.pixels.push_back( uint8_t( ( i / 4 ) % 2 ? 255 : 40 ) );
+	}
+	Texture blocks;
+	blocks.format = TextureFormat::Bc7;
+	blocks.width = 16;
+	blocks.height = 4;
+	for ( uint64_t i = 0; i < TextureBytes( blocks.format, blocks.width, blocks.height, false ); ++i )
+	{
+		blocks.pixels.push_back( uint8_t( i * 37 + 11 ) );
+	}
+	const uint16_t boardAt = uint16_t( item.chunks.size() );
+	for ( const auto& [name, texture] : { std::pair<const char*, const Texture*>{ "res://assets/ui/board.png", &board }, { "res://assets/ui/blocks.png", &blocks } } )
+	{
+		Chunk c;
+		c.kind = ChunkKind::Texture;
 		c.name = name;
-		c.parent = parent;
-		c.fields = std::move( fields );
-		hud.controls.push_back( std::move( c ) );
+		c.bytes = EncodeTexture( *texture );
+		item.chunks.push_back( std::move( c ) );
+	}
+	Scene hud;
+	auto named = [&]( const std::string& name ) {
+		for ( size_t i = 0; i < hud.names.size(); ++i )
+		{
+			if ( hud.names[i] == name )
+			{
+				return uint16_t( i );
+			}
+		}
+		hud.names.push_back( name );
+		return uint16_t( hud.names.size() - 1 );
 	};
-	auto textField = []( uint16_t id, std::string t ) {
-		FieldValue v;
-		v.field = id;
-		v.text = std::move( t );
-		return v;
+	auto whole = [&]( const char* name, ValueKind kind, int64_t v ) {
+		Property p{ named( name ), {} };
+		p.value.kind = kind;
+		p.value.whole = v;
+		return p;
 	};
-	auto textsField = []( uint16_t id, std::vector<std::string> t ) {
-		FieldValue v;
-		v.field = id;
-		v.texts = std::move( t );
-		return v;
+	auto number = [&]( const char* name, double v ) {
+		Property p{ named( name ), {} };
+		p.value.kind = ValueKind::Float;
+		p.value.number = v;
+		return p;
 	};
-	control( "CanvasLayer", "SampleHud", -1, { { 26, { 2 } } } );
-	control( "PanelContainer", "Panel", 0, { { 3, { 0.5f } }, { 5, { 0.5f } }, { 7, { -80 } }, { 9, { 80 } }, { 52, { 0 } } } );
-	control( "CbFieldLabel", "Charges", 1, { { 1, { 2 } }, textField( 130, "Charges {sample.charges}" ), textsField( 131, { "?sample.charges" } ), { 74, { 1 } } } );
-	control( "CbFieldBinding", "Shown", 1, { textField( 135, ".." ), textField( 136, "visible" ), textsField( 131, { "sample.charges > 0" } ) } );
-	control( "CbRules", "Rules", 0, { textField( 167, "res://prefabs/box.cbsheet" ) } );
+	auto floats = [&]( const char* name, ValueKind kind, std::vector<float> v ) {
+		Property p{ named( name ), {} };
+		p.value.kind = kind;
+		p.value.floats = std::move( v );
+		return p;
+	};
+	auto written = [&]( const char* name, ValueKind kind, const char* v ) {
+		Property p{ named( name ), {} };
+		p.value.kind = kind;
+		p.value.text = v;
+		return p;
+	};
+	auto texts = [&]( const char* name, std::vector<std::string> v ) {
+		Property p{ named( name ), {} };
+		p.value.kind = ValueKind::Texts;
+		p.value.texts = std::move( v );
+		return p;
+	};
+	auto node = [&]( const char* kind, NodeBase base, const char* name, uint32_t parent, std::vector<Property> properties ) {
+		hud.nodes.push_back( { named( kind ), base, name, parent, std::move( properties ) } );
+	};
+	hud.resources.push_back( { named( "StyleBoxFlat" ),
+							   { floats( "bg_color", ValueKind::Color, { 0.05f, 0.05f, 0.07f, 0.88f } ), whole( "corner_radius_top_left", ValueKind::Int, 8 ),
+								 number( "content_margin_left", 12 ) } } );
+	hud.resources.push_back( { named( "LabelSettings" ), { whole( "font_size", ValueKind::Int, 18 ), floats( "font_color", ValueKind::Color, { 1, 0.85f, 0.35f, 1 } ) } } );
+	hud.resources.push_back( { named( "Gradient" ),
+							   { floats( "offsets", ValueKind::Floats, { 0, 0.5f, 1 } ), floats( "colors", ValueKind::Colors, { 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1 } ) } } );
+	hud.resources.push_back( { named( "GradientTexture1D" ), { whole( "gradient", ValueKind::Resource, 2 ), whole( "width", ValueKind::Int, 64 ) } } );
+	node( "CanvasLayer", NodeBase::Node, "SampleHud", kNoParent, { whole( "layer", ValueKind::Int, 2 ) } );
+	node( "PanelContainer", NodeBase::Control, "Panel", 0,
+		  { number( "anchor_left", 0.5 ), number( "anchor_right", 0.5 ), number( "offset_left", -80 ), number( "offset_right", 80 ),
+			whole( "theme_override_styles/panel", ValueKind::Resource, 0 ) } );
+	node( "CbFieldLabel", NodeBase::Control, "Charges", 1,
+		  { whole( "layout_mode", ValueKind::Int, 2 ), written( "text_format", ValueKind::Text, "Charges {sample.charges}" ), texts( "conditions", { "?sample.charges" } ),
+			whole( "label_settings", ValueKind::Resource, 1 ) } );
+	node( "CbFieldBinding", NodeBase::Node, "Shown", 1,
+		  { written( "target", ValueKind::Path, ".." ), written( "property", ValueKind::Text, "visible" ), texts( "conditions", { "sample.charges > 0" } ) } );
+	node( "CbRules", NodeBase::Node, "Rules", 0, { written( "sheet", ValueKind::Text, "res://prefabs/box.cbsheet" ) } );
+	node( "TextureRect", NodeBase::Control, "Board", 1, { whole( "texture", ValueKind::Chunk, boardAt ), whole( "stretch_mode", ValueKind::Int, 5 ) } );
+	node( "TextureRect", NodeBase::Control, "Ramp", 1, { whole( "texture", ValueKind::Resource, 3 ), floats( "custom_minimum_size", ValueKind::Vector2, { 64, 8 } ) } );
+	Property table = whole( "cells", ValueKind::Table, 0 );
+	table.value.values.resize( 2 );
+	table.value.values[0].kind = ValueKind::Text;
+	table.value.values[0].text = "at";
+	table.value.values[1].kind = ValueKind::Floats;
+	table.value.values[1].floats = { 1, 2, 3 };
+	node( "SampleGadget", NodeBase::Control, "Gadget", 1, { whole( "picture", ValueKind::Chunk, boardAt + 1 ), table } );
 	Chunk hudChunk;
-	hudChunk.kind = ChunkKind::Hud;
+	hudChunk.kind = ChunkKind::Scene;
 	hudChunk.name = "res://ui/hud_sample.tscn";
-	hudChunk.bytes = EncodeHud( hud );
+	hudChunk.bytes = EncodeScene( hud );
 	item.chunks.push_back( std::move( hudChunk ) );
 
 	if ( ozz.empty() == false )
@@ -319,6 +387,131 @@ Package SamplePackage( const std::vector<uint8_t>& ozz )
 	}
 	item.reads = { { ReadKind::Event, "sample.used" }, { ReadKind::Field, "sample.charges" }, { ReadKind::ItemKind, "sample.box" } };
 	return item;
+}
+
+void DamageScene( Scene& scene, const std::vector<std::string>& kinds, uint64_t& random )
+{
+	auto next = [&]() {
+		random ^= random << 13;
+		random ^= random >> 7;
+		random ^= random << 17;
+		return random;
+	};
+	auto one = [&]( size_t of ) { return size_t( next() % std::max<size_t>( of, 1 ) ); };
+	auto named = [&]( const std::string& name ) {
+		for ( size_t i = 0; i < scene.names.size(); ++i )
+		{
+			if ( scene.names[i] == name )
+			{
+				return uint16_t( i );
+			}
+		}
+		scene.names.push_back( name );
+		return uint16_t( scene.names.size() - 1 );
+	};
+	static const int64_t kWholes[] = { -1, 0, 1, 2, 65536, 2147483647, -2147483647 - 1, int64_t( 1 ) << 62 };
+	static const float kFloats[] = { 0.0f, -1.0f, 1e-30f, 1e30f, -1e30f, 3.4e38f, 0.5f, 65536.0f };
+	static const char* const kTexts[] = { "", "../../..", "res://../x", "%", "{a.b", "?", "[img]res://x.png[/img]", "\xF0\x9F\x98\x80" };
+	// Every node's and resource's properties, and how many resources each may name.
+	std::vector<std::pair<std::vector<Property>*, size_t>> holders;
+	for ( size_t i = 0; i < scene.resources.size(); ++i )
+	{
+		holders.emplace_back( &scene.resources[i].properties, i );
+	}
+	for ( SceneNode& n : scene.nodes )
+	{
+		holders.emplace_back( &n.properties, scene.resources.size() );
+	}
+	for ( int times = 1 + int( next() % 6 ); times > 0; --times )
+	{
+		const size_t at = one( holders.size() );
+		auto [properties, before] = holders[at];
+		const uint64_t what = next() % 8;
+		if ( what == 0 ) // another kind
+		{
+			const uint16_t kind = named( kinds[one( kinds.size() )] );
+			( at < scene.resources.size() ? scene.resources[at].kind : scene.nodes[at - scene.resources.size()].kind ) = kind;
+			continue;
+		}
+		if ( what == 1 ) // under another parent
+		{
+			if ( const size_t n = one( scene.nodes.size() ); n > 0 )
+			{
+				scene.nodes[n].parent = uint32_t( one( n ) );
+			}
+			continue;
+		}
+		if ( what == 2 ) // another's property
+		{
+			const auto& [from, fromBefore] = holders[one( holders.size() )];
+			if ( from->empty() == false )
+			{
+				Property p = ( *from )[one( from->size() )];
+				if ( p.value.kind != ValueKind::Resource || p.value.whole < int64_t( before ) )
+				{
+					properties->push_back( std::move( p ) );
+				}
+			}
+			continue;
+		}
+		if ( properties->empty() )
+		{
+			continue;
+		}
+		Property& p = ( *properties )[one( properties->size() )];
+		Value& v = p.value;
+		if ( what == 3 ) // its value under another name
+		{
+			p.name = uint16_t( one( scene.names.size() ) );
+			continue;
+		}
+		if ( what == 4 && before > 0 ) // another resource
+		{
+			v = Value{};
+			v.kind = ValueKind::Resource;
+			v.whole = int64_t( one( before ) );
+			continue;
+		}
+		if ( v.kind == ValueKind::Bool || v.kind == ValueKind::Int )
+		{
+			v.whole = v.kind == ValueKind::Bool ? int64_t( next() % 2 ) : kWholes[one( 8 )];
+		}
+		else if ( v.kind == ValueKind::Float )
+		{
+			v.number = double( kFloats[one( 8 )] );
+		}
+		else if ( v.kind == ValueKind::Text || v.kind == ValueKind::Name )
+		{
+			v.text = next() % 4 == 0 ? std::string( size_t( 64 ) << ( next() % 12 ), 'x' ) : std::string( kTexts[one( 8 )] );
+		}
+		else if ( v.floats.empty() == false )
+		{
+			v.floats[one( v.floats.size() )] = kFloats[one( 8 )];
+			if ( FloatsEach( v.kind ) != 0 && next() % 2 == 0 )
+			{
+				v.floats.resize( FloatsEach( v.kind ) * one( 9 ), 0.25f );
+			}
+		}
+		else if ( v.wholes.empty() == false )
+		{
+			v.wholes[one( v.wholes.size() )] = int32_t( kWholes[one( 7 )] );
+		}
+	}
+	// (A property twice, or two of one name under a parent, are refused whole: the first stays.)
+	for ( auto& [properties, before] : holders )
+	{
+		std::set<uint16_t> seen;
+		properties->erase( std::remove_if( properties->begin(), properties->end(), [&]( const Property& p ) { return seen.insert( p.name ).second == false; } ),
+						   properties->end() );
+	}
+	std::set<std::pair<uint32_t, std::string>> taken;
+	for ( size_t i = 0; i < scene.nodes.size(); ++i )
+	{
+		while ( taken.insert( { scene.nodes[i].parent, scene.nodes[i].name } ).second == false )
+		{
+			scene.nodes[i].name += "b";
+		}
+	}
 }
 
 } // namespace cb::package

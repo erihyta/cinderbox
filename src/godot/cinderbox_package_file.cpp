@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "package_cook.h"
+#include "package_sample.h"
 #include "anim_set.h"
 
 #include <godot_cpp/classes/audio_stream_wav.hpp>
@@ -15,8 +16,9 @@
 #include "cinderbox_drawn_item.h"
 #include "cinderbox_person.h"
 #include "cue_rules.h"
-#include "hud_cook.h"
+#include "approved_kinds.h"
 #include "look_cook.h"
+#include "scene_bake.h"
 #include "project_files.h"
 #include "project_layout.h"
 #include "supported_nodes.h"
@@ -35,6 +37,7 @@
 #include <godot_cpp/classes/packed_scene.hpp>
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/resource_loader.hpp>
+#include <godot_cpp/classes/texture_rect.hpp>
 #include <godot_cpp/core/class_db.hpp>
 
 using namespace godot;
@@ -318,51 +321,119 @@ Node* CbPackageFile::drawn_item( Node* root )
 	return drawn;
 }
 
+namespace
+{
+
+// A scene baked in memory as a HUD, read back by the package reader: false, and why, when it cannot be.
+bool BakedHud( Node* root, cb::package::Package& read, LeftOut& left, String& why )
+{
+	cb::package::Package made;
+	made.mod = "check";
+	SceneBaker baker( made );
+	if ( root == nullptr || baker.Bake( root, "res://ui/check.tscn", cb::package::SceneUse::Hud, left, why ) == false )
+	{
+		return false;
+	}
+	std::vector<uint8_t> bytes;
+	std::string refused;
+	const bool good = cb::package::Cook( made, bytes, refused, &read );
+	why = FromUtf8( refused );
+	return good;
+}
+
+} // namespace
+
 Dictionary CbPackageFile::cook_hud( Node* root )
 {
 	Dictionary out;
-	cb::package::Package cooked;
-	cooked.mod = "check";
-	// (Its sheets: a rules control names one.)
-	std::function<void( Node* )> sheets = [&]( Node* n ) {
-		if ( auto* rules = Object::cast_to<CbRules>( n ) )
-		{
-			cb::package::Chunk chunk;
-			chunk.kind = cb::package::ChunkKind::Sheet;
-			chunk.name = Utf8( rules->get_sheet() );
-			const std::string text = Utf8( rules->SheetText() );
-			chunk.bytes.assign( text.begin(), text.end() );
-			cooked.chunks.push_back( std::move( chunk ) );
-		}
-		for ( int i = 0; i < n->get_child_count(); ++i )
-		{
-			sheets( n->get_child( i ) );
-		}
-	};
-	sheets( root );
-	PackedStringArray leftOut;
-	out["left_out"] = leftOut;
-	if ( root == nullptr || CookHud( root, "res://ui/check.tscn", cooked, leftOut ) == false )
-	{
-		out["left_out"] = leftOut;
-		return out;
-	}
-	std::vector<uint8_t> bytes;
 	cb::package::Package read;
-	std::string why;
-	if ( cb::package::Cook( cooked, bytes, why, &read ) == false )
+	LeftOut left;
+	String why;
+	const bool good = BakedHud( root, read, left, why );
+	out["error"] = why;
+	if ( good )
 	{
-		leftOut.push_back( FromUtf8( why ) );
-		out["left_out"] = leftOut;
-		return out;
+		const size_t chunk = read.chunks.size() - 1;
+		const auto& scene = std::get<cb::package::Scene>( read.chunks[chunk].read );
+		Node* built = BuildBaked( read, chunk, &left );
+		out["built"] = built;
+		out["nodes"] = int64_t( scene.nodes.size() );
+		out["resources"] = int64_t( scene.resources.size() );
+		out["pictures"] = int64_t( read.chunks.size() - 1 );
+		out["differences"] = CompareBaked( root, built, left );
 	}
-	const size_t hud = read.chunks.size() - 1;
-	Node* built = BuildHud( read, hud );
-	const cb::package::Hud& cookedHud = std::get<cb::package::Hud>( read.chunks[hud].read );
-	out["built"] = built;
-	out["controls"] = int64_t( cookedHud.controls.size() );
-	out["styles"] = int64_t( cookedHud.resources.size() );
-	out["differences"] = built != nullptr ? CompareHud( root, built ) : PackedStringArray( { "it cannot be built" } );
+	out["not_shown"] = left.said;
+	return out;
+}
+
+Dictionary CbPackageFile::baked_picture( const Ref<Texture2D>& picture )
+{
+	auto* rect = memnew( TextureRect );
+	rect->set_texture( picture );
+	Dictionary out;
+	cb::package::Package read;
+	LeftOut left;
+	String why;
+	if ( BakedHud( rect, read, left, why ) && read.chunks.size() == 2 )
+	{
+		const auto& texture = std::get<cb::package::Texture>( read.chunks[0].read );
+		out["format"] = int64_t( texture.format );
+		out["width"] = int64_t( texture.width );
+		out["height"] = int64_t( texture.height );
+		out["mipmaps"] = texture.mipmaps;
+		out["bytes"] = int64_t( read.chunks[0].bytes.size() );
+		out["name"] = FromUtf8( read.chunks[0].name );
+		Node* built = BuildBaked( read, 1 );
+		out["picture"] = built->get( "texture" );
+		memdelete( built );
+	}
+	out["why"] = why + String( "; " ).join( left.said );
+	memdelete( rect );
+	return out;
+}
+
+Node* CbPackageFile::damaged_scene( Node* root, int64_t seed )
+{
+	// (Baked once, however many times it is damaged.)
+	static cb::package::Package baked;
+	static uint64_t bakedOf = 0;
+	if ( root == nullptr || root->get_instance_id() != bakedOf )
+	{
+		LeftOut left;
+		String why;
+		if ( BakedHud( root, baked, left, why ) == false )
+		{
+			bakedOf = 0;
+			return nullptr;
+		}
+		bakedOf = root->get_instance_id();
+	}
+	cb::package::Package read = baked;
+	// (Kinds it may turn into: every approved one, and a few the game must never build.)
+	std::vector<std::string> kinds = { "HTTPRequest", "Window", "GDScript", "Button", "NoSuchKind" };
+	for ( const cb::package::ApprovedKind& kind : cb::package::ApprovedKinds() )
+	{
+		kinds.push_back( kind.name );
+	}
+	uint64_t random = uint64_t( seed ) * 0x9E3779B97F4A7C15ull + 0x2545F4914F6CDD1Dull;
+	cb::package::Chunk& chunk = read.chunks.back();
+	cb::package::Scene scene = std::get<cb::package::Scene>( chunk.read );
+	cb::package::DamageScene( scene, kinds, random );
+	chunk.bytes = cb::package::EncodeScene( scene );
+	chunk.read = std::monostate();
+	const std::vector<uint8_t> bytes = cb::package::Write( read );
+	cb::package::Package damaged;
+	std::string refused;
+	return cb::package::Read( bytes.data(), bytes.size(), damaged, refused ) ? BuildBaked( damaged, damaged.chunks.size() - 1 ) : nullptr;
+}
+
+PackedStringArray CbPackageFile::approved_kinds()
+{
+	PackedStringArray out;
+	for ( const cb::package::ApprovedKind& kind : cb::package::ApprovedKinds() )
+	{
+		out.push_back( kind.name );
+	}
 	return out;
 }
 
@@ -516,14 +587,40 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 	std::vector<Character> characters;
 	std::vector<String> soundPaths;
 	// Its HUDs (M304): kept to be compared with what was cooked.
-	std::vector<std::pair<String, Node*>> huds;
+	struct Hud
+	{
+		String path;
+		Node* root;
+		LeftOut left;
+	};
+	std::vector<Hud> huds;
+	SceneBaker baker( item );
 	auto cookHud = [&]( const String& path, Node* root ) {
-		if ( CookHud( root, Utf8( path ), item, leftOut ) )
+		Hud hud{ path, root, {} };
+		String cannot;
+		if ( baker.Bake( root, Utf8( path ), cb::package::SceneUse::Hud, hud.left, cannot ) == false )
 		{
-			huds.emplace_back( path, root );
+			leftOut.push_back( path + String( ": " ) + cannot );
+			memdelete( root );
 			return;
 		}
-		memdelete( root );
+		// Its sheets are the package's.
+		std::function<void( Node* )> sheets = [&]( Node* n ) {
+			auto* rules = Object::cast_to<CbRules>( n );
+			const std::string sheet = rules != nullptr ? Utf8( rules->get_sheet() ) : std::string();
+			if ( sheet.empty() == false && std::none_of( item.chunks.begin(), item.chunks.end(), [&]( const cb::package::Chunk& c ) {
+					 return c.kind == cb::package::ChunkKind::Sheet && c.name == sheet;
+				 } ) )
+			{
+				leftOut.push_back( path + String( ": " ) + String( root->get_path_to( n ) ) + String( "'s sheet " ) + FromUtf8( sheet ) + String( " is not in the mod" ) );
+			}
+			for ( int i = 0; i < n->get_child_count(); ++i )
+			{
+				sheets( n->get_child( i ) );
+			}
+		};
+		sheets( root );
+		huds.push_back( std::move( hud ) );
 	};
 	if ( running )
 	{
@@ -689,9 +786,9 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 			memdelete( c.root );
 		}
 		characters.clear();
-		for ( auto& [path, root] : huds )
+		for ( Hud& hud : huds )
 		{
-			memdelete( root );
+			memdelete( hud.root );
 		}
 		huds.clear();
 	};
@@ -753,24 +850,26 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 			}
 		}
 	}
-	// Each HUD as the game builds it, against its scene, property by property (M304).
-	for ( auto& [path, root] : huds )
+	// Each HUD as the game builds it, against its scene, property by property; what it leaves out is said.
+	PackedStringArray notShown;
+	for ( Hud& hud : huds )
 	{
 		for ( size_t i = 0; i < read.chunks.size(); ++i )
 		{
-			if ( read.chunks[i].kind != cb::package::ChunkKind::Hud || FromUtf8( read.chunks[i].name ) != path )
+			if ( read.chunks[i].kind != cb::package::ChunkKind::Scene || FromUtf8( read.chunks[i].name ) != hud.path )
 			{
 				continue;
 			}
-			Node* built = BuildHud( read, i );
-			for ( const String& line : built != nullptr ? CompareHud( root, built ) : PackedStringArray( { "it cannot be built" } ) )
+			Node* built = BuildBaked( read, i, &hud.left );
+			for ( const String& line : CompareBaked( hud.root, built, hud.left ) )
 			{
-				differences.push_back( path + String( ": " ) + line );
+				differences.push_back( hud.path + String( ": " ) + line );
 			}
-			if ( built != nullptr )
+			for ( const String& line : hud.left.said )
 			{
-				memdelete( built );
+				notShown.push_back( hud.path + String( ": " ) + line );
 			}
+			memdelete( built );
 		}
 	}
 	// Each sound as the game gives it to Godot (its samples, M305), against the stream the project
@@ -795,6 +894,7 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 	result["looks"] = int64_t( scenes.size() + characters.size() );
 	result["sounds"] = int64_t( soundPaths.size() );
 	result["huds"] = int64_t( huds.size() );
+	result["not_shown"] = notShown;
 	freeScenes();
 	result["left_out"] = leftOut;
 	if ( differences.is_empty() == false )
@@ -829,6 +929,9 @@ void CbPackageFile::_bind_methods()
 	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "person", "home" ), &CbPackageFile::person );
 	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "describe_drawn", "drawn" ), &CbPackageFile::describe_drawn );
 	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "cook_hud", "root" ), &CbPackageFile::cook_hud );
+	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "baked_picture", "picture" ), &CbPackageFile::baked_picture );
+	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "damaged_scene", "root", "seed" ), &CbPackageFile::damaged_scene );
+	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "approved_kinds" ), &CbPackageFile::approved_kinds );
 	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "cooked_scenes", "prefix" ), &CbPackageFile::cooked_scenes );
 	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "cooked_files", "prefix" ), &CbPackageFile::cooked_files );
 	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "cooked_text", "path" ), &CbPackageFile::cooked_text );

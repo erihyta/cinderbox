@@ -1,6 +1,6 @@
 #include "supported_nodes.h"
 
-#include "package_format.h"
+#include "approved_kinds.h"
 
 #include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/editor_interface.hpp>
@@ -69,11 +69,11 @@ PackedStringArray SupportedNodes()
 	{
 		out.push_back( name );
 	}
-	for ( const package::ControlKind& control : package::ControlKinds() )
+	for ( const package::ApprovedKind& kind : package::ApprovedKinds() )
 	{
-		if ( out.has( control.name ) == false )
+		if ( out.has( kind.name ) == false && ClassDBSingleton::get_singleton()->is_parent_class( kind.name, "Node" ) )
 		{
-			out.push_back( control.name );
+			out.push_back( kind.name );
 		}
 	}
 	// Ours: every class of the extension a scene can hold.
