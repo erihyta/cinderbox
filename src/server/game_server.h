@@ -273,7 +273,9 @@ public:
 
 private:
 	static constexpr uint32_t kInputBuffer = 128;
-	static constexpr uint32_t kFrameHistory = 256; // frames kept for resending
+	// Frames kept for resending (17 s): a joining game takes them up from the tick its world was saved
+	// at, so the world has to arrive before they run out.
+	static constexpr uint32_t kFrameHistory = 1024;
 	static constexpr size_t kStateHistory = 64; // states kept as bases (the state model)
 	// SeenBackLimit: the answers measured before a client's round trip limits it, and the seconds
 	// over what that round trip explains.
@@ -313,7 +315,7 @@ private:
 		uint32_t inputPacketsCame = 0, inputPacketsLost = 0;
 		double inputLoss = 0.0;
 		double inputLossToldAt = 0.0;
-		double frameSentAt[256] = {}; // by tick % 256: when it last went out in full
+		double frameSentAt[kFrameHistory] = {}; // by tick % kFrameHistory: when it last went out in full
 		PlayerInput lastInput{};
 		// The hybrid: the newest characters' state the client has (its base for the next one), and
 		// the newest sent to it.

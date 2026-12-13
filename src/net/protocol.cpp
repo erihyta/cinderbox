@@ -1,5 +1,7 @@
 #include "protocol.h"
 
+#include "miniz.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -10,6 +12,7 @@ namespace
 {
 
 constexpr uint32_t kMaxBlobBytes = 64u * 1024u * 1024u;
+constexpr int kDeflateLevel = 1; // (a joining game waits for the link, not for this: the fastest)
 constexpr size_t kMaxReasonLength = 256;
 
 // Per-player field mask inside a frame.
@@ -166,20 +169,37 @@ bool ReadConfig( ByteReader& r, SimConfig& c )
 		   c.physicsArenaMB <= 4096;
 }
 
-bool ReadBlobChecked( ByteReader& r, std::vector<uint8_t>& out )
+// A blob deflated, its size first. (What a joining game is sent goes over the reliable channel, where
+// a link with some loss carries a few hundred KB a second: a world of 1.2 MB took longer to arrive than
+// the server keeps the frames that follow it. Deflated it is a tenth of that.)
+void WriteDeflated( ByteWriter& w, const std::vector<uint8_t>& blob )
 {
-	uint32_t size = r.Read<uint32_t>();
-	if ( size > kMaxBlobBytes )
+	std::vector<uint8_t> packed( size_t( mz_compressBound( mz_ulong( blob.size() ) ) ) );
+	mz_ulong size = mz_ulong( packed.size() );
+	if ( mz_compress2( packed.data(), &size, blob.data(), mz_ulong( blob.size() ), kDeflateLevel ) != MZ_OK )
+	{
+		size = 0; // (no memory for it: the game cannot read it, and says so)
+	}
+	packed.resize( size );
+	w.Write( uint32_t( blob.size() ) );
+	w.WriteBlob( packed );
+}
+
+// Nothing of it is trusted: its size is bounded before anything is made, and the bytes inflate to
+// exactly that or it is refused.
+bool ReadDeflated( ByteReader& r, std::vector<uint8_t>& out )
+{
+	const uint32_t size = r.Read<uint32_t>();
+	const uint32_t packed = r.Read<uint32_t>();
+	const uint8_t* p = size <= kMaxBlobBytes && packed <= kMaxBlobBytes ? r.Take( packed ) : nullptr;
+	// (Deflate makes nothing smaller than a thousandth: a small packet cannot ask for a large world.)
+	if ( p == nullptr || r.Ok() == false || size / 1100 > packed )
 	{
 		return false;
 	}
-	const uint8_t* p = r.Take( size );
-	if ( p == nullptr )
-	{
-		return false;
-	}
-	out.assign( p, p + size );
-	return true;
+	out.resize( size );
+	mz_ulong got = size;
+	return size == 0 || ( mz_uncompress( out.data(), &got, p, packed ) == MZ_OK && got == size );
 }
 
 void WriteInputs( ByteWriter& w, const InputArray& inputs )
@@ -575,9 +595,9 @@ void Encode( const MsgWelcome& m, std::vector<uint8_t>& out )
 	w.Write( m.snapshotTick );
 	WriteInputs( w, m.baseInputs );
 	w.Write( m.mapHash );
-	w.WriteBlob( m.map );
-	w.WriteBlob( m.image );
-	w.WriteBlob( m.schema );
+	WriteDeflated( w, m.map );
+	WriteDeflated( w, m.image );
+	WriteDeflated( w, m.schema );
 	w.Write( uint8_t( m.model ) );
 	w.Write( m.stateEvery );
 }
@@ -598,7 +618,7 @@ bool Decode( ByteReader& r, MsgWelcome& m )
 		return false;
 	}
 	m.mapHash = r.Read<uint64_t>();
-	if ( ReadBlobChecked( r, m.map ) == false || ReadBlobChecked( r, m.image ) == false || ReadBlobChecked( r, m.schema ) == false )
+	if ( ReadDeflated( r, m.map ) == false || ReadDeflated( r, m.image ) == false || ReadDeflated( r, m.schema ) == false )
 	{
 		return false;
 	}

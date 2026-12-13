@@ -259,7 +259,7 @@ numbers are in [docs/scaling.md](docs/scaling.md).
 
 | Channel | Carries |
 |---|---|
-| 0, reliable | `Hello` (protocol version, build fingerprint, name, token), `Welcome` (config, slot, map, schema, a portable snapshot), `Reject`, checksums, names, private fields, typed text, resync requests |
+| 0, reliable | `Hello` (protocol version, build fingerprint, name, token), `Welcome` (config, slot, and the map, the schema and a portable snapshot, deflated), `Reject`, checksums, names, private fields, typed text, resync requests |
 | 1, unreliable | Client: its newest inputs, each in as many packets as the server's count of its lost packets asks (4 at least; always 12 before M261), the tick it has frames up to, and in the hybrid the state it keeps as a base. Server, inputs model: every tick, all frames from the client's acknowledgement on, delta-chained; a lost batch costs nothing because the next repeats it. Hybrid: frames with the states (above) |
 
 - Inputs model frames go out in three packets each (the hybrid's in two, with its states), one per

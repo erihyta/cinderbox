@@ -12,6 +12,7 @@ Earlier versions were not written down: the protocol's 1 to 3, the replay's 1, t
 
 | Version | What changed |
 |---|---|
+| 122 | The welcome's map, world and schema deflated, each with its size (M329.1) |
 | 121 | A mod's spawn of a kind may rest on a face: its command's `c` is the face's normal (`ctx.PlaceKind`, M329) |
 | 120 | A map's kind may be drawn by a name MOD.NAME: a mod's kind as its own scene, a container as a scene of its mod (M328). A mod's package: its sheets and scenes by their new places, its kinds' files version 2 (the scene's path, not a prefab's name) |
 | 119 | Vehicles as nodes: a wheel's joint (BodyJoint::Wheel) and its settings (map version 16), a wheel's role (`WheelRole`), a seat's passenger (the `Seat` event's bit 4) (M326.1) |
@@ -137,6 +138,7 @@ Earlier versions were not written down: the protocol's 1 to 3, the replay's 1, t
 
 | Version | What changed |
 |---|---|
+| 63 | The header's map, world and schema deflated (the protocol's 122) |
 | 62 | Toss's hit and what it breaks (a, b, c as the protocol's 93); a kill while down hits the ragdoll it keeps |
 | 61 | A frame's joins and leaves counted in a varint |
 | 60 | 1023 players (two-byte slots: the frames' joins and leaves, a character's record) |

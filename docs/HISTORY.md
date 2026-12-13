@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M329.1: fix: a join over a poor link ends (the world deflated, the frames after it kept longer) | done |
 | M329: `/spawn NAME`, a chat command for every item and entity; the `vehicles` mod; the car off the tool gun | done |
 | M328: clean mod projects: `rules/`, `scenes/`, `assets/`, the baked files hidden; orange icons for the nodes a mod may use; each mod's files its own in the game | done |
 | M327: Godot 4.8: the tools, CI and every project; the motion set's name is `motion_set`; the tools' Godot version in one file | done |
@@ -796,6 +797,17 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M329.1** (done): **fix: a join that never ended**. Found by M329's unattended playtest: one of two games
+at 150 ms and 1% loss each way was sent the world again and again, and never played.
+- **Why**: the server kept 256 frames (4.3 s) for resending, and a world of 1.2 MB took about as long to
+  arrive over such a link. A game whose world came later was "too far behind", was sent the world anew,
+  and that took as long.
+- **Now** the map, the world and the schema go deflated (a third of the size, 6 ms of the server's time),
+  and 1024 frames are kept (17 s, 33 MB a server). At 150 ms, joins that took 5.5 s or never ended end
+  at the first try, at 5% loss too.
+- **Checked**: `net_joining` (four games join at 2% loss, each sent the world once; before the fix they were
+  sent it twelve times, and three of them had yet to play after 20 s); protocol 122, replays 63.
 
 **M329** (done; [step 6e](../ROADMAP.md#6e-the-studios-groundwork)): **`/spawn` and the `vehicles` mod**.
 - **`/spawn NAME`** (the `spawn` mod, on by default): the closest name of every item and kind the server
