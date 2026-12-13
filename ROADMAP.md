@@ -597,7 +597,7 @@ is, maps included. Four milestones, in order; the last has its own plan first.
 | 1 | **Godot 4.8** (M327, done): tools, CI and every project; the motion set's name property renamed | every Godot check passes on 4.8 |
 | 2 | **Clean mod projects** (M328, done: [the layout](docs/server-mods.md#a-mods-project)): `rules/` (sheets, their tests), `scenes/` (prefabs, UI, effects, animations), `assets/` (imported models, sounds, textures, clips), `addons/cinderbox/` (the extension, the placeholder), and a hidden `.cinderbox/` for everything baked. Nodes we support orange in the editor instead of Godot's red; the others stay red (`Trail3D` today). Each mod's files its own in the game, whatever another mod calls its files | no baked file shows in Godot's FileSystem dock; every mod republished |
 | 3 | **`/spawn NAME` and a `vehicles` mod** (M329, done): one chat command for everything (an item, an entity; the closest name), a mod a server runs or not, on by default and for everyone, the typed line kept out of chat. The buggy, its wheels and seats moved to their own mod, and the car left the tool gun | anything is spawned by name |
-| 4 | **Maps are mods**: no content of a kind of its own; textures, mesh and terrain colliders, a sky in packages | a map ships like any other mod |
+| 4 | **Maps are mods** ([the plan](docs/step6e-plan.md): M330 to M336, proposed 2026-12-13, for the owner to approve): no content of a kind of its own; textures, mesh and terrain colliders, a sky in packages | a map ships like any other mod |
 
 | Also decided | Means |
 |---|---|
