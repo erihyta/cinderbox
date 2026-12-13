@@ -1,6 +1,6 @@
 [gd_scene format=3]
 
-; A wheel: a kind of the props mod's (props.wheel). The tool gun's wheel tool puts one on an axle on
+; A wheel: a kind of the vehicles mod's (vehicles.wheel). The tool gun's wheel tool puts one on an axle on
 ; the face you click (its +Z out along the face's normal, the axle through its centre): it turns free,
 ; and whoever sits in a driver's seat joined to it drives it (its CbWheel, with no ends: how). In a
 ; car's scene, the car's CbWheel joins it and says how.
@@ -39,7 +39,7 @@ height = 0.24
 radius = 0.4
 
 [node name="Wheel" type="CbEntity"]
-kind = "props.wheel"
+kind = "vehicles.wheel"
 
 [node name="Body" type="CbBody" parent="."]
 mass = 6.0

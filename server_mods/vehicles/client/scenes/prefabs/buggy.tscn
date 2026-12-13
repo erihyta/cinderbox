@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
-; A buggy: a kind of the props mod's of several bodies (props.buggy). Its own body is the chassis; its
-; parts are other kinds' scenes (four props.wheel, a driver's seat, a passenger's), joined by a CbWheel
+; A buggy: a kind of the vehicles mod's of several bodies (vehicles.buggy). Its own body is the chassis; its
+; parts are other kinds' scenes (four vehicles.wheel, a driver's seat, a passenger's), joined by a CbWheel
 ; at each wheel (the front ones steer, the back ones drive, all brake: suspension on each) and a weld
 ; at each seat. Spawned and undone as one; the remover takes all of it. Sit in its driver's seat (E):
 ; W and S drive it, A and D steer.
@@ -23,7 +23,7 @@ size = Vector3(1.4, 0.3, 2.4)
 size = Vector3(1.4, 0.3, 2.4)
 
 [node name="Buggy" type="CbEntity"]
-kind = "props.buggy"
+kind = "vehicles.buggy"
 
 [node name="Body" type="CbBody" parent="."]
 mass = 60.0

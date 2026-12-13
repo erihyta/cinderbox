@@ -86,6 +86,16 @@ struct TypedText
 	std::string text;
 };
 
+// A command a player typed into a channel's box (Context::ChatCommands): "/spawn red crate" is the
+// command "spawn" with the words "red crate" (as TypedText's, without the spaces around them).
+struct ChatCommandTyped
+{
+	PlayerSlot slot = 0;
+	std::string channel;
+	std::string name;
+	std::string words;
+};
+
 // A line a mod says on a channel (Context::Say): to everyone, or to one player.
 struct SaidText
 {
@@ -318,6 +328,15 @@ public:
 	// (Context::Typed). Text for a channel no mod declared goes nowhere. Names are short (at most
 	// 32 bytes): letters, digits, '.', '_' and '-'.
 	void TextChannel( const std::string& name );
+	// A command players can type on any channel ("spawn": a line that starts with /spawn). The server
+	// takes every line that starts with a / out of what the mods hear (Typed), so no chat says it; a
+	// command a mod declared reaches the mods (Context::ChatCommands), any other is answered with
+	// those there are, to whoever typed it. Names: lower case letters, digits and _, one mod's each.
+	void ChatCommand( const std::string& name );
+	const std::vector<std::string>& ChatCommands() const
+	{
+		return m_chatCommands;
+	}
 	const std::vector<std::string>& TextChannels() const
 	{
 		return m_textChannels;
@@ -436,6 +455,7 @@ public:
 
 private:
 	std::vector<std::string> m_textChannels;
+	std::vector<std::string> m_chatCommands;
 	std::vector<EntityTemplate> m_templates;
 	const std::map<std::string, std::string>* m_options = nullptr;
 	ModSchema m_schema;
@@ -683,6 +703,9 @@ public:
 	// What players typed since the last tick, into channels the mods declared, in the order it
 	// arrived. Nothing is said to anyone until a mod says it (Say).
 	const std::vector<TypedText>& Typed() const;
+	// The commands players typed since the last tick, those a mod declared (Declarations::ChatCommand).
+	// Every mod sees them all: each answers its own.
+	const std::vector<ChatCommandTyped>& ChatCommands() const;
 	// Whether the character's animations have a marker that emits `event` ("melee.strike" on the
 	// frame the swing connects). A mod can then time its effect by the animation, and keep its own
 	// timer for characters without one.
@@ -750,6 +773,9 @@ public:
 	void SpawnShape( ShapeKind kind, b3Vec3 halfExtents, b3Vec3 position, float yaw, b3Vec3 velocity, uint32_t owner,
 					uint32_t lifetimeTicks );
 	void SpawnKind( uint32_t templateIndex, b3Vec3 position, float yaw, b3Vec3 velocity, uint32_t owner, uint32_t lifetimeTicks );
+	// The same, standing still on a face: `point` on it and its `normal` (a RayHit's). All of it is put
+	// just off the face, whatever its size (a car on its wheels), as a sheet's `spawn KIND at aim` is.
+	void PlaceKind( uint32_t templateIndex, b3Vec3 point, b3Vec3 normal, float yaw, uint32_t owner, uint32_t lifetimeTicks = 0 );
 	// What a player made (a body it spawned, a joint it made), taken away on every machine: the newest
 	// one thing (Undo), or all of it (Cleanup). Items aside: picked up and thrown, they are a game's.
 	void Undo( uint32_t target );
@@ -939,6 +965,10 @@ public:
 	{
 		m_rows = rows;
 	}
+	void SetChatCommands( const std::vector<ChatCommandTyped>* commands )
+	{
+		m_chatCommands = commands;
+	}
 	void SetTexts( const std::vector<TypedText>* typed, std::vector<SaidText>* said )
 	{
 		m_typed = typed;
@@ -1019,6 +1049,7 @@ private:
 	std::array<Blackboard, kMaxPlayers>* m_privates = nullptr;
 	std::array<bool, kMaxPlayers>* m_privatesChanged = nullptr;
 	const std::vector<TypedText>* m_typed = nullptr;
+	const std::vector<ChatCommandTyped>* m_chatCommands = nullptr;
 	std::vector<SaidText>* m_said = nullptr;
 	PublishedRows* m_rows = nullptr;
 	const std::map<int, int>* m_itemLayers = nullptr;

@@ -76,6 +76,7 @@ bool GameServer::Start( const ServerOptions& options )
 		return false;
 	}
 	m_textChannels = declarations.TextChannels();
+	m_chatCommands = declarations.ChatCommands();
 	m_itemProperties = declarations.ItemProperties();
 	m_itemLayers = declarations.ItemLayersByKind();
 	// Item bodies authored in Godot (baked into the declaring mod's item) replace declared ones, and
@@ -1612,6 +1613,7 @@ void GameServer::RunMods( InputFrame& frame )
 	ctx.SetBots( this );
 	ctx.SetOverflow( &m_overflow );
 	ctx.SetTexts( &m_typed, &m_said );
+	ctx.SetChatCommands( &m_chatCommandsTyped );
 	ctx.SetRows( &m_rows );
 	// Each player's view of the others, as its input says it saw them (this tick's mods see the
 	// world as of Tick(): a view `seenBack` ticks before, kept by RecordPast), no further back
@@ -1650,6 +1652,7 @@ void GameServer::RunMods( InputFrame& frame )
 		}
 	}
 	m_typed.clear();
+	m_chatCommandsTyped.clear();
 	SendSaid();
 	SendRows();
 	// What a mod told one player goes to that player, and to nobody else.
@@ -1678,9 +1681,33 @@ void GameServer::HandleText( const Client& c, const MsgText& text )
 		return;
 	}
 	std::string words = SanitizeText( text.text, kMaxText );
-	size_t mine = size_t( std::count_if( m_typed.begin(), m_typed.end(), [&]( const mods::TypedText& t ) { return t.slot == c.slot; } ) );
+	size_t mine = size_t( std::count_if( m_typed.begin(), m_typed.end(), [&]( const mods::TypedText& t ) { return t.slot == c.slot; } ) +
+						  std::count_if( m_chatCommandsTyped.begin(), m_chatCommandsTyped.end(),
+										 [&]( const mods::ChatCommandTyped& t ) { return t.slot == c.slot; } ) +
+						  std::count_if( m_said.begin(), m_said.end(), [&]( const mods::SaidText& t ) { return t.to == c.slot; } ) );
 	if ( words.empty() || mine >= 4 )
 	{
+		return;
+	}
+	if ( words[0] == '/' )
+	{
+		// A command: never said. One no mod has is answered with those there are.
+		const size_t space = std::min( words.find( ' ' ), words.size() );
+		std::string name = words.substr( 1, space - 1 );
+		std::transform( name.begin(), name.end(), name.begin(), []( char l ) { return l >= 'A' && l <= 'Z' ? char( l - 'A' + 'a' ) : l; } );
+		const size_t from = words.find_first_not_of( ' ', space );
+		if ( std::find( m_chatCommands.begin(), m_chatCommands.end(), name ) != m_chatCommands.end() )
+		{
+			m_chatCommandsTyped.push_back( { c.slot, text.channel, name, from == std::string::npos ? std::string() : words.substr( from ) } );
+			return;
+		}
+		std::string there;
+		for ( const std::string& one : m_chatCommands )
+		{
+			there += ( there.empty() ? " There is: /" : ", /" ) + one;
+		}
+		m_said.push_back( { text.channel, SanitizeText( ( name.empty() ? "A / starts a command." : "No command /" + name + " here." ) + there, kMaxText ),
+							kNoPlayer, c.slot } );
 		return;
 	}
 	m_typed.push_back( { c.slot, text.channel, std::move( words ) } );

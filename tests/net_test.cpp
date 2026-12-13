@@ -17,6 +17,7 @@
 #include "sha256.h"
 #include "sheet_test.h"
 #include "registry.h"
+#include "spawn/closest_name.h"
 #include "fingerprint.h"
 #include "game_client.h"
 #include "game_server.h"
@@ -3719,6 +3720,104 @@ void TestChat()
 	}
 }
 
+// What a typed name means (the spawn mod's closest_name.h): its own name, its mod's with it, the start
+// of it, a word of it, misspelled a little; of two as close, the shorter; nothing like any, none.
+void TestClosestName()
+{
+	const std::vector<std::string> names = { "brawl.dash_strike", "brawl.fist", "frag.grenade", "grenade.shell", "gun.pistol", "gun.rifle", "melee.bat",
+											 "props.balloon", "props.beach_ball", "props.crate", "toolgun.gun", "vehicles.buggy", "vehicles.passenger_seat",
+											 "vehicles.seat", "heavy_crate" };
+	const std::pair<const char*, const char*> meant[] = {
+		{ "pistol", "gun.pistol" },			{ "gun.pistol", "gun.pistol" },		{ "Beach Ball", "props.beach_ball" }, { "ball", "props.beach_ball" },
+		{ "crate", "props.crate" },			{ "heavy crate", "heavy_crate" },	{ "heavy", "heavy_crate" },			  { "seat", "vehicles.seat" },
+		{ "passenger", "vehicles.passenger_seat" }, { "bugy", "vehicles.buggy" }, { "pistl", "gun.pistol" },		  { "grenade", "frag.grenade" },
+		{ "frag", "frag.grenade" },			{ "dash strike", "brawl.dash_strike" }, { "toolgun", "toolgun.gun" },	  { "BAT", "melee.bat" },
+		{ "bal", "props.balloon" },			{ "aeroplane", "" },				{ "xy", "" },						  { "...", "" } };
+	for ( const auto& [typed, name] : meant )
+	{
+		const int found = mods::ClosestName( typed, names );
+		const std::string got = found >= 0 ? names[size_t( found )] : std::string();
+		if ( got != name )
+		{
+			std::printf( "    \"%s\" means \"%s\", not \"%s\"\n", typed, got.c_str(), name );
+		}
+		CHECK( got == name );
+	}
+}
+
+// "/spawn NAME" (the spawn mod), typed into the chat: nobody hears the line, only the server's answer, the
+// one who typed it. A car stands on its wheels where its player looks, whole, theirs; an item lies at
+// their feet; a name is any of what there is, the closest. A command no mod has is answered too.
+void TestSpawnCommand()
+{
+	Harness h( 47913, {}, {}, { { "spawn.burst", "4" }, { "spawn.burst_seconds", "60" } } );
+	h.AddBot();
+	h.AddBot();
+	for ( Bot& bot : h.bots )
+	{
+		bot.script = []( uint32_t ) { return PlayerInput{}; };
+	}
+	h.RunUntil( 2.0 );
+	GameClient& a = *h.bots[0].client;
+	GameClient& b = *h.bots[1].client;
+	Simulation& sim = h.server.Sim();
+	auto said = [&]( const std::string& line ) {
+		const size_t before = a.TextCount();
+		a.SendText( "chat", line );
+		h.RunUntil( h.Now() + 0.6 );
+		const std::string last = a.TextCount() > before && a.Texts().empty() == false && a.Texts().back().from == kNoPlayer ? a.Texts().back().text : std::string();
+		std::printf( "    %s -> \"%s\"\n", line.c_str(), last.c_str() );
+		return last;
+	};
+	auto count = [&]( const std::string& name ) {
+		int n = 0;
+		for ( const Simulation::EntityRef& r : sim.Entities() )
+		{
+			const TemplateRef* t = flecs::entity( sim.World(), r.entity ).try_get<TemplateRef>();
+			n += t != nullptr && sim.Map().templates[t->index].name == name ? 1 : 0;
+		}
+		return n;
+	};
+	auto lying = [&]( const std::string& name ) {
+		int n = 0;
+		for ( const Simulation::EntityRef& r : sim.Entities() )
+		{
+			const HeldItem* item = flecs::entity( sim.World(), r.entity ).try_get<HeldItem>();
+			n += item != nullptr && item->holder == 0 && h.server.Schema().itemKinds[item->kind] == name ? 1 : 0;
+		}
+		return n;
+	};
+	const int pistols = lying( "gun.pistol" );
+	CHECK( said( "/spawn Buggy" ) == "Spawned vehicles.buggy." );
+	CHECK( count( "vehicles.buggy" ) == 1 && count( "vehicles.wheel" ) == 4 && count( "vehicles.seat" ) == 1 && count( "vehicles.passenger_seat" ) == 1 );
+	for ( const Simulation::EntityRef& r : sim.Entities() )
+	{
+		const flecs::entity e( sim.World(), r.entity );
+		const TemplateRef* t = e.try_get<TemplateRef>();
+		if ( t != nullptr && sim.Map().templates[t->index].name == "vehicles.buggy" )
+		{
+			const b3Vec3 from = b3Sub( e.get<Transform>().position, sim.EntityTransform( sim.PlayerNetId( a.Slot() ) )->position );
+			const b3Vec3 at = e.get<Transform>().position;
+			std::printf( "    the buggy at %.2f %.2f %.2f, %.2f m from its player\n", double( at.x ), double( at.y ), double( at.z ), double( b3Length( from ) ) );
+			CHECK( b3Length( from ) > 1.5f && b3Length( from ) < 12.5f && e.get<Spawned>().owner == sim.PlayerNetId( a.Slot() ) );
+		}
+	}
+	CHECK( said( "/SPAWN pistl" ) == "Spawned gun.pistol." && lying( "gun.pistol" ) == pistols + 1 );
+	CHECK( said( "/spawn  beach ball " ) == "Spawned props.beach_ball." && count( "props.beach_ball" ) == 1 );
+	CHECK( said( "/spawn zzzzzz" ).rfind( "Nothing here is called", 0 ) == 0 );
+	CHECK( said( "/fly" ) == "No command /fly here. There is: /spawn" );
+	CHECK( said( "/spawn" ).find( "buggy" ) != std::string::npos );
+	CHECK( said( "/spawn crate" ) == "Spawned props.crate." || count( "heavy_crate" ) > 0 );
+	CHECK( said( "/spawn plank" ).rfind( "Slow down", 0 ) == 0 && count( "props.plank" ) == 0 );
+	// Nobody else heard any of it; and everyone has the same world.
+	CHECK( b.TextCount() == 0 );
+	h.Report();
+	for ( GameClient* c : { &a, &b } )
+	{
+		CHECK( c->GetStats().desyncs == 0 && c->GetStats().checksumsVerified > 0 );
+	}
+}
+
 // Movement parameters reach every client: the server's options, with its character's own values
 // laid over them, travel in the welcome's config, so a client predicts the same walk and jump.
 void TestMoveParams()
@@ -5223,7 +5322,7 @@ void TestCharacters()
 	fs::remove_all( dir );
 }
 
-// A kind of several bodies (the props mod's buggy: its wheels and seats, their joints) spawned by a mod:
+// A kind of several bodies (the vehicles mod's buggy: its wheels and seats, their joints) spawned by a mod:
 // the server simulates it from the numbers it sends, so the games have the same car, falling, rolling.
 class CarMod final : public mods::ServerMod
 {
@@ -5240,7 +5339,7 @@ public:
 		const std::vector<EntityTemplate>& kinds = ctx.Map().templates;
 		for ( uint32_t k = 0; k < kinds.size() && ctx.InWorld( 0 ) && m_spawned < 3; ++k )
 		{
-			if ( kinds[k].name == "props.buggy" )
+			if ( kinds[k].name == "vehicles.buggy" )
 			{
 				ctx.SpawnKind( k, { -6.0f + 4.0f * float( m_spawned ), 3.0f, 5.0f }, 0.4f, { 2.0f, 0.0f, 1.0f }, 0, 0 );
 				++m_spawned;
@@ -7847,7 +7946,7 @@ void TestHybridSession()
 		propsMade += kind != nullptr && kind->index < server.Map().templates.size() && server.Map().templates[kind->index].name.rfind( "props.", 0 ) == 0;
 	}
 	std::printf( "    the props mod's kinds in the client's map: %u; made by its spawn button: %u of %u\n", ownKinds, propsMade, owned );
-	CHECK( ownKinds == 10 && propsMade == owned );
+	CHECK( ownKinds == 6 && propsMade == owned );
 
 	const GameServer::Stats& ss = h.server.GetStats();
 	std::printf( "    server: %llu states sent (%llu whole), %.0f bytes each, %.2f ms a tick on them; %llu frame batches\n",
@@ -9567,6 +9666,8 @@ int main( int argc, char** argv )
 		{ "cannon", TestCannon },
 		{ "characters", TestCharacters },
 		{ "mod_kind_spawned", TestModKindSpawned },
+		{ "spawn_command", TestSpawnCommand },
+		{ "closest_name", TestClosestName },
 		{ "any_skeleton", TestAnySkeleton },
 		{ "possession", TestPossession },
 		{ "possess_prop", TestPossessProp },

@@ -358,7 +358,8 @@ inputs ──> server: mods read the world + this tick's inputs ──> commands
 | `grapple` | three names; the hook is its motion (a probe, a force, a link), its rope a `CbLinkLook` |
 | `brawl` | the brawler's kit: a fist and four skills whose sheets are their moves; turns their hits into `combat.damage` (a guard takes a quarter) |
 | `frag`, `grenade` | the fused grenade (a stack of three, set off by its sheet); the impact grenade (off) |
-| `chat`, `shop`, `chest` | typed text; buying with an intent; containers placed around the spawn |
+| `chat`, `spawn`, `shop`, `chest` | typed text; a typed command (`/spawn NAME`); buying with an intent; containers placed around the spawn |
+| `vehicles` | a car and its parts, as scenes alone |
 | `waves`, `possess`, `cannon` | NPCs in waves on the navigation mesh; taking over the nearest body; a cannon whose balls break walls (all off) |
 | `item`, `secret` | the cues an item's use says, whatever the item; a private field (the example) |
 
