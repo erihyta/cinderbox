@@ -203,13 +203,46 @@ are typed by hand, and one typed wrong used to read as 0 and say nothing. The ed
 | Publishing | `tools\publish_mod.ps1` checks every scene of the project the same way, and a name nobody declares stops it. By hand: `godot --headless --path <project> --script <repo>/godot/addons/cinderbox_maps/check_names.gd` |
 
 - **Effects cast no shadows unless they say so**: a particle node's Cast Shadow is on by default in Godot, and a muzzle flash then throws square shadows on the ground. The shipped effects have it off (`cast_shadow = 0`); set it on your own.
-- **An effect may animate itself**: an `AnimationPlayer` in its scene with an autoplay plays it when the effect is shown (a flash's light fading, a puff growing), as in Godot. Its tracks are the cooked list's: `visible`, `emitting`, `position`, `rotation`, `scale`, `light_energy`, `light_color`; its speed stays 1.
+- **An effect may animate itself**: an `AnimationPlayer` in its scene with an autoplay plays it when the effect is shown (a flash's light fading, a puff growing), as in Godot: any property of a node or of its material, bezier curves and position, rotation and scale tracks too. Not a track that calls a method or plays a sound: use a [reaction](#reactions).
 - **A one-shot particle node is started with `restart`** (a `CbReaction` with `method = restart`, `delay` for the moment in the move). Switching `emitting` on from an animation does nothing while the last burst is still out, so quick repeats show none.
 - **What a shot shows comes from the item**: a `Node3D` at the muzzle in the item's scene, with the flash and tracer reactions under it (`subject` `^^`, the tracer's `place_node` `..`). In first person it is then at the muzzle of the view model too.
 - **What is not a mod's to declare is left alone**: the reader's own names (`speed`, `grounded`, `is_local`, `{name}`, `{rank}`), `ui.` values, `event.` and `slot.` names, the engine's cues (`footstep`, `impact`, `jumped`, ...), `held.jump`, and `{key:...}` (it may be a `CbKey` of the look's own).
 - **Every compiled mod counts**, the ones a server would not run by default too: a look may be written for any of them.
 - **Without the file nothing is offered and nothing is said**: a look can be written with no server at hand. The file is not shipped in a pack and not in the repository.
 - For tools: `CbNames` (`is_known()`, `get_names( kind )`, `check_scene( root )`).
+
+## What a look is made of
+
+An item's, an effect's or a character's scene. The package keeps every node and every property you set;
+the game builds the kinds it approves (orange icons), with all their properties:
+
+| | |
+|---|---|
+| Shapes | `MeshInstance3D` with any mesh: Godot's shapes, or a model's (its materials, its vertex colours, its skin) |
+| Materials | `StandardMaterial3D` and `ORMMaterial3D` with everything in them (pictures, normal maps, triplanar, `next_pass`), `ShaderMaterial` with [one of the game's shaders](#shaders) |
+| Pictures | [as a HUD's](#hud-nodes); gradients, noise and curves |
+| Effects | `GPUParticles3D` (with its `ParticleProcessMaterial` and trails), `OmniLight3D`, `SpotLight3D`; not in a character: `Decal` |
+| Words | `Label3D`, `CbPrompt`, `CbPromptLabel` (not in a character) |
+| What moves it | an `AnimationPlayer` (not in a character: [its animations](characters.md#an-animations-other-tracks)), `CbRules`, `CbLinkLook` |
+| Places | `Node3D`, `Marker3D`, `BoneAttachment3D` |
+
+- **Another kind** (a `Sprite3D`, a sound player, a plugin's node) leaves an empty node in its place. Publishing says so and goes on. For a picture in the world use a `QuadMesh` with the picture in its material.
+- **Numbers** are kept within what Godot's inspector lets them be, and one scene may make at most 2 million vertices of shapes and a million particles.
+- **Each scene is built again at publish** and compared with the original, property by property.
+
+### Shaders
+
+A modder's own shader is not shown (shader code runs on the player's graphics card). The game's own may be
+used by any mod, with whatever values and pictures it takes. They are in every project's
+`addons/cinderbox/shaders/`:
+
+| Shader | Draws |
+|---|---|
+| `flow` | a picture that runs over the surface and glows: energy, a shield, lava, a portal (`picture`, `color`, `times`, `speed`, `glow`, `edge`, `opacity`) |
+| `blend` | up to four pictures on one surface, mixed by its vertex colours, laid on from the sides so no UVs are needed: grass into rock (`picture`, `picture_red`, `picture_green`, `picture_blue`, `size`, `sharpness`, `roughness`) |
+
+To use one: a `ShaderMaterial` on the mesh, and drag the file into its `Shader`. A new one for everybody
+goes into `godot/shaders/`: nothing else has to know of it.
 
 ## HUD nodes
 
@@ -610,8 +643,8 @@ own code. Its project is laid out [as every mod's](server-mods.md#a-mods-project
 A player's own mods are used after a server's items and take the place of what they ship, and
 nothing lets a server refuse them yet. A map's scene is not cooked yet.
 
-Neither a client mod nor a package can hold code: what is cooked is data of fixed lists
-(meshes, materials' fields, parts, controls, samples, sheets), built by our code. A scene the game
+Neither a client mod nor a package can hold code: a scene in one is nodes and their values, of which the
+game builds the kinds it approves ([looks](#what-a-look-is-made-of), [HUDs](#hud-nodes)). A scene the game
 still loads itself (the base game's own, from its pack) is checked by the scene guard first:
 
 | What | Checked by |
@@ -620,8 +653,8 @@ still loads itself (the base game's own, from its pack) is checked by the scene 
 
 1. Create a Godot project under `mods_src/<name>`. Copy `mods_src/example_neon` as a starting point.
 2. Put what replaces the game's in `restyles/`, for example `restyles/vfx/prop_spawn.tscn`.
-3. Run `tools\cook_mod.ps1 -Project mods_src\<name>` to create `mods\<name>.cbpackage` (what cannot be
-   cooked stops it, said).
+3. Run `tools\cook_mod.ps1 -Project mods_src\<name>` to create `mods\<name>.cbpackage` (what the game will
+   not show is said).
 
 The game uses mods from these places, in this order:
 1. `<game folder>/mods`

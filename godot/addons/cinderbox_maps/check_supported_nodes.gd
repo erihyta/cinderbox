@@ -8,7 +8,7 @@ extends SceneTree
 ## One on the list is there whole, one that is not on it is left out. Exit code 1 if any does not hold.
 
 ## On the list for a character's scene or an animation pack's, where another node cooks them.
-const CHARACTERS := ["Skeleton3D", "AnimationTree", "Camera3D"]
+const CHARACTERS := ["Skeleton3D", "AnimationTree"]
 ## Nodes that are no part of a scene by themselves, or need a device to be made.
 const SKIPPED := ["Window", "SubViewport"]
 
@@ -40,12 +40,9 @@ func _cooks_in_a_look(type: String) -> bool:
 	var node := _make(type)
 	node.name = "Node"
 	root.add_child(node)
-	var drawn: Node = CbPackageFile.drawn_item(root)
+	var baked: Dictionary = CbPackageFile.baked_scene(root, "look")
 	root.free()
-	var cooks := drawn != null
-	if cooks:
-		drawn.free()
-	return cooks
+	return _whole(baked)
 
 
 func _cooks_in_a_hud(type: String) -> bool:
@@ -54,12 +51,16 @@ func _cooks_in_a_hud(type: String) -> bool:
 	var node := _make(type)
 	node.name = "Node"
 	root.add_child(node)
-	var cooked: Dictionary = CbPackageFile.cook_hud(root)
+	var baked: Dictionary = CbPackageFile.baked_scene(root, "hud")
 	root.free()
-	var cooks: bool = cooked.get("built") != null and (cooked.get("not_shown", PackedStringArray()) as PackedStringArray).is_empty()
-	if cooked.get("built") != null:
-		cooked["built"].free()
-	return cooks
+	return _whole(baked)
+
+
+func _whole(baked: Dictionary) -> bool:
+	var whole: bool = baked.get("built") != null and (baked.get("not_shown", PackedStringArray()) as PackedStringArray).is_empty()
+	if baked.get("built") != null:
+		baked["built"].free()
+	return whole
 
 
 func _initialize() -> void:

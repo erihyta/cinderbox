@@ -10,7 +10,7 @@
 //   .cinderbox/          everything baked from the scenes and sheets, and the names the server's mods
 //                        declare. Godot hides a folder whose name starts with a dot
 //
-// In the game a mod's files are under res://mods/<mod>/ (cooked_looks, src/godot/look_cook.h), so two
+// In the game a mod's files are under res://mods/<mod>/ (cooked_looks, src/godot/cooked_looks.h), so two
 // mods' files never take each other's place; what is in restyles/ is where the game has it.
 
 #include <string>

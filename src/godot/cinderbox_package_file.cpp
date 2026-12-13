@@ -14,11 +14,13 @@
 #include <functional>
 #include "cinderbox_character.h"
 #include "cinderbox_drawn_item.h"
+#include "cinderbox_item_look.h"
 #include "cinderbox_person.h"
 #include "cue_rules.h"
 #include "approved_kinds.h"
-#include "look_cook.h"
+#include "cooked_looks.h"
 #include "scene_bake.h"
+#include "scene_values.h"
 #include "project_files.h"
 #include "project_layout.h"
 #include "supported_nodes.h"
@@ -180,32 +182,23 @@ PackedStringArray CbPackageFile::check_drawn_look( Node* root, const Array& step
 		out.push_back( "a Node3D in the tree, please" );
 		return out;
 	}
-	cb::package::Package cooked;
-	cooked.mod = "check";
-	LookCooker cooker( cooked );
-	PackedStringArray leftOut;
-	cooker.Cook( root, "res://check.tscn", leftOut );
-	for ( const String& line : leftOut )
+	// What the game draws of it, and the same built as nodes (each of its own: what one is given the other
+	// does not have).
+	LeftOut left;
+	String why;
+	Node* first = Rebuilt( root, "res://check.tscn", cb::package::SceneUse::Look, left, why );
+	Node* built = Rebuilt( root, "res://check.tscn", cb::package::SceneUse::Look, left, why );
+	for ( const String& line : left.said )
 	{
 		out.push_back( String( "left out: " ) + line );
 	}
-	std::vector<uint8_t> bytes;
-	auto read = std::make_shared<cb::package::Package>();
-	std::string why;
-	if ( cb::package::Cook( cooked, bytes, why, read.get() ) == false )
-	{
-		out.push_back( FromUtf8( why ) );
-		return out;
-	}
-	auto resources = std::make_shared<CookedResources>();
-	const size_t chunk = read->chunks.size() - 1;
-	std::shared_ptr<ItemLook> look = ItemLook::FromCooked( read, chunk, resources );
-	Node* built = BuildScene( *read, chunk, *resources );
+	std::shared_ptr<ItemLook> look = ItemLook::FromNodes( first );
 	if ( look == nullptr || built == nullptr )
 	{
-		out.push_back( "not drawn or not built" );
+		out.push_back( "not drawn or not built: " + why );
 		return out;
 	}
+	memdelete( first );
 	root->get_parent()->add_child( built );
 	DrawnItem drawn( look, spatial->get_world_3d()->get_scenario() );
 	drawn.Place( Transform3D() );
@@ -239,7 +232,7 @@ PackedStringArray CbPackageFile::check_drawn_look( Node* root, const Array& step
 		else if ( step.has( "set" ) )
 		{
 			const Array a = step["set"];
-			Node* node = String( a[0] ) == String( "." ) ? built : built->get_node_or_null( NodePath( String( a[0] ) ) );
+			Node* node = built->get_node_or_null( NodePath( String( a[0] ) ) );
 			if ( drawn.SetPart( a[0], a[1], a[2] ) == false || node == nullptr )
 			{
 				out.push_back( which + String( "it is not set" ) );
@@ -259,9 +252,9 @@ PackedStringArray CbPackageFile::check_drawn_look( Node* root, const Array& step
 			node->call( StringName( String( a[1] ) ) );
 		}
 		// Every part, drawn against built.
-		for ( const ItemLook::TreePart& part : look->Tree() )
+		for ( const ItemLook::Part& part : look->Parts() )
 		{
-			Node* node = part.path == String( "." ) ? built : built->get_node_or_null( NodePath( part.path ) );
+			Node* node = built->get_node_or_null( NodePath( part.path ) );
 			const Dictionary probe = drawn.Probe( part.path );
 			auto* place = Object::cast_to<Node3D>( node );
 			const String at = which + part.path + String( ": " );
@@ -277,30 +270,27 @@ PackedStringArray CbPackageFile::check_drawn_look( Node* root, const Array& step
 			{
 				out.push_back( at + String( "its place" ) );
 			}
-			for ( const char* property : { "emitting", "light_energy", "light_color" } )
+			auto* object = Object::cast_to<Object>( probe.get( "object", Variant() ) );
+			auto* mesh = Object::cast_to<MeshInstance3D>( node );
+			for ( const auto& [name, value] : object != nullptr ? scenes::StoredOf( node ) : std::vector<std::pair<String, Variant>>() )
 			{
-				if ( probe.has( property ) && probe[property] != node->get( property ) )
+				String where;
+				if ( name == String( "transform" ) || name == String( "visible" ) || name == String( "unique_name_in_owner" ) ||
+					 ( mesh != nullptr && ( name.begins_with( "surface_material_override/" ) || name == String( "material_override" ) ) ) ||
+					 scenes::Same( value, object->get( name ), &where ) )
 				{
-					const Variant a = probe[property], b = node->get( property );
-					const bool near = a.get_type() == Variant::FLOAT && Math::is_equal_approx( double( a ), double( b ) );
-					if ( near == false )
-					{
-						out.push_back( at + String( property ) + String( " " ) + String( a ) + String( ", built " ) + String( b ) );
-					}
+					continue;
 				}
+				out.push_back( at + name + ( where.is_empty() ? String() : " (" + where + ")" ) + " " + String( object->get( name ) ) + ", built " + String( value ) );
 			}
-			if ( auto* mesh = Object::cast_to<MeshInstance3D>( node ); mesh != nullptr && probe.has( "materials" ) )
+			// (A drawn mesh's surfaces may have copies of their own of one material over them all.)
+			auto* shown = Object::cast_to<MeshInstance3D>( object );
+			for ( int32_t k2 = 0; mesh != nullptr && shown != nullptr && k2 < mesh->get_mesh()->get_surface_count(); ++k2 )
 			{
-				const Array materials = probe["materials"];
-				for ( int32_t s = 0; s < int32_t( materials.size() ); ++s )
+				String where;
+				if ( scenes::Same( mesh->get_active_material( k2 ), shown->get_active_material( k2 ), &where ) == false )
 				{
-					Ref<Material> want = mesh->get_surface_override_material( s );
-					want = want.is_valid() ? want : mesh->get_mesh()->surface_get_material( s );
-					Ref<Material> have = materials[s];
-					if ( want.is_valid() && have.is_valid() && want->get( "emission_energy_multiplier" ) != have->get( "emission_energy_multiplier" ) )
-					{
-						out.push_back( at + String( "its material" ) );
-					}
+					out.push_back( at + String( "its material (" ) + where + String( ")" ) );
 				}
 			}
 		}
@@ -324,44 +314,36 @@ Node* CbPackageFile::drawn_item( Node* root )
 namespace
 {
 
-// A scene baked in memory as a HUD, read back by the package reader: false, and why, when it cannot be.
-bool BakedHud( Node* root, cb::package::Package& read, LeftOut& left, String& why )
+cb::package::SceneUse UseNamed( const String& use )
 {
-	cb::package::Package made;
-	made.mod = "check";
-	SceneBaker baker( made );
-	if ( root == nullptr || baker.Bake( root, "res://ui/check.tscn", cb::package::SceneUse::Hud, left, why ) == false )
-	{
-		return false;
-	}
-	std::vector<uint8_t> bytes;
-	std::string refused;
-	const bool good = cb::package::Cook( made, bytes, refused, &read );
-	why = FromUtf8( refused );
-	return good;
+	return use == String( "look" ) ? cb::package::SceneUse::Look : use == String( "character" ) ? cb::package::SceneUse::Character : cb::package::SceneUse::Hud;
 }
 
 } // namespace
 
-Dictionary CbPackageFile::cook_hud( Node* root )
+Dictionary CbPackageFile::baked_scene( Node* root, const String& use )
 {
 	Dictionary out;
 	cb::package::Package read;
 	LeftOut left;
 	String why;
-	const bool good = BakedHud( root, read, left, why );
-	out["error"] = why;
-	if ( good )
+	if ( Node* built = Rebuilt( root, "res://check.tscn", UseNamed( use ), left, why, &read ) )
 	{
-		const size_t chunk = read.chunks.size() - 1;
-		const auto& scene = std::get<cb::package::Scene>( read.chunks[chunk].read );
-		Node* built = BuildBaked( read, chunk, &left );
+		const auto& scene = std::get<cb::package::Scene>( read.chunks.back().read );
+		int64_t pictures = 0, meshes = 0;
+		for ( const cb::package::Chunk& chunk : read.chunks )
+		{
+			pictures += chunk.kind == cb::package::ChunkKind::Texture ? 1 : 0;
+			meshes += chunk.kind == cb::package::ChunkKind::Mesh ? 1 : 0;
+		}
 		out["built"] = built;
 		out["nodes"] = int64_t( scene.nodes.size() );
 		out["resources"] = int64_t( scene.resources.size() );
-		out["pictures"] = int64_t( read.chunks.size() - 1 );
-		out["differences"] = CompareBaked( root, built, left );
+		out["pictures"] = pictures;
+		out["meshes"] = meshes;
+		out["differences"] = CompareBaked( root, built, UseNamed( use ), left );
 	}
+	out["error"] = why;
 	out["not_shown"] = left.said;
 	return out;
 }
@@ -374,7 +356,8 @@ Dictionary CbPackageFile::baked_picture( const Ref<Texture2D>& picture )
 	cb::package::Package read;
 	LeftOut left;
 	String why;
-	if ( BakedHud( rect, read, left, why ) && read.chunks.size() == 2 )
+	Node* built = Rebuilt( rect, "res://check.tscn", cb::package::SceneUse::Hud, left, why, &read );
+	if ( built != nullptr && read.chunks.size() == 2 )
 	{
 		const auto& texture = std::get<cb::package::Texture>( read.chunks[0].read );
 		out["format"] = int64_t( texture.format );
@@ -383,8 +366,10 @@ Dictionary CbPackageFile::baked_picture( const Ref<Texture2D>& picture )
 		out["mipmaps"] = texture.mipmaps;
 		out["bytes"] = int64_t( read.chunks[0].bytes.size() );
 		out["name"] = FromUtf8( read.chunks[0].name );
-		Node* built = BuildBaked( read, 1 );
 		out["picture"] = built->get( "texture" );
+	}
+	if ( built != nullptr )
+	{
 		memdelete( built );
 	}
 	out["why"] = why + String( "; " ).join( left.said );
@@ -392,23 +377,31 @@ Dictionary CbPackageFile::baked_picture( const Ref<Texture2D>& picture )
 	return out;
 }
 
-Node* CbPackageFile::damaged_scene( Node* root, int64_t seed )
+Node* CbPackageFile::damaged_scene( Node* root, const String& use, int64_t seed )
 {
 	// (Baked once, however many times it is damaged.)
-	static cb::package::Package baked;
-	static uint64_t bakedOf = 0;
-	if ( root == nullptr || root->get_instance_id() != bakedOf )
+	static std::map<uint64_t, cb::package::Package> baked;
+	if ( root == nullptr )
+	{
+		baked.clear();
+		return nullptr;
+	}
+	auto found = baked.find( root->get_instance_id() );
+	if ( found == baked.end() )
 	{
 		LeftOut left;
 		String why;
-		if ( BakedHud( root, baked, left, why ) == false )
+		cb::package::Package read;
+		Node* built = Rebuilt( root, "res://check.tscn", UseNamed( use ), left, why, &read );
+		if ( built == nullptr )
 		{
-			bakedOf = 0;
+			UtilityFunctions::push_error( "damaged_scene: ", why );
 			return nullptr;
 		}
-		bakedOf = root->get_instance_id();
+		memdelete( built );
+		found = baked.emplace( root->get_instance_id(), std::move( read ) ).first;
 	}
-	cb::package::Package read = baked;
+	cb::package::Package read = found->second;
 	// (Kinds it may turn into: every approved one, and a few the game must never build.)
 	std::vector<std::string> kinds = { "HTTPRequest", "Window", "GDScript", "Button", "NoSuchKind" };
 	for ( const cb::package::ApprovedKind& kind : cb::package::ApprovedKinds() )
@@ -427,12 +420,36 @@ Node* CbPackageFile::damaged_scene( Node* root, int64_t seed )
 	return cb::package::Read( bytes.data(), bytes.size(), damaged, refused ) ? BuildBaked( damaged, damaged.chunks.size() - 1 ) : nullptr;
 }
 
-PackedStringArray CbPackageFile::approved_kinds()
+Node* CbPackageFile::drawn_nodes( Node* root )
+{
+	return MakeDrawnItem( ItemLook::FromNodes( root ) );
+}
+
+bool CbPackageFile::draws_character( Node* root, Node* in )
+{
+	std::shared_ptr<const anim::AnimSet> set = anim::AnimSet::CreateProcedural();
+	std::shared_ptr<CharacterLook> look = CharacterLook::FromNodes( root, *set );
+	auto* spatial = Object::cast_to<Node3D>( in );
+	if ( look == nullptr || spatial == nullptr || spatial->get_world_3d().is_null() )
+	{
+		return false;
+	}
+	DrawnBody body( look, spatial->get_world_3d()->get_scenario() );
+	body.Place( Transform3D() );
+	body.SetVisible( true );
+	body.ApplyPose( *set, set->RestModels() );
+	return true;
+}
+
+PackedStringArray CbPackageFile::approved_kinds( const String& use )
 {
 	PackedStringArray out;
 	for ( const cb::package::ApprovedKind& kind : cb::package::ApprovedKinds() )
 	{
-		out.push_back( kind.name );
+		if ( ( kind.where & cb::package::UseBit( UseNamed( use ) ) ) != 0 && kind.treat == cb::package::Treat::Build )
+		{
+			out.push_back( kind.name );
+		}
 	}
 	return out;
 }
@@ -487,8 +504,8 @@ Dictionary CbPackageFile::describe_drawn( Node* drawn )
 	{
 		return out;
 	}
-	out["meshes"] = int64_t( item->Look()->Parts().size() );
-	out["parts"] = int64_t( item->Look()->Tree().size() );
+	out["meshes"] = int64_t( item->Look()->Drawn() );
+	out["parts"] = int64_t( item->Look()->Parts().size() );
 	out["rules"] = item->get_child_count();
 	return out;
 }
@@ -518,6 +535,12 @@ Node* CbPackageFile::stand_in( Node* root, Node* in, const String& socket )
 	standIn->Drawing()->SetVisible( true );
 	standIn->SetHeldBy( in, socket, Transform3D() );
 	return standIn;
+}
+
+bool CbPackageFile::play_part( Node* drawn, const String& player, const String& animation )
+{
+	auto* item = Object::cast_to<CbDrawnItem>( drawn );
+	return item != nullptr && item->PlayPart( player, animation );
 }
 
 void CbPackageFile::advance( Node* drawn, double seconds )
@@ -574,31 +597,22 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 		result["error"] = FromUtf8( why );
 		return result;
 	}
-	// Its looks: each of its scenes, loaded (the modder's own project: it is theirs) and cooked; kept to
-	// be compared with what was cooked.
-	std::vector<std::pair<String, Node*>> scenes;
-	struct Character
+	// Its scenes, loaded (the modder's own project: they are theirs) and baked; kept to be compared with what
+	// the game builds of them.
+	struct Scene
 	{
-		String path;
+		String path; // in the package
 		Node* root;
-		std::shared_ptr<const anim::AnimSet> set;
-		std::shared_ptr<CharacterLook> nodes; // what its nodes make: the cooked look is compared with it
-	};
-	std::vector<Character> characters;
-	std::vector<String> soundPaths;
-	// Its HUDs (M304): kept to be compared with what was cooked.
-	struct Hud
-	{
-		String path;
-		Node* root;
+		cb::package::SceneUse use;
 		LeftOut left;
 	};
-	std::vector<Hud> huds;
+	std::vector<Scene> scenes;
+	std::vector<String> soundPaths;
 	SceneBaker baker( item );
-	auto cookHud = [&]( const String& path, Node* root ) {
-		Hud hud{ path, root, {} };
+	auto bake = [&]( const String& path, Node* root, cb::package::SceneUse use, const Besides& besides ) {
+		Scene scene{ path, root, use, {} };
 		String cannot;
-		if ( baker.Bake( root, Utf8( path ), cb::package::SceneUse::Hud, hud.left, cannot ) == false )
+		if ( baker.Bake( root, Utf8( path ), use, scene.left, cannot, besides ) == false )
 		{
 			leftOut.push_back( path + String( ": " ) + cannot );
 			memdelete( root );
@@ -620,11 +634,10 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 			}
 		};
 		sheets( root );
-		huds.push_back( std::move( hud ) );
+		scenes.push_back( std::move( scene ) );
 	};
 	if ( running )
 	{
-		LookCooker cooker( item );
 		const size_t files = item.chunks.size();
 		// Every scene of the project but what is baked (an animation pack, a motion set) and its
 		// characters (below): a HUD by its root, anything else a look.
@@ -668,11 +681,20 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 			}
 			if ( IsHudScene( root ) )
 			{
-				cookHud( path, root );
+				bake( path, root, cb::package::SceneUse::Hud, {} );
 				continue;
 			}
-			cooker.Cook( root, Utf8( path ), leftOut );
-			scenes.emplace_back( path, root );
+			// (An item: where a hand carries it, and the icon its maker drew.)
+			Besides besides;
+			if ( const Transform3D carried = CbItem::CarryFrameUnder( root ); carried != Transform3D() )
+			{
+				besides.emplace_back( "carried", carried.affine_inverse() );
+			}
+			if ( auto* held = Object::cast_to<CbItem>( root ); held != nullptr && held->get_icon().is_valid() )
+			{
+				besides.emplace_back( "icon", held->get_icon() );
+			}
+			bake( path, root, cb::package::SceneUse::Look, besides );
 		}
 		// What its items and kinds name is among them (a HUD moved away, a baked file left behind).
 		for ( size_t i = 0; i < files; ++i )
@@ -759,7 +781,7 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 					continue;
 				}
 				Node* root = set != nullptr ? load( path ) : nullptr;
-				std::shared_ptr<CharacterLook> nodes = root != nullptr ? CharacterLook::FromSceneNodes( root, *set ) : nullptr;
+				std::shared_ptr<CharacterLook> nodes = root != nullptr ? CharacterLook::FromNodes( root, *set ) : nullptr;
 				if ( nodes == nullptr )
 				{
 					leftOut.push_back( path + String( ": its animations (" ) + FromUtf8( error ) + String( ")" ) );
@@ -770,27 +792,22 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 					continue;
 				}
 				const String place = "res://characters/" + name + ( ragdoll ? "/ragdoll.tscn" : "/character.tscn" );
-				cooker.CookCharacter( root, Utf8( place ), *nodes, leftOut );
-				characters.push_back( { place, root, set, nodes } );
+				// (What its animations move besides its bones goes with it: the bones' are clips.)
+				Besides besides;
+				if ( nodes->Tracks().is_valid() )
+				{
+					besides.emplace_back( "tracks", nodes->Tracks() );
+				}
+				bake( place, root, cb::package::SceneUse::Character, besides );
 			}
 		}
 	}
 	auto freeScenes = [&]() {
-		for ( auto& [path, root] : scenes )
+		for ( Scene& scene : scenes )
 		{
-			memdelete( root );
+			memdelete( scene.root );
 		}
 		scenes.clear();
-		for ( Character& c : characters )
-		{
-			memdelete( c.root );
-		}
-		characters.clear();
-		for ( Hud& hud : huds )
-		{
-			memdelete( hud.root );
-		}
-		huds.clear();
 	};
 	std::vector<uint8_t> bytes;
 	cb::package::Package read;
@@ -800,74 +817,26 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 		result["error"] = FromUtf8( why );
 		return result;
 	}
-	// Each look as the game will draw it, against its scene.
-	PackedStringArray differences;
-	CookedResources resources;
-	for ( auto& [path, root] : scenes )
+	// Each scene as the game builds it, against the scene, property by property; what it leaves out is said.
+	PackedStringArray differences, notShown;
+	int64_t huds = 0;
+	for ( Scene& scene : scenes )
 	{
+		huds += scene.use == cb::package::SceneUse::Hud ? 1 : 0;
 		for ( size_t i = 0; i < read.chunks.size(); ++i )
 		{
-			const cb::package::Look* look = std::get_if<cb::package::Look>( &read.chunks[i].read );
-			if ( look == nullptr || FromUtf8( read.chunks[i].name ) != path )
+			if ( read.chunks[i].kind != cb::package::ChunkKind::Scene || FromUtf8( read.chunks[i].name ) != scene.path )
 			{
 				continue;
 			}
-			// A complete look: the nodes the game builds from it, part by part (M302); else what it draws.
-			if ( look->complete )
+			Node* built = BuildBaked( read, i, &scene.left );
+			for ( const String& line : CompareBaked( scene.root, built, scene.use, scene.left ) )
 			{
-				Node* built = BuildScene( read, i, resources );
-				for ( const String& line : built != nullptr ? CompareScene( root, built, *look ) : PackedStringArray( { "it cannot be built" } ) )
-				{
-					differences.push_back( path + String( ": " ) + line );
-				}
-				if ( built != nullptr )
-				{
-					memdelete( built );
-				}
+				differences.push_back( scene.path + String( ": " ) + line );
 			}
-			if ( std::shared_ptr<ItemLook> drawn = ItemLook::FromCooked( read, i, resources ) )
+			for ( const String& line : scene.left.said )
 			{
-				for ( const String& line : CompareLook( root, *drawn, look->complete && look->still ) )
-				{
-					differences.push_back( path + String( ": " ) + line );
-				}
-			}
-		}
-	}
-	for ( Character& c : characters )
-	{
-		for ( size_t i = 0; i < read.chunks.size(); ++i )
-		{
-			const cb::package::Look* look = std::get_if<cb::package::Look>( &read.chunks[i].read );
-			if ( look == nullptr || FromUtf8( read.chunks[i].name ) != c.path || look->complete == false )
-			{
-				continue; // (one not complete is drawn from its nodes in the game: M302 compares it)
-			}
-			std::shared_ptr<CharacterLook> drawn = CharacterLook::FromCooked( read, i, resources, *c.set );
-			for ( const String& line : drawn != nullptr ? CharacterLook::Compare( *c.nodes, *drawn ) : PackedStringArray( { "it cannot be drawn" } ) )
-			{
-				differences.push_back( c.path + String( ": " ) + line );
-			}
-		}
-	}
-	// Each HUD as the game builds it, against its scene, property by property; what it leaves out is said.
-	PackedStringArray notShown;
-	for ( Hud& hud : huds )
-	{
-		for ( size_t i = 0; i < read.chunks.size(); ++i )
-		{
-			if ( read.chunks[i].kind != cb::package::ChunkKind::Scene || FromUtf8( read.chunks[i].name ) != hud.path )
-			{
-				continue;
-			}
-			Node* built = BuildBaked( read, i, &hud.left );
-			for ( const String& line : CompareBaked( hud.root, built, hud.left ) )
-			{
-				differences.push_back( hud.path + String( ": " ) + line );
-			}
-			for ( const String& line : hud.left.said )
-			{
-				notShown.push_back( hud.path + String( ": " ) + line );
+				notShown.push_back( scene.path + String( ": " ) + line );
 			}
 			memdelete( built );
 		}
@@ -891,9 +860,9 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 			}
 		}
 	}
-	result["looks"] = int64_t( scenes.size() + characters.size() );
+	result["looks"] = int64_t( scenes.size() ) - huds;
 	result["sounds"] = int64_t( soundPaths.size() );
-	result["huds"] = int64_t( huds.size() );
+	result["huds"] = huds;
 	result["not_shown"] = notShown;
 	freeScenes();
 	result["left_out"] = leftOut;
@@ -928,16 +897,19 @@ void CbPackageFile::_bind_methods()
 	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "stand_in", "root", "in", "socket" ), &CbPackageFile::stand_in, DEFVAL( String() ) );
 	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "person", "home" ), &CbPackageFile::person );
 	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "describe_drawn", "drawn" ), &CbPackageFile::describe_drawn );
-	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "cook_hud", "root" ), &CbPackageFile::cook_hud );
+	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "baked_scene", "root", "use" ), &CbPackageFile::baked_scene );
 	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "baked_picture", "picture" ), &CbPackageFile::baked_picture );
-	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "damaged_scene", "root", "seed" ), &CbPackageFile::damaged_scene );
-	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "approved_kinds" ), &CbPackageFile::approved_kinds );
+	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "damaged_scene", "root", "use", "seed" ), &CbPackageFile::damaged_scene );
+	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "drawn_nodes", "root" ), &CbPackageFile::drawn_nodes );
+	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "approved_kinds", "use" ), &CbPackageFile::approved_kinds );
+	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "draws_character", "root", "in" ), &CbPackageFile::draws_character );
 	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "cooked_scenes", "prefix" ), &CbPackageFile::cooked_scenes );
 	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "cooked_files", "prefix" ), &CbPackageFile::cooked_files );
 	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "cooked_text", "path" ), &CbPackageFile::cooked_text );
 	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "cooked_sound", "path" ), &CbPackageFile::cooked_sound );
 	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "sound_of_wav", "wav" ), &CbPackageFile::sound_of_wav );
 	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "advance", "drawn", "seconds" ), &CbPackageFile::advance );
+	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "play_part", "drawn", "player", "animation" ), &CbPackageFile::play_part );
 	ClassDB::bind_static_method( "CbPackageFile", D_METHOD( "probe_part", "drawn", "path" ), &CbPackageFile::probe_part );
 }
 

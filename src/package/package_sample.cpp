@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <set>
 #include <utility>
 
@@ -45,6 +46,89 @@ std::vector<uint8_t> SampleWav( uint32_t milliseconds )
 	}
 	return out;
 }
+
+namespace
+{
+
+// A scene being made by hand.
+class SceneMaker
+{
+public:
+	Scene scene;
+	explicit SceneMaker( SceneUse use )
+	{
+		scene.use = use;
+	}
+	uint16_t Named( const std::string& name )
+	{
+		for ( size_t i = 0; i < scene.names.size(); ++i )
+		{
+			if ( scene.names[i] == name )
+			{
+				return uint16_t( i );
+			}
+		}
+		scene.names.push_back( name );
+		return uint16_t( scene.names.size() - 1 );
+	}
+	Property Of( const char* name, ValueKind kind )
+	{
+		Property p{ Named( name ), {} };
+		p.value.kind = kind;
+		return p;
+	}
+	Property Whole( const char* name, ValueKind kind, int64_t v )
+	{
+		Property p = Of( name, kind );
+		p.value.whole = v;
+		return p;
+	}
+	Property Number( const char* name, double v )
+	{
+		Property p = Of( name, ValueKind::Float );
+		p.value.number = v;
+		return p;
+	}
+	Property Floats( const char* name, ValueKind kind, std::vector<float> v )
+	{
+		Property p = Of( name, kind );
+		p.value.floats = std::move( v );
+		return p;
+	}
+	Property Written( const char* name, ValueKind kind, const char* v )
+	{
+		Property p = Of( name, kind );
+		p.value.text = v;
+		return p;
+	}
+	Property Texts( const char* name, std::vector<std::string> v )
+	{
+		Property p = Of( name, ValueKind::Texts );
+		p.value.texts = std::move( v );
+		return p;
+	}
+	// A table's entry after another.
+	static void Put( Value& table, const char* key, Value v )
+	{
+		table.kind = ValueKind::Table;
+		Value k;
+		k.kind = ValueKind::Text;
+		k.text = key;
+		table.values.push_back( std::move( k ) );
+		table.values.push_back( std::move( v ) );
+	}
+	int64_t Resource( const char* kind, std::vector<Property> properties )
+	{
+		scene.resources.push_back( { Named( kind ), std::move( properties ) } );
+		return int64_t( scene.resources.size() ) - 1;
+	}
+	void Node( const char* kind, NodeBase base, const char* name, uint32_t parent, std::vector<Property> properties )
+	{
+		scene.nodes.push_back( { Named( kind ), base, name, parent, std::move( properties ) } );
+	}
+};
+
+} // namespace
 
 Package SamplePackage( const std::vector<uint8_t>& ozz )
 {
@@ -100,171 +184,12 @@ Package SamplePackage( const std::vector<uint8_t>& ozz )
 	const uint16_t meshIndex = uint16_t( item.chunks.size() );
 	item.chunks.push_back( std::move( meshChunk ) );
 
-	Material metal;
-	metal.fields.push_back( { MaterialField::AlbedoColor, { 0.16f, 0.16f, 0.18f, 1.0f } } );
-	metal.fields.push_back( { MaterialField::Metallic, { 0.6f } } );
-	metal.fields.push_back( { MaterialField::Roughness, { 0.35f } } );
-	Material glow;
-	glow.fields.push_back( { MaterialField::EmissionEnabled, { 1.0f } } );
-	glow.fields.push_back( { MaterialField::Emission, { 1.0f, 0.6f, 0.2f } } );
-	glow.fields.push_back( { MaterialField::EmissionEnergy, { 4.0f } } );
-	glow.fields.push_back( { MaterialField::Transparency, { 1.0f } } );
-	glow.fields.push_back( { MaterialField::ShadingMode, { 0.0f } } );
-	const uint16_t metalIndex = uint16_t( item.chunks.size() );
-	for ( const Material* m : { &metal, &glow } )
-	{
-		Chunk c;
-		c.kind = ChunkKind::Material;
-		c.name = m == &metal ? "materials/metal" : "materials/glow";
-		c.bytes = EncodeMaterial( *m );
-		item.chunks.push_back( std::move( c ) );
-	}
-
-	Look look;
-	look.complete = true;
-	look.carried[10] = 0.05f; // (the grip a little up the handle)
-	Part root;
-	root.kind = PartKind::Node;
-	root.name = "Box";
-	look.parts.push_back( root );
-	Part body;
-	body.kind = PartKind::Mesh;
-	body.name = "Model";
-	body.parent = 0;
-	body.mesh = meshIndex;
-	body.materials = { metalIndex };
-	body.transform[10] = 0.1f; // (a little up)
-	look.parts.push_back( body );
-	Part hand;
-	hand.kind = PartKind::Bone;
-	hand.name = "Grip";
-	hand.parent = 0;
-	hand.bone = "RightHand";
-	look.parts.push_back( hand );
-	Part muzzle;
-	muzzle.kind = PartKind::Node;
-	muzzle.name = "Muzzle";
-	muzzle.parent = 2;
-	muzzle.transform[11] = -0.2f;
-	look.parts.push_back( muzzle );
-	Chunk lookChunk;
-	lookChunk.kind = ChunkKind::Look;
-	lookChunk.name = "looks/box";
-	lookChunk.bytes = EncodeLook( look );
-	item.chunks.push_back( std::move( lookChunk ) );
-
-	// A character (M301): two bones, the box skinned to them, a socket on the second.
-	Look figure;
-	figure.complete = true;
-	figure.character = true;
-	figure.body.driver = Character::kRetarget;
-	figure.body.skeletonPart = 1;
-	Bone hips;
-	hips.name = "Hips";
-	hips.rest[10] = 1.0f;
-	hips.pose = hips.rest;
-	Bone handBone;
-	handBone.name = "mixamorig:RightHand";
-	handBone.parent = 0;
-	handBone.rest[9] = 0.4f;
-	handBone.pose = handBone.rest;
-	figure.body.bones = { hips, handBone };
-	Part figureRoot;
-	figureRoot.name = "Figure";
-	Part skeleton;
-	skeleton.name = "Skeleton3D";
-	skeleton.parent = 0;
-	Part skin;
-	skin.kind = PartKind::Mesh;
-	skin.name = "Body";
-	skin.parent = 1;
-	skin.mesh = meshIndex;
-	skin.skinned = true;
-	skin.bindBones = { 0, 1 };
-	skin.bindPoses = { { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0 }, { 1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4f, -1, 0 } };
-	Part attachment;
-	attachment.kind = PartKind::Bone;
-	attachment.name = "RightHandBone";
-	attachment.parent = 1;
-	attachment.bone = "mixamorig:RightHand";
-	Part socket;
-	socket.kind = PartKind::Socket;
-	socket.name = "RightHand";
-	socket.parent = 3;
-	socket.transform[10] = 0.05f;
-	figure.parts = { figureRoot, skeleton, skin, attachment, socket };
-	Chunk figureChunk;
-	figureChunk.kind = ChunkKind::Look;
-	figureChunk.name = "res://characters/figure/character.tscn";
-	figureChunk.bytes = EncodeLook( figure );
-	item.chunks.push_back( std::move( figureChunk ) );
-
-	// An effect (M302): sparks (an emitter drawing the box with the glow), a light, the sheet's rules,
-	// and an animation that switches the sparks on.
-	Look effect;
-	effect.complete = true;
-	Part effectRoot;
-	effectRoot.name = "Effect";
-	Part sparks;
-	sparks.kind = PartKind::Emitter;
-	sparks.name = "Sparks";
-	sparks.parent = 0;
-	sparks.drawMesh = meshIndex;
-	sparks.drawMaterial = uint16_t( metalIndex + 1 );
-	sparks.castShadow = 0;
-	sparks.fields = { { 1, { 24 } }, { 2, { 0.4f } }, { 3, { 1 } }, { 20, { 0, 1, 0 } }, { 29, { 1, 0.7f, 0.3f, 1 } } };
-	sparks.ramp = { { 0.0f, { 1, 1, 1, 1 } }, { 1.0f, { 1, 0.5f, 0, 0 } } };
-	sparks.curve = { { 0.0f, 1.0f, 0, 0, 0, 0 }, { 1.0f, 0.0f, 0, 0, 0, 0 } };
-	Part flash;
-	flash.kind = PartKind::Light;
-	flash.name = "Flash";
-	flash.parent = 0;
-	flash.fields = { { 1, { 1, 0.8f, 0.5f } }, { 2, { 3 } }, { 6, { 4 } } };
-	Part rules;
-	rules.kind = PartKind::Rules;
-	rules.name = "Rules";
-	rules.parent = 0;
-	rules.sheet = "res://prefabs/box.cbsheet";
-	Part player;
-	player.kind = PartKind::Player;
-	player.name = "AnimationPlayer";
-	player.parent = 0;
-	player.playerRoot = 0;
-	Animation burst;
-	burst.name = "burst";
-	burst.length = 0.5f;
-	Track on;
-	on.target = "Sparks";
-	on.property = 2; // emitting
-	on.update = 1;
-	on.times = { 0.0f, 0.4f };
-	on.values = { 1, 0 };
-	on.transitions = { 1, 1 };
-	burst.tracks.push_back( on );
-	player.animations.push_back( burst );
-	player.autoplay = 0; // (it bursts when shown)
-	// A link look (M305: the grapple's rope): the sample's hook draws the effect itself as its line.
-	Part link;
-	link.kind = PartKind::Link;
-	link.name = "Rope";
-	link.parent = 0;
-	link.linkMotion = "sample.hook/Use";
-	link.linkScene = "res://vfx/sparks.tscn";
-	link.linkFrom = "RightHand";
-	effect.parts = { effectRoot, sparks, flash, rules, player, link };
-	Chunk effectChunk;
-	effectChunk.kind = ChunkKind::Look;
-	effectChunk.name = "res://vfx/sparks.tscn";
-	effectChunk.bytes = EncodeLook( effect );
-	item.chunks.push_back( std::move( effectChunk ) );
-
 	Chunk sound;
 	sound.kind = ChunkKind::Sound;
 	sound.name = "assets/sfx/hit.wav";
 	sound.bytes = SampleWav( 100 );
 	item.chunks.push_back( std::move( sound ) );
 
-	// (No pack since M305: a sound in its place keeps the chunks' indices.)
 	Chunk second;
 	second.kind = ChunkKind::Sound;
 	second.name = "assets/sfx/hit2.wav";
@@ -291,7 +216,7 @@ Package SamplePackage( const std::vector<uint8_t>& ozz )
 	{
 		blocks.pixels.push_back( uint8_t( i * 37 + 11 ) );
 	}
-	const uint16_t boardAt = uint16_t( item.chunks.size() );
+	const int64_t boardAt = int64_t( item.chunks.size() );
 	for ( const auto& [name, texture] : { std::pair<const char*, const Texture*>{ "res://assets/ui/board.png", &board }, { "res://assets/ui/blocks.png", &blocks } } )
 	{
 		Chunk c;
@@ -300,82 +225,119 @@ Package SamplePackage( const std::vector<uint8_t>& ozz )
 		c.bytes = EncodeTexture( *texture );
 		item.chunks.push_back( std::move( c ) );
 	}
-	Scene hud;
-	auto named = [&]( const std::string& name ) {
-		for ( size_t i = 0; i < hud.names.size(); ++i )
-		{
-			if ( hud.names[i] == name )
-			{
-				return uint16_t( i );
-			}
-		}
-		hud.names.push_back( name );
-		return uint16_t( hud.names.size() - 1 );
+	auto add = [&]( const char* name, const SceneMaker& made ) {
+		Chunk c;
+		c.kind = ChunkKind::Scene;
+		c.name = name;
+		c.bytes = EncodeScene( made.scene );
+		item.chunks.push_back( std::move( c ) );
 	};
-	auto whole = [&]( const char* name, ValueKind kind, int64_t v ) {
-		Property p{ named( name ), {} };
-		p.value.kind = kind;
-		p.value.whole = v;
-		return p;
-	};
-	auto number = [&]( const char* name, double v ) {
-		Property p{ named( name ), {} };
-		p.value.kind = ValueKind::Float;
-		p.value.number = v;
-		return p;
-	};
-	auto floats = [&]( const char* name, ValueKind kind, std::vector<float> v ) {
-		Property p{ named( name ), {} };
-		p.value.kind = kind;
-		p.value.floats = std::move( v );
-		return p;
-	};
-	auto written = [&]( const char* name, ValueKind kind, const char* v ) {
-		Property p{ named( name ), {} };
-		p.value.kind = kind;
-		p.value.text = v;
-		return p;
-	};
-	auto texts = [&]( const char* name, std::vector<std::string> v ) {
-		Property p{ named( name ), {} };
-		p.value.kind = ValueKind::Texts;
-		p.value.texts = std::move( v );
-		return p;
-	};
-	auto node = [&]( const char* kind, NodeBase base, const char* name, uint32_t parent, std::vector<Property> properties ) {
-		hud.nodes.push_back( { named( kind ), base, name, parent, std::move( properties ) } );
-	};
-	hud.resources.push_back( { named( "StyleBoxFlat" ),
-							   { floats( "bg_color", ValueKind::Color, { 0.05f, 0.05f, 0.07f, 0.88f } ), whole( "corner_radius_top_left", ValueKind::Int, 8 ),
-								 number( "content_margin_left", 12 ) } } );
-	hud.resources.push_back( { named( "LabelSettings" ), { whole( "font_size", ValueKind::Int, 18 ), floats( "font_color", ValueKind::Color, { 1, 0.85f, 0.35f, 1 } ) } } );
-	hud.resources.push_back( { named( "Gradient" ),
-							   { floats( "offsets", ValueKind::Floats, { 0, 0.5f, 1 } ), floats( "colors", ValueKind::Colors, { 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1 } ) } } );
-	hud.resources.push_back( { named( "GradientTexture1D" ), { whole( "gradient", ValueKind::Resource, 2 ), whole( "width", ValueKind::Int, 64 ) } } );
-	node( "CanvasLayer", NodeBase::Node, "SampleHud", kNoParent, { whole( "layer", ValueKind::Int, 2 ) } );
-	node( "PanelContainer", NodeBase::Control, "Panel", 0,
-		  { number( "anchor_left", 0.5 ), number( "anchor_right", 0.5 ), number( "offset_left", -80 ), number( "offset_right", 80 ),
-			whole( "theme_override_styles/panel", ValueKind::Resource, 0 ) } );
-	node( "CbFieldLabel", NodeBase::Control, "Charges", 1,
-		  { whole( "layout_mode", ValueKind::Int, 2 ), written( "text_format", ValueKind::Text, "Charges {sample.charges}" ), texts( "conditions", { "?sample.charges" } ),
-			whole( "label_settings", ValueKind::Resource, 1 ) } );
-	node( "CbFieldBinding", NodeBase::Node, "Shown", 1,
-		  { written( "target", ValueKind::Path, ".." ), written( "property", ValueKind::Text, "visible" ), texts( "conditions", { "sample.charges > 0" } ) } );
-	node( "CbRules", NodeBase::Node, "Rules", 0, { written( "sheet", ValueKind::Text, "res://prefabs/box.cbsheet" ) } );
-	node( "TextureRect", NodeBase::Control, "Board", 1, { whole( "texture", ValueKind::Chunk, boardAt ), whole( "stretch_mode", ValueKind::Int, 5 ) } );
-	node( "TextureRect", NodeBase::Control, "Ramp", 1, { whole( "texture", ValueKind::Resource, 3 ), floats( "custom_minimum_size", ValueKind::Vector2, { 64, 8 } ) } );
-	Property table = whole( "cells", ValueKind::Table, 0 );
-	table.value.values.resize( 2 );
-	table.value.values[0].kind = ValueKind::Text;
-	table.value.values[0].text = "at";
-	table.value.values[1].kind = ValueKind::Floats;
-	table.value.values[1].floats = { 1, 2, 3 };
-	node( "SampleGadget", NodeBase::Control, "Gadget", 1, { whole( "picture", ValueKind::Chunk, boardAt + 1 ), table } );
-	Chunk hudChunk;
-	hudChunk.kind = ChunkKind::Scene;
-	hudChunk.name = "res://ui/hud_sample.tscn";
-	hudChunk.bytes = EncodeScene( hud );
-	item.chunks.push_back( std::move( hudChunk ) );
+	{
+		SceneMaker hud( SceneUse::Hud );
+		const int64_t panel = hud.Resource( "StyleBoxFlat", { hud.Floats( "bg_color", ValueKind::Color, { 0.05f, 0.05f, 0.07f, 0.88f } ),
+															  hud.Whole( "corner_radius_top_left", ValueKind::Int, 8 ), hud.Number( "content_margin_left", 12 ) } );
+		const int64_t settings =
+			hud.Resource( "LabelSettings", { hud.Whole( "font_size", ValueKind::Int, 18 ), hud.Floats( "font_color", ValueKind::Color, { 1, 0.85f, 0.35f, 1 } ) } );
+		const int64_t gradient = hud.Resource( "Gradient", { hud.Floats( "offsets", ValueKind::Floats, { 0, 0.5f, 1 } ),
+															 hud.Floats( "colors", ValueKind::Colors, { 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1 } ) } );
+		const int64_t ramp = hud.Resource( "GradientTexture1D", { hud.Whole( "gradient", ValueKind::Resource, gradient ), hud.Whole( "width", ValueKind::Int, 64 ) } );
+		hud.Node( "CanvasLayer", NodeBase::Node, "SampleHud", kNoParent, { hud.Whole( "layer", ValueKind::Int, 2 ) } );
+		hud.Node( "PanelContainer", NodeBase::Control, "Panel", 0,
+				  { hud.Number( "anchor_left", 0.5 ), hud.Number( "anchor_right", 0.5 ), hud.Number( "offset_left", -80 ), hud.Number( "offset_right", 80 ),
+					hud.Whole( "theme_override_styles/panel", ValueKind::Resource, panel ) } );
+		hud.Node( "CbFieldLabel", NodeBase::Control, "Charges", 1,
+				  { hud.Whole( "layout_mode", ValueKind::Int, 2 ), hud.Written( "text_format", ValueKind::Text, "Charges {sample.charges}" ),
+					hud.Texts( "conditions", { "?sample.charges" } ), hud.Whole( "label_settings", ValueKind::Resource, settings ) } );
+		hud.Node( "CbFieldBinding", NodeBase::Node, "Shown", 1,
+				  { hud.Written( "target", ValueKind::Path, ".." ), hud.Written( "property", ValueKind::Text, "visible" ),
+					hud.Texts( "conditions", { "sample.charges > 0" } ) } );
+		hud.Node( "CbRules", NodeBase::Node, "Rules", 0, { hud.Written( "sheet", ValueKind::Text, "res://prefabs/box.cbsheet" ) } );
+		hud.Node( "TextureRect", NodeBase::Control, "Board", 1, { hud.Whole( "texture", ValueKind::Chunk, boardAt ), hud.Whole( "stretch_mode", ValueKind::Int, 5 ) } );
+		hud.Node( "TextureRect", NodeBase::Control, "Ramp", 1,
+				  { hud.Whole( "texture", ValueKind::Resource, ramp ), hud.Floats( "custom_minimum_size", ValueKind::Vector2, { 64, 8 } ) } );
+		Property table = hud.Of( "cells", ValueKind::Table );
+		Value numbers;
+		numbers.kind = ValueKind::Floats;
+		numbers.floats = { 1, 2, 3 };
+		SceneMaker::Put( table.value, "at", numbers );
+		hud.Node( "SampleGadget", NodeBase::Control, "Gadget", 1, { hud.Whole( "picture", ValueKind::Chunk, boardAt + 1 ), table } );
+		add( "res://ui/hud_sample.tscn", hud );
+	}
+	{
+		// An item: the box, its metal with a picture, a place at its end, where a hand carries it.
+		SceneMaker look( SceneUse::Look );
+		const int64_t metal = look.Resource( "StandardMaterial3D", { look.Floats( "albedo_color", ValueKind::Color, { 0.16f, 0.16f, 0.18f, 1 } ),
+																	 look.Whole( "albedo_texture", ValueKind::Chunk, boardAt ), look.Number( "metallic", 0.6 ),
+																	 look.Number( "roughness", 0.35 ) } );
+		const int64_t box = look.Resource( "ArrayMesh", { look.Whole( "_surfaces", ValueKind::Chunk, meshIndex ), look.Whole( "surface_0/material", ValueKind::Resource, metal ) } );
+		look.Node( "CbItem", NodeBase::Node3D, "Box", kNoParent, { look.Floats( "cinderbox/carried", ValueKind::Transform3D, { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.05f, 0 } ) } );
+		look.Node( "MeshInstance3D", NodeBase::Node3D, "Model", 0,
+				   { look.Floats( "transform", ValueKind::Transform3D, { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1f, 0 } ), look.Whole( "mesh", ValueKind::Resource, box ) } );
+		look.Node( "Marker3D", NodeBase::Node3D, "Muzzle", 1, { look.Floats( "transform", ValueKind::Transform3D, { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.2f } ) } );
+		add( "res://scenes/prefabs/box.tscn", look );
+	}
+	{
+		// A character: two bones, the box skinned to them, a socket on the second.
+		SceneMaker figure( SceneUse::Character );
+		const int64_t box = figure.Resource( "ArrayMesh", { figure.Whole( "_surfaces", ValueKind::Chunk, meshIndex ) } );
+		const int64_t skin = figure.Resource(
+			"Skin", { figure.Whole( "bind_count", ValueKind::Int, 2 ), figure.Whole( "bind/0/bone", ValueKind::Int, 0 ),
+					  figure.Floats( "bind/0/pose", ValueKind::Transform3D, { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0 } ), figure.Whole( "bind/1/bone", ValueKind::Int, 1 ),
+					  figure.Floats( "bind/1/pose", ValueKind::Transform3D, { 1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4f, -1, 0 } ) } );
+		figure.Node( "CbCharacter", NodeBase::Node3D, "Figure", kNoParent, {} );
+		figure.Node( "CinderboxSkeleton", NodeBase::Node3D, "Driver", 0, { figure.Written( "skeleton_path", ValueKind::Path, "../Skeleton3D" ) } );
+		figure.Node( "Skeleton3D", NodeBase::Node3D, "Skeleton3D", 0,
+					 { figure.Written( "bones/0/name", ValueKind::Text, "Hips" ), figure.Whole( "bones/0/parent", ValueKind::Int, -1 ),
+					   figure.Floats( "bones/0/rest", ValueKind::Transform3D, { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0 } ),
+					   figure.Written( "bones/1/name", ValueKind::Text, "RightHand" ), figure.Whole( "bones/1/parent", ValueKind::Int, 0 ),
+					   figure.Floats( "bones/1/rest", ValueKind::Transform3D, { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4f, 0, 0 } ) } );
+		figure.Node( "MeshInstance3D", NodeBase::Node3D, "Body", 2,
+					 { figure.Whole( "mesh", ValueKind::Resource, box ), figure.Whole( "skin", ValueKind::Resource, skin ), figure.Written( "skeleton", ValueKind::Path, ".." ) } );
+		figure.Node( "BoneAttachment3D", NodeBase::Node3D, "Hand", 2, { figure.Written( "bone_name", ValueKind::Text, "RightHand" ) } );
+		figure.Node( "CbSocket", NodeBase::Node3D, "RightHand", 4, { figure.Floats( "transform", ValueKind::Transform3D, { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05f, 0 } ) } );
+		add( "res://characters/figure/character.tscn", figure );
+	}
+	{
+		// An effect: sparks, a light, the sheet's rules, and an animation that switches the sparks on when it
+		// is shown.
+		SceneMaker effect( SceneUse::Look );
+		const int64_t gradient = effect.Resource( "Gradient", { effect.Floats( "offsets", ValueKind::Floats, { 0, 1 } ),
+																effect.Floats( "colors", ValueKind::Colors, { 1, 1, 1, 1, 1, 0.5f, 0, 0 } ) } );
+		const int64_t ramp = effect.Resource( "GradientTexture1D", { effect.Whole( "gradient", ValueKind::Resource, gradient ) } );
+		const int64_t process = effect.Resource( "ParticleProcessMaterial", { effect.Whole( "color_ramp", ValueKind::Resource, ramp ), effect.Number( "spread", 60 ) } );
+		const int64_t quad = effect.Resource( "QuadMesh", { effect.Floats( "size", ValueKind::Vector2, { 0.05f, 0.05f } ) } );
+		Property keys = effect.Of( "tracks/0/keys", ValueKind::Table );
+		Value times, transitions, values, update, on, off;
+		times.kind = transitions.kind = ValueKind::Floats;
+		times.floats = { 0.0f, 0.4f };
+		transitions.floats = { 1, 1 };
+		on.whole = 1;
+		values.kind = ValueKind::List;
+		values.values = { on, off };
+		update.kind = ValueKind::Int;
+		update.whole = 1;
+		SceneMaker::Put( keys.value, "times", times );
+		SceneMaker::Put( keys.value, "transitions", transitions );
+		SceneMaker::Put( keys.value, "values", values );
+		SceneMaker::Put( keys.value, "update", update );
+		const int64_t burst = effect.Resource( "Animation", { effect.Number( "length", 0.5 ), effect.Written( "tracks/0/type", ValueKind::Text, "value" ),
+															  effect.Written( "tracks/0/path", ValueKind::Path, "Sparks:emitting" ), keys } );
+		Property held = effect.Of( "_data", ValueKind::Table );
+		Value one;
+		one.kind = ValueKind::Resource;
+		one.whole = burst;
+		SceneMaker::Put( held.value, "burst", one );
+		const int64_t library = effect.Resource( "AnimationLibrary", { held } );
+		effect.Node( "Node3D", NodeBase::Node3D, "Effect", kNoParent, {} );
+		effect.Node( "GPUParticles3D", NodeBase::Node3D, "Sparks", 0,
+					 { effect.Whole( "amount", ValueKind::Int, 24 ), effect.Number( "lifetime", 0.4 ), effect.Whole( "one_shot", ValueKind::Bool, 1 ),
+					   effect.Whole( "process_material", ValueKind::Resource, process ), effect.Whole( "draw_pass_1", ValueKind::Resource, quad ) } );
+		effect.Node( "OmniLight3D", NodeBase::Node3D, "Flash", 0, { effect.Number( "light_energy", 3 ), effect.Number( "omni_range", 4 ) } );
+		effect.Node( "CbRules", NodeBase::Node3D, "Rules", 0, { effect.Written( "sheet", ValueKind::Text, "res://prefabs/box.cbsheet" ) } );
+		effect.Node( "AnimationPlayer", NodeBase::Node, "AnimationPlayer", 0,
+					 { effect.Whole( "libraries/", ValueKind::Resource, library ), effect.Written( "autoplay", ValueKind::Name, "burst" ) } );
+		add( "res://scenes/vfx/sparks.tscn", effect );
+	}
 
 	if ( ozz.empty() == false )
 	{
@@ -411,7 +373,49 @@ void DamageScene( Scene& scene, const std::vector<std::string>& kinds, uint64_t&
 	};
 	static const int64_t kWholes[] = { -1, 0, 1, 2, 65536, 2147483647, -2147483647 - 1, int64_t( 1 ) << 62 };
 	static const float kFloats[] = { 0.0f, -1.0f, 1e-30f, 1e30f, -1e30f, 3.4e38f, 0.5f, 65536.0f };
-	static const char* const kTexts[] = { "", "../../..", "res://../x", "%", "{a.b", "?", "[img]res://x.png[/img]", "\xF0\x9F\x98\x80" };
+	static const char* const kTexts[] = { "", "../../..", "res://../x", "%", "{a.b", "?", "[img]res://x.png[/img]", "\xF0\x9F\x98\x80", "method", "audio", "queue_free", "script" };
+	// Another value of the same kind; of a list or a table, of something in it (or one more or fewer).
+	std::function<void( Value& )> twist = [&]( Value& v ) {
+		if ( v.values.empty() == false )
+		{
+			if ( next() % 6 == 0 )
+			{
+				const size_t each = v.kind == ValueKind::Table ? 2 : 1;
+				next() % 2 == 0 ? v.values.resize( v.values.size() - each ) : v.values.resize( v.values.size() + each, v.values.back() );
+				return;
+			}
+			twist( v.values[one( v.values.size() )] );
+		}
+		else if ( v.kind == ValueKind::Bool || v.kind == ValueKind::Int )
+		{
+			v.whole = v.kind == ValueKind::Bool ? int64_t( next() % 2 ) : kWholes[one( 8 )];
+		}
+		else if ( v.kind == ValueKind::Float )
+		{
+			v.number = double( kFloats[one( 8 )] );
+		}
+		else if ( v.kind == ValueKind::Text || v.kind == ValueKind::Name )
+		{
+			v.text = next() % 4 == 0 ? std::string( size_t( 64 ) << ( next() % 12 ), 'x' ) : std::string( kTexts[one( 12 )] );
+		}
+		else if ( v.kind == ValueKind::Path )
+		{
+			static const char* const kPaths[] = { ".", "..", ":script", "Sparks:amount", "Orb:mesh:radial_segments", "Wall:position:x", "%Wall", "" };
+			v.text = kPaths[one( 8 )];
+		}
+		else if ( v.floats.empty() == false )
+		{
+			v.floats[one( v.floats.size() )] = kFloats[one( 8 )];
+			if ( FloatsEach( v.kind ) != 0 && next() % 2 == 0 )
+			{
+				v.floats.resize( FloatsEach( v.kind ) * one( 9 ), 0.25f );
+			}
+		}
+		else if ( v.wholes.empty() == false )
+		{
+			v.wholes[one( v.wholes.size() )] = int32_t( kWholes[one( 7 )] );
+		}
+	};
 	// Every node's and resource's properties, and how many resources each may name.
 	std::vector<std::pair<std::vector<Property>*, size_t>> holders;
 	for ( size_t i = 0; i < scene.resources.size(); ++i )
@@ -472,30 +476,7 @@ void DamageScene( Scene& scene, const std::vector<std::string>& kinds, uint64_t&
 			v.whole = int64_t( one( before ) );
 			continue;
 		}
-		if ( v.kind == ValueKind::Bool || v.kind == ValueKind::Int )
-		{
-			v.whole = v.kind == ValueKind::Bool ? int64_t( next() % 2 ) : kWholes[one( 8 )];
-		}
-		else if ( v.kind == ValueKind::Float )
-		{
-			v.number = double( kFloats[one( 8 )] );
-		}
-		else if ( v.kind == ValueKind::Text || v.kind == ValueKind::Name )
-		{
-			v.text = next() % 4 == 0 ? std::string( size_t( 64 ) << ( next() % 12 ), 'x' ) : std::string( kTexts[one( 8 )] );
-		}
-		else if ( v.floats.empty() == false )
-		{
-			v.floats[one( v.floats.size() )] = kFloats[one( 8 )];
-			if ( FloatsEach( v.kind ) != 0 && next() % 2 == 0 )
-			{
-				v.floats.resize( FloatsEach( v.kind ) * one( 9 ), 0.25f );
-			}
-		}
-		else if ( v.wholes.empty() == false )
-		{
-			v.wholes[one( v.wholes.size() )] = int32_t( kWholes[one( 7 )] );
-		}
+		twist( v );
 	}
 	// (A property twice, or two of one name under a parent, are refused whole: the first stays.)
 	for ( auto& [properties, before] : holders )

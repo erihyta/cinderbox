@@ -6,7 +6,7 @@
 // mods (boot.gd, M305.1): the package reader checks everything before anything of it is used, and what it
 // holds is used from it (add_looks: looks, HUDs, sounds, sheets, files); nothing of it goes through a
 // Godot loader (M305: a package carries no pack). Cooking makes one (cook: cook_package.gd, run by
-// tools/cook_mod.ps1): the project's simulation files and sheets (package_cook.h), its looks (look_cook.h),
+// tools/cook_mod.ps1): the project's simulation files and sheets (package_cook.h), its looks (cooked_looks.h),
 // HUDs (scene_bake.h) and sounds, each compared with its scene.
 
 #include "package_format.h"
@@ -44,7 +44,7 @@ public:
 	// What it holds, in words (cb_package dump's).
 	godot::String describe() const;
 
-	// Keeps what it holds for the game to use (look_cook.h's cooked_looks): its files under
+	// Keeps what it holds for the game to use (cooked_looks.h's cooked_looks): its files under
 	// res://mods/<its mod>/, what is in its restyles/ in the place of what the game had there.
 	void add_looks() const;
 	// What a package's file, where the game has it, means by a res:// path (an item's cfg: its HUD).
@@ -84,20 +84,26 @@ public:
 	static godot::Node* person( godot::Node* home );
 	// What a drawn item draws (for checks): { meshes, parts, rules }; empty when it is none.
 	static godot::Dictionary describe_drawn( godot::Node* drawn );
-	// A HUD scene baked in memory as publish bakes it (scene_bake.h), read back and built as the game
-	// builds it: { built: its nodes (the caller's to free), nodes, resources, pictures: how many,
-	// differences: where the built one is not the scene, not_shown: what the game leaves out, and why,
-	// error: why it is no scene a package can hold }.
-	static godot::Dictionary cook_hud( godot::Node* root );
+	// A scene baked in memory as publish bakes it (scene_bake.h) for a "hud", a "look" or a "character", read
+	// back and built as the game builds it: { built: its nodes (the caller's to free), nodes, resources,
+	// pictures, meshes: how many, differences: where the built one is not the scene, not_shown: what the
+	// game leaves out, and why, error: why it is no scene a package can hold }.
+	static godot::Dictionary baked_scene( godot::Node* root, const godot::String& use );
 	// What a picture is once it is in a package (for checks): { format, width, height, mipmaps, bytes },
 	// and the picture the game makes of it. Empty when a package takes none of it, with why.
 	static godot::Dictionary baked_picture( const godot::Ref<godot::Texture2D>& picture );
-	// For check_damaged_packages.gd: `root` baked, then damaged as somebody writing packages by hand
+	// For check_damaged_packages.gd: `root` baked for a use, then damaged as somebody writing packages by hand
 	// could (DamageScene, with the numbers `seed` draws), read, and built: its nodes, the caller's to
-	// put in the tree and free. Null when the reader refused it.
-	static godot::Node* damaged_scene( godot::Node* root, int64_t seed );
-	// The kinds of nodes and resources the game builds (approved_kinds.h).
-	static godot::PackedStringArray approved_kinds();
+	// put in the tree and free. Null when the reader refused it. (`root` null: what was baked is let go.)
+	static godot::Node* damaged_scene( godot::Node* root, const godot::String& use, int64_t seed );
+	// A drawn item (one node) of nodes as they are: a package's, built.
+	static godot::Node* drawn_nodes( godot::Node* root );
+	// A character of nodes as they are, drawn for a moment in `in`'s world in its set's rest pose (for
+	// checks): whether there is one.
+	static bool draws_character( godot::Node* root, godot::Node* in );
+	// The kinds of nodes and resources the game builds (approved_kinds.h) in a "hud", a "look" or a
+	// "character".
+	static godot::PackedStringArray approved_kinds( const godot::String& use );
 	// What the opened packages hold (M305: what the game listed in the mounted packs): the cooked scenes
 	// (looks and HUDs) whose paths in the game start with `prefix`; the simulation files likewise
 	// (res://items/: the item kinds' cfgs) and one's text.
@@ -109,6 +115,7 @@ public:
 	// A WAV file's bytes as the game plays them (M305, for checks): read by the package reader, its samples
 	// handed to Godot as an AudioStreamWAV (no WAV file reaches Godot's parser). Null when refused.
 	static godot::Ref<godot::AudioStreamWAV> sound_of_wav( const godot::PackedByteArray& wav );
+	static bool play_part( godot::Node* drawn, const godot::String& player, const godot::String& animation );
 	static void advance( godot::Node* drawn, double seconds );
 	static godot::Dictionary probe_part( godot::Node* drawn, const godot::String& path );
 

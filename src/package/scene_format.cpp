@@ -635,7 +635,7 @@ bool ReadScene( const std::vector<uint8_t>& bytes, Scene& scene, uint64_t& room,
 	scene = Scene{};
 	Bytes head( bytes.data(), bytes.size() );
 	const uint8_t use = head.U8();
-	if ( head.ok() == false || use != uint8_t( SceneUse::Hud ) )
+	if ( head.ok() == false || use < uint8_t( SceneUse::Hud ) || use > uint8_t( SceneUse::Character ) )
 	{
 		why = "a scene for something the reader does not know (" + std::to_string( use ) + ")";
 		return false;

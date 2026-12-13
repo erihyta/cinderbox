@@ -1,5 +1,5 @@
 #include "look.h"
-#include "look_cook.h" // BuildPart (M303)
+#include "cooked_looks.h" // BuildPart (M303)
 
 #include "cinderbox_character.h" // CbSocket, CbHitbox
 #include "cinderbox_item_look.h" // CbItem::HandSocketFrame
@@ -39,6 +39,12 @@
 #include <cstring>
 #include <functional>
 #include <string>
+
+#include "cinderbox_entity_nodes.h"
+#include "cinderbox_hud.h"
+#include "scene_bake.h"
+#include "scene_values.h"
+#include <godot_cpp/classes/geometry_instance3d.hpp>
 
 using namespace godot;
 
@@ -296,7 +302,7 @@ void CharacterLook::AddDefaultSockets()
 	}
 }
 
-std::shared_ptr<CharacterLook> CharacterLook::FromSceneNodes( Node* root, const anim::AnimSet& set )
+std::shared_ptr<CharacterLook> CharacterLook::FromNodes( Node* root, const anim::AnimSet& set )
 {
 	if ( root == nullptr )
 	{
@@ -392,7 +398,10 @@ std::shared_ptr<CharacterLook> CharacterLook::FromSceneNodes( Node* root, const 
 				m.castShadows = int( mi->get_cast_shadows_setting() );
 				m.lodBias = float( mi->get_lod_bias() );
 				Node* skinnedTo = mi->get_skeleton_path().is_empty() ? nullptr : mi->get_node_or_null( mi->get_skeleton_path() );
-				if ( hasBones && target != nullptr && skinnedTo == target )
+				// (A package's mesh says how many bones its vertices name: no more than its skin has.)
+				const int named = int( int64_t( mesh->get_meta( "cb_bones", 0 ) ) );
+				const int binds = mi->get_skin().is_valid() ? mi->get_skin()->get_bind_count() : target != nullptr ? target->get_bone_count() : 0;
+				if ( hasBones && target != nullptr && skinnedTo == target && named <= binds )
 				{
 					m.skinned = true;
 					m.local = RelativeTo( target, mi );
@@ -402,7 +411,8 @@ std::shared_ptr<CharacterLook> CharacterLook::FromSceneNodes( Node* root, const 
 						for ( int i = 0; i < skin->get_bind_count(); ++i )
 						{
 							const StringName name = skin->get_bind_name( i );
-							m.binds.push_back( String( name ).is_empty() ? skin->get_bind_bone( i ) : target->find_bone( name ) );
+							const int bone = String( name ).is_empty() ? skin->get_bind_bone( i ) : target->find_bone( name );
+							m.binds.push_back( bone >= 0 && bone < target->get_bone_count() ? bone : 0 );
 							m.bindPoses.push_back( skin->get_bind_pose( i ) );
 						}
 					}
@@ -519,7 +529,14 @@ std::shared_ptr<CharacterLook> CharacterLook::FromSceneNodes( Node* root, const 
 	{
 		look->m_notDrawn.push_back( "(no mesh: the body is not drawn)" );
 	}
-	look->TakeTracks( root, effectNodes );
+	if ( root->has_meta( "cb_tracks" ) )
+	{
+		look->m_tracks = root->get_meta( "cb_tracks" ); // (a package's: taken when it was baked)
+	}
+	else
+	{
+		look->TakeTracks( root, effectNodes );
+	}
 	return look;
 }
 
@@ -1422,64 +1439,155 @@ void DrawnBody::PlaceViewArms( const Transform3D& camera, const Transform3D& lef
 	Show( m_arms, m_visible );
 }
 
-// --- DrawnItem (ItemLook: look_cook.cpp) -------------------------------------------------------------
+// --- Items, effects and entities -------------------------------------------------------------------
+
+std::shared_ptr<ItemLook> ItemLook::FromNodes( Node* root )
+{
+	if ( root == nullptr )
+	{
+		return nullptr;
+	}
+	auto look = std::make_shared<ItemLook>();
+	look->m_inCarriedFrame = root->has_meta( "cb_carried" ) ? Transform3D( root->get_meta( "cb_carried" ) ) : CbItem::CarryFrameUnder( root ).affine_inverse();
+	std::vector<std::pair<size_t, AnimationPlayer*>> players;
+	std::map<Node*, int> partOf;
+	std::function<void( Node*, int )> walk = [&]( Node* n, int parent ) {
+		if ( n != root && ( Object::cast_to<CbEntity>( n ) != nullptr || Object::cast_to<CollisionShape3D>( n ) != nullptr ) )
+		{
+			return; // (a part of a kind of several bodies, its own entity; the simulation's)
+		}
+		Part part;
+		part.parent = parent;
+		part.path = n == root ? String( "." ) : String( root->get_path_to( n ) );
+		if ( auto* spatial = Object::cast_to<Node3D>( n ) )
+		{
+			// (Where the root is, is where the game puts it.)
+			part.local = n == root ? Transform3D() : spatial->get_transform();
+			part.visible = spatial->is_visible();
+		}
+		if ( Object::cast_to<CbPromptLabel>( n ) != nullptr )
+		{
+			look->m_plain = false; // (a node's work: it says what its entity's fields are)
+			look->m_says = true;
+		}
+		else if ( auto* drawn = Object::cast_to<VisualInstance3D>( n ) )
+		{
+			auto* mesh = Object::cast_to<MeshInstance3D>( n );
+			if ( mesh == nullptr || mesh->get_mesh().is_valid() )
+			{
+				part.kind = drawn->get_class();
+				const scenes::Plain& plain = scenes::PlainOf( drawn->get_class() );
+				for ( const auto& [name, value] : scenes::StoredOf( drawn ) )
+				{
+					// (Where it is and whether it is shown are the look's.)
+					if ( name != String( "transform" ) && name != String( "visible" ) && name != String( "top_level" ) &&
+						 ( plain.known.count( name ) == 0 || scenes::Same( value, plain.object->get( name ) ) == false ) )
+					{
+						part.stores.emplace_back( StringName( name ), value );
+					}
+				}
+				look->m_drawn += 1;
+			}
+			part.emits = Object::cast_to<GPUParticles3D>( n ) != nullptr;
+			look->m_plain = look->m_plain && mesh != nullptr;
+		}
+		else if ( auto* rules = Object::cast_to<CbRules>( n ) )
+		{
+			part.sheet = rules->get_sheet();
+			const bool does = RulesDoSomething( rules->SheetText() );
+			look->m_plain = look->m_plain && does == false;
+			look->m_says = look->m_says || does;
+		}
+		else if ( auto* player = Object::cast_to<AnimationPlayer>( n ) )
+		{
+			players.emplace_back( look->m_parts.size(), player );
+			look->m_plain = false;
+		}
+		else if ( Object::cast_to<CbLinkLook>( n ) != nullptr )
+		{
+			look->m_plain = false;
+		}
+		const int index = int( look->m_parts.size() );
+		partOf[n] = index;
+		look->m_parts.push_back( std::move( part ) );
+		for ( int i = 0; i < n->get_child_count(); ++i )
+		{
+			walk( n->get_child( i ), index );
+		}
+	};
+	walk( root, -1 );
+	for ( const auto& [index, player] : players )
+	{
+		Part& part = look->m_parts[index];
+		Node* from = player->get_node_or_null( player->get_root_node() );
+		part.autoplay = player->get_autoplay();
+		part.speed = std::max( 0.0, double( player->get_speed_scale() ) );
+		for ( const String& name : player->get_animation_list() )
+		{
+			Clip clip;
+			clip.animation = player->get_animation( name );
+			for ( int32_t t = 0; t < clip.animation->get_track_count(); ++t )
+			{
+				const NodePath path = clip.animation->track_get_path( t );
+				const Animation::TrackType type = clip.animation->track_get_type( t );
+				Node* target = from == nullptr					  ? nullptr
+							   : path.get_name_count() == 0		  ? from
+																  : from->get_node_or_null( NodePath( String( path.get_concatenated_names() ) ) );
+				Aim aim;
+				auto found = partOf.find( target );
+				aim.part = target != nullptr && found != partOf.end() && clip.animation->track_is_enabled( t ) ? found->second : -1;
+				aim.property = type == Animation::TYPE_POSITION_3D	 ? String( "position" )
+							   : type == Animation::TYPE_ROTATION_3D ? String( "quaternion" )
+							   : type == Animation::TYPE_SCALE_3D	 ? String( "scale" )
+																	 : String( path.get_concatenated_subnames() );
+				aim.steps = type == Animation::TYPE_VALUE &&
+							( clip.animation->value_track_get_update_mode( t ) == Animation::UPDATE_DISCRETE ||
+							  clip.animation->track_get_interpolation_type( t ) == Animation::INTERPOLATION_NEAREST ||
+							  ( clip.animation->track_get_key_count( t ) > 0 && clip.animation->track_get_key_value( t, 0 ).get_type() != Variant::FLOAT &&
+								clip.animation->track_get_key_value( t, 0 ).get_type() != Variant::VECTOR3 &&
+								clip.animation->track_get_key_value( t, 0 ).get_type() != Variant::VECTOR2 &&
+								clip.animation->track_get_key_value( t, 0 ).get_type() != Variant::COLOR &&
+								clip.animation->track_get_key_value( t, 0 ).get_type() != Variant::QUATERNION ) );
+				clip.aims.push_back( aim );
+			}
+			part.clips[name] = std::move( clip );
+		}
+	}
+	return look;
+}
 
 DrawnItem::DrawnItem( std::shared_ptr<const ItemLook> look, const RID& scenario ) : m_look( std::move( look ) )
 {
 	RenderingServer* rs = RS();
-	const auto& tree = m_look->Tree();
-	m_nodes.resize( tree.size() );
-	for ( size_t i = 0; i < tree.size(); ++i )
+	const auto& parts = m_look->Parts();
+	m_nodes.resize( parts.size() );
+	for ( size_t i = 0; i < parts.size(); ++i )
 	{
-		const ItemLook::TreePart& node = tree[i];
+		const ItemLook::Part& part = parts[i];
 		Drawn& d = m_nodes[i];
-		d.local = node.local;
-		d.visible = node.visible;
-		d.position = node.local.origin;
-		d.rotation = node.local.basis.get_euler();
-		d.scale = node.local.basis.get_scale();
-		if ( node.mesh >= 0 )
+		d.local = part.local;
+		d.visible = part.visible;
+		d.position = part.local.origin;
+		d.rotation = part.local.basis.get_euler();
+		d.scale = part.local.basis.get_scale();
+		if ( String( part.kind ).is_empty() )
 		{
-			const ItemLook::Part& part = m_look->Parts()[size_t( node.mesh )];
-			d.instance = rs->instance_create2( part.mesh->get_rid(), scenario );
-			for ( size_t s = 0; s < part.surfaces.size(); ++s )
-			{
-				if ( part.surfaces[s].is_valid() )
-				{
-					rs->instance_set_surface_override_material( d.instance, int32_t( s ), part.surfaces[s]->get_rid() );
-				}
-			}
-			if ( part.materialOverride.is_valid() )
-			{
-				rs->instance_geometry_set_material_override( d.instance, part.materialOverride->get_rid() );
-			}
-			if ( part.overlay.is_valid() )
-			{
-				rs->instance_geometry_set_material_overlay( d.instance, part.overlay->get_rid() );
-			}
-			if ( part.lodBias != 1.0f )
-			{
-				rs->instance_geometry_set_lod_bias( d.instance, part.lodBias );
-			}
+			continue;
 		}
-		else if ( ( node.kind == int( cb::package::PartKind::Emitter ) || node.kind == int( cb::package::PartKind::Light ) ) && m_look->Source() != nullptr )
+		// An object of the node's kind, out of any tree, with what the node stored: Godot draws it as it
+		// would the node. Its own instance, put in our scenario: a second one of the same particles
+		// would fight it for where they emit.
+		d.object = Object::cast_to<VisualInstance3D>( scenes::Kinds()->instantiate( part.kind ) );
+		if ( d.object == nullptr )
 		{
-			// Godot's own object holds the emitter's or the light's resource, out of any tree: its
-			// fields are the ones a scene's node would have. Drawn by an instance of ours.
-			d.holder = Object::cast_to<VisualInstance3D>( BuildPart( *m_look->Source(), m_look->SourceChunk(), node.cooked, *m_look->Resources() ) );
-			if ( d.holder != nullptr )
-			{
-				// Drawn by the holder's own instance, put in our scenario: a second instance of the
-				// same particles would fight it for where they emit (Godot's renderer takes an
-				// emitter's emission place from each instance of it, M303.4).
-				d.instance = d.holder->get_instance();
-				rs->instance_set_scenario( d.instance, scenario );
-			}
+			continue;
 		}
-		if ( d.instance.is_valid() )
+		for ( const auto& [name, value] : part.stores )
 		{
-			rs->instance_set_visible( d.instance, false );
+			d.object->set( name, value );
 		}
+		rs->instance_set_scenario( d.object->get_instance(), scenario );
+		rs->instance_set_visible( d.object->get_instance(), false );
 	}
 	Globals();
 	for ( size_t i = 0; i < m_nodes.size(); ++i )
@@ -1487,41 +1595,32 @@ DrawnItem::DrawnItem( std::shared_ptr<const ItemLook> look, const RID& scenario 
 		Apply( i );
 	}
 	// What its players play when the look is shown (their autoplay).
-	const cb::package::Look* cooked =
-		m_look->Source() != nullptr ? std::get_if<cb::package::Look>( &m_look->Source()->chunks[m_look->SourceChunk()].read ) : nullptr;
-	for ( size_t i = 0; cooked != nullptr && i < tree.size(); ++i )
+	for ( const ItemLook::Part& part : parts )
 	{
-		const cb::package::Part* part = tree[i].cooked < cooked->parts.size() ? &cooked->parts[tree[i].cooked] : nullptr;
-		if ( part != nullptr && part->kind == cb::package::PartKind::Player && part->autoplay >= 0 && size_t( part->autoplay ) < part->animations.size() )
+		if ( part.autoplay.is_empty() == false )
 		{
-			Play( tree[i].path, String::utf8( part->animations[size_t( part->autoplay )].name.c_str() ) );
+			Play( part.path, part.autoplay );
 		}
 	}
 }
 
 DrawnItem::~DrawnItem()
 {
-	RenderingServer* rs = RS();
 	for ( Drawn& d : m_nodes )
 	{
-		if ( d.holder != nullptr )
+		if ( d.object != nullptr )
 		{
-			memdelete( d.holder ); // (its instance with it: it is the one drawn)
-			continue;
-		}
-		if ( rs != nullptr && d.instance.is_valid() )
-		{
-			rs->free_rid( d.instance );
+			memdelete( d.object ); // (its instance with it)
 		}
 	}
 }
 
 void DrawnItem::Globals()
 {
-	const auto& tree = m_look->Tree();
+	const auto& parts = m_look->Parts();
 	for ( size_t i = 0; i < m_nodes.size(); ++i )
 	{
-		const int parent = tree[i].parent;
+		const int parent = parts[i].parent;
 		m_nodes[i].global = parent >= 0 ? m_nodes[size_t( parent )].global * m_nodes[i].local : Transform3D();
 		m_nodes[i].shown = m_nodes[i].visible && ( parent < 0 || m_nodes[size_t( parent )].shown );
 	}
@@ -1538,9 +1637,9 @@ void DrawnItem::Place( const Transform3D& scene )
 	m_moved = false;
 	for ( Drawn& d : m_nodes )
 	{
-		if ( d.instance.is_valid() )
+		if ( d.object != nullptr )
 		{
-			RS()->instance_set_transform( d.instance, scene * d.global );
+			RS()->instance_set_transform( d.object->get_instance(), scene * d.global );
 		}
 	}
 }
@@ -1548,36 +1647,22 @@ void DrawnItem::Place( const Transform3D& scene )
 void DrawnItem::Apply( size_t i )
 {
 	Drawn& d = m_nodes[i];
-	if ( d.instance.is_valid() == false )
+	if ( d.object == nullptr )
 	{
 		return;
 	}
 	RenderingServer* rs = RS();
-	const ItemLook::TreePart& node = m_look->Tree()[i];
-	const bool light = node.kind == int( cb::package::PartKind::Light );
-	int castShadows = 0;
-	uint32_t layers = 1;
-	if ( node.mesh >= 0 )
-	{
-		const ItemLook::Part& part = m_look->Parts()[size_t( node.mesh )];
-		castShadows = part.castShadows;
-		layers = part.layers;
-	}
-	else if ( auto* geometry = Object::cast_to<GeometryInstance3D>( d.holder ) )
-	{
-		castShadows = int( geometry->get_cast_shadows_setting() );
-		layers = geometry->get_layer_mask();
-	}
-	else if ( d.holder != nullptr )
-	{
-		layers = d.holder->get_layer_mask();
-	}
+	const RID instance = d.object->get_instance();
+	const bool light = Object::cast_to<Light3D>( d.object ) != nullptr;
+	auto* geometry = Object::cast_to<GeometryInstance3D>( d.object );
+	const int castShadows = geometry != nullptr ? int( geometry->get_cast_shadows_setting() ) : int( RenderingServer::SHADOW_CASTING_SETTING_OFF );
+	const uint32_t layers = d.object->get_layer_mask();
 	const bool casts = castShadows != int( RenderingServer::SHADOW_CASTING_SETTING_OFF );
 	// (A light lights the world whoever looks: in the view it is in both pictures, and it stays when
 	// only shadows are drawn.)
-	rs->instance_set_visible( d.instance, m_visible && d.shown && ( m_mode != Mode::kShadowOnly || casts || light ) );
-	rs->instance_set_layer_mask( d.instance, m_mode == Mode::kInView ? ( light ? layers | DrawnBody::kViewLayer : DrawnBody::kViewLayer ) : layers );
-	if ( light == false )
+	rs->instance_set_visible( instance, m_visible && d.shown && ( m_mode != Mode::kShadowOnly || casts || light ) );
+	rs->instance_set_layer_mask( instance, m_mode == Mode::kInView ? ( light ? layers | DrawnBody::kViewLayer : DrawnBody::kViewLayer ) : layers );
+	if ( geometry != nullptr )
 	{
 		RenderingServer::ShadowCastingSetting cast = RenderingServer::ShadowCastingSetting( castShadows );
 		if ( m_mode == Mode::kInView || m_shadows == false )
@@ -1588,7 +1673,7 @@ void DrawnItem::Apply( size_t i )
 		{
 			cast = RenderingServer::SHADOW_CASTING_SETTING_SHADOWS_ONLY;
 		}
-		rs->instance_geometry_set_cast_shadows_setting( d.instance, cast );
+		rs->instance_geometry_set_cast_shadows_setting( instance, cast );
 	}
 }
 
@@ -1631,15 +1716,15 @@ void DrawnItem::SetMode( Mode mode )
 	}
 }
 
-// --- What reactions do to a drawn look (M303) ------------------------------------------------------
+// --- What reactions do to a drawn look ---------------------------------------------------------------
 
-int DrawnItem::NodeAt( const String& path ) const
+int DrawnItem::PartAt( const String& path ) const
 {
 	const String clean = path.is_empty() ? String( "." ) : path.trim_prefix( "./" );
-	const auto& tree = m_look->Tree();
-	for ( size_t i = 0; i < tree.size(); ++i )
+	const auto& parts = m_look->Parts();
+	for ( size_t i = 0; i < parts.size(); ++i )
 	{
-		if ( tree[i].path == clean )
+		if ( parts[i].path == clean )
 		{
 			return int( i );
 		}
@@ -1647,7 +1732,14 @@ int DrawnItem::NodeAt( const String& path ) const
 	return -1;
 }
 
-bool DrawnItem::SetNode( int i, const String& property, const Variant& value )
+Ref<Material> DrawnItem::MaterialOf( const Drawn& d, int surface ) const
+{
+	auto* mesh = Object::cast_to<MeshInstance3D>( d.object );
+	return mesh != nullptr && mesh->get_mesh().is_valid() && surface >= 0 && surface < mesh->get_mesh()->get_surface_count() ? mesh->get_active_material( surface )
+																															 : Ref<Material>();
+}
+
+bool DrawnItem::Set( int i, const String& property, const Variant& value )
 {
 	Drawn& d = m_nodes[size_t( i )];
 	if ( property == String( "visible" ) )
@@ -1660,9 +1752,34 @@ bool DrawnItem::SetNode( int i, const String& property, const Variant& value )
 		}
 		return true;
 	}
-	if ( property == String( "position" ) || property == String( "rotation" ) || property == String( "scale" ) )
+	// Where it is: as a Node3D has it, its turn as Euler angles.
+	const String whole = property.get_slice( ":", 0 );
+	Vector3* place = whole == String( "position" )	 ? &d.position
+					 : whole == String( "rotation" ) ? &d.rotation
+					 : whole == String( "scale" )	 ? &d.scale
+													 : nullptr;
+	if ( place != nullptr || property == String( "quaternion" ) || property == String( "transform" ) )
 	{
-		( property == String( "position" ) ? d.position : property == String( "rotation" ) ? d.rotation : d.scale ) = Vector3( value );
+		const String part = property.contains( ":" ) ? property.get_slice( ":", 1 ) : String();
+		if ( property == String( "transform" ) )
+		{
+			const Transform3D to = value;
+			d.position = to.origin;
+			d.rotation = to.basis.get_euler();
+			d.scale = to.basis.get_scale();
+		}
+		else if ( place == nullptr )
+		{
+			d.rotation = Quaternion( value ).normalized().get_euler();
+		}
+		else if ( part.is_empty() )
+		{
+			*place = value;
+		}
+		else
+		{
+			( part == String( "x" ) ? place->x : part == String( "y" ) ? place->y : place->z ) = float( double( value ) );
+		}
 		Basis basis;
 		basis.set_euler_scale( d.rotation, d.scale );
 		d.local = Transform3D( basis, d.position );
@@ -1671,71 +1788,84 @@ bool DrawnItem::SetNode( int i, const String& property, const Variant& value )
 		Place( m_at );
 		return true;
 	}
-	if ( d.holder != nullptr && ( property == String( "emitting" ) || property == String( "light_energy" ) || property == String( "light_color" ) ) )
+	if ( d.object == nullptr )
 	{
-		d.holder->set( property, value );
-		return true;
+		return false;
 	}
-	// A mesh's material field: its own copy of the material, for this look alone.
-	const int colon = property.find( ":" );
-	const int mesh = m_look->Tree()[size_t( i )].mesh;
-	if ( mesh >= 0 && colon > 0 && d.instance.is_valid() )
+	const int64_t colon = property.find( ":" );
+	if ( colon < 0 )
 	{
-		const String slot = property.substr( 0, colon );
-		const String field = property.substr( colon + 1 );
-		const ItemLook::Part& part = m_look->Parts()[size_t( mesh )];
-		int surface = -1;
-		if ( slot.begins_with( "surface_material_override/" ) )
+		const bool set = SetWithin( d.object, property, value );
+		Apply( size_t( i ) ); // (its layers, its shadow)
+		return set;
+	}
+	// Into what it holds: a copy of its own first, so it changes for this one alone.
+	const String inner = property.substr( colon + 1 );
+	if ( auto* mesh = Object::cast_to<MeshInstance3D>( d.object ); mesh != nullptr && mesh->get_mesh().is_valid() &&
+		 ( whole == String( "material_override" ) || whole.begins_with( "surface_material_override/" ) ) )
+	{
+		const int count = mesh->get_mesh()->get_surface_count();
+		const int one = whole == String( "material_override" ) ? -1 : int( whole.get_slice( "/", 1 ).to_int() );
+		if ( const Ref<Material> all = mesh->get_material_override(); all.is_valid() )
 		{
-			surface = int( slot.get_slice( "/", 1 ).to_int() );
+			// (One over them all: each surface has it, and then a copy of it.)
+			for ( int s = 0; s < count; ++s )
+			{
+				mesh->set_surface_override_material( s, all );
+			}
+			mesh->set_material_override( Ref<Material>() );
 		}
-		else if ( slot != String( "material_override" ) )
+		bool set = false;
+		for ( int s = std::max( one, 0 ); s < ( one < 0 ? count : std::min( one + 1, count ) ); ++s )
+		{
+			const String slot = "surface_material_override/" + String::num_int64( s );
+			Ref<Material> material = MaterialOf( d, s );
+			if ( material.is_null() )
+			{
+				continue;
+			}
+			if ( d.own.insert( slot ).second )
+			{
+				material = material->duplicate();
+				mesh->set_surface_override_material( s, material );
+			}
+			set = SetWithin( material.ptr(), inner, value ) || set;
+		}
+		return set;
+	}
+	if ( d.own.insert( whole ).second )
+	{
+		Ref<Resource> held = d.object->get( whole );
+		if ( held.is_null() )
 		{
 			return false;
 		}
-		const int first = surface >= 0 ? surface : 0;
-		const int last = surface >= 0 ? surface : int( part.mesh->get_surface_count() ) - 1;
-		for ( int s = first; s <= last && s < part.mesh->get_surface_count(); ++s )
-		{
-			Ref<Material>& own = d.materials[s];
-			if ( own.is_null() )
-			{
-				Ref<Material> shared = size_t( s ) < part.surfaces.size() && part.surfaces[size_t( s )].is_valid() ? part.surfaces[size_t( s )] : part.mesh->surface_get_material( s );
-				if ( shared.is_null() )
-				{
-					continue;
-				}
-				own = shared->duplicate();
-				RS()->instance_set_surface_override_material( d.instance, s, own->get_rid() );
-			}
-			own->set( field, value );
-		}
-		return true;
+		d.object->set( whole, held->duplicate() );
 	}
-	return false;
+	return SetWithin( d.object, property, value );
 }
 
 bool DrawnItem::SetPart( const String& path, const String& property, const Variant& value )
 {
-	const int i = NodeAt( path );
-	return i >= 0 && SetNode( i, property, value );
+	const int i = PartAt( path );
+	return i >= 0 && Set( i, property, value );
 }
 
 bool DrawnItem::CallPart( const String& path, const String& method )
 {
-	const int i = NodeAt( path );
+	const int i = PartAt( path );
 	if ( i < 0 )
 	{
 		return false;
 	}
-	Drawn& d = m_nodes[size_t( i )];
 	if ( method == String( "show" ) || method == String( "hide" ) )
 	{
-		return SetNode( i, "visible", method == String( "show" ) );
+		return Set( i, "visible", method == String( "show" ) );
 	}
-	if ( method == String( "restart" ) && d.holder != nullptr && d.holder->has_method( "restart" ) )
+	auto* particles = Object::cast_to<GPUParticles3D>( m_nodes[size_t( i )].object );
+	if ( method == String( "restart" ) && particles != nullptr )
 	{
-		d.holder->call( "restart" );
+		particles->restart();
 		return true;
 	}
 	return false;
@@ -1743,108 +1873,76 @@ bool DrawnItem::CallPart( const String& path, const String& method )
 
 bool DrawnItem::Play( const String& player, const String& animation )
 {
-	const int i = NodeAt( player );
-	if ( i < 0 || m_look->Source() == nullptr )
+	const int i = PartAt( player );
+	if ( i < 0 )
 	{
 		return false;
 	}
-	const ItemLook::TreePart& node = m_look->Tree()[size_t( i )];
-	const cb::package::Look* look = std::get_if<cb::package::Look>( &m_look->Source()->chunks[m_look->SourceChunk()].read );
-	if ( look == nullptr || node.kind != int( cb::package::PartKind::Player ) )
+	const ItemLook::Part& part = m_look->Parts()[size_t( i )];
+	auto clip = part.clips.find( animation );
+	if ( clip == part.clips.end() )
 	{
 		return false;
 	}
-	const cb::package::Part& part = look->parts[node.cooked];
-	for ( size_t a = 0; a < part.animations.size(); ++a )
-	{
-		if ( String::utf8( part.animations[a].name.c_str() ) == animation )
-		{
-			// (One animation a player at a time, as Godot's: a new one takes its place.)
-			m_playing.erase( std::remove_if( m_playing.begin(), m_playing.end(), [&]( const Running& p ) { return p.node == i; } ), m_playing.end() );
-			Running playing;
-			playing.node = i;
-			playing.animation = &part.animations[a];
-			playing.root = part.playerRoot >= 0 ? NodeOfCooked( size_t( part.playerRoot ) ) : -1;
-			playing.applied.assign( playing.animation->tracks.size(), -1 );
-			m_playing.push_back( playing );
-			Sample( m_playing.back(), true );
-			return true;
-		}
-	}
-	return false;
-}
-
-int DrawnItem::NodeOfCooked( size_t cooked ) const
-{
-	const auto& tree = m_look->Tree();
-	for ( size_t i = 0; i < tree.size(); ++i )
-	{
-		if ( tree[i].cooked == cooked )
-		{
-			return int( i );
-		}
-	}
-	return -1;
+	// (One animation a player at a time, as Godot's: a new one takes its place.)
+	Stop( player );
+	Running playing;
+	playing.part = i;
+	playing.clip = &clip->second;
+	playing.speed = part.speed;
+	playing.applied.assign( clip->second.aims.size(), -1 );
+	m_playing.push_back( playing );
+	Sample( m_playing.back(), true );
+	return true;
 }
 
 void DrawnItem::Sample( Running& p, bool first )
 {
-	const cb::package::Animation& a = *p.animation;
-	const String rootPath = p.root >= 0 ? m_look->Tree()[size_t( p.root )].path : String( "." );
-	for ( size_t t = 0; t < a.tracks.size(); ++t )
+	const Ref<Animation>& a = p.clip->animation;
+	// (Ping-pong: there and back.)
+	const double length = std::max( 0.0001, double( a->get_length() ) );
+	const double time = a->get_loop_mode() == Animation::LOOP_PINGPONG && p.time > length ? 2.0 * length - p.time : p.time;
+	for ( int32_t t = 0; t < int32_t( p.clip->aims.size() ); ++t )
 	{
-		const cb::package::Track& track = a.tracks[t];
-		const cb::package::TrackProperty* property = cb::package::TrackPropertyOf( track.property );
-		if ( property == nullptr || track.times.empty() )
+		const ItemLook::Aim& aim = p.clip->aims[size_t( t )];
+		if ( aim.part < 0 || a->track_get_key_count( t ) == 0 )
 		{
 			continue;
 		}
-		const String target = String::utf8( track.target.c_str() );
-		const String path = target == String( "." ) ? rootPath : rootPath == String( "." ) ? target : rootPath + String( "/" ) + target;
-		const int node = NodeAt( path );
-		if ( node < 0 )
+		Variant value;
+		switch ( a->track_get_type( t ) )
 		{
-			continue;
+			case Animation::TYPE_VALUE:
+				if ( aim.steps )
+				{
+					// (Once, when its key comes; before the first key, the first.)
+					const int key = std::max( 0, int( a->track_find_key( t, time ) ) );
+					if ( first == false && p.applied[size_t( t )] == key )
+					{
+						continue;
+					}
+					p.applied[size_t( t )] = key;
+					value = a->track_get_key_value( t, key );
+					break;
+				}
+				value = a->value_track_interpolate( t, time );
+				break;
+			case Animation::TYPE_BEZIER:
+				value = a->bezier_track_interpolate( t, time );
+				break;
+			case Animation::TYPE_POSITION_3D:
+				value = a->position_track_interpolate( t, time );
+				break;
+			case Animation::TYPE_ROTATION_3D:
+				value = a->rotation_track_interpolate( t, time );
+				break;
+			case Animation::TYPE_SCALE_3D:
+				value = a->scale_track_interpolate( t, time );
+				break;
+			default:
+				continue;
 		}
-		// The key at or before now, and the next (Godot's: before the first key, the first).
-		int at = 0;
-		while ( at + 1 < int( track.times.size() ) && track.times[size_t( at + 1 )] <= p.time )
-		{
-			++at;
-		}
-		const size_t n = property->channels;
-		const float* x = &track.values[size_t( at ) * n];
-		float value[4] = { x[0], n > 1 ? x[1] : 0, n > 2 ? x[2] : 0, n > 3 ? x[3] : 0 };
-		const bool step = property->integral || track.interpolation == 0 || track.update == 1;
-		if ( step == false && at + 1 < int( track.times.size() ) && p.time > track.times[size_t( at )] )
-		{
-			const float span = track.times[size_t( at + 1 )] - track.times[size_t( at )];
-			const float k = span > 0.0f ? float( ( p.time - track.times[size_t( at )] ) / span ) : 0.0f;
-			const float* y = &track.values[size_t( at + 1 ) * n];
-			for ( size_t c = 0; c < n; ++c )
-			{
-				value[c] = x[c] + ( y[c] - x[c] ) * k;
-			}
-		}
-		else if ( step && first == false && p.applied[t] == at )
-		{
-			continue; // (a discrete value: once, when its key comes)
-		}
-		p.applied[t] = at;
-		Variant v;
-		if ( property->integral )
-		{
-			v = value[0] != 0.0f;
-		}
-		else if ( n == 3 )
-		{
-			v = property->color ? Variant( Color( value[0], value[1], value[2] ) ) : Variant( Vector3( value[0], value[1], value[2] ) );
-		}
-		else
-		{
-			v = double( value[0] );
-		}
-		SetNode( node, String( property->name ), v );
+		Set( aim.part, aim.property, value );
 	}
 }
 
@@ -1853,19 +1951,21 @@ void DrawnItem::Advance( double seconds )
 	for ( size_t i = 0; i < m_playing.size(); )
 	{
 		Running& p = m_playing[i];
-		const double length = std::max( 0.0001, double( p.animation->length ) );
-		p.time += seconds;
+		const Ref<Animation>& a = p.clip->animation;
+		const double length = std::max( 0.0001, double( a->get_length() ) );
+		const double turn = a->get_loop_mode() == Animation::LOOP_PINGPONG ? 2.0 * length : length;
+		p.time += seconds * p.speed;
 		bool done = false;
-		if ( p.time >= length )
+		if ( p.time >= turn )
 		{
-			if ( p.animation->loop == 0 )
+			if ( a->get_loop_mode() == Animation::LOOP_NONE )
 			{
 				p.time = length;
 				done = true;
 			}
 			else
 			{
-				p.time = std::fmod( p.time, length );
+				p.time = std::fmod( p.time, turn );
 				std::fill( p.applied.begin(), p.applied.end(), -1 );
 			}
 		}
@@ -1882,7 +1982,7 @@ void DrawnItem::Advance( double seconds )
 Dictionary DrawnItem::Probe( const String& path ) const
 {
 	Dictionary out;
-	const int i = NodeAt( path );
+	const int i = PartAt( path );
 	if ( i < 0 )
 	{
 		return out;
@@ -1890,37 +1990,16 @@ Dictionary DrawnItem::Probe( const String& path ) const
 	const Drawn& d = m_nodes[size_t( i )];
 	out["visible"] = d.visible;
 	out["transform"] = d.local;
-	if ( d.holder != nullptr )
+	if ( d.object != nullptr )
 	{
-		for ( const char* property : { "emitting", "light_energy", "light_color" } )
-		{
-			if ( d.holder->has_method( StringName( String( "get_" ) + String( property == std::string( "light_color" ) ? "color" : property ) ) ) ||
-				 d.holder->get( property ).get_type() != Variant::NIL )
-			{
-				out[property] = d.holder->get( property );
-			}
-		}
-	}
-	const int mesh = m_look->Tree()[size_t( i )].mesh;
-	if ( mesh >= 0 )
-	{
-		const ItemLook::Part& part = m_look->Parts()[size_t( mesh )];
-		Array materials;
-		for ( int32_t s = 0; s < part.mesh->get_surface_count(); ++s )
-		{
-			auto own = d.materials.find( s );
-			materials.push_back( own != d.materials.end() ? own->second
-														  : size_t( s ) < part.surfaces.size() && part.surfaces[size_t( s )].is_valid() ? part.surfaces[size_t( s )]
-																																	   : part.mesh->surface_get_material( s ) );
-		}
-		out["materials"] = materials;
+		out["object"] = d.object;
 	}
 	return out;
 }
 
 bool DrawnItem::PartInLook( const String& path, Transform3D& out ) const
 {
-	const int i = NodeAt( path );
+	const int i = PartAt( path );
 	if ( i < 0 )
 	{
 		return false;
@@ -1931,7 +2010,7 @@ bool DrawnItem::PartInLook( const String& path, Transform3D& out ) const
 
 Variant DrawnItem::GetPart( const String& path, const String& property ) const
 {
-	const int i = NodeAt( path );
+	const int i = PartAt( path );
 	if ( i < 0 )
 	{
 		return Variant();
@@ -1953,35 +2032,29 @@ Variant DrawnItem::GetPart( const String& path, const String& property ) const
 	{
 		return d.scale;
 	}
-	if ( d.holder != nullptr && ( property == String( "emitting" ) || property == String( "light_energy" ) || property == String( "light_color" ) ) )
+	if ( d.object == nullptr )
 	{
-		return d.holder->get( property );
+		return Variant();
 	}
-	const int colon = property.find( ":" );
-	const int mesh = m_look->Tree()[size_t( i )].mesh;
-	if ( mesh >= 0 && colon > 0 )
+	const int64_t colon = property.find( ":" );
+	const String whole = property.get_slice( ":", 0 );
+	if ( colon > 0 && ( whole == String( "material_override" ) || whole.begins_with( "surface_material_override/" ) ) )
 	{
-		const String slot = property.substr( 0, colon );
-		const int surface = slot.begins_with( "surface_material_override/" ) ? int( slot.get_slice( "/", 1 ).to_int() ) : 0;
-		const ItemLook::Part& part = m_look->Parts()[size_t( mesh )];
-		auto own = d.materials.find( surface );
-		Ref<Material> material = own != d.materials.end() ? own->second
-								 : size_t( surface ) < part.surfaces.size() && part.surfaces[size_t( surface )].is_valid() ? part.surfaces[size_t( surface )]
-																															: part.mesh->surface_get_material( surface );
-		return material.is_valid() ? material->get( property.substr( colon + 1 ) ) : Variant();
+		const Ref<Material> material = MaterialOf( d, whole == String( "material_override" ) ? 0 : int( whole.get_slice( "/", 1 ).to_int() ) );
+		return material.is_valid() ? material->get_indexed( NodePath( String( ":" ) + property.substr( colon + 1 ) ) ) : Variant();
 	}
-	return Variant();
+	return d.object->get_indexed( NodePath( String( ":" ) + property ) );
 }
 
 void DrawnItem::Stop( const String& player )
 {
-	const int i = NodeAt( player );
-	m_playing.erase( std::remove_if( m_playing.begin(), m_playing.end(), [&]( const Running& p ) { return p.node == i; } ), m_playing.end() );
+	const int i = PartAt( player );
+	m_playing.erase( std::remove_if( m_playing.begin(), m_playing.end(), [&]( const Running& p ) { return p.part == i; } ), m_playing.end() );
 }
 
 bool DrawnItem::PartPlace( const String& path, Transform3D& out ) const
 {
-	const int i = NodeAt( path );
+	const int i = PartAt( path );
 	if ( i < 0 )
 	{
 		return false;

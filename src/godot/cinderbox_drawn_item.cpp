@@ -1,9 +1,10 @@
 #include "cinderbox_drawn_item.h"
 #include "cinderbox_person.h"
 
+#include "cinderbox_item_look.h"
 #include "cue_rules.h"
-#include "package_cook.h"
-#include "look_cook.h"
+#include "scene_bake.h"
+#include "cooked_looks.h"
 
 #include <godot_cpp/variant/utility_functions.hpp>
 
@@ -192,7 +193,7 @@ void CbDrawnItem::_notification( int what )
 
 CbDrawnItem* MakeDrawnItem( std::shared_ptr<const ItemLook> look )
 {
-	if ( look == nullptr || look->Complete() == false )
+	if ( look == nullptr )
 	{
 		return nullptr;
 	}
@@ -208,12 +209,12 @@ CbDrawnItem* MakeDrawnItem( std::shared_ptr<const ItemLook> look )
 
 void AddRulesNodes( Node* under, const ItemLook& look )
 {
-	std::vector<Transform3D> places( look.Tree().size() );
-	for ( size_t i = 0; i < look.Tree().size(); ++i )
+	std::vector<Transform3D> places( look.Parts().size() );
+	for ( size_t i = 0; i < look.Parts().size(); ++i )
 	{
-		const ItemLook::TreePart& part = look.Tree()[i];
+		const ItemLook::Part& part = look.Parts()[i];
 		places[i] = part.parent >= 0 ? places[size_t( part.parent )] * part.local : Transform3D();
-		if ( part.kind == int( cb::package::PartKind::Rules ) )
+		if ( part.sheet.is_empty() == false )
 		{
 			auto* rules = memnew( CbRules );
 			rules->set_name( part.path.get_file() );
@@ -226,57 +227,14 @@ void AddRulesNodes( Node* under, const ItemLook& look )
 
 std::shared_ptr<ItemLook> LookOfScene( Node* root, const String& path, String& why )
 {
-	auto utf8 = []( const String& text ) { return std::string( text.utf8().get_data() ); };
-	cb::package::Package cooked;
-	cooked.mod = "preview";
-	LookCooker cooker( cooked );
-	PackedStringArray leftOut;
-	cooker.Cook( root, utf8( path ), leftOut );
-	if ( leftOut.is_empty() == false )
+	LeftOut left;
+	const Transform3D carried = CbItem::CarryFrameUnder( root ).affine_inverse();
+	Node* built = Rebuilt( root, path, cb::package::SceneUse::Look, left, why, nullptr, { { "carried", carried } } );
+	std::shared_ptr<ItemLook> look = ItemLook::FromNodes( built );
+	if ( built != nullptr )
 	{
-		why = String( "; " ).join( leftOut );
-		return nullptr;
-	}
-	// (Its sheets too: a rules part names one the item has.)
-	std::function<void( Node* )> sheets = [&]( Node* n ) {
-		if ( auto* rules = Object::cast_to<CbRules>( n ) )
-		{
-			cb::package::Chunk chunk;
-			chunk.kind = cb::package::ChunkKind::Sheet;
-			chunk.name = utf8( rules->get_sheet() );
-			const std::string text = utf8( rules->SheetText() );
-			chunk.bytes.assign( text.begin(), text.end() );
-			cooked.chunks.push_back( std::move( chunk ) ); // (after the look: its chunks' places stay)
-		}
-		for ( int i = 0; i < n->get_child_count(); ++i )
-		{
-			sheets( n->get_child( i ) );
-		}
-	};
-	sheets( root );
-	std::vector<uint8_t> bytes;
-	auto read = std::make_shared<cb::package::Package>();
-	std::string problem;
-	if ( cb::package::Cook( cooked, bytes, problem, read.get() ) == false )
-	{
-		why = String::utf8( problem.c_str() );
-		return nullptr;
-	}
-	size_t lookChunk = read->chunks.size();
-	for ( size_t i = 0; i < read->chunks.size(); ++i )
-	{
-		lookChunk = read->chunks[i].kind == cb::package::ChunkKind::Look ? i : lookChunk;
-	}
-	std::shared_ptr<ItemLook> look = lookChunk < read->chunks.size() ? ItemLook::FromCooked( read, lookChunk, std::make_shared<CookedResources>() ) : nullptr;
-	if ( look == nullptr )
-	{
-		why = "it has no look";
-		return nullptr;
-	}
-	if ( look->Complete() == false )
-	{
-		why = look->Why();
-		return nullptr;
+		memdelete( built );
+		why = String( "; " ).join( left.said );
 	}
 	return look;
 }

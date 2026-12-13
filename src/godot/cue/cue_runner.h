@@ -217,7 +217,8 @@ private:
 	bool Holds( const cue::Context& context, godot::Node* subject, godot::String* why = nullptr ) const;
 	// The part of Fire that decides; "" when it acts.
 	godot::String Refusal( const cue::Context& context, double now, bool rolled ) const;
-	void SetProperty( godot::Node* target, const godot::NodePath& path, const godot::Variant& value );
+	// Sets it within what it may be; gives what it was set to.
+	godot::Variant SetProperty( godot::Node* target, const godot::NodePath& path, const godot::Variant& value );
 	godot::Node* Subject( const cue::Context& context ) const;
 	void Act( bool on, const cue::Context& context, Started* started = nullptr );
 	godot::Node* PlaySound( godot::Node* parent, bool global, const godot::Vector3& where, double gain, const godot::Transform3D& frame );

@@ -763,8 +763,13 @@ Node* Reaction::PlaySound( Node* parent, bool global, const Vector3& where, doub
 	return player;
 }
 
-void Reaction::SetProperty( Node* target, const NodePath& path, const Variant& value )
+Variant Reaction::SetProperty( Node* target, const NodePath& path, const Variant& wanted )
 {
+	Variant value = wanted;
+	if ( Within( target, m_property, value ) == false )
+	{
+		return target->get_indexed( path ); // (nothing a package may set)
+	}
 	if ( R().tween.is_valid() )
 	{
 		R().tween->kill();
@@ -778,9 +783,10 @@ void Reaction::SetProperty( Node* target, const NodePath& path, const Variant& v
 	{
 		R().tween = target->create_tween();
 		R().tween->tween_property( target, NodePath( m_property ), value, m_blendTime );
-		return;
+		return value;
 	}
 	target->set_indexed( path, value );
+	return value;
 }
 
 void Reaction::Act( bool on, const cue::Context& context, Started* started )
@@ -908,9 +914,12 @@ void Reaction::Act( bool on, const cue::Context& context, Started* started )
 				started->target = ObjectID( target->get_instance_id() );
 				started->property = path;
 				started->was = target->get_indexed( path );
-				started->set = R().lastSet;
 			}
-			SetProperty( target, path, R().lastSet );
+			const Variant set = SetProperty( target, path, R().lastSet );
+			if ( started != nullptr && event )
+			{
+				started->set = set;
+			}
 		}
 		else if ( R().haveOriginal )
 		{

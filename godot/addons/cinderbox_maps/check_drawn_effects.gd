@@ -7,7 +7,7 @@ extends SceneTree
 ## The game's own effect (res://vfx/jump.tscn, cooked in memory) where a cue happened: drawn, no node
 ## added, gone after its lifetime. One that rides along with a node follows it as it moves, is hidden
 ## with it, and goes when it is freed; a beam is stretched from its start to the cue's end. A scene
-## that is not drawn whole (here one with a Label3D, which no look has) is built as nodes, as before.
+## that says something (here a CbPromptLabel, whose words are its entity's) is built as nodes.
 ## One whose animation plays by itself (its AnimationPlayer's autoplay: a light fading) is drawn, and
 ## its light fades as it is shown. Then a crowd's worth at once (500): still no node, and what making
 ## them costs.
@@ -54,9 +54,9 @@ func _count_nodes(node: Node) -> int:
 
 func _initialize() -> void:
 	var label := PackedScene.new()
-	var root := Label3D.new()
+	var root := CbPromptLabel.new()
 	root.name = "Label"
-	root.text = "!"
+	root.text_format = "!"
 	label.pack(root)
 	root.free()
 	ResourceSaver.save(label, LABEL)
@@ -150,16 +150,16 @@ func _process(delta: float) -> bool:
 			_check(stretched.origin.is_equal_approx(Vector3(0, 1, 0)) and is_equal_approx(stretched.basis.get_scale().z, 4.0), "a beam: from its start, stretched to the cue's end")
 			_director.cue("t.label", _p, null, {"point": Vector3(0, 0, 0)})
 			var built := _director.get_children().filter(func(n): return n.scene_file_path == LABEL)
-			_check(built.size() == 1 and _effect(LABEL).is_empty(), "a scene not drawn whole (a Label3D): built as nodes, as before")
+			_check(built.size() == 1 and _effect(LABEL).is_empty(), "a scene that says something (a prompt): built as nodes")
 			_director.cue("t.fade", _p, null, {"point": Vector3(0, 2, 0)})
 			_check(_effect(FADE).get("playing", false) and _count_nodes(_director) == _nodes + built.size(), "an effect that plays by itself (its autoplay): drawn, playing")
 			var instance: Node = load(FADE).instantiate()
 			var drawn: Node3D = CbPackageFile.drawn_item(instance)
 			instance.free()
 			get_root().add_child(drawn)
-			var at_start := float(CbPackageFile.probe_part(drawn, "Light").get("light_energy", -1.0))
+			var at_start := float(CbPackageFile.probe_part(drawn, "Light")["object"].light_energy)
 			CbPackageFile.advance(drawn, 0.2)
-			var halfway := float(CbPackageFile.probe_part(drawn, "Light").get("light_energy", -1.0))
+			var halfway := float(CbPackageFile.probe_part(drawn, "Light")["object"].light_energy)
 			_check(is_equal_approx(at_start, 4.0) and is_equal_approx(halfway, 2.0), "... its light fading as it is shown (4, then 2 at 0.2 s)")
 			drawn.free()
 			_since = 0.0

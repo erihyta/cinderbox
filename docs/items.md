@@ -45,11 +45,9 @@ reaction on the swing is simply quiet. The pistol works the same way.
 (its puppet: the kinds, and which are in use), so `carried.<kind>`, `<kind>` and its state machine
 work for every player. Its items themselves:
 
-An item **only looks** when its cooked look is complete (M300: meshes, markers, its body, motions, a
-sheet with no `on`, `while` or `predict`; Publish says what of a scene is not cooked yet). Such an
-item is drawn from its cooked look (meshes and materials our code makes, nothing of its scene
-loaded); one that does more (reactions, particles, lights, sounds, its own animation: the bat, the
-pistol) is drawn from its scene until effects and reactions are cooked (M302, M303).
+Every item is drawn from its package's scene with no node of its own for its parts
+([what a look is made of](looks.md#what-a-look-is-made-of)). An item **only looks** when nothing in it
+reacts, emits, lights, plays or says what E does.
 
 | An item | Sent to you | Drawn, if it only looks | Drawn, if it does more |
 |---|---|---|---|

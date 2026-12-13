@@ -11,8 +11,8 @@
 #    cook_mod.ps1: imported, baked first (item bodies, characters, animation packs, motions: what the
 #    server reads), its names checked, then cooked by cook_package.gd: its simulation files and sheets,
 #    which the server reads, and its looks, HUDs and sounds, which the game builds with our code (each
-#    compared with its scene), read back by the package reader before it is written. No pack (M305): what
-#    cannot be cooked stops it.
+#    compared with its scene), read back by the package reader before it is written. What the game will not
+#    show of it is said; what a package cannot hold stops it.
 # 2. Names the package by the SHA-256 of the cooked file: the identity servers announce and clients
 #    check.
 # 3. Installs it into the local workshop (what subscribing will do once there is a real workshop):

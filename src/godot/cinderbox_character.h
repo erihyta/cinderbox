@@ -103,7 +103,7 @@ public:
 	// (each "animation: path" as the entity plays it), not_drawn }.
 	godot::Dictionary describe_look();
 	// The look cooked in memory (M301), against what the scene's nodes make: {left_out, complete,
-	// differences} (look_cook.h, CookedCharacterAgainstScene).
+	// differences} (cooked_looks.h, CookedCharacterAgainstScene).
 	godot::Dictionary check_cooked_look();
 	godot::Callable get_bake_button();
 

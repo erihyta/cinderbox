@@ -36,8 +36,8 @@ The whole layout, and the three things that go by name: [docs/server-mods.md](..
 - **Nothing needs listing**, and nothing baked is in your way: what the game reads is in a folder
   Godot hides (`.cinderbox/`).
 - **Your files are your mod's own**: another mod may have files of the same names.
-- **No scripts.** A mod's look is scenes, sheets and resources; a scene with a script is not cooked,
-  and publishing says so.
+- **No scripts.** A mod's look is scenes, sheets and resources; a node's script is left out, and
+  publishing says so.
 
 ## Finding the nodes
 
@@ -48,8 +48,11 @@ hand is the editor's, M303.3), `CbPrediction`, `CbItem`, `CbLinkLook`,
 there the first time a project is opened with it. One you take out of the favorites stays out.
 
 **Orange icons** are the nodes the game takes, Godot's own (`MeshInstance3D`, `GPUParticles3D`,
-`OmniLight3D`, ...) and ours. A node whose icon is still Godot's red, blue or green is not in the game
-(`Trail3D` today): publishing stops and names it.
+`OmniLight3D`, ...) and ours. A node whose icon is still Godot's red, blue or green is not shown in the
+game (`Sprite3D`, `Trail3D`): publishing names it and goes on, with an empty node in its place.
+
+**Shaders**: the game's own are in `addons/cinderbox/shaders/`, for any `ShaderMaterial`
+([what each draws](../docs/looks.md#shaders)). One you write yourself is not shown.
 
 ## What `-New <mod>` makes
 

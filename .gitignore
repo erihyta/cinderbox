@@ -31,6 +31,7 @@ characters/*/client/addons/
 sdk/.godot/
 sdk/.cinderbox/
 sdk/addons/cinderbox/bin/
+sdk/addons/cinderbox/shaders/
 sdk/addons/cinderbox/cinderbox.gdextension
 sdk/addons/cinderbox/cinderbox.gdextension.uid
 

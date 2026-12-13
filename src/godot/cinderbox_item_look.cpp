@@ -532,19 +532,21 @@ void CbItem::PreviewStage( Node3D* under, const Transform3D& handAt, bool firstP
 			copy->remove_child( extra );
 			extra->queue_free();
 		}
-		// (M303.4) Drawn as the game draws it: the scene cooked in memory, one node and its rules'
-		// nodes; the copy itself only when its look does not cook whole (said once).
+		// As the game draws it: baked in memory and built, one node and its rules' nodes. What of it the
+		// game does not show is said once.
 		String why;
 		if ( Node* drawn = cooked_looks::DrawnFromScene( copy, why ) )
 		{
 			memdelete( copy );
 			copy = drawn;
-			m_previewDrawnWhy = String();
 		}
-		else if ( why != m_previewDrawnWhy )
+		if ( why != m_previewDrawnWhy )
 		{
 			m_previewDrawnWhy = why;
-			UtilityFunctions::push_warning( "Item preview: the hand holds a copy of the scene, not what the game draws: ", why );
+			if ( why.is_empty() == false )
+			{
+				UtilityFunctions::push_warning( "Item preview: the game does not show all of it: ", why );
+			}
 		}
 		copy->set_name( "Item" );
 		if ( auto* spatial = Object::cast_to<Node3D>( copy ) )

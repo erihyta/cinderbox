@@ -96,8 +96,17 @@ func _initialize() -> void:
 
 
 func _glow() -> float:
-	var materials: Array = CbPackageFile.probe_part(_drawn, "Model/Barrel").get("materials", [])
-	return float((materials[0] as Material).get("emission_energy_multiplier")) if not materials.is_empty() and materials[0] else -1.0
+	return _glow_of(_drawn)
+
+
+## What a part of it is drawn with: an object of the node's kind, with the node's properties.
+func _part(drawn: Node3D, path: String) -> Object:
+	return CbPackageFile.probe_part(drawn, path).get("object")
+
+
+func _glow_of(drawn: Node3D) -> float:
+	var barrel := _part(drawn, "Model/Barrel") as MeshInstance3D
+	return float(barrel.get_active_material(0).get("emission_energy_multiplier")) if barrel != null else -1.0
 
 
 func _process(delta: float) -> bool:
@@ -124,7 +133,7 @@ func _process(delta: float) -> bool:
 			_check(is_equal_approx(_glow(), 1.0), "... and stops when it is not")
 			_director.cue("thing.swing", _owner, null, {})
 		6:
-			_check(bool(CbPackageFile.probe_part(_drawn, "Model/Flames").get("emitting", false)), "a swing plays its animation: the flames are on")
+			_check((_part(_drawn, "Model/Flames") as GPUParticles3D).emitting, "a swing plays its animation: the flames are on")
 			_director.cue("thing.flash", _owner, null, {})
 		7:
 			var effects: Array = _director.get_effects()
@@ -136,7 +145,7 @@ func _process(delta: float) -> bool:
 		8:
 			_check(not bool(CbPackageFile.probe_part(_drawn, "Model").get("visible", true)), "a hide hides its model")
 		_ when _since > 0.8 and _stand_in == null and _stand_ins_made.is_empty():
-			_check(not bool(CbPackageFile.probe_part(_drawn, "Model/Flames").get("emitting", true)), "the animation ran on: the flames are off again")
+			_check(not (_part(_drawn, "Model/Flames") as GPUParticles3D).emitting, "the animation ran on: the flames are off again")
 			_check(_director.get_voice_count() > 0, "the flash's sound plays on a voice of the director's")
 			_stand_ins()
 		_ when _stand_in != null:
@@ -179,8 +188,7 @@ func _stand_ins() -> void:
 
 
 func _glows(one: Node3D) -> bool:
-	var materials: Array = CbPackageFile.probe_part(one, "Model/Barrel").get("materials", [])
-	return not materials.is_empty() and is_equal_approx(float(materials[0].get("emission_energy_multiplier")), 4.0)
+	return is_equal_approx(_glow_of(one), 4.0)
 
 
 func _shown(one: Node3D) -> bool:
@@ -199,8 +207,8 @@ func _stand_in_steps() -> void:
 			_director.cue("thing.swing", _holder, null, {})
 			CbPackageFile.advance(a, 0.05)
 		103:
-			_check(bool(CbPackageFile.probe_part(a, "Model/Flames").get("emitting", false)), "a swing at its holder plays its animation")
-			_check(not bool(CbPackageFile.probe_part(b, "Model/Flames").get("emitting", true)), "... and not the others'")
+			_check((_part(a, "Model/Flames") as GPUParticles3D).emitting, "a swing at its holder plays its animation")
+			_check(not (_part(b, "Model/Flames") as GPUParticles3D).emitting, "... and not the others'")
 			_made_before = _director.get_child_count()
 			_director.cue("thing.flash", _holder, null, {})
 		104:

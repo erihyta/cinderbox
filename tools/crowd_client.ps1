@@ -48,6 +48,8 @@ if ($StarterPack) { $fight += @("--starter-pack", $StarterPack) }
 $game = @("--path", (Join-Path $root "godot"))
 $game += if ($Headless) { @("--headless") } else { @("--resolution", $Resolution) }
 $game += @("--", "--autoplay=$Seconds", "--measure-from=$MeasureFrom", "--config=user://crowd_client.cfg")
+# (A warning of the game's must not end this: Windows PowerShell makes an error of what a program says there.)
+$ErrorActionPreference = "Continue"
 
 if ($Live) {
 	$port = Get-Random -Minimum 27900 -Maximum 28900

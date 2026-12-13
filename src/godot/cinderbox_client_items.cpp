@@ -71,18 +71,17 @@ std::shared_ptr<const ItemLook> CinderboxClient::PlainItemLook( const present::V
 	{
 		return found->second;
 	}
-	// Its cooked look (M300: nothing of its scene is loaded); an item without one (cooked before M300)
-	// from its scene, cooked in memory the same way.
+	// Its package's; one of the game's own from its scene.
 	std::shared_ptr<const ItemLook> look;
 	auto scene = m_itemLooks.find( kind );
 	std::shared_ptr<const ItemLook> made = scene != m_itemLooks.end() ? cooked_looks::Find( scene->second ) : nullptr;
 	Ref<PackedScene> prefab = made == nullptr ? Prefab( v ) : Ref<PackedScene>();
 	if ( Node* instance = prefab.is_valid() ? cue::Instantiate( prefab ) : nullptr )
 	{
-		made = ItemLook::FromScene( instance );
+		made = ItemLook::FromNodes( instance );
 		memdelete( instance );
 	}
-	if ( made != nullptr && made->Plain() && made->Parts().empty() == false )
+	if ( made != nullptr && made->Plain() && made->Drawn() > 0 )
 	{
 		look = std::move( made );
 	}
@@ -98,7 +97,7 @@ Node3D* CinderboxClient::CookedItemNodes( const present::Visual& v )
 	}
 	auto scene = m_itemLooks.find( m_frame.schema.itemKinds[v.itemKind] );
 	std::shared_ptr<const ItemLook> look = scene != m_itemLooks.end() ? cooked_looks::Find( scene->second ) : nullptr;
-	if ( look == nullptr || look->Complete() == false )
+	if ( look == nullptr )
 	{
 		return nullptr;
 	}
@@ -118,8 +117,7 @@ std::shared_ptr<const ItemLook> CinderboxClient::NodelessLook( const present::Vi
 		return nullptr;
 	}
 	auto scene = m_itemLooks.find( m_frame.schema.itemKinds[v.itemKind] );
-	std::shared_ptr<const ItemLook> look = scene != m_itemLooks.end() ? cooked_looks::Find( scene->second ) : nullptr;
-	return look != nullptr && look->Complete() ? look : nullptr;
+	return scene != m_itemLooks.end() ? cooked_looks::Find( scene->second ) : nullptr;
 }
 
 CinderboxClient::NodelessItem::~NodelessItem()

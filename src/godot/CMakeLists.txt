@@ -29,10 +29,12 @@ add_library(cinderbox_gd SHARED
 	cinderbox_map_nodes.cpp
 	cinderbox_motion.cpp
 	scene_bake.cpp
+	scene_build.cpp
+	scene_values.cpp
 	sheet_motions.cpp
 	cinderbox_skeleton.cpp
 	look.cpp
-	look_cook.cpp
+	cooked_looks.cpp
 	object_source.cpp
 	project_files.cpp
 	supported_nodes.cpp

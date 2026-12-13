@@ -19,6 +19,7 @@
 #include "ozz/base/containers/vector.h"
 #include "ozz/base/maths/simd_math.h"
 
+#include <godot_cpp/classes/animation.hpp>
 #include <godot_cpp/classes/animation_library.hpp>
 #include <godot_cpp/classes/material.hpp>
 #include <godot_cpp/classes/mesh.hpp>
@@ -34,6 +35,7 @@
 
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -41,16 +43,6 @@ namespace cb::anim
 {
 class AnimSet;
 }
-namespace cb::package
-{
-struct Package;
-struct Animation;
-}
-namespace cb::gd
-{
-struct CookedResources;
-}
-
 namespace cb::gd
 {
 
@@ -115,19 +107,9 @@ public:
 	CharacterLook( const CharacterLook& ) = delete;
 	CharacterLook& operator=( const CharacterLook& ) = delete;
 
-	// From an instance of a character's scene (or a prefab with a CinderboxSkeleton), for `set`'s
-	// pose: cooked in memory and drawn from that when its cooked look is complete (M301: look_cook.h),
-	// else read from the scene's nodes. Null when it has nothing to draw with.
-	static std::shared_ptr<CharacterLook> FromScene( godot::Node* root, const anim::AnimSet& set );
-	// From the scene's nodes alone (effects and tracks too): what a cooked look is compared with.
-	static std::shared_ptr<CharacterLook> FromSceneNodes( godot::Node* root, const anim::AnimSet& set );
-	// From an item's cooked look chunk (a character's: its skeleton, meshes, sockets), for `set`'s pose.
-	static std::shared_ptr<CharacterLook> FromCooked( const cb::package::Package& item, size_t lookChunk, CookedResources& resources,
-													  const anim::AnimSet& set );
-	// What differs between two looks of a character (the cooked one against its scene's): bones,
-	// meshes (their arrays, binds, places, materials), sockets, how the pose drives them.
-	static godot::PackedStringArray Compare( const CharacterLook& scene, const CharacterLook& cooked );
-
+	// From a character's nodes (its scene's, a prefab's with a CinderboxSkeleton, or those built from its
+	// package: scene_bake.h), for `set`'s pose. Null when it has nothing to draw with.
+	static std::shared_ptr<CharacterLook> FromNodes( godot::Node* root, const anim::AnimSet& set );
 	const std::vector<Bone>& Bones() const
 	{
 		return m_bones;
@@ -330,82 +312,63 @@ private:
 	godot::Vector3 m_legsShift;
 };
 
-// An item's look as the game draws it: its meshes, through the RenderingServer with no node
-// (M260). From the item's cooked look chunk since M300 (look_cook.h: the meshes and materials made by
-// our code, nothing of its scene loaded), or from a scene cooked in memory the same way. A look is
-// plain when it is the whole of what its scene shows (a complete cooked look): one whose scene does
-// more (particles, an animation, reactions or predictions: M302, M303) keeps its scene.
+// An item's, an effect's or an entity's look: what its scene is made of, each node a part by its path.
+// What Godot's renderer draws (a mesh, particles, a light, a decal) is drawn for each such item by an
+// object of its own, of the node's kind, out of any tree; the rest are places, rules and players of
+// animations. Made from nodes (a scene's, or those built from its package: scene_bake.h), which it
+// does not keep.
 class ItemLook
 {
 public:
+	// A track of one of its animations: the part and property it goes to.
+	struct Aim
+	{
+		int part = -1; // (-1: none of the look's)
+		godot::String property;
+		bool steps = false; // its values one after another, none between two
+	};
+	struct Clip
+	{
+		godot::Ref<godot::Animation> animation;
+		std::vector<Aim> aims; // by track
+	};
+	// Every node of the scene, parents first. `local` in its parent's frame.
 	struct Part
 	{
-		godot::Ref<godot::Mesh> mesh;
-		godot::Transform3D local; // in the item's scene
-		godot::String path;		  // the mesh's node in the scene ("Model/Barrel")
-		std::vector<godot::Ref<godot::Material>> surfaces;
-		godot::Ref<godot::Material> materialOverride;
-		godot::Ref<godot::Material> overlay;
-		uint32_t layers = 1;
-		int castShadows = 1;
-		float lodBias = 1.0f;
-	};
-	// Every part of the look, a mesh or not, parents first (M303): what a reaction names by path, what
-	// an animation moves. `local` in its parent's frame; `mesh` its Part (-1: not a mesh); `cooked` its
-	// index in the cooked look.
-	struct TreePart
-	{
-		int kind = 1; // cb::package::PartKind
 		int parent = -1;
 		godot::String path; // from the scene's root ("." the root)
 		godot::Transform3D local;
 		bool visible = true;
-		int mesh = -1;
-		size_t cooked = 0;
-		godot::String sheet; // a rules part's
+		// One Godot's renderer draws: its kind, and what it stores that is not the kind's default.
+		godot::StringName kind;
+		std::vector<std::pair<godot::StringName, godot::Variant>> stores;
+		bool emits = false;	  // particles
+		godot::String sheet; // rules'
+		// A player's animations, the one it plays when the look is shown, and how fast.
+		std::map<godot::String, Clip> clips;
+		godot::String autoplay;
+		double speed = 1.0;
 	};
-	// From an item's look chunk (its meshes' and materials' Godot resources made in `resources`,
-	// the item's, the first time a look of it needs them). With the item kept (`source`), its
-	// emitters, lights and animations are drawn and played too (M303).
-	static std::shared_ptr<ItemLook> FromCooked( const cb::package::Package& item, size_t lookChunk, CookedResources& resources );
-	static std::shared_ptr<ItemLook> FromCooked( std::shared_ptr<const cb::package::Package> source, size_t lookChunk,
-												 std::shared_ptr<CookedResources> resources );
-	const std::vector<TreePart>& Tree() const
-	{
-		return m_tree;
-	}
-	const std::shared_ptr<const cb::package::Package>& Source() const
-	{
-		return m_source;
-	}
-	size_t SourceChunk() const
-	{
-		return m_sourceChunk;
-	}
-	const std::shared_ptr<CookedResources>& Resources() const
-	{
-		return m_resources;
-	}
-	// From an instance of the item's scene, cooked in memory first.
-	static std::shared_ptr<ItemLook> FromScene( godot::Node* root );
-	// Whether it only looks (why not, when not).
-	bool Plain() const
-	{
-		return m_why.is_empty();
-	}
-	// Whether it is the whole of what its scene shows and does (its effects and rules too): drawn so
-	// in the game, a node for its rules (M303.1); else its scene is.
-	bool Complete() const
-	{
-		return m_complete;
-	}
-	const godot::String& Why() const
-	{
-		return m_why;
-	}
+	static std::shared_ptr<ItemLook> FromNodes( godot::Node* root );
 	const std::vector<Part>& Parts() const
 	{
 		return m_parts;
+	}
+	// How many of its parts are drawn.
+	int Drawn() const
+	{
+		return m_drawn;
+	}
+	// Whether it only looks: nothing in it reacts, emits, lights, plays or says what E does.
+	bool Plain() const
+	{
+		return m_plain;
+	}
+	// Whether something in it is a node's work, not a drawing's: it says things (a prompt) or has rules of
+	// its own. (An effect with one is built as nodes.)
+	bool Says() const
+	{
+		return m_says;
 	}
 	// The scene in the frame a hand carries it in (its carrying grip at the origin).
 	const godot::Transform3D& InCarriedFrame() const
@@ -415,13 +378,10 @@ public:
 
 private:
 	std::vector<Part> m_parts;
-	std::vector<TreePart> m_tree;
-	std::shared_ptr<const cb::package::Package> m_source;
-	size_t m_sourceChunk = 0;
-	std::shared_ptr<CookedResources> m_resources;
 	godot::Transform3D m_inCarriedFrame;
-	godot::String m_why;
-	bool m_complete = false;
+	bool m_says = false;
+	int m_drawn = 0;
+	bool m_plain = true;
 };
 
 class DrawnItem
@@ -451,12 +411,12 @@ public:
 	};
 	void SetMode( Mode mode );
 
-	// What a reaction does to a drawn look (M303), by a part's path from the scene's root
-	// ("Model/Sparks"). SetPart: "visible", "position", "rotation", "scale", an emitter's "emitting",
-	// a light's "light_energy" or "light_color", a mesh's "surface_material_override/N:FIELD" (or
-	// "material_override:FIELD": its own copy of the material, for this look alone). CallPart: an
-	// emitter's "restart", "show", "hide". Play: an animation of a player part (its value tracks,
-	// sampled as Godot's player does; Advance moves them on). False: no such part, or not that.
+	// What a reaction does to a drawn look, by a part's path from the scene's root ("Model/Sparks").
+	// SetPart: any property a package could set ("visible", "position", "emitting", "light_energy"),
+	// into what it holds too ("surface_material_override/0:emission_energy_multiplier", or
+	// "material_override:FIELD" for every surface: a copy of the material, for this one alone).
+	// CallPart: particles' "restart", "show", "hide". Play: an animation of a player, as Godot's player
+	// plays it; Advance moves them on. False: no such part, or not that.
 	bool SetPart( const godot::String& path, const godot::String& property, const godot::Variant& value );
 	bool CallPart( const godot::String& path, const godot::String& method );
 	bool Play( const godot::String& player, const godot::String& animation );
@@ -470,14 +430,14 @@ public:
 	bool PartInLook( const godot::String& path, godot::Transform3D& out ) const;
 	bool HasPart( const godot::String& path ) const
 	{
-		return NodeAt( path ) >= 0;
+		return PartAt( path ) >= 0;
 	}
 	// What SetPart sets, as it is now (what a "while" puts back).
 	godot::Variant GetPart( const godot::String& path, const godot::String& property ) const;
 	// A player's animation stopped where it is.
 	void Stop( const godot::String& player );
-	// What a part is now, for checks: { visible, transform (in its parent's), emitting, light_energy,
-	// light_color, materials (by surface: the one drawn) }; empty: no such part.
+	// What a part is now, for checks: { visible, transform (in its parent's), and, of one that is drawn,
+	// object: what it is drawn with }; empty: no such part.
 	godot::Dictionary Probe( const godot::String& path ) const;
 
 private:
@@ -487,23 +447,23 @@ private:
 		godot::Vector3 position, rotation, scale;
 		bool visible = true;
 		bool shown = true; // and its parents
-		godot::RID instance;
-		godot::VisualInstance3D* holder = nullptr; // an emitter's or a light's (out of any tree)
-		std::map<int, godot::Ref<godot::Material>> materials; // its own copies, by surface
+		godot::VisualInstance3D* object = nullptr; // what draws it (out of any tree)
+		std::set<godot::String> own; // what of what it holds is its own copy ("surface_material_override/0")
 	};
 	struct Running
 	{
-		int node = -1;
-		int root = -1; // where its tracks' paths start
-		const cb::package::Animation* animation = nullptr;
-		double time = 0.0;
-		std::vector<int> applied; // a discrete track's last key
+		int part = -1;
+		const ItemLook::Clip* clip = nullptr;
+		double time = 0.0; // since it began, or its loop did
+		double speed = 1.0;
+		std::vector<int> applied; // a stepping track's last key
 	};
-	void Apply( size_t node );
+	void Apply( size_t part );
 	void Globals();
-	int NodeAt( const godot::String& path ) const;
-	int NodeOfCooked( size_t cooked ) const;
-	bool SetNode( int node, const godot::String& property, const godot::Variant& value );
+	int PartAt( const godot::String& path ) const;
+	bool Set( int part, const godot::String& property, const godot::Variant& value );
+	// The material a surface of a mesh part is drawn with.
+	godot::Ref<godot::Material> MaterialOf( const Drawn& d, int surface ) const;
 	void Sample( Running& running, bool first );
 
 	std::shared_ptr<const ItemLook> m_look;

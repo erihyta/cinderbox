@@ -2,7 +2,7 @@
 
 Written 2026-12-13; rewritten the same day around the generic bake (the owner: no binding each node and
 property by hand, and Terrain3D and other plugins to come).
-**Approved 2026-12-13, with what [§7](#7-decided-by-the-owner-2026-12-13-as-proposed) proposes.** Built so far: M330.
+**Approved 2026-12-13, with what [§7](#7-decided-by-the-owner-2026-12-13-as-proposed) proposes.** Built so far: M330, M331.
 [ROADMAP 6e](../ROADMAP.md#6e-the-studios-groundwork) has the parts before it.
 
 **The aim**: what a modder makes in Godot is what the game shows, with no list of properties kept by
@@ -102,7 +102,7 @@ properties checked by Godot's own. The package, its hashes, its reader and the s
 |---|---|
 | The simulation's data | the server runs no Godot, and every machine must compute the same |
 | Raw data: meshes, textures, sounds | it must be checked before use; a short list that hardly grows |
-| What is drawn without nodes | the drawing code knows meshes, lights and particles. Another kind on an item or a character is not shown, and publishing says so |
+| What is drawn without nodes | the drawing code knows meshes, lights, particles, decals and words. Another kind on an item or a character is not shown, and publishing says so |
 | A plugin | ships inside our game and SDK, never in a mod; a small adapter if it keeps its data outside its properties |
 
 **Terrain3D** (MIT; its page says Godot 4.5 to 4.8+). Its node, material and texture list are ordinary
@@ -157,7 +157,7 @@ Each is merged, pushed and playable on its own.
 | # | What | Done when | Size |
 |---|---|---|---|
 | **M330** ([done](HISTORY.md)) | **The generic bake, and HUDs on it**: the scene chunk, the approved list, the builder, textures. HUDs' hand-written lists go. Then a trial of Terrain3D on it, nothing kept | every HUD looks the same; one with pictures works; damaged packages never crash the game; what Terrain3D needs is written down | large |
-| **M331** | **Items, effects and characters on it**: their lists go, every mod is published again | every look compares equal to its scene, and the crowd bench's nodes stay flat; an item with textures and one with a shader of ours | large |
+| **M331** ([done](HISTORY.md)) | **Items, effects and characters on it**: their lists go, every mod is published again | every look compares equal to its scene, and the crowd bench's nodes stay flat; an item with textures and one with a shader of ours | large |
 | **M332** | **Colliders of a real map's size**: the level's memory sized right; a mesh or terrain no longer in the world's image; the bake refuses what will not fit, with why | half a million triangles and a 2049 x 2049 terrain start, play and are joined with 0 desyncs | medium |
 | **M333** | **A map in a package**: `CbMap`, mods without C++, `--map NAME`, the welcome names the map, the map drawn from its package, its sky and fog | two games join a map the base game does not have, at night in fog; a missing or wrong package says so; the game's own sky is back after leaving | large |
 | **M334** | **Ours move**: `arena` and `test_ground` mods of their own, `example_arena` the SDK's starter; the old way of loading gone; the manual's "make a map" | tests, presets and playtests run on the moved maps, reference hashes the same | medium |
