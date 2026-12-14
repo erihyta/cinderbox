@@ -311,6 +311,7 @@ private:
 	{
 		KnownProperties grown;
 		bool stale = true;
+		m_looks += 1;
 		int64_t entries = 0; // (of what it grows by)
 		// ("item/" of "item/?/name": what each entry it grew by has.)
 		const std::string growing = std::string( kind.grows ).substr( 0, std::min( std::string( kind.grows ).find_first_of( "?#" ), std::string( kind.grows ).size() ) );
@@ -802,7 +803,9 @@ private:
 	int64_t m_pixels = package::kMostPixels; // that Godot may still make
 	int64_t m_vertices = package::kMostVertices;
 	int64_t m_particles = package::kMostParticles;
-	int m_looks = 4000; // how often an object's list may still be asked for again (a scene made to ask forever)
+	// How often an object's list may still be asked for again, besides once for each object (a mesh's surfaces
+	// come with the mesh): a scene made to ask forever ends here.
+	int m_looks = 4000;
 };
 
 } // namespace

@@ -10,7 +10,7 @@ config_version=5
 
 [application]
 
-config/name="Cinderbox item: night"
+config/name="Cinderbox mod: night"
 config/features=PackedStringArray("4.8", "Forward Plus")
 
 [importer_defaults]
@@ -21,4 +21,4 @@ texture={
 
 [dotnet]
 
-project/assembly_name="Cinderbox item: night"
+project/assembly_name="Cinderbox mod: night"

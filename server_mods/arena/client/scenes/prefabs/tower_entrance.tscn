@@ -1116,6 +1116,11 @@ _surfaces = [{
 [node name="TowerEntrance" type="CbEntity" unique_id=1577371545]
 breakable = true
 held_at = 7
+metadata/cinderbox_fracture = {
+"crowd": 0.0,
+"pieces": 44,
+"seed": 4
+}
 
 [node name="Shape" type="CollisionShape3D" parent="." unique_id=1080809883]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.65, -1.1, 0)

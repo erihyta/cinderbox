@@ -57,7 +57,7 @@ func _entity(name: String) -> Array:
 
 
 func _initialize() -> void:
-	var root := Node3D.new()
+	var root := CbMap.new()
 	root.name = "BodiesMap"
 	root.add_child(CbSpawn.new())
 	var ground := CbBody.new()
@@ -114,7 +114,7 @@ func _initialize() -> void:
 
 	var looks: Array = [plain[0], table[0], table2, crate[0], barrel[0], placed, ell[0]]
 
-	var result: Dictionary = CinderboxMapBaker.new().bake(root, "user://check_map_bodies.cbmap")
+	var result: Dictionary = root.bake()
 	_check("the bake succeeds", result["ok"], result["error"])
 	_check("one plain crate in the prop list", int(result["props"]) == 1, result["props"])
 	_check("the static body alone is the level's", int(result["statics"]) == 1, result["statics"])

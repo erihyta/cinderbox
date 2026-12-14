@@ -593,6 +593,11 @@ _surfaces = [{
 
 [node name="CoverWallB" type="CbEntity" unique_id=103636375]
 breakable = true
+metadata/cinderbox_fracture = {
+"crowd": 0.0,
+"pieces": 24,
+"seed": 10
+}
 
 [node name="Shape" type="CollisionShape3D" parent="." unique_id=312974127]
 shape = SubResource("Shape_0")

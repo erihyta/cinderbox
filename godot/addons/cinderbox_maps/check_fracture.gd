@@ -1,5 +1,5 @@
 extends SceneTree
-## Checks the fracture tool (fracture.gd): the chunks fill the wall and nothing more, each goes
+## Checks the fracture tool (CbEntity.fracture, the editor's Fracture button): the chunks fill the wall and nothing more, each goes
 ## through a thin wall, the same settings give the same chunks, crowding makes them small at the
 ## focus, the faces look outward as Godot draws them, convex walls are cut too, and the map bakes
 ## each chunk as a hull.
@@ -7,8 +7,6 @@ extends SceneTree
 ##   godot --headless --path godot --script res://addons/cinderbox_maps/check_fracture.gd
 ##
 ## Exit code 0 when everything held.
-
-const Fracture := preload("res://addons/cinderbox_maps/fracture.gd")
 
 var _failures := 0
 
@@ -87,7 +85,7 @@ func _points(pieces: Array) -> Array:
 
 func _initialize() -> void:
 	var wall := _wall(_box(Vector3(4, 3, 0.4)))
-	var made: Dictionary = Fracture.fracture(wall, 24, 7, 0.0)
+	var made: Dictionary = wall.fracture(24, 7, 0.0)
 	var pieces: Array = made.pieces
 	_check("a 4 x 3 x 0.4 m wall cut into 24", made.error == "" and pieces.size() == 24, [made.error, pieces.size()])
 	var volume := 0.0
@@ -120,9 +118,9 @@ func _initialize() -> void:
 		ours[-1] += w[-1]
 	_check("every face turned outward as Godot's own meshes are", ours[-godot_sign] == 0 and ours[godot_sign] > 0, [godot_way, ours])
 
-	var again: Dictionary = Fracture.fracture(wall, 24, 7, 0.0)
+	var again: Dictionary = wall.fracture(24, 7, 0.0)
 	_check("the same settings, the same chunks", _points(again.pieces) == _points(pieces))
-	var other: Dictionary = Fracture.fracture(wall, 24, 8, 0.0)
+	var other: Dictionary = wall.fracture(24, 8, 0.0)
 	_check("another seed, other chunks", _points(other.pieces) != _points(pieces))
 
 	# Crowded around a focus at the wall's right end: small chunks there, big ones at the left.
@@ -130,7 +128,7 @@ func _initialize() -> void:
 	focus.name = "FractureFocus"
 	focus.position = Vector3(1.6, 0, 0)
 	wall.add_child(focus)
-	var crowded: Array = Fracture.fracture(wall, 30, 3, 0.8).pieces
+	var crowded: Array = wall.fracture(30, 3, 0.8).pieces
 	var near := []
 	var far := []
 	for piece in crowded:
@@ -147,7 +145,7 @@ func _initialize() -> void:
 	big_focus.position = Vector3(-9, -2, 0)
 	big.add_child(big_focus)
 	var started := Time.get_ticks_msec()
-	var big_pieces: Array = Fracture.fracture(big, 150, 2, 0.6).pieces
+	var big_pieces: Array = big.fracture(150, 2, 0.6).pieces
 	var took := Time.get_ticks_msec() - started
 	var big_volume := 0.0
 	for piece in big_pieces:
@@ -168,7 +166,7 @@ func _initialize() -> void:
 		side.shape = _box(part[0])
 		side.position = part[1]
 		framed.add_child(side)
-	var framed_cut: Dictionary = Fracture.fracture(framed, 20, 3, 0.0)
+	var framed_cut: Dictionary = framed.fracture(20, 3, 0.0)
 	var framed_volume := 0.0
 	var framed_through := true
 	for piece in framed_cut.pieces:
@@ -185,18 +183,18 @@ func _initialize() -> void:
 	var wedge := ConvexPolygonShape3D.new()
 	wedge.points = PackedVector3Array([Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(-1, -1, 1), Vector3(1, -1, 1), Vector3(-1, 1, -1), Vector3(1, 1, -1)])
 	var wedge_wall := _wall(wedge)
-	var cut: Dictionary = Fracture.fracture(wedge_wall, 10, 1, 0.0)
+	var cut: Dictionary = wedge_wall.fracture(10, 1, 0.0)
 	var wedge_volume := 0.0
 	for piece in cut.pieces:
 		wedge_volume += _volume(piece)
 	_check("a wedge (a convex shape) cut into 10 that fill it (4 m3)", cut.error == "" and cut.pieces.size() == 10 and absf(wedge_volume - 4.0) < 0.06,
 		[cut.error, cut.pieces.size(), wedge_volume])
 	var ball := _wall(SphereShape3D.new())
-	var sphere: Dictionary = Fracture.fracture(ball, 10, 1, 0.0)
+	var sphere: Dictionary = ball.fracture(10, 1, 0.0)
 	_check("a sphere is not cut, and says why", sphere.pieces.is_empty() and sphere.error.contains("box and convex"), sphere.error)
 
 	# Baked: each chunk a hull template of its own, the wall the one placement.
-	var root := Node3D.new()
+	var root := CbMap.new()
 	root.add_child(CbSpawn.new())
 	var ground := CbBody.new()
 	ground.set("static", true)
@@ -206,10 +204,10 @@ func _initialize() -> void:
 	root.add_child(ground)
 	var baked := _wall(_box(Vector3(4, 3, 0.4)))
 	baked.position = Vector3(0, 1.5, -5)
-	for piece in Fracture.fracture(baked, 24, 7, 0.5).pieces:
+	for piece in baked.fracture(24, 7, 0.5).pieces:
 		baked.add_child(piece)
 	root.add_child(baked)
-	var result: Dictionary = CinderboxMapBaker.new().bake(root, "user://check_fracture.cbmap")
+	var result: Dictionary = root.bake()
 	var walls := []
 	var rubble := []
 	for body in result.get("bodies", []):

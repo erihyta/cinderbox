@@ -78,9 +78,10 @@ struct ServerOptions
 	bool verbose = true;
 	// Keep a hash for every tick (tests only; costs a serialization per tick).
 	bool recordHashes = false;
-	// Baked map to play (empty = the built-in sandbox).
+	// A baked map's file, of no package (drawn as its collision shapes: tests). Empty, and no packaged one:
+	// the built-in sandbox.
 	std::string mapPath;
-	// Or one a mod brings: its name ("night", "arena.night"), the package it is in (announced with the
+	// The map a mod brings: its name ("night", "arena.night"), the package it is in (announced with the
 	// others: it must be in `packages`), its name there, and its bytes (none: no such map).
 	struct PackagedMap
 	{

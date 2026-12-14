@@ -3753,7 +3753,7 @@ void TestChat()
 // resending run out, so nobody is sent it twice (each time it took as long, and no join ever ended).
 void TestJoining()
 {
-	Harness h( 47792, {}, std::string( CB_SOURCE_DIR ) + "/godot/maps/test_ground.cbmap" );
+	Harness h( 47792, {}, std::string( CB_SOURCE_DIR ) + "/server_mods/test_ground/client/.cinderbox/maps/test_ground.cbmap" );
 	net::NetSimConfig link;
 	link.latencyMs = 75;
 	link.jitterMs = 10;
@@ -6633,7 +6633,7 @@ void TestTeamsChosen()
 void TestMapBody()
 {
 	const std::string root = CB_SOURCE_DIR;
-	Harness h( 47926, {}, root + "/godot/maps/test_ground.cbmap", {}, [&]( ServerOptions& options ) {
+	Harness h( 47926, {}, root + "/server_mods/test_ground/client/.cinderbox/maps/test_ground.cbmap", {}, [&]( ServerOptions& options ) {
 		options.loadCharacter = [root]( const std::string&, const std::string& name, std::string& error, std::string& warnings ) {
 			return LoadCharacterPackage( *SourceItem( name, "characters" ), name, error, warnings );
 		};
@@ -7535,7 +7535,7 @@ void TestPhysicsAlone()
 	{
 		std::vector<std::unique_ptr<mods::ServerMod>> extra;
 		extra.push_back( std::make_unique<KillNowAndThenMod>() );
-		Harness h( 47946, replayPath.string(), root + "/godot/maps/test_ground.cbmap", { { "test.mods", "brawl" } }, {}, std::move( extra ) );
+		Harness h( 47946, replayPath.string(), root + "/server_mods/test_ground/client/.cinderbox/maps/test_ground.cbmap", { { "test.mods", "brawl" } }, {}, std::move( extra ) );
 		h.server.SetTickObserver( [&] {
 			const InputFrame& m = h.server.Sim().PhysicsMade();
 			made[m.tick] = m;

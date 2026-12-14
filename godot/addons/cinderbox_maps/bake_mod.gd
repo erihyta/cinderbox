@@ -10,7 +10,8 @@ extends SceneTree
 ##                                           grip), its mass, its grips and properties, its scene's path,
 ##                                           name and first-person view
 ##   CbEntity      kinds/<kind>.cfg          a kind of the mod's (props.crate): its body, which the server
-##                                           adds to the map's kinds, and its scene's path
+##                                           adds to the map's kinds, and its scene's path. One with no `kind`
+##                                           is a part its maps place, baked with each
 ##   CbCharacter   characters/<name>/        the ozz skeleton and clips, the state machine, the hitboxes
 ##   CbAnimPack    anim/<name>/              the same of an animation pack
 ##   CbMap         maps/<scene>.cbmap        a level: its collision, its entities, where players appear; named
@@ -58,6 +59,9 @@ func _bake(path: String, folder: String, bake: Callable, write := Callable()) ->
 	var root := packed.instantiate() if packed != null else null
 	if root == null:
 		_fail(path, "its scene cannot be loaded")
+		return
+	if folder == "kinds" and root.kind.strip_edges() == "":
+		root.free()
 		return
 	# An instance made here does not know its file: the bake writes the path.
 	root.scene_file_path = path

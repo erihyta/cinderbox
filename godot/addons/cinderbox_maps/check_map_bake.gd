@@ -245,6 +245,25 @@ func _initialize() -> void:
 		strange["built"].free()
 	odd.free()
 
+	# A city's worth of meshes, each with a material of its own over its mesh's (a property a node has only once
+	# it has the mesh): the last as the first.
+	var city := CbMap.new()
+	var block := BoxMesh.new()
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color.RED
+	for i in 5000:
+		var house := MeshInstance3D.new()
+		house.mesh = block
+		house.set_surface_override_material(0, paint)
+		_add(city, house, "House%d" % i)
+	var whole: Dictionary = CbPackageFile.baked_scene(city, "map")
+	_check(whole.has("built") and (whole["not_shown"] as PackedStringArray).is_empty() and (whole["differences"] as PackedStringArray).is_empty()
+		and whole["built"].get_node("House4999").get_surface_override_material(0) != null, "5000 meshes with a material each over their own, all as they were",
+		"; ".join((whole.get("not_shown", PackedStringArray()) as PackedStringArray).slice(0, 3)))
+	if whole.has("built"):
+		whole["built"].free()
+	city.free()
+
 	_skies(built)
 	if DisplayServer.get_name() == "headless":
 		scene.free()

@@ -8,7 +8,7 @@ All tools are in `<build dir>/bin`.
 
 | Tool | What it does |
 |---|---|
-| `cb_server --map FILE.cbmap` | Runs an authored map instead of the built-in sandbox |
+| `cb_server --map NAME` | Runs a mod's map instead of the built-in sandbox |
 | `cb_server --record FILE` | Records the whole session (input frames plus checksums) |
 | `cb_replay info\|verify FILE` | Summarizes a recording, or re-simulates it and checks every checksum |
 | `cb_server --record-view FILE [--view-rate HZ] [--view-compact]` | Records the session as a view file: the frames a viewer is shown, playable without a simulation. `--view-rate 20` keeps 20 frames a second instead of one per tick; `--view-compact` writes them the way a stream would (positions and animation on a grid, a few millimetres off at most) |
@@ -62,7 +62,7 @@ Each runs headless and exits 0 when everything held.
 | `godot --headless --path godot --script res://addons/cinderbox_maps/check_map_bodies.gd` | Entities and their bodies: one with shapes and a mesh as a template drawn by its node, a plain crate in the prop list, a kind defined and placed by name, a static body alone the level's, a moving one alone refused |
 | `godot --headless --path godot --script res://addons/cinderbox_maps/check_map_breakable.gd` | A breakable `CbEntity`: a static template of its shapes and look, its `CbBody` children its pieces, which of them touch and which hold it up |
 | `godot --headless --path godot --script res://addons/cinderbox_maps/check_map_joints.gd` | A map's joints (`CbJoint`): a rope and a hinge baked; one naming nothing, a breakable's piece or one body twice skipped and said |
-| `godot --headless --path godot --script res://addons/cinderbox_maps/check_fracture.gd` | The fracture tool: the chunks fill the wall, each goes through it, the same settings give the same chunks, crowding at the focus, faces outward, convex walls cut, each chunk baked as a hull |
+| `godot --headless --path godot --script res://addons/cinderbox_maps/check_fracture.gd` | The fracture tool (`CbEntity.fracture`, the editor's Fracture button): the chunks fill the wall, each goes through it, the same settings give the same chunks, crowding at the focus, faces outward, convex walls cut, each chunk baked as a hull |
 | `godot --headless --path godot --script res://addons/cinderbox_maps/check_workshop.gd -- --workshop=DIR --cache=DIR --store=DIR` | Where packages come from: missing, then fetched from the store into the cache a piece at a time, subscribed and trimmed (three empty folders of its own); a package (the melee project) fetched, read by the package reader and used, with no pack (M305); one damaged, an old zip, or cooked as another mod refused |
 | `godot --headless --path godot --script res://addons/cinderbox_maps/check_restyle.gd -- NEON.cbpackage DIR` | A player's own mod (M305.1): the example restyle (mods_src/example_neon, cooked) used as the game uses it (its reactions listed, its prop box and spawn effect built from its looks, its sound from its samples); a restyle of an item's sheet has the last word over the item; a Godot pack and a damaged item refused |
 

@@ -289,14 +289,6 @@ public:
 	{
 		return m_prefabDir;
 	}
-	void set_map_dir( const godot::String& v )
-	{
-		m_mapDir = v;
-	}
-	godot::String get_map_dir() const
-	{
-		return m_mapDir;
-	}
 	// Name of the map the server is running, "" until it has been received.
 	godot::String get_map_name() const;
 
@@ -331,7 +323,6 @@ private:
 
 	// Properties
 	godot::String m_prefabDir = "res://prefabs";
-	godot::String m_mapDir = "res://maps";
 
 	std::shared_ptr<const anim::AnimSet> m_animSet; // the server's own character's (or the built-in rig)
 	std::unique_ptr<present::Mirror> m_mirror;

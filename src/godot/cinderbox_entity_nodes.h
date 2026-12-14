@@ -36,6 +36,14 @@ public:
 	// written there (only when it changed). Saving the scene does it; tools/cook_mod.ps1 too.
 	godot::Dictionary bake_kind();
 	void bake_kind_to_project();
+	// The root of its own scene with no `kind`: no kind of the mod's, a part its maps place (a wall, many times).
+	bool IsPart() const
+	{
+		return m_kind.strip_edges().is_empty();
+	}
+	// A breakable's shape cut into chunks, as the editor's Fracture button does (cinderbox_fracture.h): { pieces:
+	// CbBody nodes, put nowhere yet, error }.
+	godot::Dictionary fracture( int pieces, int64_t seed, double crowd );
 	// Its sheet's abilities' parts (motions/<kind>.cfg), for the server to compile (M325).
 	void BakeKindMotions() const;
 

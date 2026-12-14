@@ -2309,7 +2309,7 @@ void TestSheetsVersion2()
 	sheet::SetSheetLister( nullptr );
 }
 
-// The arena's walls (M280): the baked map (godot/maps/arena.cbmap) as the server loads it.
+// The arena's walls (M280): the baked map (the arena mod's) as the server loads it.
 // - Every wall that breaks has chunks the fracture tool cut, and some of them hold it up.
 // - A player thrown at 30 m/s into the SE tower's ground-floor wall (its west side) breaks a hole
 //   around where it struck: a few chunks fly, the rest of that wall stands, every other wall is
@@ -2319,7 +2319,7 @@ void TestArenaWalls()
 	LevelLayout arena;
 	std::vector<uint8_t> bytes;
 	std::string error;
-	CHECK( LoadMapFile( std::string( CB_SOURCE_DIR ) + "/godot/maps/arena.cbmap", arena, bytes, error ) );
+	CHECK( LoadMapFile( std::string( CB_SOURCE_DIR ) + "/server_mods/arena/client/.cinderbox/maps/arena.cbmap", arena, bytes, error ) );
 	size_t walls = 0, chunks = 0, unheld = 0;
 	for ( const LevelInstance& at : arena.instances )
 	{
@@ -2557,7 +2557,7 @@ void TestGlue()
 		LevelLayout ground;
 		std::vector<uint8_t> bytes;
 		std::string error;
-		CHECK( LoadMapFile( std::string( CB_SOURCE_DIR ) + "/godot/maps/test_ground.cbmap", ground, bytes, error ) );
+		CHECK( LoadMapFile( std::string( CB_SOURCE_DIR ) + "/server_mods/test_ground/client/.cinderbox/maps/test_ground.cbmap", ground, bytes, error ) );
 		Simulation sim( TestConfig(), ground );
 		std::vector<std::pair<uint32_t, b3Vec3>> tower;
 		for ( const Simulation::EntityRef& r : sim.Entities() )
@@ -9162,7 +9162,7 @@ void TestGluedFreeze()
 	CHECK( motions != nullptr && warnings.empty() );
 	LevelLayout ground;
 	std::vector<uint8_t> bytes;
-	CHECK( LoadMapFile( std::string( CB_SOURCE_DIR ) + "/godot/maps/test_ground.cbmap", ground, bytes, errors ) );
+	CHECK( LoadMapFile( std::string( CB_SOURCE_DIR ) + "/server_mods/test_ground/client/.cinderbox/maps/test_ground.cbmap", ground, bytes, errors ) );
 	if ( motions == nullptr )
 	{
 		return;

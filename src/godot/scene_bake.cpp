@@ -202,9 +202,9 @@ public:
 					continue;
 				}
 			}
-			else if ( value.get_type() == Variant::NIL )
+			else if ( value.get_type() == Variant::NIL || ( value.get_type() == Variant::OBJECT && static_cast<Object*>( value ) == nullptr ) )
 			{
-				continue; // (a shader's value nobody gave it: the shader's own)
+				continue; // (nobody gave it one: a shader's value is the shader's own, a surface's material the mesh's)
 			}
 			package::Property p;
 			String why;

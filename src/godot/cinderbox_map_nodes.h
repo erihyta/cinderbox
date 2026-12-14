@@ -7,8 +7,8 @@
 // Godot physics bodies on purpose: collision is Box3D's, on the server and inside the client's
 // prediction, and Godot's own physics never sees them.
 //
-// Baking happens offline: a mod's map when its scene is saved (CbMap), the game's own by the Bake Map
-// button (or tools/bake_map.ps1). At runtime the client gets the map from its package or the server.
+// Baking happens offline, when the map's scene is saved (CbMap) or its mod published. At runtime the client
+// gets the map from its package.
 //
 // Conventions, matching the simulation:
 // - Positions are the node's global position; +Y is up.
@@ -27,7 +27,6 @@
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/classes/mesh_instance3d.hpp>
 #include <godot_cpp/classes/node3d.hpp>
-#include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 
 #include <vector>
@@ -51,7 +50,8 @@ class CbMap : public godot::Node3D
 	GDCLASS( CbMap, godot::Node3D )
 
 public:
-	// { ok, error, warnings, ... } as CinderboxMapBaker's, and nothing written.
+	// { ok, error, name, statics, pieces, props, spawn_found, bytes, hash, warnings, ... }, and nothing written;
+	// pieces: each piece of the level as stored ({ kind, center, half_extents, rotation: YXZ euler }).
 	godot::Dictionary bake();
 	// Written when it changed; what is wrong is said.
 	void bake_to_project();
@@ -183,11 +183,10 @@ private:
 
 // The nodes of a map's scene a template's look can be (EntityTemplate::look): every CbEntity, and every
 // breakable's piece (a CbBody of one), in scene-tree order: the bake numbers them so. The game finds each
-// by its number, kept with it (metadata "cb_look": a package's scene has it; the game's own, NumberLooks).
+// by its number, kept with it (metadata "cb_look").
 // A look drawn is a copy of its node without the look nodes under it (a breakable's pieces).
 void MapLookNodes( godot::Node* node, std::vector<godot::Node3D*>& out );
 bool IsLookNode( const godot::Node* node );
-void NumberLooks( godot::Node* root );
 
 // One CollisionShape3D as a body's shape where `at` puts it (its place in the body's frame, scale
 // and all): its kind, its half size as Shape has it, where it is and how it is turned (no scale:
@@ -209,21 +208,6 @@ struct BakedShape
 };
 godot::String BakeShape( const godot::CollisionShape3D* node, const godot::Transform3D& at, const godot::String& name, BakedShape& out,
 						 godot::Array& warnings );
-
-// Walks a scene and writes the .cbmap. Entities are baked in scene-tree order, which is the order
-// the simulation creates them in and therefore part of the map's identity.
-class CinderboxMapBaker : public godot::RefCounted
-{
-	GDCLASS( CinderboxMapBaker, godot::RefCounted )
-
-public:
-	// Returns { ok, error, path, statics, pieces, props, spawn_found, bytes, hash, warnings }; pieces:
-	// each static piece as stored ({ kind, center, half_extents, rotation: YXZ euler }).
-	godot::Dictionary bake( godot::Node* root, const godot::String& path );
-
-protected:
-	static void _bind_methods();
-};
 
 } // namespace cb::gd
 

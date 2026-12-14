@@ -30,7 +30,7 @@ func _shape(parent: Node, shape: Shape3D, at := Transform3D()) -> CollisionShape
 
 
 func _initialize() -> void:
-	var root := Node3D.new()
+	var root := CbMap.new()
 	root.add_child(CbSpawn.new())
 	var level := CbBody.new()
 	level.set("static", true)
@@ -62,7 +62,7 @@ func _initialize() -> void:
 	_shape(lump, plane.create_trimesh_shape())
 	root.add_child(prop)
 
-	var result: Dictionary = CinderboxMapBaker.new().bake(root, "user://check_map_surfaces.cbmap")
+	var result: Dictionary = root.bake()
 	_check("the bake succeeds", result["ok"], result["error"])
 	var mesh: Dictionary = {}
 	var field: Dictionary = {}
@@ -111,14 +111,14 @@ func _initialize() -> void:
 
 ## A level of one static body with these shapes, baked: why it was refused ("": it was not).
 func _bakes(shapes: Array[Shape3D]) -> String:
-	var root := Node3D.new()
+	var root := CbMap.new()
 	var level := CbBody.new()
 	level.set("static", true)
 	level.name = "Ground"
 	root.add_child(level)
 	for i in shapes.size():
 		_shape(level, shapes[i], Transform3D(Basis(), Vector3(i % 100 * 2, i / 100 * 2, 0)))
-	var result: Dictionary = CinderboxMapBaker.new().bake(root, "user://check_map_too_big.cbmap")
+	var result: Dictionary = root.bake()
 	root.free()
 	return "" if result["ok"] else String(result["error"])
 

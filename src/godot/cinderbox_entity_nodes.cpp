@@ -1,6 +1,7 @@
 #include "cinderbox_entity_nodes.h"
 
 #include "cinderbox_body.h"
+#include "cinderbox_fracture.h"
 #include "cinderbox_map_nodes.h"
 #include "project_files.h"
 #include "sheet_motions.h"
@@ -29,6 +30,7 @@ void CbEntity::_bind_methods()
 {
 	ClassDB::bind_method( D_METHOD( "bake_kind" ), &CbEntity::bake_kind );
 	ClassDB::bind_method( D_METHOD( "bake_kind_to_project" ), &CbEntity::bake_kind_to_project );
+	ClassDB::bind_method( D_METHOD( "fracture", "pieces", "seed", "crowd" ), &CbEntity::fracture, DEFVAL( 1 ), DEFVAL( 0.0 ) );
 	ClassDB::bind_method( D_METHOD( "set_kind", "name" ), &CbEntity::set_kind );
 	ClassDB::bind_method( D_METHOD( "get_kind" ), &CbEntity::get_kind );
 	ClassDB::bind_method( D_METHOD( "set_visual", "visual" ), &CbEntity::set_visual );
@@ -72,7 +74,7 @@ bool CbEntity::_set( const StringName& name, const Variant& value )
 PackedStringArray CbEntity::_get_configuration_warnings() const
 {
 	PackedStringArray warnings;
-	if ( get_owner() == nullptr && is_inside_tree() )
+	if ( get_owner() == nullptr && is_inside_tree() && IsPart() == false )
 	{
 		// The root of its own scene: a mod's kind. What its bake says.
 		const Dictionary baked = BakeKind( const_cast<CbEntity*>( this ) );
@@ -136,6 +138,11 @@ Dictionary CbEntity::bake_kind()
 
 void CbEntity::bake_kind_to_project()
 {
+	if ( IsPart() )
+	{
+		UtilityFunctions::print( get_scene_file_path(), ": no kind of its own (its `kind` is empty), baked with each map that places it." );
+		return;
+	}
 	const Dictionary baked = bake_kind();
 	if ( String( baked["text"] ).is_empty() )
 	{
@@ -147,6 +154,20 @@ void CbEntity::bake_kind_to_project()
 	{
 		UtilityFunctions::print( "Baked kind ", get_kind(), ". Publish the mod for servers to get it." );
 	}
+}
+
+Dictionary CbEntity::fracture( int pieces, int64_t seed, double crowd )
+{
+	const Chunks made = CutIntoChunks( this, pieces, seed, crowd );
+	Array all;
+	for ( CbBody* piece : made.pieces )
+	{
+		all.push_back( piece );
+	}
+	Dictionary result;
+	result["pieces"] = all;
+	result["error"] = made.error;
+	return result;
 }
 
 void CbEntity::BakeKindMotions() const
