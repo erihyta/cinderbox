@@ -45,6 +45,7 @@ inline constexpr uint32_t kFormatVersion = 1;
 // scenes; 3: HUDs as scenes, and textures. (What an older one has instead is refused: publish it again.)
 inline constexpr uint32_t kEngineVersion = 5;
 inline constexpr uint32_t kEngineVersionWithoutMaps = 4;
+inline constexpr uint32_t kEngineVersionOfMaps = 5; // (the least one with a map says: the reader refuses less)
 
 // The caps: what a chunk, a package and each kind of thing may be at most.
 inline constexpr uint64_t kMaxPackageBytes = 128u << 20;

@@ -141,7 +141,7 @@ first; Godot crashes as it quits after a project's first import with the extensi
 in M269, older than it; not after a later import), so that step's exit code is not asked.
 
 **Packages** (M298, M299): `cb_tests package_format` (a package of every chunk kind read back byte
-for byte; 58 hand-made mistakes, each refused with what it says; 5,000 scenes with absurd values, read), `package_mutations` (20,000 damaged
+for byte; 59 hand-made mistakes, each refused with what it says; 5,000 scenes with absurd values, read), `package_mutations` (20,000 damaged
 packages: read and written back the same, or refused with why), `package_cook` (every client project of
 the checkout cooked and read back). The Godot checks' `cook-*` (M300): every project cooked as
 Publish cooks it, each look compared with its scene (a character's too, M301: bones, skins,

@@ -546,6 +546,10 @@ bool Read( const uint8_t* data, size_t size, Package& out, std::string& why )
 			return fail( "chunk " + std::to_string( i ) + ": a kind the reader does not know (" + std::to_string( kind ) + ")" );
 		}
 		e.kind = ChunkKind( kind );
+		if ( e.kind == ChunkKind::Map && out.engineVersion < kEngineVersionOfMaps )
+		{
+			return fail( "a map in a package that says it is for a game without them (" + std::to_string( out.engineVersion ) + ")" );
+		}
 		if ( ChunkNameFits( e.kind, e.name ) == false )
 		{
 			return fail( "chunk " + std::to_string( i ) + ": its name \"" + e.name.substr( 0, 64 ) + "\" (" + ChunkKindName( e.kind ) + ")" );
@@ -709,7 +713,7 @@ std::vector<uint8_t> Write( const Package& item )
 {
 	const bool maps = std::any_of( item.chunks.begin(), item.chunks.end(), []( const Chunk& c ) { return c.kind == ChunkKind::Map; } );
 	Out manifest;
-	manifest.U32( maps ? std::max( item.engineVersion, kEngineVersion ) : item.engineVersion );
+	manifest.U32( maps ? std::max( item.engineVersion, kEngineVersionOfMaps ) : item.engineVersion );
 	manifest.Str8( item.mod );
 	manifest.U16( uint16_t( std::min<size_t>( item.chunks.size(), 65535 ) ) );
 	for ( const Chunk& chunk : item.chunks )
