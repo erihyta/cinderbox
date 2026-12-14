@@ -5,7 +5,7 @@
 #   powershell -ExecutionPolicy Bypass -File tools\playtest.ps1                        the default mods on test_ground
 #   powershell -ExecutionPolicy Bypass -File tools\playtest.ps1 -Add possess,waves     and mods that are off by default
 #   powershell -ExecutionPolicy Bypass -File tools\playtest.ps1 -ServerPreset tdm      a server game (cb_server --preset:
-#                                                                                    presets	dm.cfg, the slice); -Map,
+#                                                                                    presets\tdm.cfg, the slice); -Map,
 #                                                                                    -Mods and -Option given win over it
 #   powershell -ExecutionPolicy Bypass -File tools\playtest.ps1 -Character critter     everyone plays the critter
 #   powershell -ExecutionPolicy Bypass -File tools\playtest.ps1 -Latency 0 -Loss 0     no network trouble
@@ -26,7 +26,7 @@
 param(
 	[string]$Add = "",            # mods that are off by default, to run too: possess, waves, sneak, flight, cannon, grenade
 	[string]$Mods = "",           # exactly these mods instead (cb_server --mods)
-	[string]$Map = "test_ground", # a map in godot/maps, or "" for the built-in sandbox (with -ServerPreset: the preset's unless given)
+	[string]$Map = "test_ground", # a mod's map (cb_server --map), or "" for the built-in sandbox (with -ServerPreset: the preset's unless given)
 	[string]$ServerPreset = "",   # a server game in presets\ (cb_server --preset NAME): tdm
 	[string]$Character = "",      # the character everyone plays (cb_server --character)
 	[string]$NetModel = "hybrid", # hybrid or inputs (cb_server --net-model)

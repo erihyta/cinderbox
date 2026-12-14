@@ -1261,16 +1261,6 @@ void MapLookNodes( Node* node, std::vector<Node3D*>& out )
 	}
 }
 
-void NumberLooks( Node* root )
-{
-	std::vector<Node3D*> looks;
-	MapLookNodes( root, looks );
-	for ( size_t i = 0; i < looks.size(); ++i )
-	{
-		looks[i]->set_meta( "cb_look", int64_t( i ) );
-	}
-}
-
 String BakeShape( const CollisionShape3D* node, const Transform3D& at, const String& name, BakedShape& out, Array& warnings )
 {
 	Ref<Shape3D> shape = node->get_shape();
@@ -1479,12 +1469,7 @@ PackedStringArray CbJoint::_get_configuration_warnings() const
 	return warnings;
 }
 
-// --- CinderboxMapBaker --------------------------------------------------------------------------
-
-void CinderboxMapBaker::_bind_methods()
-{
-	ClassDB::bind_method( D_METHOD( "bake", "root", "path" ), &CinderboxMapBaker::bake );
-}
+// --- A map's bake -----------------------------------------------------------------------------------
 
 namespace
 {
@@ -1640,21 +1625,6 @@ Dictionary BakeMap( Node* root, const String& mapName, std::vector<uint8_t>& byt
 	return result;
 }
 } // namespace
-
-Dictionary CinderboxMapBaker::bake( Node* root, const String& path )
-{
-	std::vector<uint8_t> bytes;
-	Dictionary result = BakeMap( root, path.get_file().get_basename(), bytes );
-	result["path"] = path;
-	std::string error;
-	if ( bytes.empty() == false &&
-		 WriteMapFile( std::string( ProjectSettings::get_singleton()->globalize_path( path ).utf8().get_data() ), bytes, error ) == false )
-	{
-		result["ok"] = false;
-		result["error"] = String( error.c_str() );
-	}
-	return result;
-}
 
 // --- CbMap --------------------------------------------------------------------------------------
 

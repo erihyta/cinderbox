@@ -497,6 +497,11 @@ _surfaces = [{
 
 [node name="GarageRail" type="CbEntity" unique_id=573430228]
 breakable = true
+metadata/cinderbox_fracture = {
+"crowd": 0.0,
+"pieces": 20,
+"seed": 6
+}
 
 [node name="Shape" type="CollisionShape3D" parent="." unique_id=2050796339]
 shape = SubResource("Shape_0")

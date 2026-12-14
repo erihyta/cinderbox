@@ -695,6 +695,12 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 				bake( path, root, cb::package::SceneUse::Map, {} );
 				continue;
 			}
+			// (A part maps place, of no kind: it is in their scenes.)
+			if ( auto* entity = Object::cast_to<CbEntity>( root ); entity != nullptr && entity->get_class() == String( "CbEntity" ) && entity->IsPart() )
+			{
+				memdelete( root );
+				continue;
+			}
 			// (An item: where a hand carries it, and the icon its maker drew.)
 			Besides besides;
 			if ( const Transform3D carried = CbItem::CarryFrameUnder( root ); carried != Transform3D() )

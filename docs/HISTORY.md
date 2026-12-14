@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M334: our own maps are mods (`arena`, `test_ground`); a starter map in the SDK (`-New NAME -Map`); Fracture in every mod's project; the old way of loading a map gone | done |
 | M333: a map in a package: `CbMap`, baked when saved, `--map NAME`, drawn from its package with its own sky and fog; mods that are a package alone | done |
 | M332: levels of a real map's size: half a million triangles and 2 x 2 km of terrain; the map sent once, before the world; the bake refuses what does not fit, with why | done |
 | M331: items, effects and characters on the generic bake: materials with pictures, two shaders of the game's own, decals, words, every animation track of values | done |
@@ -801,6 +802,27 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M334** (done; [step 6e's plan](step6e-plan.md)): **our own maps are mods**.
+- **`arena` and `test_ground`** are mods like `night`, baked to the same bytes as before and fetched as any
+  package. The base game has no map. `--map NAME` is a mod's map and nothing else: no `maps/` folders, no
+  scene of the game's own by the map's name, no Bake Map button or `bake_map.ps1`.
+- **A starter map**: `tools\sdk.ps1 -New NAME -Map` makes a project with one small map that **Test mod** plays at
+  once (`example_arena` until now).
+- **Fracture** is the extension's, so every mod's project has it, while a breakable entity is selected. It cuts
+  exactly the chunks the script did. Our walls have their settings again (lost when they became `CbEntity`).
+- **A scene many places share** (a wall's design) is one whose root is a `CbEntity` with no `kind`: baked with
+  each map that places it, and no look of its own in the package.
+- **Dropped**: the scripts that first drafted the arena and the test ground (both are edited in Godot, and
+  running one would have undone that), and `--map FILE.cbmap` (only tests load a file).
+- **Found by the arena's size**: past some thousands of meshes a map lost the materials set on a mesh's node
+  (a limit against packages made to keep the game busy; now each node has its own), and a package kept an
+  empty material for every surface without one: the arena is built in 66 ms, 538 before.
+- **Found**: the game draws with Godot's Mobile renderer, mods' projects with Forward+; what only Forward+ has
+  (volumetric fog, SSAO) shows in a modder's editor and not in the game. Said in the manual.
+- **Checked**: tests, reference hashes the same; the Godot checks; the button pressed in a mod project's editor
+  by a script (cut, undone, redone, saved); a map made from the starter and played; `test_ground` (two games,
+  two bots) and `--preset tdm` on `arena` played unattended, 0 desyncs.
 
 **M333** (done; [step 6e's plan](step6e-plan.md)): **a map in a package**.
 - **`CbMap`**: a map is a scene of a mod's project with that root; saving it bakes it, publishing puts the

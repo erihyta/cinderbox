@@ -58,7 +58,7 @@ func _joint(root: Node3D, name: String, kind: int, a: NodePath, b: NodePath, at:
 
 
 func _initialize() -> void:
-	var root := Node3D.new()
+	var root := CbMap.new()
 	root.name = "JointsMap"
 	root.add_child(CbSpawn.new())
 	_static(root, "Ground", Vector3(0, -0.5, 0), Vector3(20, 1, 20))
@@ -87,7 +87,7 @@ func _initialize() -> void:
 	_joint(root, "ToPiece", CbJoint.WELD, NodePath("../Crate"), NodePath("../Wall/Piece"), Vector3())
 	_joint(root, "Twice", CbJoint.WELD, NodePath("../Door"), NodePath("../Door/Body"), Vector3())
 
-	var result: Dictionary = CinderboxMapBaker.new().bake(root, "user://check_map_joints.cbmap")
+	var result: Dictionary = root.bake()
 	_check("the bake succeeds", result["ok"], result["error"])
 	_check("two joints made: the rope and the hinge", int(result.get("joints", -1)) == 2, result.get("joints"))
 	var said := {}

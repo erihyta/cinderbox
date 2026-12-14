@@ -20,19 +20,39 @@ for what is solid: an **entity** (`CbEntity`: what is made, owned and removed to
 ### A map of your own
 
 A map is a [mod](server-mods.md#a-mods-project) like any other: a project of its own, published and fetched
-the same way. `server_mods/night` is one to look at and copy: a yard at night, in fog.
+the same way.
 
-1. Make a scene under `scenes/` whose root is a **`CbMap`**, named as the mod (`scenes/night.tscn`). A mod
-   with several maps has a scene for each.
-2. Put in it static `CbBody` nodes for what is solid ([shapes](#collision-shapes) under them), entities
-   (`CbEntity` with a `CbBody`) for what moves, one `CbSpawn`, and [how it looks](#how-a-map-looks).
-3. **Save the scene**: that bakes it. What does not fit, or is left out, is said in the Output panel.
-4. Press **Test mod**, or publish (`tools\publish_mod.ps1 -Mod night`) and run a server on it:
-   `cb_server --map night`. A map named otherwise than its mod is `--map arena.night`.
+1. **Make it**: `powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -New mymap -Map`. It is a small map
+   that plays at once: a floor, a ramp, crates, a ball, a wall that breaks, where players appear.
+2. **Open `server_mods\mymap\client` in Godot**, and `scenes/mymap.tscn` in it. Its root is a **`CbMap`**:
+   that is what makes a scene a map.
+3. **Change it**: static `CbBody` nodes for what is solid ([shapes](#collision-shapes) under them), entities
+   (`CbEntity` with a `CbBody`) for what moves, [walls that break](#walls-that-break), one `CbSpawn`, and
+   [how it looks](#how-a-map-looks). What stands in many places is a scene of its own (a `CbEntity` with no
+   `kind`), placed as any scene in Godot: change it once, and it changes everywhere.
+4. **Save the scene**: that bakes it. What does not fit, or is left out, is said in the Output panel.
+5. **Press Test mod** in the toolbar: the game starts on it.
+
+| Then | |
+|---|---|
+| Publish it | `tools\publish_mod.ps1 -Mod mymap` |
+| Run a server on it | `cb_server --map mymap` |
+| Play it as two players | `tools\playtest.ps1 -Map mymap` |
+| Several maps in one mod | a `CbMap` scene each: the one named as the mod is `--map mymap`, another `--map mymap.night` |
 
 What else the mod has (items, kinds, sheets, a HUD) runs with its map. It needs no C++
 ([mods that are a package alone](server-mods.md#a-mod-without-code)), and nobody is asked for a map's package
 unless the server plays that map.
+
+### Ours
+
+Maps like any other, to look at and copy from:
+
+| Mod | |
+|---|---|
+| `arena` | a city block for 8 to 10 players, 140 m across, with [walls that break](#the-arenas-walls) |
+| `test_ground` | for trying movement, slopes, the camera and physics, with a pit of balls south-east of the spawn. The playtests' map |
+| `night` | a yard at night: a sky, fog, textures, lamps, a fire, one of the game's shaders |
 
 ### How a map looks
 
@@ -47,28 +67,17 @@ it approves (orange icons):
 
 - **Whose sky**: a map with a `WorldEnvironment` is lit by what is in it alone, as in your editor. One
   with only a `DirectionalLight3D` has it in place of the game's sun. Any other has the game's sky and sun.
+- **The game draws with Godot's Mobile renderer**, your project with Forward+: what only Forward+ has
+  (volumetric fog and `FogVolume`, SSAO, SSR, SDFGI) shows in your editor and not in the game.
 - **Baked light** (`LightmapGI`) and sounds placed in the scene are not shown yet: publishing says so.
 - **The look is not the collision**: a `GridMap` or a CSG shape needs a static `CbBody` with shapes under it.
-
-### The game's own maps
-
-They are scenes in `godot/maps/` for now (they become mods like any other: ROADMAP 6e), baked with **Bake
-Map** in the 3D toolbar or `tools\bake_map.ps1 -Scene res://maps/arena.tscn`, and run by name or by file
-(`cb_server --map arena`, `--map path\arena.cbmap`).
-
-| | |
-|---|---|
-| `arena` | a city block for 8 to 10 players, 140 m across, with [walls that break](#the-arenas-walls) |
-| `test_ground` | for trying movement, slopes, the camera and physics, with a pit of balls south-east of the spawn. `make_test_ground.gd` makes it anew from the arena, without what was added by hand since |
-| `example_arena` | a small one |
 
 ### How a map reaches a player
 
 The server names the map's package and sends only what its other mods add to the map (their kinds), so a
 large map joins as fast as a small one. A game without the package says so and leaves, or fetches it first.
-A map that is no mod's (the game's own, a file) is sent whole, once, before the world. Either way both
-sides build the level from the same bytes, checked by their hash, and can never disagree about it. A map
-with no scene to draw is drawn as its collision shapes, as the built-in sandbox is.
+Both sides build the level from the same bytes, checked by their hash, and can never disagree about it.
+With no `--map` the server plays the built-in sandbox, sent whole and drawn as its collision shapes.
 
 Baked values are rounded to fixed-point (1/1024 m,
 1/4096 rad) so a map is identical on every platform, and the order of the nodes in the scene is
@@ -115,7 +124,7 @@ breaks into, authored beforehand.
 ### Cutting a wall into chunks
 
 Pieces can be placed by hand (bricks, planks), or cut: select a breakable `CbEntity` and press
-**Fracture** in the 3D toolbar.
+**Fracture** in the 3D toolbar (it is there while one is selected).
 
 | Setting | What |
 |---|---|
@@ -134,16 +143,12 @@ Pieces can be placed by hand (bricks, planks), or cut: select a breakable `CbEnt
 - It replaces the pieces the wall had, taking their body settings (`density`, `friction`, ...);
   each chunk weighs by its size (with none before, it rolls to a stop: 0.05). Undo puts the old pieces back. The settings are kept on the node
   for next time.
-- Scripts can cut too: `preload("res://addons/cinderbox_maps/fracture.gd").fracture(wall, pieces, seed, crowd)`
-  (`make_test_ground.gd` does). Whole scenes at once: `fracture_scenes.gd` cuts every
-  breakable `CbEntity` whose settings are kept on it, and saves:
-  `godot --headless --path godot --script res://addons/cinderbox_maps/fracture_scenes.gd -- res://maps/arena_parts`
-  (scenes, or folders of them; `density` in the settings, if there, is the chunks').
+- A script can cut too: `wall.fracture(pieces, seed, crowd)` gives the chunks.
 
 ### The arena's walls
 
-`arena.tscn`'s walls that break (M280) are wall **designs**, each a scene of its own in
-`godot/maps/arena_parts/` (a breakable `CbEntity` cut into chunks), placed many times: the chunks are
+`arena.tscn`'s walls that break are wall **designs**, each a scene of its own in the mod's
+`scenes/prefabs/` (a breakable `CbEntity` cut into chunks), placed many times: the chunks are
 shared, so the arena's scene stays small. Edit a design and every wall of it changes.
 
 | Design | Size (m) | Chunks | Where |
@@ -155,15 +160,10 @@ shared, so the arena's scene stays small. Edit a design and every wall of it cha
 | `garage_side_a`, `_b` | 22 x 4.5 x 0.4 | 60 | the ramps' outer wall, a storey each |
 | `cover_wall_a`, `_b` | 6 x 2.5 x 0.35, brick | 24 | cover in the plazas |
 
-94 walls, 3424 chunks; the map is 0.7 MB baked. The towers are no longer solid: behind the walls
-are seven floors and a core; through the windows, or a hole, a player gets in. Remaking it:
-
-```
-python tools/make_arena.py
-godot --headless --path godot --script res://addons/cinderbox_maps/fracture_scenes.gd -- res://maps/arena_parts
-powershell -ExecutionPolicy Bypass -File tools\bake_map.ps1 -Scene res://maps/arena.tscn
-```
-
+94 walls, 3424 chunks; the map is 0.7 MB baked, its package 1 MB. The towers are not solid: behind the
+walls are seven floors and a core; through the windows, or a hole, a player gets in. To cut a design another
+way: open its scene, select its root, **Fracture**, save; then publish the mod (or save `arena.tscn` too),
+which bakes the arena with it.
 
 ## Joints
 
@@ -249,7 +249,7 @@ of it) is the map's simple prop list, as a crate is.
   no level of its own) the camera stops at boxes, balls, capsules and hulls' bounds only.
 - Godot's warning on a `CollisionShape3D` ("must be a child of a physics body") does not apply here
   and can be ignored: Cinderbox's physics reads it, Godot's never runs.
-- The bake says what it made of each node in the Bake Map output.
+- The bake says what it made of the map, and of each node it could not use, in the Output panel.
 - Items keep their own shape settings (`item.cfg`) for now.
 
 Turns are stored as yaw, pitch and roll (Godot's YXZ order) on the 1/4096 rad grid. Maps baked

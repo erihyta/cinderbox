@@ -2,6 +2,7 @@
 #
 #   powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -Setup             put the extension into sdk\, to open it in Godot
 #   powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -New <mod>         make server_mods\<mod>\client from it
+#   powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -New <mod> -Map    a map to start from instead (no C++)
 #   powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -Update <mod>      refresh an existing project's SDK parts
 #   powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -Extensions        copy the SDK's parts (the built extension) into every mod's, character's and the SDK's project
 #   powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -Starters          rebuild sdk\starters' animation packs
@@ -20,6 +21,8 @@
 #   assets\                                        what is brought in: sounds, clips, models
 # and the server's half, which declares exactly the names those scenes use:
 #   server_mods\<mod>\<mod>.cpp                   the rules (C++, compiled into the server)
+# With -Map it makes scenes\<mod>.tscn alone: a small map (a floor, a ramp, crates, a wall that breaks, where
+# players appear), baked: Test mod plays it at once.
 # Files that are already there are kept: -New on an existing project only adds what is missing.
 #
 # Then: open the project in Godot, author, and publish with tools\publish_mod.ps1 -Mod <mod>.
@@ -27,6 +30,7 @@
 param(
 	[switch]$Setup,
 	[string]$New = "",
+	[switch]$Map,
 	[string]$Update = "",
 	[switch]$Starters,
 	[switch]$Extensions,
@@ -77,8 +81,22 @@ if ($New) {
 	if ($New -notmatch '^[a-z][a-z0-9_]*$') { throw "a mod's name is lower case letters, digits and _ (it is its folder and the start of its names)" }
 	$project = Join-Path $root "server_mods\$New\client"
 	New-Item -ItemType Directory -Force $project | Out-Null
-	$text = [System.IO.File]::ReadAllText((Join-Path $sdk "project.godot")).Replace('"Cinderbox SDK"', "`"Cinderbox item: $New`"")
-	[System.IO.File]::WriteAllText((Join-Path $project "project.godot"), $text)
+	if (-not (Test-Path (Join-Path $project "project.godot"))) {
+		$text = [System.IO.File]::ReadAllText((Join-Path $sdk "project.godot")).Replace('"Cinderbox SDK"', "`"Cinderbox mod: $New`"")
+		[System.IO.File]::WriteAllText((Join-Path $project "project.godot"), $text)
+	}
+}
+
+if ($New -and $Map) {
+	Starter "map.tscn" (Join-Path $project "scenes\$New.tscn") $New
+	Copy-SdkExtension $project
+	Import $project
+	# (Baked, so the server's build knows a map's mod: it runs only when its map is played.)
+	& $Godot --headless --path $project --script (Join-Path $game "addons\cinderbox_maps\bake_mod.gd")
+	if ($LASTEXITCODE -ne 0) { throw "the map could not be baked (see above)" }
+	Write-Host "made ${project}."
+	Write-Host "next: open it in Godot and press Test mod (or tools\test_mod.ps1 -Mod $New)."
+} elseif ($New) {
 	Starter "item.tscn" (Join-Path $project "scenes\prefabs\$New.tscn") $New
 	Starter "item.cbsheet" (Join-Path $project "rules\$New.cbsheet") $New
 	Starter "reactions.tscn" (Join-Path $project "scenes\vfx\reactions_$New.tscn") $New

@@ -31,7 +31,7 @@ func _close(a: Vector3, b: Vector3, by := 0.002) -> bool:
 
 
 func _initialize() -> void:
-	var root := Node3D.new()
+	var root := CbMap.new()
 	root.name = "ShapesMap"
 	var spawn := CbSpawn.new()
 	root.add_child(spawn)
@@ -77,7 +77,7 @@ func _initialize() -> void:
 	var off := _shape(rocks, "Off", BoxShape3D.new(), Transform3D())
 	off.disabled = true
 
-	var result: Dictionary = CinderboxMapBaker.new().bake(root, "user://check_map_shapes.cbmap")
+	var result: Dictionary = root.bake()
 	_check("the bake succeeds", result["ok"], result["error"])
 	var pieces: Array = result.get("pieces", [])
 	_check("seven pieces: the floor, a box, a sphere, a capsule, two drums, a gem", pieces.size() == 7, pieces.size())

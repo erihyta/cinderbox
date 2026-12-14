@@ -1,6 +1,7 @@
 #include "cinderbox_character.h"
 #include "cinderbox_client.h"
 #include "cinderbox_autobake.h"
+#include "cinderbox_fracture.h"
 #include "cinderbox_track_player.h"
 #include "cinderbox_entity_nodes.h"
 #include "cinderbox_hud.h"
@@ -58,6 +59,9 @@ void InitializeCinderbox( ModuleInitializationLevel level )
 		// A sheet in the script editor: colours, names offered, mistakes marked (M297.3).
 		GDREGISTER_INTERNAL_CLASS( cb::gd::CbRulesHighlighter );
 		EditorPlugins::add_by_type<cb::gd::CbAutoBakePlugin>();
+		// "Fracture": a breakable entity cut into chunks.
+		GDREGISTER_INTERNAL_CLASS( cb::gd::CbFracturePlugin );
+		EditorPlugins::add_by_type<cb::gd::CbFracturePlugin>();
 		return;
 	}
 	if ( level != MODULE_INITIALIZATION_LEVEL_SCENE )
@@ -167,7 +171,6 @@ void InitializeCinderbox( ModuleInitializationLevel level )
 	GDREGISTER_CLASS( cb::gd::CbMap );
 	GDREGISTER_CLASS( cb::gd::CbJoint );
 	GDREGISTER_CLASS( cb::gd::CbEntity );
-	GDREGISTER_CLASS( cb::gd::CinderboxMapBaker );
 	// Effect bindings: data a mod ships to say what plays when.
 	GDREGISTER_CLASS( cb::gd::CbItem );
 	GDREGISTER_CLASS( cb::gd::CbViewCamera );

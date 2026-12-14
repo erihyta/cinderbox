@@ -272,7 +272,7 @@ bool ReadPiece( Reader& rd, uint32_t version, const LevelLayout& layout, LevelBo
 	return true;
 }
 
-// Names reach clients as resource paths (res://maps/<name>.tscn, res://prefabs/<visual>.tscn) and
+// Names reach clients as resource paths (a package's scene, res://prefabs/<visual>.tscn) and
 // they come from the server, so they may not contain anything that walks out of those folders.
 bool SafeName( const std::string& name )
 {

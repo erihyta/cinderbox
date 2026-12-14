@@ -36,7 +36,7 @@ func _mesh(parent: Node3D, size: Vector3, at: Vector3) -> void:
 
 
 func _initialize() -> void:
-	var root := Node3D.new()
+	var root := CbMap.new()
 	root.add_child(CbSpawn.new())
 	var ground := CbBody.new()
 	ground.set("static", true)
@@ -59,7 +59,7 @@ func _initialize() -> void:
 		wall.add_child(piece)
 	root.add_child(wall)
 
-	var result: Dictionary = CinderboxMapBaker.new().bake(root, "user://check_map_breakable.cbmap")
+	var result: Dictionary = root.bake()
 	_check("the bake succeeds", result["ok"], result["error"])
 	_check("its pieces are not the map's props", int(result["props"]) == 0, result["props"])
 	_check("one placement: the wall", int(result["instances"]) == 1, result["instances"])
@@ -83,7 +83,7 @@ func _initialize() -> void:
 	_check("its pieces: two pairs touch, three held at its foot", walls.size() == 1 and walls[0]["links"] == 2 and walls[0]["held"] == 3, walls)
 	# Held at its ends instead (pillars): the two end pieces.
 	wall.held_at = CbEntity.HELD_SIDES
-	var sides: Dictionary = CinderboxMapBaker.new().bake(root, "user://check_map_breakable.cbmap")
+	var sides: Dictionary = root.bake()
 	var held_sides := -1
 	for body in sides.get("bodies", []):
 		if int(body["pieces"]) > 0:
@@ -92,7 +92,7 @@ func _initialize() -> void:
 	# Glued: the bake keeps its glue.
 	wall.held_at = CbEntity.HELD_BOTTOM
 	wall.glue = 5000.0
-	var glued: Dictionary = CinderboxMapBaker.new().bake(root, "user://check_map_breakable.cbmap")
+	var glued: Dictionary = root.bake()
 	var glue := -1.0
 	for body in glued.get("bodies", []):
 		if int(body["pieces"]) > 0:
@@ -101,7 +101,7 @@ func _initialize() -> void:
 	wall.glue = 0.0
 	# Held nowhere: a hole brings it all down, and the bake says so.
 	wall.held_at = 0
-	var nowhere: Dictionary = CinderboxMapBaker.new().bake(root, "user://check_map_breakable.cbmap")
+	var nowhere: Dictionary = root.bake()
 	# Bricks 2 x 2, 2 cm apart: side by side and one on another they touch; corner to corner not.
 	var bricks := CbEntity.new()
 	bricks.breakable = true
@@ -113,7 +113,7 @@ func _initialize() -> void:
 		brick.position = Vector3(-0.5 + i % 2, -0.5 + i / 2, 0)
 		bricks.add_child(brick)
 	root.add_child(bricks)
-	var grid: Dictionary = CinderboxMapBaker.new().bake(root, "user://check_map_breakable.cbmap")
+	var grid: Dictionary = root.bake()
 	var grid_links := -1
 	for body in grid.get("bodies", []):
 		if int(body["pieces"]) == 4:

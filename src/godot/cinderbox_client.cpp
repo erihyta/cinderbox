@@ -106,14 +106,11 @@ void CinderboxClient::_bind_methods()
 	ClassDB::bind_method( D_METHOD( "get_local_player_position" ), &CinderboxClient::get_local_player_position );
 	ClassDB::bind_method( D_METHOD( "get_visual_node", "visual_id" ), &CinderboxClient::get_visual_node );
 
-	ClassDB::bind_method( D_METHOD( "set_map_dir", "dir" ), &CinderboxClient::set_map_dir );
-	ClassDB::bind_method( D_METHOD( "get_map_dir" ), &CinderboxClient::get_map_dir );
 	ClassDB::bind_method( D_METHOD( "get_map_name" ), &CinderboxClient::get_map_name );
 	ClassDB::bind_method( D_METHOD( "set_prefab_dir", "dir" ), &CinderboxClient::set_prefab_dir );
 	ClassDB::bind_method( D_METHOD( "get_prefab_dir" ), &CinderboxClient::get_prefab_dir );
 
 	ADD_PROPERTY( PropertyInfo( Variant::STRING, "prefab_dir", PROPERTY_HINT_DIR ), "set_prefab_dir", "get_prefab_dir" );
-	ADD_PROPERTY( PropertyInfo( Variant::STRING, "map_dir", PROPERTY_HINT_DIR ), "set_map_dir", "get_map_dir" );
 
 	// visual_id is stable for the whole life of a visual (including its destroy effect).
 	ADD_SIGNAL( MethodInfo( "visual_spawned", PropertyInfo( Variant::INT, "visual_id" ), PropertyInfo( Variant::INT, "net_id" ),
@@ -2142,19 +2139,11 @@ void CinderboxClient::UpdateMapVisual()
 		return;
 	}
 	const String name = String::utf8( m_frame.mapName.c_str() );
-	const String path = m_mapDir.path_join( name + String( ".tscn" ) );
+	const uint64_t from = Time::get_singleton()->get_ticks_msec();
 	Node* instance = cooked_looks::Map( name );
 	if ( instance != nullptr )
 	{
-		UtilityFunctions::print( "Cinderbox: map \"", name, "\" drawn from its package" );
-	}
-	else if ( ResourceLoader::get_singleton()->exists( path ) )
-	{
-		instance = cue::Instantiate( ResourceLoader::get_singleton()->load( path ) );
-		if ( instance != nullptr )
-		{
-			NumberLooks( instance );
-		}
+		UtilityFunctions::print( "Cinderbox: map \"", name, "\" drawn from its package (built in ", Time::get_singleton()->get_ticks_msec() - from, " ms)" );
 	}
 	else
 	{

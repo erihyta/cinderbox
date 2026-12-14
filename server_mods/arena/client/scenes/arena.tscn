@@ -1,15 +1,15 @@
 [gd_scene format=3]
 
-[ext_resource type="PackedScene" path="res://maps/arena_parts/tower_wall_a.tscn" id="1_tower_wall_a"]
-[ext_resource type="PackedScene" path="res://maps/arena_parts/tower_wall_b.tscn" id="2_tower_wall_b"]
-[ext_resource type="PackedScene" path="res://maps/arena_parts/tower_wall_c.tscn" id="3_tower_wall_c"]
-[ext_resource type="PackedScene" path="res://maps/arena_parts/tower_entrance.tscn" id="4_tower_entrance"]
-[ext_resource type="PackedScene" path="res://maps/arena_parts/garage_parapet.tscn" id="5_garage_parapet"]
-[ext_resource type="PackedScene" path="res://maps/arena_parts/garage_rail.tscn" id="6_garage_rail"]
-[ext_resource type="PackedScene" path="res://maps/arena_parts/garage_side_a.tscn" id="7_garage_side_a"]
-[ext_resource type="PackedScene" path="res://maps/arena_parts/garage_side_b.tscn" id="8_garage_side_b"]
-[ext_resource type="PackedScene" path="res://maps/arena_parts/cover_wall_a.tscn" id="9_cover_wall_a"]
-[ext_resource type="PackedScene" path="res://maps/arena_parts/cover_wall_b.tscn" id="10_cover_wall_b"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/tower_wall_a.tscn" id="1_tower_wall_a"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/tower_wall_b.tscn" id="2_tower_wall_b"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/tower_wall_c.tscn" id="3_tower_wall_c"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/tower_entrance.tscn" id="4_tower_entrance"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/garage_parapet.tscn" id="5_garage_parapet"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/garage_rail.tscn" id="6_garage_rail"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/garage_side_a.tscn" id="7_garage_side_a"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/garage_side_b.tscn" id="8_garage_side_b"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/cover_wall_a.tscn" id="9_cover_wall_a"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/cover_wall_b.tscn" id="10_cover_wall_b"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_m5dy0"]
 size = Vector3(180, 1, 180)
@@ -974,7 +974,7 @@ size = Vector3(10, 20, 20)
 [sub_resource type="BoxShape3D" id="BoxShape3D_a0e86"]
 size = Vector3(10, 30, 20)
 
-[node name="Arena" type="Node3D" unique_id=538505225]
+[node name="Arena" type="CbMap" unique_id=538505225]
 
 [node name="Ground" type="CbBody" parent="." unique_id=1942865760]
 static = true

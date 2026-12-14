@@ -2,9 +2,9 @@
 
 // Map files (.cbmap): the collision and spawn data of a level, baked from an authored scene.
 //
-// Maps are authored in the Godot editor and baked offline (tools/bake_map.ps1). The server never
-// reads a Godot scene: it loads the baked file, and sends it to every client on join, so both
-// sides build the level from exactly the same bytes.
+// Maps are authored in the Godot editor and baked when saved (CbMap), into the mod's package. The server
+// never reads a Godot scene: it loads the baked map, and every client has the same bytes (from the package,
+// or sent), so both sides build the level from exactly them.
 //
 // Everything is stored as little-endian fixed-point integers, because a map has to produce
 // bit-identical floats on every platform and toolchain:

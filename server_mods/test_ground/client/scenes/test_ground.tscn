@@ -1,6 +1,6 @@
 [gd_scene format=4]
 
-[ext_resource type="ArrayMesh" path="res://maps/test_ground_terrain.res" id="1_cyld6"]
+[ext_resource type="ArrayMesh" path="res://assets/models/terrain.res" id="1_cyld6"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_cyld6"]
 size = Vector3(40, 1, 40)
@@ -6105,7 +6105,7 @@ albedo_color = Color(0.55, 0.4, 0.3, 1)
 material = SubResource("StandardMaterial3D_f053r")
 size = Vector3(1, 2, 0.08)
 
-[node name="TestGround" type="Node3D" unique_id=758063595]
+[node name="TestGround" type="CbMap" unique_id=758063595]
 
 [node name="Ground" type="CbBody" parent="." unique_id=787022352]
 static = true
@@ -6447,6 +6447,11 @@ mesh = SubResource("BoxMesh_03pir")
 [node name="ConcreteWall" type="CbEntity" parent="." unique_id=462987209]
 breakable = true
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 1.75, -12)
+metadata/cinderbox_fracture = {
+"crowd": 0.4,
+"pieces": 28,
+"seed": 5
+}
 
 [node name="Shape" type="CollisionShape3D" parent="ConcreteWall" unique_id=491601658]
 shape = SubResource("BoxShape3D_6ld38")
@@ -6765,6 +6770,11 @@ mesh = SubResource("ArrayMesh_1hqe3")
 [node name="GreatWall" type="CbEntity" parent="." unique_id=2121117896]
 breakable = true
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.5, 15)
+metadata/cinderbox_fracture = {
+"crowd": 0.25,
+"pieces": 150,
+"seed": 11
+}
 
 [node name="Shape" type="CollisionShape3D" parent="GreatWall" unique_id=919607742]
 shape = SubResource("BoxShape3D_cietl")
@@ -8426,6 +8436,11 @@ mesh = SubResource("ArrayMesh_apr0j")
 breakable = true
 glue = 20000.0
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 3, 8)
+metadata/cinderbox_fracture = {
+"crowd": 0.0,
+"pieces": 40,
+"seed": 3
+}
 
 [node name="Shape" type="CollisionShape3D" parent="GluedTower" unique_id=624944338]
 shape = SubResource("BoxShape3D_jerxg")

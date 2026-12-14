@@ -23,6 +23,15 @@
 				Bakes it into the mod when it changed. Saving the scene does it.
 			</description>
 		</method>
+		<method name="fracture">
+			<return type="Dictionary" />
+			<param index="0" name="pieces" type="int" />
+			<param index="1" name="seed" type="int" default="1" />
+			<param index="2" name="crowd" type="float" default="0.0" />
+			<description>
+				Cuts a breakable one's boxes and convex shapes into chunks, as the 3D toolbar's [b]Fracture[/b] button does: [code]pieces[/code], the [CbBody] nodes (not under it yet), and [code]error[/code], empty or why not. The same settings give the same chunks.
+			</description>
+		</method>
 	</methods>
 	<members>
 		<member name="kind" type="String" setter="set_kind" getter="get_kind" default="&quot;&quot;">

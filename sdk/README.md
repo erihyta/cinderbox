@@ -10,7 +10,7 @@ machines. No game and no server are needed to author. The rules are the mod's C+
 |---|---|
 | 1. Build the extension (once, and after engine changes) | `cmake --build --preset godot-export` |
 | 2. Put it into this project | `powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -Setup` |
-| 3. Make a mod's project from this one | `powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -New <mod>` |
+| 3. Make a mod's project from this one | `powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -New <mod>`; for a map, `-New <mod> -Map` |
 | 4. Open `server_mods\<mod>\client` in Godot 4.8 and author | |
 | 5. Try it | **Test mod** in the editor's toolbar, or `tools\test_mod.ps1 -Mod <mod>` ([below](#a-new-mod-both-halves)) |
 | 6. Publish again while it runs | `powershell -ExecutionPolicy Bypass -File tools\publish_mod.ps1 -Mod <mod>`: the running game shows the new look within a second or two |
@@ -68,7 +68,13 @@ Files that already exist are kept. Delete the starters a mod does not need.
 
 A **kind** of your mod's (`mymod.crate`, what `spawn mymod.crate at aim, within 30 m` makes) has no starter:
 it is a scene whose root is a `CbEntity` ([maps](../docs/maps.md#a-mods-kinds)). A **map** is one whose root
-is a `CbMap` ([a map of your own](../docs/maps.md#a-map-of-your-own)): copy `server_mods/night` to start.
+is a `CbMap`.
+
+## What `-New <mod> -Map` makes
+
+`scenes/<mod>.tscn` alone: a small map that plays at once (**Test mod**), with a floor, a ramp, crates, a ball,
+a wall that breaks and a spawn. Select its root to read what each is
+([a map of your own](../docs/maps.md#a-map-of-your-own)). No C++: the mod is its package.
 
 ## The files that are not scenes
 

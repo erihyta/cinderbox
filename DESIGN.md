@@ -628,7 +628,7 @@ knows where items are.
 | `src/present/` | engine-independent presentation: the viewer protocol (`view.h`), the frame codec, view files, `PresentationFrame` and capture, the mirror, fields, the led and caught-up animations, event news, camera collision, pose tools, `scripts/` (spawn effects, player poses, ragdolls) |
 | `src/godot/` | the viewer extension (`cinderbox`): `CinderboxClient` (`cinderbox_client*.cpp`, five parts), the look (`look.*`), authoring nodes (map, entity, character, item, motion, HUD, text), the editor's skeleton, the track player, the autobake, the sheet editor; `cue/` the reaction addon (director, reactions, predictions, paths, the scene guard, names, rules sheets, Cue Preview); `peer/` the peer extension (`cinderbox_peer`) |
 | `src/tools/` | `cb_netsim`, `cb_replay`, `cb_bot` |
-| `godot/` | the game: boot, game scripts, menu, workshop, prefabs, vfx, ui; `maps/` map scenes and `.cbmap` files; `characters/` the shipped mannequin; `assets/sfx/` placeholder sounds; `addons/cinderbox_maps/` the editor tooling, bakers, generators and headless checks |
+| `godot/` | the game: boot, game scripts, menu, workshop, prefabs, vfx, ui; `characters/` the shipped mannequin; `assets/sfx/` placeholder sounds; `addons/cinderbox_maps/` the bakers, generators and headless checks |
 | `sdk/` | the Godot project a mod's look is made from ([sdk/README.md](sdk/README.md)) |
 | `mods_src/` | client mod projects (`example_neon`) |
 | `tests/`, `scripts/`, `tools/` | the tests; the determinism and stress scripts; the PowerShell tools (SDK, pack, publish, test a mod, export, bake a map, playtest, crowd client) and `make_sfx.py` |

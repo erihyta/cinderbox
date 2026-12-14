@@ -67,7 +67,7 @@ else
 	failed+=("object_source")
 fi
 
-# Every mod's committed bakes are what its scenes and sheets bake to now (its items, kinds and motions: a
+# Every mod's committed bakes are what its scenes and sheets bake to now (its items, kinds, maps and motions: a
 # clip's bytes are its compiler's; M283: the sheet compiler,
 # src/sheet, bakes a sheet's motions; a change to it that changes a shipped motion shows here).
 for project in server_mods/*/client; do
@@ -75,7 +75,7 @@ for project in server_mods/*/client; do
 		name="bakes-${project//\//-}"
 		started=$SECONDS
 		if timeout 600 "$godot" --headless --path "$project" --script "$checks/bake_mod.gd" > "$tmp/$name.txt" 2>&1 &&
-			git diff --exit-code --stat -- "$project/.cinderbox/items" "$project/.cinderbox/kinds" "$project/.cinderbox/motions" >> "$tmp/$name.txt" 2>&1; then
+			git diff --exit-code --stat -- "$project/.cinderbox/items" "$project/.cinderbox/kinds" "$project/.cinderbox/maps" "$project/.cinderbox/motions" >> "$tmp/$name.txt" 2>&1; then
 			echo "ok    $name ($((SECONDS - started)) s)"
 		else
 			echo "FAIL  $name ($((SECONDS - started)) s)"
