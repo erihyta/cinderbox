@@ -10,7 +10,7 @@ extends RefCounted
 ##                            --host-local=MODS given too wins over its mods
 ##   --server-exe=PATH        which cb_server (default: the one next to the game, else the newest
 ##                            build of this checkout)
-##   --server-arg=...         one more argument for the server (--server-arg=--map=maps/x.cbmap)
+##   --server-arg=...         more arguments for the server ("--server-arg=--map night")
 ##
 ## The server is the real one, on this machine, on a port of its own: what is tried is what a
 ## player would get. It also stops by itself once nobody is connected for a while (cb_server

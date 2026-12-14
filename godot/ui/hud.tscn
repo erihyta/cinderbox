@@ -12,7 +12,9 @@ offset_left = 12.0
 offset_top = 10.0
 offset_right = 700.0
 offset_bottom = 160.0
-theme_override_colors/font_color = Color(0.05, 0.05, 0.08, 1)
+theme_override_colors/font_color = Color(0.92, 0.94, 0.97, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.75)
+theme_override_constants/outline_size = 5
 theme_override_font_sizes/font_size = 16
 
 [node name="Help" type="Label" parent="."]
@@ -26,7 +28,9 @@ offset_top = -62.0
 offset_right = -12.0
 offset_bottom = -10.0
 grow_vertical = 0
-theme_override_colors/font_color = Color(0.2, 0.2, 0.25, 1)
+theme_override_colors/font_color = Color(0.82, 0.84, 0.88, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.75)
+theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 14
 vertical_alignment = 2
 autowrap_mode = 3

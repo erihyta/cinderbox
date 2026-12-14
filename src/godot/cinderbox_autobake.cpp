@@ -2,6 +2,7 @@
 
 #include "cinderbox_character.h"
 #include "cinderbox_item_look.h"
+#include "cinderbox_map_nodes.h"
 #include "pose.h" // CinderboxSkeleton holds a PoseEvaluator
 #include "cinderbox_skeleton.h"
 #include "project_files.h"
@@ -39,7 +40,7 @@ namespace
 const char* const kOfferedNodes[] = {
 	"CbRules",	"CbPrediction", "CbItem",	"CbLinkLook", "CbMotionSet",	 "CbFieldLabel", "CbFieldBinding", "CbList",
 	"CbKey",		"CbClick",		"CbPromptLabel", "CbCharacter", "CbAnimPack",	   "CbHitbox",	"CbSocket",	   "CbEntity",
-	"CbBody",		"CbJoint",		"CbSpawn",		"CbPrompt",		"CbWheel",		"CbSeat",
+	"CbBody",		"CbJoint",		"CbSpawn",		"CbPrompt",		"CbWheel",		"CbSeat",		 "CbMap",
 };
 
 // Offered before M243, and taken out of the favorites again: the motion nodes (a motion is a sheet's
@@ -385,6 +386,11 @@ void CbAutoBakePlugin::on_scene_saved( const String& path )
 		if ( kind != nullptr && item == nullptr && kind->get_scene_file_path() == path && IsModScene( path ) )
 		{
 			kind->bake_kind_to_project();
+		}
+		auto* map = Object::cast_to<CbMap>( Object::cast_to<Node>( roots[i] ) );
+		if ( map != nullptr && map->get_scene_file_path() == path )
+		{
+			map->bake_to_project();
 		}
 		auto* motions = Object::cast_to<CbMotionSet>( Object::cast_to<Node>( roots[i] ) );
 		if ( motions != nullptr && motions->get_scene_file_path() == path )

@@ -1,4 +1,5 @@
 add_library(cb_net STATIC
+	bytes_patch.cpp
 	netsim.cpp
 	replay.cpp
 	protocol.cpp

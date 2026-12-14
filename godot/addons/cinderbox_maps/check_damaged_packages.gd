@@ -1,6 +1,6 @@
 extends SceneTree
 ## Builds damaged packages, as many as it is asked to (the reader alone is fuzzed in CI; this is what
-## comes after it): scenes of every kind approved for a HUD, for a look and for a character, baked, then
+## comes after it): scenes of every kind approved for a HUD, for a look, for a character and for a map, baked, then
 ## changed at random as somebody writing a package by hand could (other kinds, other parents, properties of
 ## one kind on another, absurd numbers and texts, animations into what no animation may set), read by the
 ## package reader and built by the game's own code. Each is put in the tree for a frame (a look is drawn as
@@ -12,7 +12,7 @@ extends SceneTree
 ## A crash names the last seed printed: --from=SEED --runs=1 builds that one again. Exit code 1 if too
 ## few could be built to say anything.
 
-const USES := ["hud", "look", "character"]
+const USES := ["hud", "look", "character", "map"]
 
 var _seed := 0
 var _last := 0
@@ -41,7 +41,7 @@ func _everything(use: String) -> Node:
 	var resources: Array[Resource] = []
 	var kinds := CbPackageFile.approved_kinds(use)
 	for kind in kinds:
-		if ClassDB.is_parent_class(kind, "Resource") and not kind in ["ArrayMesh", "Shader", "Animation", "AnimationLibrary"]:
+		if ClassDB.is_parent_class(kind, "Resource") and not kind in ["ArrayMesh", "Shader", "Animation", "AnimationLibrary", "MeshLibrary"]:
 			resources.append(ClassDB.instantiate(kind))
 	if "ArrayMesh" in kinds:
 		var mesh := ArrayMesh.new()
@@ -86,6 +86,14 @@ func _rich() -> Node:
 	return scene
 
 
+## The level of check_map_bake.gd.
+func _level() -> Node:
+	var maker: SceneTree = load("res://addons/cinderbox_maps/check_map_bake.gd").new()
+	var scene: Node = maker._level()
+	maker.free()
+	return scene
+
+
 ## Every resource it takes given one of those there are, and every number one that is not its default.
 func _fill(object: Object, resources: Array[Resource], picture: Texture2D) -> void:
 	for p in object.get_property_list():
@@ -123,6 +131,7 @@ func _initialize() -> void:
 	for use in USES:
 		_scenes[use] = [_everything(use)]
 	_scenes["look"].append(_rich())
+	_scenes["map"].append(_level())
 	for path in ["res://characters/mannequin/character.tscn"]:
 		_scenes["character"].append((load(path) as PackedScene).instantiate())
 	for use in USES:
@@ -155,10 +164,10 @@ func _process(_delta: float) -> bool:
 			break
 		if _seed % 250 == 0 or _last - _arg("from", 1) < 20:
 			print("  seed ", _seed)
-		var use: String = USES[_seed % 3]
+		var use: String = USES[_seed % USES.size()]
 		var scenes: Array = _scenes[use]
 		var since := Time.get_ticks_msec()
-		var built: Node = CbPackageFile.damaged_scene(scenes[_seed / 3 % scenes.size()], use, _seed)
+		var built: Node = CbPackageFile.damaged_scene(scenes[_seed / USES.size() % scenes.size()], use, _seed)
 		if Time.get_ticks_msec() - since > 1000:
 			print("  seed %d: %d ms to build" % [_seed, Time.get_ticks_msec() - since])
 		_seed += 1

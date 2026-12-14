@@ -338,6 +338,30 @@ Package SamplePackage( const std::vector<uint8_t>& ozz )
 					 { effect.Whole( "libraries/", ValueKind::Resource, library ), effect.Written( "autoplay", ValueKind::Name, "burst" ) } );
 		add( "res://scenes/vfx/sparks.tscn", effect );
 	}
+	{
+		// A map: its level (a header alone: what is in one is the simulation's to read) and its scene, a
+		// sky, a sun, and one entity, the baked map's first.
+		Chunk level;
+		level.kind = ChunkKind::Map;
+		level.name = "maps/yard.cbmap";
+		std::vector<uint8_t> baked( 200, 0 );
+		std::memcpy( baked.data(), "CBMP", 4 );
+		baked[4] = 17;
+		level.bytes = EncodeMap( baked );
+		item.chunks.push_back( std::move( level ) );
+		SceneMaker yard( SceneUse::Map );
+		const int64_t sky = yard.Resource( "ProceduralSkyMaterial", { yard.Floats( "sky_top_color", ValueKind::Color, { 0.01f, 0.01f, 0.04f, 1 } ) } );
+		const int64_t over = yard.Resource( "Sky", { yard.Whole( "sky_material", ValueKind::Resource, sky ) } );
+		const int64_t night = yard.Resource( "Environment", { yard.Whole( "background_mode", ValueKind::Int, 2 ), yard.Whole( "sky", ValueKind::Resource, over ),
+															  yard.Whole( "fog_enabled", ValueKind::Bool, 1 ), yard.Number( "fog_density", 0.03 ) } );
+		const int64_t box = yard.Resource( "BoxMesh", {} );
+		yard.Node( "CbMap", NodeBase::Node3D, "Yard", kNoParent, {} );
+		yard.Node( "WorldEnvironment", NodeBase::Node, "World", 0, { yard.Whole( "environment", ValueKind::Resource, night ) } );
+		yard.Node( "DirectionalLight3D", NodeBase::Node3D, "Moon", 0, { yard.Number( "light_energy", 0.3 ) } );
+		yard.Node( "CbEntity", NodeBase::Node3D, "Crate", 0, { yard.Whole( "cinderbox/look", ValueKind::Int, 0 ) } );
+		yard.Node( "MeshInstance3D", NodeBase::Node3D, "Look", 3, { yard.Whole( "mesh", ValueKind::Resource, box ) } );
+		add( "res://scenes/yard.tscn", yard );
+	}
 
 	if ( ozz.empty() == false )
 	{

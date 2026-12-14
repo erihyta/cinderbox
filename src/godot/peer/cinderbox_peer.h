@@ -15,6 +15,7 @@
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 
 #include <memory>
@@ -115,6 +116,16 @@ public:
 	{
 		return m_physicsThreads;
 	}
+	// Where this machine has packages (the workshop's folder, the cache's, as file system paths): a mod's map
+	// is read out of its package there. Set before connecting.
+	void set_package_folders( const godot::PackedStringArray& v )
+	{
+		m_packageFolders = v;
+	}
+	godot::PackedStringArray get_package_folders() const
+	{
+		return m_packageFolders;
+	}
 
 protected:
 	static void _bind_methods();
@@ -129,6 +140,7 @@ private:
 	int m_rollbackMax = 20;
 	int m_reconcileEvery = 1;
 	int m_physicsThreads = -1;
+	godot::PackedStringArray m_packageFolders;
 
 	std::unique_ptr<present::ViewSource> m_source;
 	PacketHandoff m_handoff;

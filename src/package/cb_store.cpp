@@ -8,11 +8,12 @@
 //   cb_store check STORE                every file of the store checked again (its place, its hash, the
 //                                       reader, the limits). Exit code 1 if any is wrong
 //
-// The limits (package_store.h's defaults) can be set: --max-bytes N, --max-triangles N, --max-vertices N,
+// The limits (package_store.h's defaults; a package with a map has larger ones of its own) can be set: --max-bytes N, --max-triangles N, --max-vertices N,
 // --max-texture-bytes N, --max-sound-ms N, --max-parts N.
 
 #include "package_store.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -91,9 +92,11 @@ int main( int argc, char** argv )
 			std::error_code ec;
 			const uintmax_t size = std::filesystem::file_size( args[i], ec );
 			std::string path, why;
-			if ( ec || size > limits.bytes )
+			if ( ec || size > std::max( limits.bytes, limits.mapBytes ) )
 			{
-				why = ec ? "it cannot be read" : std::to_string( size ) + " bytes (a store takes at most " + std::to_string( limits.bytes ) + ")";
+				why = ec ? "it cannot be read"
+						 : std::to_string( size ) + " bytes (a store takes at most " + std::to_string( limits.bytes ) + ", " +
+							   std::to_string( limits.mapBytes ) + " with a map)";
 			}
 			else
 			{

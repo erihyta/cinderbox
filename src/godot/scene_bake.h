@@ -47,7 +47,8 @@ struct LeftOut
 
 // What the bake says of a scene besides its nodes, kept with its root: "carried" (where a hand
 // carries it), "icon", "tracks" (what a character's animations move besides its bones). Built, it is
-// metadata of the root: "cb_carried", "cb_icon", "cb_tracks".
+// metadata of the root: "cb_carried", "cb_icon", "cb_tracks". (A map's entities and their pieces have
+// their numbers besides, "cb_look": the ones its baked map names them by.)
 using Besides = std::vector<std::pair<godot::String, godot::Variant>>;
 
 // Bakes the scenes of one package: a picture or a mesh several of them show is one chunk.

@@ -54,7 +54,7 @@ The paths are the game's: a restyle of one is at `restyles/` and that path.
 | `vfx/jump.tscn`, `vfx/land.tscn` | a player jumps / lands | Placed at the player's feet. |
 | `ui/hud.tscn` | the game's HUD | Any `Control` tree. Optional nodes with unique names `%Stats`, `%Banner` and `%Help` are filled by the game. (The player's name is typed in the menu, `ui/menu.tscn`.) |
 | any scene named `hud_*.tscn` | a mod's HUD | Laid over the game's HUD. Build it from ordinary controls plus the [HUD nodes](../docs/looks.md#hud-nodes) (`CbFieldLabel`, `CbFieldBinding`, `CbList` for a scoreboard or a kill feed, `CbKey`, `CbClick`), which read the server mods' fields and events by name. |
-| `maps/<name>.tscn` | the level's visuals | The scene the server's map was baked from, named after it. Not cooked yet (a step of its own): a mod's is said and left out. |
+| `maps/<name>.tscn` | the level's visuals | The scene the server's map was baked from, named after it. Not in a player's own mod yet: said and left out. (A new map is a server mod: [maps](../docs/maps.md#a-map-of-your-own).) |
 
 Prop prefabs whose root has the metadata `tint_by_net_id = true` get a per-prop color from the game.
 Leave it out to keep your own material. (A cooked look carries no metadata: a mod's prop prefab

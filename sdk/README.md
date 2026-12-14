@@ -67,7 +67,8 @@ game (`Sprite3D`, `Trail3D`): publishing names it and goes on, with an empty nod
 Files that already exist are kept. Delete the starters a mod does not need.
 
 A **kind** of your mod's (`mymod.crate`, what `spawn mymod.crate at aim, within 30 m` makes) has no starter:
-it is a scene whose root is a `CbEntity` ([maps](../docs/maps.md#a-mods-kinds)).
+it is a scene whose root is a `CbEntity` ([maps](../docs/maps.md#a-mods-kinds)). A **map** is one whose root
+is a `CbMap` ([a map of your own](../docs/maps.md#a-map-of-your-own)): copy `server_mods/night` to start.
 
 ## The files that are not scenes
 
@@ -198,4 +199,3 @@ powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -New mymod
 |---|---|
 | A prebuilt SDK download: the extension has to be built from source | build with the `godot-export` preset |
 | A change the server reads (an item's body or properties, an animation pack, a motion) taken while it runs | publishing says so; start the server again (Test mod does) |
-| Maps: the Bake Map button is in the game's project (`godot/`), not here | make maps there |

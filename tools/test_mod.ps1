@@ -11,7 +11,7 @@
 #                                              also writes the names the editor completes and checks
 #   2. tools\publish_mod.ps1 -Mod <mod>        bakes and packs the look; a name nobody declares stops it
 #   3. the game, with --host-local             it starts that build's cb_server, joins it, and stops
-#                                              it when the game is closed
+#                                              it when the game is closed; a mod with a map is played on it
 #
 # -NoBuild skips step 1 (only the look changed). -Autoplay SEC plays by itself for that long and
 # exits (0: everything agreed), for a check without hands.
@@ -28,7 +28,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-if (-not (Test-Path (Join-Path $root "server_mods\$Mod\$Mod.cpp"))) { throw "no server mod at server_mods\$Mod" }
+$folder = Join-Path $root "server_mods\$Mod"
+if (-not ((Test-Path (Join-Path $folder "$Mod.cpp")) -or (Test-Path (Join-Path $folder "client\project.godot")))) { throw "no server mod at server_mods\$Mod" }
 . (Join-Path $PSScriptRoot "godot.ps1")
 $Godot = Find-Godot $Godot
 $bin = Join-Path (Join-Path (Join-Path $env:LOCALAPPDATA "cinderbox-build") (Split-Path -Leaf $root)) "$Preset\bin"
@@ -64,8 +65,13 @@ if ($Only) {
 	$mods = (@($default) + $Mod) -join ","
 }
 
-Write-Host "== starting the game$(if ($mods) { " (mods: $mods)" })"
+# A mod that brings a map is tried on it: the one named after the mod, or the first it has.
+$maps = @(Get-ChildItem (Join-Path $folder "client\.cinderbox\maps") -Filter "*.cbmap" -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName })
+$map = if ($maps.Count -eq 0) { "" } elseif ($maps.Count -eq 1 -or $maps -contains $Mod) { $Mod } else { "$Mod." + $maps[0] }
+
+Write-Host "== starting the game$(if ($mods) { " (mods: $mods)" })$(if ($map) { " on the map $map" })"
 $gameArgs = @("--path", (Join-Path $root "godot"), "--", "--host-local$(if ($mods) { "=$mods" })", "--server-exe=$server")
+if ($map) { $gameArgs += "--server-arg=--map $map" }
 if ($Bots -gt 0) { $gameArgs += "--bots=$Bots" }
 if ($Autoplay -gt 0) { $gameArgs += "--autoplay=$Autoplay" }
 & $Godot @gameArgs

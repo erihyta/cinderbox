@@ -1,6 +1,7 @@
 #include "scene_bake.h"
 
 #include "approved_kinds.h"
+#include "cinderbox_map_nodes.h" // MapLookNodes
 #include "package_cook.h"
 #include "scene_values.h"
 
@@ -111,7 +112,8 @@ bool SaysItself( Object* resource, package::SceneUse use )
 // several bodies, its own entity) is left.
 package::Treat TreatOf( Node* node, Node* root, package::SceneUse use )
 {
-	if ( node != root && ( node->is_class( "CbEntity" ) || node->is_class( "CbCharacter" ) ) )
+	// (A map's entities are the map's: each is drawn where its body is, by the node it is here.)
+	if ( node != root && use != package::SceneUse::Map && ( node->is_class( "CbEntity" ) || node->is_class( "CbCharacter" ) ) )
 	{
 		return package::Treat::Leave;
 	}
@@ -141,6 +143,12 @@ package::NodeBase BaseOf( Node* node )
 										 : package::NodeBase::Node;
 }
 const char* const kBases[] = { "Node", "Node3D", "Control", "Node2D" };
+
+// Whether the game puts such a scene's root where it wants it (a HUD's, a map's, are where they are).
+bool PutByTheGame( package::SceneUse use )
+{
+	return use == package::SceneUse::Look || use == package::SceneUse::Character;
+}
 
 } // namespace
 
@@ -173,8 +181,13 @@ public:
 	{
 		std::vector<package::Property> out;
 		const Plain& plain = PlainOf( object->get_class() );
+		const std::string kind = Utf8( object->get_class() );
 		for ( const auto& [name, value] : StoredOf( object ) )
 		{
+			if ( package::Dropped( kind, Utf8( name ) ) )
+			{
+				continue; // (not its look)
+			}
 			if ( only != nullptr && PlainOf( only ).known.count( name ) == 0 )
 			{
 				continue;
@@ -603,6 +616,18 @@ bool SceneBaker::Bake( Node* root, const std::string& name, package::SceneUse us
 		why = "more than " + String::num_int64( package::kMaxSceneNodes ) + " nodes";
 		return false;
 	}
+	// A map's entities and its breakables' pieces: their numbers, by which the baked map names how each is
+	// drawn (EntityTemplate::look). The game finds them by the number, whatever of the scene it shows.
+	std::map<const Node*, int64_t> looks;
+	if ( use == package::SceneUse::Map )
+	{
+		std::vector<Node3D*> found;
+		MapLookNodes( root, found );
+		for ( Node3D* look : found )
+		{
+			looks.emplace( look, int64_t( looks.size() ) );
+		}
+	}
 	std::set<std::pair<uint32_t, std::string>> taken;
 	std::vector<String> paths; // (as they are built: a name no file can have is another there)
 	for ( const Walk& w : order )
@@ -627,7 +652,15 @@ bool SceneBaker::Bake( Node* root, const std::string& name, package::SceneUse us
 		n.kind = writer.Named( w.node->get_class() );
 		n.parent = w.parent;
 		n.properties = writer.PropertiesOf( w.node, path, String(), w.depth, place ? kBases[size_t( n.base )] : nullptr );
-		if ( w.node == root && use != package::SceneUse::Hud )
+		if ( auto look = looks.find( w.node ); look != looks.end() )
+		{
+			package::Property p;
+			p.name = writer.Named( "cinderbox/look" );
+			p.value.kind = ValueKind::Int;
+			p.value.whole = look->second;
+			n.properties.push_back( std::move( p ) );
+		}
+		if ( w.node == root && PutByTheGame( use ) )
 		{
 			// (Where a look's root is, is where the game puts it.)
 			n.properties.erase( std::remove_if( n.properties.begin(), n.properties.end(),
@@ -722,8 +755,9 @@ PackedStringArray CompareBaked( Node* scene, Node* built, package::SceneUse use,
 				String where;
 				// (A file one of our nodes names is, built, where the game has it.)
 				const bool file = a->get_class().begins_with( "Cb" ) && String( pair.first ).begins_with( "res://" ) && String( pair.second ).begins_with( "res://" );
-				const bool placed = a == scene && use != package::SceneUse::Hud && name == String( "transform" );
-				if ( left.where.count( { path, name } ) == 0 && file == false && placed == false && Same( pair.first, pair.second, &where ) == false )
+				const bool placed = a == scene && PutByTheGame( use ) && name == String( "transform" );
+				const bool dropped = package::Dropped( Utf8( a->get_class() ), Utf8( name ) );
+				if ( left.where.count( { path, name } ) == 0 && dropped == false && file == false && placed == false && Same( pair.first, pair.second, &where ) == false )
 				{
 					out.push_back( path + String( ": " ) + name + ( where.is_empty() ? String() : " (" + where + ")" ) + String( " is " ) + String( pair.first ) +
 								   String( ", built " ) + String( pair.second ) );

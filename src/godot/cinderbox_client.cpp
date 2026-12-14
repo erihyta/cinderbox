@@ -139,6 +139,7 @@ void CinderboxClient::_bind_methods()
 	ADD_SIGNAL( MethodInfo( "source_state_changed", PropertyInfo( Variant::STRING, "state" ) ) );
 	// The server's mods changed (a first join, or a different server): actions and fields to rebind.
 	ADD_SIGNAL( MethodInfo( "schema_changed" ) );
+	ADD_SIGNAL( MethodInfo( "map_shown", PropertyInfo( Variant::OBJECT, "map", PROPERTY_HINT_NODE_TYPE, "Node3D" ) ) );
 	// A server mod announced something. a is who it is about, b the other entity (0 if none).
 	ADD_SIGNAL( MethodInfo( "mod_event", PropertyInfo( Variant::STRING, "name" ), PropertyInfo( Variant::INT, "net_id_a" ),
 							PropertyInfo( Variant::INT, "net_id_b" ), PropertyInfo( Variant::INT, "value" ),
@@ -693,7 +694,7 @@ Node3D* CinderboxClient::MapLookCopy( const present::Visual& v )
 			for ( int i = 0; i < n->get_child_count(); ++i )
 			{
 				Node* child = n->get_child( i );
-				if ( IsLookNode( child ) )
+				if ( child->has_meta( "cb_look" ) )
 				{
 					nested.push_back( child );
 				}
@@ -2099,8 +2100,9 @@ String CinderboxClient::get_map_name() const
 	return String( m_frame.mapName.c_str() );
 }
 
-// The map's visuals are an ordinary Godot scene named after the map, which a mod can replace. If
-// it is missing, the baked collision boxes are drawn instead, so a client is never left in the void.
+// The map's scene: its package's, else one of the game's own named after it. If there is none, the baked
+// collision boxes are drawn instead, so a client is never left in the void. Its nodes go in the game's
+// tree; who lights it is told ("map_shown": a map may bring its own sky and sun).
 void CinderboxClient::UpdateMapVisual()
 {
 	if ( m_frame.mapHash == m_visualMapHash )
@@ -2136,34 +2138,64 @@ void CinderboxClient::UpdateMapVisual()
 
 	if ( m_frame.mapName.empty() )
 	{
+		emit_signal( "map_shown", Variant() );
 		return;
 	}
-	String path = m_mapDir.path_join( String( m_frame.mapName.c_str() ) + ".tscn" );
-	if ( ResourceLoader::get_singleton()->exists( path ) == false )
+	const String name = String::utf8( m_frame.mapName.c_str() );
+	const String path = m_mapDir.path_join( name + String( ".tscn" ) );
+	Node* instance = cooked_looks::Map( name );
+	if ( instance != nullptr )
 	{
-		UtilityFunctions::print( "Cinderbox: no visuals for map \"", String( m_frame.mapName.c_str() ),
-								 "\", drawing collision boxes" );
-		return;
+		UtilityFunctions::print( "Cinderbox: map \"", name, "\" drawn from its package" );
 	}
-	Ref<PackedScene> scene = ResourceLoader::get_singleton()->load( path );
-	Node* instance = cue::Instantiate( scene );
+	else if ( ResourceLoader::get_singleton()->exists( path ) )
+	{
+		instance = cue::Instantiate( ResourceLoader::get_singleton()->load( path ) );
+		if ( instance != nullptr )
+		{
+			NumberLooks( instance );
+		}
+	}
+	else
+	{
+		UtilityFunctions::print( "Cinderbox: no visuals for map \"", name, "\", drawing collision boxes" );
+	}
 	Node3D* node = Object::cast_to<Node3D>( instance );
 	if ( node == nullptr )
 	{
 		if ( instance != nullptr )
 		{
 			memdelete( instance );
+			UtilityFunctions::push_warning( "Cinderbox: cannot use the scene of map \"", name, "\", drawing collision boxes" );
 		}
-		UtilityFunctions::push_warning( "Cinderbox: cannot use ", path, ", drawing collision boxes" );
+		emit_signal( "map_shown", Variant() );
 		return;
 	}
 	node->set_name( "Map" );
-	// The nodes templates may be drawn by, numbered as the bake numbered them, and the scale each
-	// stands at in the map (its copies keep it; the body has none).
+	// The nodes templates may be drawn by, each at its number, and the scale each stands at in the map (its
+	// copies keep it; the body has none).
 	std::vector<Node3D*> looks;
-	MapLookNodes( node, looks );
+	std::function<void( Node* )> number = [&]( Node* n ) {
+		if ( auto* spatial = Object::cast_to<Node3D>( n ); spatial != nullptr && n->has_meta( "cb_look" ) )
+		{
+			const size_t at = size_t( int64_t( n->get_meta( "cb_look" ) ) ); // (bounded by the builder)
+			looks.resize( std::max( looks.size(), at + 1 ), nullptr );
+			looks[at] = spatial;
+		}
+		for ( int i = 0; i < n->get_child_count(); ++i )
+		{
+			number( n->get_child( i ) );
+		}
+	};
+	number( node );
 	for ( Node3D* look : looks )
 	{
+		if ( look == nullptr )
+		{
+			m_mapLooks.push_back( ObjectID() );
+			m_mapLookScales.push_back( Vector3( 1, 1, 1 ) );
+			continue;
+		}
 		Transform3D placed = look->get_transform();
 		for ( Node* up = look->get_parent(); up != nullptr && up != node; up = up->get_parent() )
 		{
@@ -2179,6 +2211,7 @@ void CinderboxClient::UpdateMapVisual()
 	m_mapVisual = node->get_instance_id();
 	m_hideStaticBoxes = true;
 	HideMapLooks();
+	emit_signal( "map_shown", node );
 }
 
 Dictionary CinderboxClient::get_stats() const

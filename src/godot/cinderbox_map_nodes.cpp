@@ -1261,6 +1261,16 @@ void MapLookNodes( Node* node, std::vector<Node3D*>& out )
 	}
 }
 
+void NumberLooks( Node* root )
+{
+	std::vector<Node3D*> looks;
+	MapLookNodes( root, looks );
+	for ( size_t i = 0; i < looks.size(); ++i )
+	{
+		looks[i]->set_meta( "cb_look", int64_t( i ) );
+	}
+}
+
 String BakeShape( const CollisionShape3D* node, const Transform3D& at, const String& name, BakedShape& out, Array& warnings )
 {
 	Ref<Shape3D> shape = node->get_shape();
@@ -1476,12 +1486,14 @@ void CinderboxMapBaker::_bind_methods()
 	ClassDB::bind_method( D_METHOD( "bake", "root", "path" ), &CinderboxMapBaker::bake );
 }
 
-Dictionary CinderboxMapBaker::bake( Node* root, const String& path )
+namespace
+{
+// A scene as a baked map named `mapName`, into `bytes` (none, and result["error"], when it cannot be one).
+Dictionary BakeMap( Node* root, const String& mapName, std::vector<uint8_t>& bytes )
 {
 	Dictionary result;
 	result["ok"] = false;
-	result["path"] = path;
-
+	bytes.clear();
 	if ( root == nullptr )
 	{
 		result["error"] = "no scene to bake";
@@ -1491,7 +1503,7 @@ Dictionary CinderboxMapBaker::bake( Node* root, const String& path )
 	BakeContext ctx;
 	// The file is named after the map, and so is the scene a client draws for it. Only characters
 	// the format accepts survive, because the name ends up in a resource path.
-	std::string name = std::string( path.get_file().get_basename().utf8().get_data() ).substr( 0, kMapNameLimit );
+	std::string name = std::string( mapName.utf8().get_data() ).substr( 0, kMapNameLimit );
 	for ( char& c : name )
 	{
 		bool allowed = ( c >= 'a' && c <= 'z' ) || ( c >= 'A' && c <= 'Z' ) || ( c >= '0' && c <= '9' ) || c == '_' || c == '-';
@@ -1611,19 +1623,12 @@ Dictionary CinderboxMapBaker::bake( Node* root, const String& path )
 
 	// Rounding onto the storage grid here means the editor's values and the baked file agree.
 	QuantizeLayout( ctx.layout );
-	std::vector<uint8_t> bytes;
 	SerializeMap( ctx.layout, bytes );
 	std::string error;
 	if ( MapFits( ctx.layout, bytes.size(), error ) == false )
 	{
+		bytes.clear();
 		result["error"] = "too big: " + String::utf8( error.c_str() );
-		return result;
-	}
-
-	String globalPath = ProjectSettings::get_singleton()->globalize_path( path );
-	if ( WriteMapFile( std::string( globalPath.utf8().get_data() ), bytes, error ) == false )
-	{
-		result["error"] = String( error.c_str() );
 		return result;
 	}
 
@@ -1633,6 +1638,77 @@ Dictionary CinderboxMapBaker::bake( Node* root, const String& path )
 	result["bytes"] = int( bytes.size() );
 	result["hash"] = String::num_uint64( MapHash( bytes.data(), bytes.size() ), 16 );
 	return result;
+}
+} // namespace
+
+Dictionary CinderboxMapBaker::bake( Node* root, const String& path )
+{
+	std::vector<uint8_t> bytes;
+	Dictionary result = BakeMap( root, path.get_file().get_basename(), bytes );
+	result["path"] = path;
+	std::string error;
+	if ( bytes.empty() == false &&
+		 WriteMapFile( std::string( ProjectSettings::get_singleton()->globalize_path( path ).utf8().get_data() ), bytes, error ) == false )
+	{
+		result["ok"] = false;
+		result["error"] = String( error.c_str() );
+	}
+	return result;
+}
+
+// --- CbMap --------------------------------------------------------------------------------------
+
+void CbMap::_bind_methods()
+{
+	ClassDB::bind_method( D_METHOD( "bake" ), &CbMap::bake );
+	ClassDB::bind_method( D_METHOD( "bake_to_project" ), &CbMap::bake_to_project );
+}
+
+Dictionary CbMap::bake()
+{
+	std::vector<uint8_t> bytes;
+	return BakeMap( this, get_scene_file_path().get_file().get_basename(), bytes );
+}
+
+void CbMap::bake_to_project()
+{
+	const String path = get_scene_file_path();
+	if ( IsModScene( path ) == false )
+	{
+		UtilityFunctions::push_error( "Map bake: a map is a scene under res://scenes (it is ", path, ")" );
+		return;
+	}
+	const String name = path.get_file().get_basename();
+	std::vector<uint8_t> bytes;
+	const Dictionary result = BakeMap( this, name, bytes );
+	const Array warnings = result.get( "warnings", Array() );
+	for ( int64_t i = 0; i < warnings.size(); ++i )
+	{
+		UtilityFunctions::push_warning( "Map bake (", path, "): ", warnings[i] );
+	}
+	if ( bytes.empty() )
+	{
+		UtilityFunctions::push_error( "Map bake failed (", path, "): ", result["error"] );
+		return;
+	}
+	PackedByteArray out;
+	out.resize( int64_t( bytes.size() ) );
+	std::copy( bytes.begin(), bytes.end(), out.ptrw() );
+	if ( WriteBaked( BakedFile( "maps/" + name + ".cbmap" ), out ) )
+	{
+		UtilityFunctions::print( "Baked map ", name, ": ", result["statics"], " pieces of the level, ", result["instances"], " entities, ", result["bytes"],
+								 " bytes. Publish the mod for servers to get it." );
+	}
+}
+
+PackedStringArray CbMap::_get_configuration_warnings() const
+{
+	PackedStringArray warnings;
+	if ( get_parent() != nullptr && get_owner() != nullptr )
+	{
+		warnings.push_back( "A CbMap is the root of a map's scene: this one is inside another scene, and only a place here." );
+	}
+	return warnings;
 }
 
 namespace

@@ -1,4 +1,4 @@
-add_library(cb_server_core STATIC game_server.cpp crowd_bench.cpp mod_api.cpp character_package.cpp hit_test.cpp navigation.cpp worker_pool.cpp)
+add_library(cb_server_core STATIC game_server.cpp crowd_bench.cpp mod_api.cpp package_mod.cpp character_package.cpp hit_test.cpp navigation.cpp worker_pool.cpp)
 target_include_directories(cb_server_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 # (In a checkout a server finds the starter packs there too: cb_server, the tests.)
 target_compile_definitions(cb_server_core PRIVATE CB_STARTER_PACKS_SOURCE_DIR="${PROJECT_SOURCE_DIR}/starter_packs")

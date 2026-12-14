@@ -337,7 +337,7 @@ PackedStringArray SheetPaths()
 Node* Build( const String& scene )
 {
 	auto found = ScenesHeld().find( scene );
-	if ( found == ScenesHeld().end() || found->second.Use() == package::SceneUse::Character )
+	if ( found == ScenesHeld().end() || found->second.Use() == package::SceneUse::Character || found->second.Use() == package::SceneUse::Map )
 	{
 		return nullptr;
 	}
@@ -347,6 +347,19 @@ Node* Build( const String& scene )
 		UtilityFunctions::print( "Cinderbox: ", scene, " built from its package" ); // (once a scene)
 	}
 	return BuildBaked( *found->second.item, found->second.chunk, nullptr, found->second.resources.get() );
+}
+
+Node* Map( const String& name )
+{
+	const String mod = name.get_slice( ".", 0 ), scene = name.contains( "." ) ? name.get_slice( ".", 1 ) : name;
+	for ( const auto& [path, entry] : ScenesHeld() )
+	{
+		if ( entry.Use() == package::SceneUse::Map && path.get_file().get_basename() == scene && String::utf8( entry.item->mod.c_str() ) == mod )
+		{
+			return BuildBaked( *entry.item, entry.chunk, nullptr, entry.resources.get() );
+		}
+	}
+	return nullptr;
 }
 
 bool File( const String& path, std::string& bytes )

@@ -42,6 +42,11 @@ bool KindOfBaked( const std::string& path, ChunkKind& kind )
 		kind = ChunkKind::SimCfg;
 		return true;
 	}
+	if ( parts.size() == 2 && parts[0] == "maps" && Ends( file, ".cbmap" ) )
+	{
+		kind = ChunkKind::Map;
+		return true;
+	}
 	if ( parts.size() == 3 && ( parts[0] == "anim" || parts[0] == "characters" ) )
 	{
 		if ( Ends( file, ".ozz" ) )
@@ -110,6 +115,10 @@ bool CookFolder( const std::string& dir, const std::string& mod, Package& out, s
 		chunk.kind = kind;
 		chunk.name = kind == ChunkKind::Sheet ? "res://" + path : path;
 		chunk.bytes.assign( std::istreambuf_iterator<char>( in ), std::istreambuf_iterator<char>() );
+		if ( kind == ChunkKind::Map )
+		{
+			chunk.bytes = EncodeMap( chunk.bytes );
+		}
 		out.chunks.push_back( std::move( chunk ) );
 	}
 	std::sort( out.chunks.begin(), out.chunks.end(), []( const Chunk& a, const Chunk& b ) { return a.name < b.name; } );

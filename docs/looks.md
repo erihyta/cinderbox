@@ -641,7 +641,7 @@ own code. Its project is laid out [as every mod's](server-mods.md#a-mods-project
 | a character's look | a `CbCharacter` scene of that name anywhere in `scenes/`: what that player sees of it. The server poses and hit-tests with its own files, and every simulation runs the state machine the server's schema carries |
 
 A player's own mods are used after a server's items and take the place of what they ship, and
-nothing lets a server refuse them yet. A map's scene is not cooked yet.
+nothing lets a server refuse them yet. One cannot restyle a map yet.
 
 Neither a client mod nor a package can hold code: a scene in one is nodes and their values, of which the
 game builds the kinds it approves ([looks](#what-a-look-is-made-of), [HUDs](#hud-nodes)). A scene the game

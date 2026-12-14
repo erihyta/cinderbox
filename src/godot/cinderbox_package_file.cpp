@@ -15,6 +15,7 @@
 #include "cinderbox_character.h"
 #include "cinderbox_drawn_item.h"
 #include "cinderbox_item_look.h"
+#include "cinderbox_map_nodes.h"
 #include "cinderbox_person.h"
 #include "cue_rules.h"
 #include "approved_kinds.h"
@@ -316,7 +317,10 @@ namespace
 
 cb::package::SceneUse UseNamed( const String& use )
 {
-	return use == String( "look" ) ? cb::package::SceneUse::Look : use == String( "character" ) ? cb::package::SceneUse::Character : cb::package::SceneUse::Hud;
+	return use == String( "look" )		  ? cb::package::SceneUse::Look
+		   : use == String( "character" ) ? cb::package::SceneUse::Character
+		   : use == String( "map" )		  ? cb::package::SceneUse::Map
+										  : cb::package::SceneUse::Hud;
 }
 
 } // namespace
@@ -642,6 +646,7 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 		// Every scene of the project but what is baked (an animation pack, a motion set) and its
 		// characters (below): a HUD by its root, anything else a look.
 		std::vector<std::pair<String, String>> characterScenes; // a character's name, its scene
+		std::map<std::string, String> maps;						// a map's name, its scene
 		auto load = [&]( const String& path ) -> Node* {
 			Ref<PackedScene> scene = ResourceLoader::get_singleton()->load( path, "PackedScene" );
 			Node* root = scene.is_valid() ? scene->instantiate() : nullptr;
@@ -684,6 +689,12 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 				bake( path, root, cb::package::SceneUse::Hud, {} );
 				continue;
 			}
+			if ( Object::cast_to<CbMap>( root ) != nullptr )
+			{
+				maps[Utf8( path.get_file().get_basename() )] = path;
+				bake( path, root, cb::package::SceneUse::Map, {} );
+				continue;
+			}
 			// (An item: where a hand carries it, and the icon its maker drew.)
 			Besides besides;
 			if ( const Transform3D carried = CbItem::CarryFrameUnder( root ); carried != Transform3D() )
@@ -695,6 +706,21 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 				besides.emplace_back( "icon", held->get_icon() );
 			}
 			bake( path, root, cb::package::SceneUse::Look, besides );
+		}
+		// Each map's scene has its baked map, and each baked map its scene.
+		for ( const auto& [name, path] : maps )
+		{
+			if ( std::none_of( item.chunks.begin(), item.chunks.end(), [&, file = "maps/" + name + ".cbmap"]( const cb::package::Chunk& c ) { return c.name == file; } ) )
+			{
+				leftOut.push_back( path + String( ": it is not baked (save it in the editor)" ) );
+			}
+		}
+		for ( const cb::package::Chunk& chunk : item.chunks )
+		{
+			if ( chunk.kind == cb::package::ChunkKind::Map && maps.count( chunk.name.substr( 5, chunk.name.size() - 11 ) ) == 0 )
+			{
+				leftOut.push_back( FromUtf8( chunk.name ) + String( ": baked of a scene that is gone" ) );
+			}
 		}
 		// What its items and kinds name is among them (a HUD moved away, a baked file left behind).
 		for ( size_t i = 0; i < files; ++i )
@@ -819,10 +845,11 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 	}
 	// Each scene as the game builds it, against the scene, property by property; what it leaves out is said.
 	PackedStringArray differences, notShown;
-	int64_t huds = 0;
+	int64_t huds = 0, maps = 0;
 	for ( Scene& scene : scenes )
 	{
 		huds += scene.use == cb::package::SceneUse::Hud ? 1 : 0;
+		maps += scene.use == cb::package::SceneUse::Map ? 1 : 0;
 		for ( size_t i = 0; i < read.chunks.size(); ++i )
 		{
 			if ( read.chunks[i].kind != cb::package::ChunkKind::Scene || FromUtf8( read.chunks[i].name ) != scene.path )
@@ -860,7 +887,8 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 			}
 		}
 	}
-	result["looks"] = int64_t( scenes.size() ) - huds;
+	result["looks"] = int64_t( scenes.size() ) - huds - maps;
+	result["maps"] = maps;
 	result["sounds"] = int64_t( soundPaths.size() );
 	result["huds"] = huds;
 	result["not_shown"] = notShown;

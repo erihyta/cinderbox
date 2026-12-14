@@ -13,10 +13,10 @@ namespace cb::package
 
 namespace
 {
-
 constexpr int kDeflateLevel = 6; // (made once, at publishing)
+} // namespace
 
-void WritePacked( Out& o, const std::vector<uint8_t>& bytes, bool deflate = true )
+void WritePacked( Out& o, const std::vector<uint8_t>& bytes, bool deflate )
 {
 	std::vector<uint8_t> deflated( size_t( mz_compressBound( mz_ulong( bytes.size() ) ) ) );
 	mz_ulong size = mz_ulong( deflated.size() );
@@ -33,8 +33,6 @@ void WritePacked( Out& o, const std::vector<uint8_t>& bytes, bool deflate = true
 	o.Raw( deflated.data(), size );
 }
 
-// The rest of `b`, unpacked: exactly `wanted` bytes when it says some. Sized and bounded before
-// anything is made.
 bool ReadPacked( Bytes& b, uint64_t wanted, uint64_t& room, std::vector<uint8_t>& out, std::string& why )
 {
 	out.clear();
@@ -73,6 +71,9 @@ bool ReadPacked( Bytes& b, uint64_t wanted, uint64_t& room, std::vector<uint8_t>
 	}
 	return true;
 }
+
+namespace
+{
 
 bool TextFits( const std::string& s )
 {
@@ -635,7 +636,7 @@ bool ReadScene( const std::vector<uint8_t>& bytes, Scene& scene, uint64_t& room,
 	scene = Scene{};
 	Bytes head( bytes.data(), bytes.size() );
 	const uint8_t use = head.U8();
-	if ( head.ok() == false || use < uint8_t( SceneUse::Hud ) || use > uint8_t( SceneUse::Character ) )
+	if ( head.ok() == false || use < uint8_t( SceneUse::Hud ) || use > uint8_t( SceneUse::Map ) )
 	{
 		why = "a scene for something the reader does not know (" + std::to_string( use ) + ")";
 		return false;

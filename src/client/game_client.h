@@ -12,6 +12,7 @@
 #include "rollback.h"
 #include "state_codec.h"
 #include "hybrid_session.h"
+#include "packaged_map.h"
 #include "transport.h"
 
 #include <deque>
@@ -50,6 +51,9 @@ struct ClientOptions
 	std::string logName = "client";
 	// The name to ask the server for (it may be cleaned up or made unique).
 	std::string playerName;
+	// Where a mod's map is found, when the server names one (unset, or none there: the server sends the
+	// whole of it).
+	PackagedMapFinder packagedMap;
 	// false: "lite" client that keeps pace with the server and sends input without simulating
 	// (cheap load for stress tests).
 	bool simulate = true;

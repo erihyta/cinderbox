@@ -171,6 +171,10 @@ public:
 			{
 				nodes[n.parent]->add_child( node );
 			}
+			if ( m_scene.use == package::SceneUse::Map )
+			{
+				SetLook( node, n.properties );
+			}
 			nodes.push_back( node );
 		}
 		for ( size_t i = 1; i < nodes.size(); ++i )
@@ -308,6 +312,8 @@ private:
 		KnownProperties grown;
 		bool stale = true;
 		int64_t entries = 0; // (of what it grows by)
+		// ("item/" of "item/?/name": what each entry it grew by has.)
+		const std::string growing = std::string( kind.grows ).substr( 0, std::min( std::string( kind.grows ).find_first_of( "?#" ), std::string( kind.grows ).size() ) );
 		for ( const package::Property& p : properties )
 		{
 			const String& name = m_names[p.name];
@@ -325,7 +331,8 @@ private:
 				entries += 1;
 				known = &entry;
 			}
-			known = known != nullptr ? known : KnownOf( object, name, grown, stale, m_looks );
+			const bool ofEntry = growing.empty() == false && plain.compare( 0, growing.size(), growing ) == 0;
+			known = known != nullptr ? known : KnownOf( object, name, grown, stale, m_looks, ofEntry );
 			Variant value;
 			String why;
 			if ( known == nullptr )
@@ -366,6 +373,18 @@ private:
 				 Fits( known, ApprovedKind{ "", 0 }, m_scene.names[p.name], p.value, value, why ) )
 			{
 				root->set_meta( "cb_" + name.substr( 11 ), value );
+			}
+		}
+	}
+
+	// Which of the map's entities it is (a number its baked map names).
+	void SetLook( Node* node, const std::vector<package::Property>& properties )
+	{
+		for ( const package::Property& p : properties )
+		{
+			if ( m_names[p.name] == String( "cinderbox/look" ) && p.value.kind == ValueKind::Int && p.value.whole >= 0 && p.value.whole < package::kMaxSceneNodes )
+			{
+				node->set_meta( "cb_look", p.value.whole );
 			}
 		}
 	}
@@ -575,10 +594,13 @@ private:
 					why = "(a text of more than " + String::num_int64( int64_t( kMostText ) ) + " bytes)";
 					return false;
 				}
-				if ( ElementsOf( v ) > kMostElements )
 				{
-					why = "(a list of more than " + String::num_int64( int64_t( kMostElements ) ) + ")";
-					return false;
+					const size_t most = std::max( size_t( package::MostOf( kind, name ) ), kMostElements );
+					if ( ElementsOf( v ) > most )
+					{
+						why = "(a list of more than " + String::num_int64( int64_t( most ) ) + ")";
+						return false;
+					}
 				}
 				out = Whole( v );
 				if ( package::IsArray( v.kind ) )
@@ -628,7 +650,8 @@ private:
 		}
 		for ( int64_t& w : out.wholes )
 		{
-			w = std::clamp<int64_t>( w, -65536, 65536 );
+			// (A raw array's are what its kind made them: a grid's cells are packed in theirs.)
+			w = package::IsArray( v.kind ) ? w : std::clamp<int64_t>( w, -65536, 65536 );
 		}
 		return out;
 	}
@@ -845,7 +868,7 @@ Reached Reach( Object* object, const String& property, const Variant& value )
 		double lo = -4294967295.0, hi = 4294967295.0;
 		if ( IsMask( *known ) == false )
 		{
-			package::SceneUse uses[] = { package::SceneUse::Hud, package::SceneUse::Look, package::SceneUse::Character };
+			package::SceneUse uses[] = { package::SceneUse::Hud, package::SceneUse::Look, package::SceneUse::Character, package::SceneUse::Map };
 			const ApprovedKind* kind = nullptr;
 			for ( package::SceneUse use : uses )
 			{

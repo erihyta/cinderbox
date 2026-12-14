@@ -59,6 +59,9 @@ void CinderboxPeer::_bind_methods()
 	ClassDB::bind_method( D_METHOD( "get_reconcile_every" ), &CinderboxPeer::get_reconcile_every );
 	ClassDB::bind_method( D_METHOD( "set_physics_threads", "threads" ), &CinderboxPeer::set_physics_threads );
 	ClassDB::bind_method( D_METHOD( "get_physics_threads" ), &CinderboxPeer::get_physics_threads );
+	ClassDB::bind_method( D_METHOD( "set_package_folders", "folders" ), &CinderboxPeer::set_package_folders );
+	ClassDB::bind_method( D_METHOD( "get_package_folders" ), &CinderboxPeer::get_package_folders );
+	ADD_PROPERTY( PropertyInfo( Variant::PACKED_STRING_ARRAY, "package_folders" ), "set_package_folders", "get_package_folders" );
 	ADD_PROPERTY( PropertyInfo( Variant::STRING, "host" ), "set_host", "get_host" );
 	ADD_PROPERTY( PropertyInfo( Variant::INT, "port", PROPERTY_HINT_RANGE, "1,65535" ), "set_port", "get_port" );
 	ADD_PROPERTY( PropertyInfo( Variant::STRING, "player_name" ), "set_player_name", "get_player_name" );
@@ -97,6 +100,12 @@ void CinderboxPeer::connect_to_server()
 	options.physicsThreaded = PhysicsThreads::Count() > 0;
 	options.logName = "godot";
 	options.playerName = ToStd( m_playerName );
+	std::vector<std::string> folders;
+	for ( const String& folder : m_packageFolders )
+	{
+		folders.push_back( ToStd( folder ) );
+	}
+	options.packagedMap = FindMapsIn( std::move( folders ) );
 	Start( std::make_unique<LiveSource>( options ) );
 }
 

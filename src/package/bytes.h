@@ -217,4 +217,10 @@ inline bool Utf8( const uint8_t* p, size_t n )
 	return true;
 }
 
+// Packed bytes (scene_format.h): as they are, or deflated (`deflate` off: never). Read: the rest of `b`,
+// exactly `wanted` bytes when it says some, sized and bounded (`room`: what a package may still unpack to)
+// before anything is made.
+void WritePacked( Out& o, const std::vector<uint8_t>& bytes, bool deflate = true );
+bool ReadPacked( Bytes& b, uint64_t wanted, uint64_t& room, std::vector<uint8_t>& out, std::string& why );
+
 } // namespace cb::package

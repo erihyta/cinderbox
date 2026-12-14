@@ -1,6 +1,7 @@
 #include "character_package.h"
 
 #include "package_cook.h"
+#include "package_load.h"
 #include "map.h"
 #include "sha256.h"
 
@@ -156,39 +157,12 @@ LookItem ParseLookItem( const std::string& kind, const std::string& text )
 
 std::string PackagePath( const std::string& workshopDir, const ModPackage& item )
 {
-	return ( std::filesystem::path( workshopDir ) / item.mod / ( item.sha256 + ".cbpackage" ) ).string();
+	return cb::package::PackagePath( workshopDir, item.mod, item.sha256 );
 }
 
 std::shared_ptr<const cb::package::Package> LoadPackage( const std::string& workshopDir, const ModPackage& item, std::string& error )
 {
-	const std::string path = PackagePath( workshopDir, item );
-	std::ifstream in( path, std::ios::binary );
-	if ( in.good() == false )
-	{
-		error = "no package at " + path;
-		return nullptr;
-	}
-	std::error_code ec;
-	if ( std::filesystem::file_size( path, ec ) > cb::package::kMaxPackageBytes )
-	{
-		error = path + " is larger than a package may be";
-		return nullptr;
-	}
-	const std::vector<uint8_t> bytes( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
-	const std::string sha = Sha256Hex( bytes.data(), bytes.size() );
-	if ( sha != item.sha256 )
-	{
-		error = path + " is not the package the manifest names (sha256 " + sha + ", expected " + item.sha256 + ")";
-		return nullptr;
-	}
-	auto read = std::make_shared<cb::package::Package>();
-	std::string why;
-	if ( cb::package::Read( bytes.data(), bytes.size(), *read, why ) == false )
-	{
-		error = path + " was refused: " + why;
-		return nullptr;
-	}
-	return read;
+	return cb::package::LoadPackageFile( workshopDir, item.mod, item.sha256, error );
 }
 
 std::shared_ptr<const cb::package::Package> CookFolderPackage( const std::string& dir, const std::string& mod, std::string& error )
@@ -631,7 +605,7 @@ std::map<std::string, std::string> PackageServerParts( const cb::package::Packag
 			}
 			content = kept;
 		}
-		else if ( chunk.kind != cb::package::ChunkKind::SimCfg && chunk.kind != cb::package::ChunkKind::Ozz )
+		else if ( chunk.kind != cb::package::ChunkKind::SimCfg && chunk.kind != cb::package::ChunkKind::Ozz && chunk.kind != cb::package::ChunkKind::Map )
 		{
 			continue; // (the look: the game's alone)
 		}

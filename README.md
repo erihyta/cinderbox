@@ -212,7 +212,7 @@ The export needs Godot's export templates, installed either from the editor or e
 | Option | What |
 |---|---|
 | `--port N`, `--tick-rate HZ`, `--seed N`, `--substeps N` | the server itself |
-| `--map NAME` or `--map FILE.cbmap` | a map baked in the editor (`godot/maps/`); without it, the built-in sandbox |
+| `--map NAME` or `--map FILE.cbmap` | a mod's map (`night`), or one of the game's (`arena`, `test_ground`); without it, the built-in sandbox |
 | `--mods A,B`, `--mods none`, `--list-mods` | which server mods run: every compiled one by default, except the ones switched off ([docs/server-mods.md](docs/server-mods.md)) |
 | `--mod-option NAME=VALUE` | a mod's option (`waves.first=10`, `deathmatch.kills=20`); each mod's are in its file's top comment |
 | `--character NAME [--workshop DIR]` | the character everyone plays as ([docs/characters.md](docs/characters.md)) |

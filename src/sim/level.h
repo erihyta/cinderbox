@@ -162,7 +162,7 @@ struct LevelInstance
 
 struct LevelLayout
 {
-	// Short name of the map, used by clients to find its visuals (res://maps/<name>.tscn).
+	// Short name of the map, used by clients to find its visuals (its package's scene, or res://maps/<name>.tscn).
 	// The simulation ignores it: it is presentation data that travels with the level.
 	std::string name;
 	// Entity definitions the level places and the server can spawn at runtime.

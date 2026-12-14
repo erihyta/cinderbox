@@ -13,6 +13,8 @@ extends SceneTree
 ##                                           adds to the map's kinds, and its scene's path
 ##   CbCharacter   characters/<name>/        the ozz skeleton and clips, the state machine, the hitboxes
 ##   CbAnimPack    anim/<name>/              the same of an animation pack
+##   CbMap         maps/<scene>.cbmap        a level: its collision, its entities, where players appear; named
+##                                           as its scene's file
 ##   CbMotionSet   motions/<motion_set>.cfg  the parts of the scene its sheets' motions name (an item's and
 ##                                           a kind's own are motions/<kind>.cfg)
 ##
@@ -24,7 +26,7 @@ extends SceneTree
 
 var _failures := 0
 ## What was baked, by folder: {name: scene}.
-var _made := {"items": {}, "kinds": {}, "characters": {}, "anim": {}, "motions": {}}
+var _made := {"items": {}, "kinds": {}, "maps": {}, "characters": {}, "anim": {}, "motions": {}}
 
 
 func _initialize() -> void:
@@ -32,6 +34,8 @@ func _initialize() -> void:
 		_bake(path, "items", func(item): return [item.kind, item.bake()], func(item): item.bake_to_project())
 	for path in CbPackageFile.project_scenes("CbEntity"):
 		_bake(path, "kinds", func(kind): return [kind.kind, kind.bake_kind()], func(kind): kind.bake_kind_to_project())
+	for path in CbPackageFile.project_scenes("CbMap"):
+		_bake(path, "maps", func(map): return [path.get_file().get_basename(), map.bake()], func(map): map.bake_to_project())
 	for path in CbPackageFile.project_scenes("CbCharacter"):
 		_bake(path, "characters", func(character): return [character.character_name, character.bake_to("")])
 	for path in CbPackageFile.project_scenes("CbAnimPack"):
@@ -88,7 +92,7 @@ func _drop_left() -> void:
 		if not DirAccess.dir_exists_absolute(dir):
 			continue
 		for file in DirAccess.get_files_at(dir):
-			var name: String = file.trim_suffix(".cfg")
+			var name: String = file.get_basename()
 			# (A motions file may be an item's or a kind's own.)
 			if not _made[folder].has(name) and not (folder == "motions" and (_made["items"].has(name) or _made["kinds"].has(name))):
 				DirAccess.remove_absolute(dir.path_join(file))

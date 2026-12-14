@@ -277,13 +277,23 @@ void Encode( const MsgMap& m, std::vector<uint8_t>& out )
 	Begin( out, MsgType::Map );
 	ByteWriter w( out );
 	w.Write( m.hash );
+	WriteShortString( w, m.package.mod, 64 );
+	WriteShortString( w, m.package.sha256, 64 );
+	WriteShortString( w, m.packagedMap, kMapNameLimit );
 	WriteDeflated( w, m.map );
 }
 
 bool Decode( ByteReader& r, MsgMap& m )
 {
 	m.hash = r.Read<uint64_t>();
-	return ReadDeflated( r, m.map ) && r.Ok();
+	if ( ReadShortString( r, m.package.mod, 64 ) == false || ReadShortString( r, m.package.sha256, 64 ) == false ||
+		 ReadShortString( r, m.packagedMap, kMapNameLimit ) == false || ReadDeflated( r, m.map ) == false )
+	{
+		return false;
+	}
+	// (They name a file of the game's: a mod's name is a folder's.)
+	const bool plain = std::all_of( m.package.mod.begin(), m.package.mod.end(), []( char c ) { return ( c >= 'a' && c <= 'z' ) || ( c >= '0' && c <= '9' ) || c == '_'; } );
+	return r.Ok() && plain && ( m.package.mod.empty() || IsSha256( m.package.sha256 ) );
 }
 
 void Encode( const MsgHaveMap& m, std::vector<uint8_t>& out )

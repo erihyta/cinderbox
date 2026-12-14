@@ -91,7 +91,7 @@ using Sheets = std::vector<std::pair<std::string, std::string>>;
 Sheets ListSheets( const package::Package& item );
 
 // What of a package the server reads, by chunk: items/*.cfg without the lines only the game reads (the
-// scene, the name, the first-person view), everything under anim/, motions/ and characters/, and
+// scene, the name, the first-person view), everything under anim/, motions/, characters/ and maps/, and
 // the sheets without their looks (react, predict, hud). Two packages of a mod with the same parts
 // differ in their look alone: one can take the other's place while the server runs.
 std::map<std::string, std::string> PackageServerParts( const package::Package& item );

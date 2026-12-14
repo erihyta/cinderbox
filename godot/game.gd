@@ -69,6 +69,8 @@ const NO_PEER := "This copy of the game has no peer extension, so it cannot %s."
 const NO_LINK := "This copy of the game does not have the peer extension, so it cannot join servers."
 ## How long a server may take to answer before the attempt is given up.
 const JOIN_TIMEOUT := 10.0
+## And how long joining one that answered may take: a big level over a poor link.
+const LEVEL_TIMEOUT := 120.0
 
 ## These outlive the scene, which is reloaded when a server is left.
 static var _started := false # the command line's --host has been used
@@ -79,6 +81,7 @@ static var _loaded_items := {} # sha256 -> the mod it is of: packages loaded int
 ## The peer extension's CinderboxPeer, or null when this copy of the game does not have it.
 var peer: RefCounted
 @onready var camera: Camera3D = $Camera
+@onready var _sky: Environment = $WorldEnvironment.environment # the game's own
 
 var yaw := PI # facing +Z like the server's spawn orientation
 var pitch := -0.35
@@ -145,6 +148,7 @@ func _ready() -> void:
 	client.mod_event.connect(auto.on_mod_event)
 	client.get_director().screen_effect.connect(presentation.on_screen_effect)
 	client.schema_changed.connect(_on_schema_changed)
+	client.map_shown.connect(_on_map_shown)
 	client.source_state_changed.connect(func(state): print("source: ", state))
 
 	presentation.load_reactions()
@@ -349,6 +353,8 @@ func _join(host: String, port: int) -> void:
 	peer.port = port
 	# The server learns names when a player joins.
 	peer.player_name = args["name"] if args.has("name") else menu.player_name()
+	# A mod's map is read out of its package.
+	peer.package_folders = PackedStringArray([Workshop.folder(), Workshop.cache()].map(func(f): return ProjectSettings.globalize_path(f)))
 	_refused = ""
 	_joined = false
 	_joining_since = Time.get_ticks_msec() / 1000.0
@@ -483,8 +489,24 @@ func _watch_connection() -> void:
 		return # unattended runs wait for their server; a recording has no connection to fail
 	elif int(stats.get("connect_failures", 0)) > 0:
 		_leave("The address \"%s\" could not be found. Check the spelling." % peer.host)
+	elif state == "joining" and Time.get_ticks_msec() / 1000.0 - _joining_since < LEVEL_TIMEOUT:
+		return
 	elif Time.get_ticks_msec() / 1000.0 - _joining_since > JOIN_TIMEOUT:
 		_leave("No answer from %s. Check the address and port, that the server is running, and that its port (UDP) is open." % _address)
+
+
+## A map with a sky of its own (a WorldEnvironment) is lit by what is in it alone, as in its maker's editor;
+## one with only a sun has it in place of the game's; any other has the game's sky and sun.
+func _on_map_shown(map: Node3D) -> void:
+	var skies: Array[Node] = []
+	var suns: Array[Node] = []
+	if map != null:
+		skies = map.find_children("*", "WorldEnvironment", true, false)
+		suns = map.find_children("*", "DirectionalLight3D", true, false)
+	var own: Environment = skies[0].environment if not skies.is_empty() else null
+	$WorldEnvironment.environment = null if own != null else _sky
+	$Sun.visible = own == null and suns.is_empty()
+	view_camera.light_by(own if own != null else _sky)
 
 
 func _on_schema_changed() -> void:

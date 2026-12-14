@@ -2,6 +2,8 @@
 
 #include "registry.h"
 
+#include "package_mod.h"
+
 @CB_MOD_DECLARATIONS@
 namespace cb::mods
 {

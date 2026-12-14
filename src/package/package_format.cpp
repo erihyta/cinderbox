@@ -39,6 +39,8 @@ bool ChunkNameFits( ChunkKind kind, const std::string& s )
 			return RelativePath( s, ".ozz" );
 		case ChunkKind::Sheet:
 			return s.rfind( "res://", 0 ) == 0 && RelativePath( s.substr( 6 ), ".cbsheet" );
+		case ChunkKind::Map:
+			return s.rfind( "maps/", 0 ) == 0 && s.find( '/', 5 ) == std::string::npos && RelativePath( s, ".cbmap" );
 		case ChunkKind::Pack:
 			return s == "pack.zip"; // (one a package)
 		default:
@@ -407,6 +409,22 @@ bool ReadChunk( Chunk& chunk, std::string& why, uint64_t& room )
 			chunk.read = std::move( texture );
 			return true;
 		}
+		case ChunkKind::Map:
+		{
+			Map map;
+			Bytes b( chunk.bytes.data(), chunk.bytes.size() );
+			if ( ReadPacked( b, 0, room, map.bytes, why ) == false )
+			{
+				return false;
+			}
+			if ( map.bytes.size() < 12 || map.bytes.size() > kMaxMapBytes || std::memcmp( map.bytes.data(), "CBMP", 4 ) != 0 )
+			{
+				why = "not a baked map, or one larger than " + std::to_string( kMaxMapBytes >> 20 ) + " MB";
+				return false;
+			}
+			chunk.read = std::move( map );
+			return true;
+		}
 	}
 	why = "a chunk of a kind the reader does not know";
 	return false;
@@ -440,6 +458,8 @@ const char* ChunkKindName( ChunkKind kind )
 			return "scene";
 		case ChunkKind::Texture:
 			return "texture";
+		case ChunkKind::Map:
+			return "map";
 	}
 	return "?";
 }
@@ -521,7 +541,7 @@ bool Read( const uint8_t* data, size_t size, Package& out, std::string& why )
 		{
 			return fail( "the manifest ends inside chunk " + std::to_string( i ) );
 		}
-		if ( kind < uint8_t( ChunkKind::SimCfg ) || kind > uint8_t( ChunkKind::Texture ) )
+		if ( kind < uint8_t( ChunkKind::SimCfg ) || kind > uint8_t( ChunkKind::Map ) )
 		{
 			return fail( "chunk " + std::to_string( i ) + ": a kind the reader does not know (" + std::to_string( kind ) + ")" );
 		}
@@ -653,10 +673,43 @@ Budgets BudgetsOf( const Package& item )
 	return b;
 }
 
+const Map* MapOf( const Package& item, const std::string& name )
+{
+	for ( const Chunk& chunk : item.chunks )
+	{
+		if ( chunk.kind == ChunkKind::Map && chunk.name == "maps/" + name + ".cbmap" )
+		{
+			return std::get_if<Map>( &chunk.read );
+		}
+	}
+	return nullptr;
+}
+
+std::vector<std::string> MapNames( const Package& item )
+{
+	std::vector<std::string> out;
+	for ( const Chunk& chunk : item.chunks )
+	{
+		if ( chunk.kind == ChunkKind::Map )
+		{
+			out.push_back( chunk.name.substr( 5, chunk.name.size() - 5 - 6 ) ); // (maps/NAME.cbmap)
+		}
+	}
+	return out;
+}
+
+std::vector<uint8_t> EncodeMap( const std::vector<uint8_t>& map )
+{
+	Out o;
+	WritePacked( o, map );
+	return std::move( o.bytes );
+}
+
 std::vector<uint8_t> Write( const Package& item )
 {
+	const bool maps = std::any_of( item.chunks.begin(), item.chunks.end(), []( const Chunk& c ) { return c.kind == ChunkKind::Map; } );
 	Out manifest;
-	manifest.U32( item.engineVersion );
+	manifest.U32( maps ? std::max( item.engineVersion, kEngineVersion ) : item.engineVersion );
 	manifest.Str8( item.mod );
 	manifest.U16( uint16_t( std::min<size_t>( item.chunks.size(), 65535 ) ) );
 	for ( const Chunk& chunk : item.chunks )
@@ -759,6 +812,10 @@ std::string Describe( const Package& item )
 			static const char* const kFormats[] = { "?", "RGBA8", "R8", "RG8", "BC1", "BC3", "BC4", "BC5", "BC6H", "BC6HU", "BC7", "R32F", "R16F" };
 			s << ", " << texture->width << " x " << texture->height << " " << kFormats[size_t( texture->format )]
 			  << ( texture->mipmaps ? " with mipmaps" : "" );
+		}
+		else if ( const Map* map = std::get_if<Map>( &c.read ) )
+		{
+			s << ", " << map->bytes.size() << " unpacked";
 		}
 		s << "\n";
 	}
