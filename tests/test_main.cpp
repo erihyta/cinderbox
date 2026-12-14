@@ -5404,6 +5404,7 @@ void TestPackageFormat()
 		 },
 		  {}, "publish it again" },
 		{ "a HUD of an older game", [&]( Package& i ) { chunkOf( i, ChunkKind::Scene ).kind = ChunkKind::Hud; }, {}, "publish it again" },
+		{ "a map in a package for an older game", {}, [&]( std::vector<uint8_t>& b ) { put32( b, 12, 4 ); }, "for a game without them" },
 		{ "a map that is none", [&]( Package& i ) { chunkOf( i, ChunkKind::Map ).bytes = EncodeMap( std::vector<uint8_t>( 100, 1 ) ); }, {}, "not a baked map" },
 		{ "a map in a folder of the maps", [&]( Package& i ) { chunkOf( i, ChunkKind::Map ).name = "maps/more/yard.cbmap"; }, {}, "its name" },
 		{ "a map that says it unpacks to 60 MB", [&]( Package& i ) { put32( chunkOf( i, ChunkKind::Map ).bytes, 1, 60u << 20 ); }, {}, "more than it can be" },

@@ -821,6 +821,8 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
   packages (3,900 built, 2,400 of them drawn, no crash), `net_packaged_map`, `net_bytes_patch`; `night`
   played unattended by two games and two bots (0 desyncs); joined without its package, with a broken one,
   with the right one. Protocol 126.
+- **M333.1**: found by CI's fuzzer on this push: the reader took a package with a map that said it was for a
+  game older than maps, and wrote it back otherwise. It refuses one now.
 
 **M332** (done; [step 6e's plan](step6e-plan.md)): **levels of a real map's size**.
 - **A level's meshes and terrain are in no world's memory** (`level_surface.h`): built once, shared by every
