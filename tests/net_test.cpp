@@ -3904,7 +3904,7 @@ void TestPackagedMap()
 	chunk.kind = package::ChunkKind::Map;
 	chunk.name = "maps/big.cbmap";
 	std::vector<uint8_t> level;
-	SerializeMap( test::BigMap( 160, 257 ), level );
+	SerializeMap( test::BigMap( 320, 257 ), level );
 	chunk.bytes = package::EncodeMap( level );
 	item.chunks.push_back( chunk );
 	std::vector<uint8_t> file;
@@ -3913,6 +3913,7 @@ void TestPackagedMap()
 	CHECK( package::Cook( item, file, why, &read ) );
 	CHECK( package::MapNames( read ) == std::vector<std::string>{ "big" } && package::MapOf( read, "big" ) != nullptr && package::MapOf( read, "big" )->bytes == level &&
 		   package::MapOf( read, "other" ) == nullptr && read.engineVersion == package::kEngineVersion );
+	const double levelKb = double( chunk.bytes.size() ) / 1024.0;
 	const ModPackage named{ "yard", Sha256Hex( file.data(), file.size() ) };
 	auto put = [&]( const char* where, const std::vector<uint8_t>& bytes ) {
 		const std::filesystem::path path = package::PackagePath( ( folder / where ).string(), named.mod, named.sha256 );
@@ -3948,9 +3949,10 @@ void TestPackagedMap()
 				h.RunUntil( h.Now() + 0.02 );
 			}
 			const double kb = double( h.server.GetStats().bytesSent - sent ) / 1024.0;
-			std::printf( "    %s: joined in %.2f s, %.0f KB sent meanwhile\n", one.what, h.Now() - from, kb );
+			std::printf( "    %s: joined in %.2f s, %.0f KB sent meanwhile (the level is %.0f)\n", one.what, h.Now() - from, kb, levelKb );
 			CHECK( h.bots.back().client->State() == ClientState::Playing && h.bots.back().client->Map().name == "yard.big" );
-			CHECK( one.whole ? kb > 160.0 : kb < 120.0 );
+			// (Against what the level is, deflated: what else goes meanwhile depends on how long a join takes.)
+			CHECK( one.whole ? kb > 0.9 * levelKb : kb < 0.5 * levelKb );
 		}
 		h.RunUntil( h.Now() + 3.0 );
 		h.Report();
