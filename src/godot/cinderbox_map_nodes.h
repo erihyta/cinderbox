@@ -7,8 +7,8 @@
 // Godot physics bodies on purpose: collision is Box3D's, on the server and inside the client's
 // prediction, and Godot's own physics never sees them.
 //
-// Baking happens offline (the Bake Map button, or tools/bake_map.ps1). At runtime the client gets
-// the map from the server, so nothing here runs in a shipped game.
+// Baking happens offline: a mod's map when its scene is saved (CbMap), the game's own by the Bake Map
+// button (or tools/bake_map.ps1). At runtime the client gets the map from its package or the server.
 //
 // Conventions, matching the simulation:
 // - Positions are the node's global position; +Y is up.
@@ -42,6 +42,25 @@ godot::Dictionary BakeKind( CbEntity* root );
 
 namespace cb::gd
 {
+
+// The root of a map a mod brings (a scene under res://scenes of its project): the level is what is under
+// it. Saving the scene bakes it (maps/<the scene's name>.cbmap in the mod's baked folder), and a server runs
+// it by the mod's name (`--map night`), or the mod's and the map's (`--map arena.night`).
+class CbMap : public godot::Node3D
+{
+	GDCLASS( CbMap, godot::Node3D )
+
+public:
+	// { ok, error, warnings, ... } as CinderboxMapBaker's, and nothing written.
+	godot::Dictionary bake();
+	// Written when it changed; what is wrong is said.
+	void bake_to_project();
+
+	godot::PackedStringArray _get_configuration_warnings() const override;
+
+protected:
+	static void _bind_methods();
+};
 
 // Where players appear. Exactly one per map without a tag; the simulation spreads the slots around
 // it. With a tag (M277), a place a mod names instead: the teams mod spawns team 1 at "team1".
@@ -163,10 +182,12 @@ private:
 };
 
 // The nodes of a map's scene a template's look can be (EntityTemplate::look): every CbEntity, and every
-// breakable's piece (a CbBody of one), in scene-tree order. The bake numbers them and a client finds
-// them so. A look drawn is a copy of its node without the look nodes under it (a breakable's pieces).
+// breakable's piece (a CbBody of one), in scene-tree order: the bake numbers them so. The game finds each
+// by its number, kept with it (metadata "cb_look": a package's scene has it; the game's own, NumberLooks).
+// A look drawn is a copy of its node without the look nodes under it (a breakable's pieces).
 void MapLookNodes( godot::Node* node, std::vector<godot::Node3D*>& out );
 bool IsLookNode( const godot::Node* node );
+void NumberLooks( godot::Node* root );
 
 // One CollisionShape3D as a body's shape where `at` puts it (its place in the body's frame, scale
 // and all): its kind, its half size as Shape has it, where it is and how it is turned (no scale:

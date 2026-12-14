@@ -259,7 +259,7 @@ numbers are in [docs/scaling.md](docs/scaling.md).
 
 | Channel | Carries |
 |---|---|
-| 0, reliable | `Hello` (protocol version, build fingerprint, name, token, the level it has already), `Map` (the level, deflated, once) and its answer `HaveMap`, `Welcome` (config, slot, and the schema and a portable snapshot, deflated), `Reject`, checksums, names, private fields, typed text, resync requests |
+| 0, reliable | `Hello` (protocol version, build fingerprint, name, token, the level it has already), `Map` (the level, deflated, once; a mod's by its package, and what this server's has besides) and its answer `HaveMap`, `Welcome` (config, slot, and the schema and a portable snapshot, deflated), `Reject`, checksums, names, private fields, typed text, resync requests |
 | 1, unreliable | Client: its newest inputs, each in as many packets as the server's count of its lost packets asks (4 at least; always 12 before M261), the tick it has frames up to, and in the hybrid the state it keeps as a base. Server, inputs model: every tick, all frames from the client's acknowledgement on, delta-chained; a lost batch costs nothing because the next repeats it. Hybrid: frames with the states (above) |
 
 - Inputs model frames go out in three packets each (the hybrid's in two, with its states), one per
@@ -379,7 +379,7 @@ server_mods/gun/client/  ──publish_mod.ps1──>  workshop: gun/<sha256>.cb
 cb_server announces "gun <sha256>" in the schema; a client without that exact package leaves and says what is missing
 ```
 
-A package's scene (a HUD's, a look's, a character's) is every node and property of it, by Godot's own lists
+A package's scene (a HUD's, a look's, a character's, a map's) is every node and property of it, by Godot's own lists
 (`src/package/scene_format.h`, `src/godot/scene_bake.h`): no property is named in our code. What
 keeps the game safe from one made by hand:
 

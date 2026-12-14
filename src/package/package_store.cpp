@@ -1,6 +1,7 @@
 #include "package_store.h"
 #include "sha256.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -31,9 +32,10 @@ bool Load( const fs::path& path, uint64_t most, std::vector<uint8_t>& bytes )
 
 std::string StoreRefusal( const std::vector<uint8_t>& bytes, const StoreLimits& limits, Package* read )
 {
-	if ( bytes.size() > limits.bytes )
+	if ( bytes.size() > std::max( limits.bytes, limits.mapBytes ) )
 	{
-		return std::to_string( bytes.size() ) + " bytes (a store takes at most " + std::to_string( limits.bytes ) + ")";
+		return std::to_string( bytes.size() ) + " bytes (a store takes at most " + std::to_string( limits.bytes ) + ", " +
+			   std::to_string( limits.mapBytes ) + " with a map)";
 	}
 	Package item;
 	std::string why;
@@ -41,15 +43,19 @@ std::string StoreRefusal( const std::vector<uint8_t>& bytes, const StoreLimits& 
 	{
 		return "the package reader refuses it: " + why;
 	}
+	const bool map = MapNames( item ).empty() == false;
 	const Budgets& b = item.budgets;
 	struct Over
 	{
 		const char* what;
 		uint64_t used, most;
 	};
-	for ( const Over& o : { Over{ "triangles", b.triangles, limits.triangles }, Over{ "vertices", b.vertices, limits.vertices },
-							Over{ "texture bytes", b.textureBytes, limits.textureBytes },
-							Over{ "milliseconds of sound", b.soundMilliseconds, limits.soundMilliseconds }, Over{ "parts", b.parts, limits.parts } } )
+	for ( const Over& o : { Over{ "bytes", bytes.size(), map ? limits.mapBytes : limits.bytes },
+							Over{ "triangles", b.triangles, map ? limits.mapTriangles : limits.triangles },
+							Over{ "vertices", b.vertices, map ? limits.mapVertices : limits.vertices },
+							Over{ "texture bytes", b.textureBytes, map ? limits.mapTextureBytes : limits.textureBytes },
+							Over{ "milliseconds of sound", b.soundMilliseconds, limits.soundMilliseconds },
+							Over{ "parts", b.parts, map ? limits.mapParts : limits.parts } } )
 	{
 		if ( o.used > o.most )
 		{
@@ -78,7 +84,7 @@ bool AddToStore( const std::string& store, const std::vector<uint8_t>& bytes, co
 	if ( fs::exists( to, ec ) )
 	{
 		std::vector<uint8_t> there;
-		if ( Load( to, limits.bytes, there ) && there == bytes )
+		if ( Load( to, std::max( limits.bytes, limits.mapBytes ), there ) && there == bytes )
 		{
 			return true; // (the same: every version is kept, once)
 		}
@@ -138,7 +144,7 @@ std::vector<std::string> CheckStore( const std::string& store, const StoreLimits
 			}
 			++packages;
 			std::vector<uint8_t> bytes;
-			if ( Load( entry.path(), limits.bytes, bytes ) == false )
+			if ( Load( entry.path(), std::max( limits.bytes, limits.mapBytes ), bytes ) == false )
 			{
 				problems.push_back( name + ": it cannot be read, or is larger than a store takes" );
 				continue;

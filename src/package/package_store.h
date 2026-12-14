@@ -26,6 +26,12 @@ struct StoreLimits
 	uint32_t textureBytes = 32u << 20;
 	uint32_t soundMilliseconds = 120000;
 	uint32_t parts = 4096;
+	// One with a map in it, instead: a level is many meshes and pictures (about 30 materials at 1024 x 1024).
+	uint64_t mapBytes = 128u << 20;
+	uint32_t mapTriangles = 2000000;
+	uint32_t mapVertices = 2000000;
+	uint32_t mapTextureBytes = 256u << 20;
+	uint32_t mapParts = 40000;
 };
 
 // Why a file may not enter a store ("" when it may): read by the package reader, its budgets within

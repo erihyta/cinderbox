@@ -53,6 +53,8 @@
 // Component and field ids are name hashes (see reflect.h), so the registry can grow and be
 // reordered without invalidating baked maps: unknown entries are dropped when the map is read.
 //
+// (A map a mod brings is named by the mod, or MOD.MAP: night, arena.night.)
+//
 // Names (of the map, of templates, and of the prefab a template draws as) are the only text in the
 // file and the only parts the simulation ignores: they tell a client what to draw. Everything else
 // is collision and initial state the server and clients must agree on.

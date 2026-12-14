@@ -141,7 +141,7 @@ first; Godot crashes as it quits after a project's first import with the extensi
 in M269, older than it; not after a later import), so that step's exit code is not asked.
 
 **Packages** (M298, M299): `cb_tests package_format` (a package of every chunk kind read back byte
-for byte; 55 hand-made mistakes, each refused with what it says; 5,000 scenes with absurd values, read), `package_mutations` (20,000 damaged
+for byte; 58 hand-made mistakes, each refused with what it says; 5,000 scenes with absurd values, read), `package_mutations` (20,000 damaged
 packages: read and written back the same, or refused with why), `package_cook` (every client project of
 the checkout cooked and read back). The Godot checks' `cook-*` (M300): every project cooked as
 Publish cooks it, each look compared with its scene (a character's too, M301: bones, skins,
@@ -153,7 +153,9 @@ shown (a kind not approved, a script, a path out of the scene, a number too larg
 `check_look_bake` does the same for a look with pictures, the game's shaders, a model's mesh, particles,
 lights, a decal, words and an animation, then draws it with no node and gives it and its nodes the same
 steps (with a window it also compares the two pictures);
-`check_damaged_packages` builds 1,500 scenes (HUDs, looks, characters) of every approved kind, damaged as
+`check_map_bake` does it for a level (a sky, fog, a grid, many of one mesh, CSG, its entities' numbers), and
+asks whose sky and sun are lit under which map;
+`check_damaged_packages` builds 1,500 scenes (HUDs, looks, characters, maps) of every approved kind, damaged as
 somebody writing a package by hand could, draws the looks, plays their animations, poses the characters, and only asks that the game is still there; `check_sound_samples` (M305) gives a WAV of each kind the
 reader takes to Godot as the game does, its samples and not the file, and refuses the rest;
 `check_persons` has reactions act on persons out of the tree: what they create is drawn where a socket

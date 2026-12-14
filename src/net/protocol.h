@@ -23,7 +23,7 @@
 namespace cb::net
 {
 
-inline constexpr uint32_t kProtocolVersion = 125; // each version's change: docs/versions.md (add a row when raising it)
+inline constexpr uint32_t kProtocolVersion = 126; // each version's change: docs/versions.md (add a row when raising it)
 inline constexpr uint16_t kDefaultPort = 7777;
 
 enum Channel : uint8_t
@@ -83,18 +83,22 @@ struct MsgHello
 	std::string name; // what the player wants to be called; the server sanitizes it
 };
 
-// S -> C, after a Hello that does not name it: the server's baked level (a .cbmap, see sim/map.h). It
-// may be many megabytes, and over a poor link take longer than the server keeps frames for: so it goes
+// S -> C, after a Hello that does not name it: the server's baked level (a .cbmap, see sim/map.h). Of a
+// map a mod brings, the package the game has it in, and what this server's level has besides (the kinds
+// its other mods add: net/bytes_patch.h); to a game that has not got the package (it answers with a hash
+// of 0), the whole of it, as any other level. It may be many megabytes, and over a poor link take longer than the server keeps frames for: so it goes
 // first, and the world, with the frames after it, once the game says it has it (HaveMap). It never
 // changes: a game that comes back, or is sent the world again, is not sent it again.
 struct MsgMap
 {
 	uint64_t hash = 0;
-	std::vector<uint8_t> map;
+	ModPackage package;		  // the package its map is in (no mod: none, `map` is the level)
+	std::string packagedMap;  // and the map's name in it (maps/<name>.cbmap)
+	std::vector<uint8_t> map; // the level, or what makes it of the package's
 };
 struct MsgHaveMap
 {
-	uint64_t hash = 0;
+	uint64_t hash = 0; // 0: it has not got the package
 };
 
 // S -> C, whenever the roster changes, and after every Welcome. The names of the players in the

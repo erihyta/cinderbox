@@ -11,8 +11,8 @@ namespace cb::package
 // A small WAV: `milliseconds` of a 16-bit mono tone at 22050 Hz.
 std::vector<uint8_t> SampleWav( uint32_t milliseconds );
 
-// A package of every kind of chunk: two text files, a mesh (a box, skinned), two sounds, two textures and
-// four scenes (a HUD, an item, a character, an effect); `ozz`: an ozz archive's bytes to add as an ozz
+// A package of every kind of chunk: two text files, a mesh (a box, skinned), two sounds, two textures,
+// a baked map and five scenes (a HUD, an item, a character, an effect, the map's); `ozz`: an ozz archive's bytes to add as an ozz
 // chunk (none: no ozz chunk).
 Package SamplePackage( const std::vector<uint8_t>& ozz = {} );
 

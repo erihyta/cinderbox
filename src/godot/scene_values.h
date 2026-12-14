@@ -58,7 +58,9 @@ struct Plain
 const Plain& PlainOf( const godot::String& kind );
 // A property of an object: its kind's, or one it has only since another was set (`grown`: its list
 // then, asked for again when `stale`). Null: none a package may set.
-const Known* KnownOf( godot::Object* object, const godot::String& name, KnownProperties& grown, bool& stale, int& looks );
+// `entry`: one of what the object grows by ("item/3/mesh"), which Godot lists as no property to keep
+// until it is something.
+const Known* KnownOf( godot::Object* object, const godot::String& name, KnownProperties& grown, bool& stale, int& looks, bool entry = false );
 
 // What an object stores, in its own order.
 std::vector<std::pair<godot::String, godot::Variant>> StoredOf( godot::Object* object );

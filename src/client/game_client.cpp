@@ -1,6 +1,7 @@
 #include "game_client.h"
 
 #include "anim_graph.h"
+#include "bytes_patch.h"
 
 #include "fingerprint.h"
 
@@ -324,6 +325,22 @@ void GameClient::HandleEvent( const NetEvent& ev, double now )
 
 void GameClient::HandleMap( MsgMap& msg, PeerId peer )
 {
+	MsgHaveMap have;
+	if ( msg.package.mod.empty() == false )
+	{
+		// A mod's map: this machine's, and what the server's has besides.
+		std::vector<uint8_t> ours, whole;
+		if ( !m_options.packagedMap || m_options.packagedMap( msg.package, msg.packagedMap, ours ) == false ||
+			 ApplyPatch( ours, msg.map, kMapByteLimit, whole ) == false || cb::MapHash( whole.data(), whole.size() ) != msg.hash )
+		{
+			Log( "the map %s is not here (package %s of %s): asking for the level itself", msg.packagedMap.c_str(), msg.package.sha256.substr( 0, 12 ).c_str(),
+				 msg.package.mod.c_str() );
+			Encode( have, m_buffer );
+			m_transport.Send( peer, ChannelReliable, m_buffer, true );
+			return;
+		}
+		msg.map = std::move( whole );
+	}
 	LevelLayout map;
 	std::string error;
 	if ( cb::MapHash( msg.map.data(), msg.map.size() ) != msg.hash || DeserializeMap( msg.map.data(), msg.map.size(), map, error ) == false )
@@ -335,7 +352,6 @@ void GameClient::HandleMap( MsgMap& msg, PeerId peer )
 	}
 	m_map = std::move( map );
 	m_mapHash = msg.hash;
-	MsgHaveMap have;
 	have.hash = msg.hash;
 	Encode( have, m_buffer );
 	m_transport.Send( peer, ChannelReliable, m_buffer, true );

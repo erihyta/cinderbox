@@ -3,6 +3,8 @@
 //   cb_net_tests [name]
 
 #include "big_map.h"
+#include "bytes_patch.h"
+#include "package_load.h"
 #include "server_query.h"
 #include "detmath.h"
 #include "bot_brain.h"
@@ -3841,6 +3843,123 @@ void TestBigMap()
 		CHECK( h.bots[0].client->GetStats().welcomes == 1 && h.bots[1].client->GetStats().welcomes == 2 );
 	}
 	std::filesystem::remove( path );
+}
+
+// A long run of bytes told by another (bytes_patch.h): whatever was put in, taken out or changed, and of
+// nothing alike; a patch that is none refused. And small where little is new.
+void TestBytesPatch()
+{
+	using net::ApplyPatch, net::MakePatch;
+	uint64_t rng = 11;
+	std::vector<uint8_t> from( 60000 );
+	for ( uint8_t& b : from )
+	{
+		b = uint8_t( NextRandom( rng ) % 7 );
+	}
+	std::vector<uint8_t> made;
+	for ( int round = 0; round < 300; ++round )
+	{
+		std::vector<uint8_t> to = round % 50 == 49 ? std::vector<uint8_t>() : from;
+		for ( uint64_t n = NextRandom( rng ) % 6; n > 0; --n )
+		{
+			const size_t at = to.empty() ? 0 : size_t( NextRandom( rng ) % to.size() );
+			const size_t count = std::min<size_t>( to.size() - at, size_t( NextRandom( rng ) % 900 ) );
+			if ( NextRandom( rng ) & 1 )
+			{
+				to.erase( to.begin() + std::ptrdiff_t( at ), to.begin() + std::ptrdiff_t( at + count ) );
+			}
+			else
+			{
+				to.insert( to.begin() + std::ptrdiff_t( at ), 1 + count, uint8_t( NextRandom( rng ) ) );
+			}
+		}
+		const std::vector<uint8_t> patch = MakePatch( from, to );
+		CHECK( ApplyPatch( from, patch, 1 << 20, made ) && made == to );
+		CHECK( patch.size() < 8000 );
+		CHECK( to.size() < 100 || ApplyPatch( from, patch, to.size() - 1, made ) == false ); // (more than it may make)
+	}
+	CHECK( ApplyPatch( {}, MakePatch( {}, from ), 1 << 20, made ) && made == from );
+	for ( int i = 0; i < 5000; ++i )
+	{
+		std::vector<uint8_t> junk( NextRandom( rng ) % 40 );
+		for ( uint8_t& b : junk )
+		{
+			b = NextRandom( rng ) % 3 == 0 ? uint8_t( NextRandom( rng ) ) : uint8_t( 0 );
+		}
+		ApplyPatch( from, junk, 1 << 20, made );
+		CHECK( made.size() <= size_t( 1 ) << 20 );
+	}
+}
+
+// A map a mod brings (cb_server --map NAME): the server names its package and sends only what its level has
+// besides (the kinds its other mods add); a game with the package makes the level of it, one without, or
+// with another file in its place, is sent the whole. All of them are in the same world.
+void TestPackagedMap()
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "cinderbox_packaged_map_test";
+	std::filesystem::remove_all( folder );
+	package::Package item;
+	item.mod = "yard";
+	package::Chunk chunk;
+	chunk.kind = package::ChunkKind::Map;
+	chunk.name = "maps/big.cbmap";
+	std::vector<uint8_t> level;
+	SerializeMap( test::BigMap( 160, 257 ), level );
+	chunk.bytes = package::EncodeMap( level );
+	item.chunks.push_back( chunk );
+	std::vector<uint8_t> file;
+	std::string why;
+	package::Package read;
+	CHECK( package::Cook( item, file, why, &read ) );
+	CHECK( package::MapNames( read ) == std::vector<std::string>{ "big" } && package::MapOf( read, "big" ) != nullptr && package::MapOf( read, "big" )->bytes == level &&
+		   package::MapOf( read, "other" ) == nullptr && read.engineVersion == package::kEngineVersion );
+	const ModPackage named{ "yard", Sha256Hex( file.data(), file.size() ) };
+	auto put = [&]( const char* where, const std::vector<uint8_t>& bytes ) {
+		const std::filesystem::path path = package::PackagePath( ( folder / where ).string(), named.mod, named.sha256 );
+		std::filesystem::create_directories( path.parent_path() );
+		std::ofstream( path, std::ios::binary ).write( reinterpret_cast<const char*>( bytes.data() ), std::streamsize( bytes.size() ) );
+	};
+	put( "workshop", file );
+	std::vector<uint8_t> tampered = file;
+	tampered[tampered.size() / 2] ^= 1;
+	put( "tampered", tampered );
+
+	{
+		Harness h( 47796, {}, {}, {}, [&]( ServerOptions& options ) {
+			options.packagedMap = { "yard.big", named, "big", level };
+			options.packages.push_back( named );
+		} );
+		struct Joins
+		{
+			const char* what;
+			std::vector<std::string> folders;
+			bool whole;
+		};
+		const std::vector<Joins> all = { { "with the package", { ( folder / "cache" ).string(), ( folder / "workshop" ).string() }, false },
+										 { "without it", { ( folder / "cache" ).string() }, true },
+										 { "with another file in its place", { ( folder / "tampered" ).string() }, true } };
+		for ( const Joins& one : all )
+		{
+			const uint64_t sent = h.server.GetStats().bytesSent;
+			h.AddBot( 8, {}, [&]( ClientOptions& options ) { options.packagedMap = FindMapsIn( one.folders ); } );
+			const double from = h.Now();
+			while ( h.bots.back().client->State() != ClientState::Playing && h.Now() - from < 30.0 )
+			{
+				h.RunUntil( h.Now() + 0.02 );
+			}
+			const double kb = double( h.server.GetStats().bytesSent - sent ) / 1024.0;
+			std::printf( "    %s: joined in %.2f s, %.0f KB sent meanwhile\n", one.what, h.Now() - from, kb );
+			CHECK( h.bots.back().client->State() == ClientState::Playing && h.bots.back().client->Map().name == "yard.big" );
+			CHECK( one.whole ? kb > 160.0 : kb < 120.0 );
+		}
+		h.RunUntil( h.Now() + 3.0 );
+		h.Report();
+		for ( Bot& bot : h.bots )
+		{
+			CHECK( bot.client->GetStats().desyncs == 0 && bot.client->GetStats().checksumsVerified > 0 );
+		}
+	}
+	std::filesystem::remove_all( folder );
 }
 
 // What a typed name means (the spawn mod's closest_name.h): its own name, its mod's with it, the start
@@ -9792,6 +9911,8 @@ int main( int argc, char** argv )
 		{ "spawn_command", TestSpawnCommand },
 		{ "joining", TestJoining },
 		{ "big_map", TestBigMap },
+		{ "bytes_patch", TestBytesPatch },
+		{ "packaged_map", TestPackagedMap },
 		{ "closest_name", TestClosestName },
 		{ "any_skeleton", TestAnySkeleton },
 		{ "possession", TestPossession },

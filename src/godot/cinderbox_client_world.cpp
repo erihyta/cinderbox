@@ -544,6 +544,7 @@ Node3D* CinderboxClient::CreateNode( uint64_t visual, const present::Visual& v )
 
 void CinderboxClient::rebuild_nodes()
 {
+	m_visualMapHash = 0; // (its map's scene may be another too)
 	RebuildCharacterNodes( true );
 }
 

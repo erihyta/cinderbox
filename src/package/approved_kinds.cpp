@@ -1,5 +1,7 @@
 #include "approved_kinds.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <map>
 #include <sstream>
 #include <utility>
@@ -10,7 +12,7 @@ namespace cb::package
 namespace
 {
 
-constexpr uint8_t kAnywhere = kInHud | kDrawn;
+constexpr uint8_t kAnywhere = kInHud | kInWorld;
 
 // Every kind's.
 const char* const kMostAnywhere = "font_size 512 minimum_font_size 512 maximum_font_size 512 outline_size 128 seed 4294967295";
@@ -47,10 +49,10 @@ const std::vector<ApprovedKind> kKinds = {
 	{ "CbClick", kInHud },
 	{ "CbDrag", kInHud },
 	{ "CbItemIcon", kInHud },
-	{ "CbPromptLabel", kInHud | kInLook },
+	{ "CbPromptLabel", kInHud | kInLook | kInMap },
 	{ "CbTextLog", kInHud, "tab_stops" },
 	{ "CbTextEntry", kInHud },
-	{ "CbRules", kInHud | kInLook },
+	{ "CbRules", kInHud | kInLook | kInMap },
 	// Their looks.
 	{ "StyleBoxEmpty", kInHud },
 	{ "StyleBoxFlat", kInHud },
@@ -59,43 +61,68 @@ const std::vector<ApprovedKind> kKinds = {
 	{ "LabelSettings", kInHud, "", "stacked_outline_count 16 stacked_shadow_count 16 size 128 shadow_size 128" },
 	{ "CanvasItemMaterial", kInHud },
 
-	// An item's, an effect's, a character's.
-	{ "Node3D", kDrawn },
-	{ "Marker3D", kDrawn },
-	{ "MeshInstance3D", kDrawn },
-	{ "GPUParticles3D", kDrawn, "", "", "particles amount" },
-	{ "OmniLight3D", kDrawn },
-	{ "SpotLight3D", kDrawn },
-	{ "Decal", kInLook }, // (a character's drawing knows neither)
-	{ "Label3D", kInLook }, // (not a Sprite3D: out of the tree it draws nothing; a QuadMesh with its picture does)
-	{ "BoneAttachment3D", kDrawn },
-	{ "AnimationPlayer", kInHud | kInLook, "blend_times", "", "", "libraries/*" },
-	{ "CbPrompt", kInLook },
+	// An item's, an effect's, a character's, a map's.
+	{ "Node3D", kInWorld },
+	{ "Marker3D", kInWorld },
+	{ "MeshInstance3D", kInWorld },
+	{ "GPUParticles3D", kInWorld, "", "", "particles amount" },
+	{ "OmniLight3D", kInWorld },
+	{ "SpotLight3D", kInWorld },
+	{ "Decal", kInLook | kInMap }, // (a character's drawing knows neither)
+	{ "Label3D", kInLook | kInMap }, // (not a Sprite3D: out of the tree it draws nothing; a QuadMesh with its picture does)
+	{ "BoneAttachment3D", kInWorld },
+	{ "AnimationPlayer", kInHud | kInLook | kInMap, "blend_times", "", "", "libraries/*" },
+	{ "CbPrompt", kInLook | kInMap },
 	{ "CbLinkLook", kInLook },
 	// A character's skeleton, how the pose drives it, and where it holds things.
-	{ "Skeleton3D", kInCharacter, "", "", "", "bones/#/name" },
+	{ "Skeleton3D", kInCharacter | kInMap, "", "", "", "bones/#/name" },
 	{ "CinderboxSkeleton", kInCharacter },
 	{ "CbSocket", kInCharacter },
 
+	// A map's alone: its sun, its sky and its fog, and what a level is built of.
+	{ "DirectionalLight3D", kInMap },
+	{ "WorldEnvironment", kInMap },
+	{ "Environment", kInMap },
+	{ "CameraAttributesPractical", kInMap },
+	{ "Sky", kInMap },
+	{ "ProceduralSkyMaterial", kInMap },
+	{ "PhysicalSkyMaterial", kInMap },
+	{ "PanoramaSkyMaterial", kInMap },
+	{ "FogVolume", kInMap },
+	{ "FogMaterial", kInMap },
+	{ "ReflectionProbe", kInMap },
+	{ "Sprite3D", kInMap },
+	{ "GridMap", kInMap, "data", "data 3000000" },
+	{ "MeshLibrary", kInMap, "", "", "", "item/?/name", Treat::Build, "category shapes navigation_mesh navigation_mesh_transform navigation_layers preview" },
+	{ "MultiMeshInstance3D", kInMap },
+	{ "MultiMesh", kInMap, "buffer", "instance_count 200000 visible_instance_count 200000 buffer 4000000" },
+	{ "CSGCombiner3D", kInMap },
+	{ "CSGBox3D", kInMap },
+	{ "CSGSphere3D", kInMap },
+	{ "CSGCylinder3D", kInMap },
+	{ "CSGTorus3D", kInMap },
+	{ "CSGMesh3D", kInMap },
+	{ "CSGPolygon3D", kInMap, "polygon" },
+
 	// Materials.
-	{ "StandardMaterial3D", kDrawn },
-	{ "ORMMaterial3D", kDrawn },
-	{ "ShaderMaterial", kDrawn, "shader_parameter/*" },
-	{ "Shader", kDrawn }, // (only the game's own, by its name)
-	{ "ParticleProcessMaterial", kDrawn },
+	{ "StandardMaterial3D", kInWorld },
+	{ "ORMMaterial3D", kInWorld },
+	{ "ShaderMaterial", kInWorld, "shader_parameter/*" },
+	{ "Shader", kInWorld }, // (only the game's own, by its name)
+	{ "ParticleProcessMaterial", kInWorld },
 	// Meshes: Godot's shapes as they are said, any other's arrays (a mesh chunk).
-	{ "ArrayMesh", kDrawn },
-	{ "BoxMesh", kDrawn, "", "", "vertices subdivide_width subdivide_height subdivide_depth" },
-	{ "SphereMesh", kDrawn, "", "", "vertices radial_segments rings" },
-	{ "CapsuleMesh", kDrawn, "", "", "vertices radial_segments rings" },
-	{ "CylinderMesh", kDrawn, "", "", "vertices radial_segments rings" },
-	{ "PlaneMesh", kDrawn, "", "", "vertices subdivide_width subdivide_depth" },
-	{ "QuadMesh", kDrawn, "", "", "vertices subdivide_width subdivide_depth" },
-	{ "PrismMesh", kDrawn, "", "", "vertices subdivide_width subdivide_height subdivide_depth" },
-	{ "TorusMesh", kDrawn, "", "", "vertices rings ring_segments" },
-	{ "RibbonTrailMesh", kDrawn, "", "", "vertices sections section_segments" },
-	{ "TubeTrailMesh", kDrawn, "", "", "vertices radial_steps sections section_rings" },
-	{ "Skin", kDrawn, "", "bind_count 1024" },
+	{ "ArrayMesh", kInWorld },
+	{ "BoxMesh", kInWorld, "", "", "vertices subdivide_width subdivide_height subdivide_depth" },
+	{ "SphereMesh", kInWorld, "", "", "vertices radial_segments rings" },
+	{ "CapsuleMesh", kInWorld, "", "", "vertices radial_segments rings" },
+	{ "CylinderMesh", kInWorld, "", "", "vertices radial_segments rings" },
+	{ "PlaneMesh", kInWorld, "", "", "vertices subdivide_width subdivide_depth" },
+	{ "QuadMesh", kInWorld, "", "", "vertices subdivide_width subdivide_depth" },
+	{ "PrismMesh", kInWorld, "", "", "vertices subdivide_width subdivide_height subdivide_depth" },
+	{ "TorusMesh", kInWorld, "", "", "vertices rings ring_segments" },
+	{ "RibbonTrailMesh", kInWorld, "", "", "vertices sections section_segments" },
+	{ "TubeTrailMesh", kInWorld, "", "", "vertices radial_steps sections section_rings" },
+	{ "Skin", kInWorld, "", "bind_count 1024" },
 	// Pictures and curves Godot makes.
 	{ "Gradient", kAnywhere, "offsets colors" },
 	{ "GradientTexture1D", kAnywhere, "", "width 4096", "pixels width" },
@@ -103,27 +130,30 @@ const std::vector<ApprovedKind> kKinds = {
 	{ "NoiseTexture2D", kAnywhere, "", "width 2048 height 2048", "pixels width height" },
 	{ "FastNoiseLite", kAnywhere, "", "fractal_octaves 10 domain_warp_fractal_octaves 10" },
 	{ "AtlasTexture", kAnywhere },
-	{ "Curve", kDrawn, "_data _limits", "point_count 256" },
-	{ "CurveTexture", kDrawn, "", "width 4096", "pixels width" },
-	{ "CurveXYZTexture", kDrawn, "", "width 4096", "pixels width" },
+	{ "Curve", kInWorld, "_data _limits", "point_count 256" },
+	{ "CurveTexture", kInWorld, "", "width 4096", "pixels width" },
+	{ "CurveXYZTexture", kInWorld, "", "width 4096", "pixels width" },
 	// What moves it: tracks of values and places, their paths inside the scene.
 	{ "AnimationLibrary", kAnywhere, "_data" },
 	{ "Animation", kAnywhere, "keys", "", "", "tracks/#/type" },
 
 	// What the simulation's bakes read.
 	{ "CbItem", kInLook, "", "", "", "", Treat::Place },
-	{ "CbEntity", kInLook, "", "", "", "", Treat::Place },
-	{ "CbBody", kInLook, "", "", "", "", Treat::Place },
+	{ "CbEntity", kInLook | kInMap, "", "", "", "", Treat::Place },
+	{ "CbBody", kInLook | kInMap, "", "", "", "", Treat::Place },
+	{ "CbMap", kInMap, "", "", "", "", Treat::Place },
+	{ "CbSpawn", kInMap, "", "", "", "", Treat::Place },
+	{ "StaticBody3D", kInMap, "", "", "", "", Treat::Place }, // (a model's own, imported with it)
 	{ "CbCharacter", kInCharacter, "", "", "", "", Treat::Place },
-	{ "Camera3D", kDrawn, "", "", "", "", Treat::Place }, // (eyes: where they are is baked)
+	{ "Camera3D", kInWorld, "", "", "", "", Treat::Place }, // (eyes: where they are is baked)
 	{ "CbViewCamera", kInLook, "", "", "", "", Treat::Place },
-	{ "CollisionShape3D", kDrawn, "", "", "", "", Treat::Leave },
-	{ "Area3D", kDrawn, "", "", "", "", Treat::Leave }, // (a sheet's region)
+	{ "CollisionShape3D", kInWorld, "", "", "", "", Treat::Leave },
+	{ "Area3D", kInWorld, "", "", "", "", Treat::Leave }, // (a sheet's region)
 	{ "CbHitbox", kInCharacter, "", "", "", "", Treat::Leave },
-	{ "CbMotionSet", kInLook, "", "", "", "", Treat::Leave },
-	{ "CbJoint", kInLook, "", "", "", "", Treat::Leave },
-	{ "CbWheel", kInLook, "", "", "", "", Treat::Leave },
-	{ "CbSeat", kInLook, "", "", "", "", Treat::Leave },
+	{ "CbMotionSet", kInLook | kInMap, "", "", "", "", Treat::Leave },
+	{ "CbJoint", kInLook | kInMap, "", "", "", "", Treat::Leave },
+	{ "CbWheel", kInLook | kInMap, "", "", "", "", Treat::Leave },
+	{ "CbSeat", kInLook | kInMap, "", "", "", "", Treat::Leave },
 	// (A character's animations: its bones' are clips, what else they move is kept with its look.)
 	{ "AnimationPlayer", kInCharacter, "", "", "", "", Treat::Leave },
 	{ "AnimationTree", kInCharacter, "", "", "", "", Treat::Leave },
@@ -194,6 +224,18 @@ bool Lists( const char* words, const std::string& property )
 	return false;
 }
 
+bool Dropped( const std::string& kind, const std::string& property )
+{
+	for ( const ApprovedKind& k : kKinds )
+	{
+		if ( k.drops[0] != 0 && kind == k.name )
+		{
+			return Lists( k.drops, property );
+		}
+	}
+	return false;
+}
+
 double MostOf( const ApprovedKind& kind, const std::string& property )
 {
 	for ( const char* limits : { kind.most, kMostAnywhere } )
@@ -218,6 +260,16 @@ double MostOf( const ApprovedKind& kind, const std::string& property )
 bool Grows( const ApprovedKind& kind, const std::string& property, int64_t entries )
 {
 	const std::string pattern = kind.grows;
+	if ( const size_t any = pattern.find( '?' ); any != std::string::npos )
+	{
+		// (Numbered as its maker left them, with gaps.)
+		const std::string tail = pattern.substr( any + 1 );
+		const size_t digits = property.size() > any + tail.size() ? property.size() - any - tail.size() : 0;
+		return entries < kMostEntries && digits >= 1 && digits <= 4 && property.compare( 0, any, pattern, 0, any ) == 0 &&
+			   property.compare( any + digits, std::string::npos, tail ) == 0 &&
+			   std::all_of( property.begin() + std::ptrdiff_t( any ), property.begin() + std::ptrdiff_t( any + digits ), []( char c ) { return c >= '0' && c <= '9'; } ) &&
+			   std::stoi( property.substr( any, digits ) ) < kMostEntries;
+	}
 	const size_t at = pattern.find( '#' );
 	if ( at == std::string::npos )
 	{

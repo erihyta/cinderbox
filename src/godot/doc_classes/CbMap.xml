@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="CbMap" inherits="Node3D" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<brief_description>
+		The root of a map: a level a mod brings.
+	</brief_description>
+	<description>
+		A map is a scene under [code]res://scenes[/code] whose root is a [CbMap]: static [CbBody] nodes for what one stands on, [CbEntity] nodes for what moves or breaks, a [CbSpawn] where players appear, and your own meshes, lights, decals and a [WorldEnvironment] for how it looks. Saving the scene bakes it. A server runs it by its mod's name ([code]--map night[/code]); a mod with several maps has each by its scene's ([code]--map arena.night[/code]).
+		A map with a [WorldEnvironment] is lit by what is in it alone; one without has the game's own sky and sun (a [DirectionalLight3D] of its own takes the sun's place).
+	</description>
+	<tutorials>
+	</tutorials>
+</class>

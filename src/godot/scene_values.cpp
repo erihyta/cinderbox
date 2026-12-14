@@ -103,7 +103,7 @@ const Plain& PlainOf( const String& kind )
 	return found->second;
 }
 
-const Known* KnownOf( Object* object, const String& name, KnownProperties& grown, bool& stale, int& looks )
+const Known* KnownOf( Object* object, const String& name, KnownProperties& grown, bool& stale, int& looks, bool entry )
 {
 	if ( Never( name ) )
 	{
@@ -124,7 +124,7 @@ const Known* KnownOf( Object* object, const String& name, KnownProperties& grown
 		grown = PropertiesOf( object );
 		later = grown.find( name );
 	}
-	return later != grown.end() && ( later->second.stored || later->second.edited ) ? &later->second : nullptr;
+	return later != grown.end() && ( later->second.stored || later->second.edited || entry ) ? &later->second : nullptr;
 }
 
 std::vector<std::pair<String, Variant>> StoredOf( Object* object )
@@ -809,9 +809,10 @@ bool SameResource( Object* a, Object* b, String* why )
 	{
 		return false;
 	}
+	const std::string kind = Utf8( a->get_class() );
 	for ( const auto& [name, value] : StoredOf( a ) )
 	{
-		if ( Same( value, b->get( name ) ) == false )
+		if ( package::Dropped( kind, Utf8( name ) ) == false && Same( value, b->get( name ) ) == false )
 		{
 			if ( why != nullptr )
 			{

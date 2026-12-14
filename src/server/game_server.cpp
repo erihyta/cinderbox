@@ -1,5 +1,7 @@
 #include "game_server.h"
 
+#include "bytes_patch.h"
+
 #include "kind_file.h"
 #include "detmath.h"
 #include "mover.h"
@@ -443,7 +445,18 @@ bool GameServer::Start( const ServerOptions& options )
 	EncodeSchema( m_schema, m_schemaBytes );
 
 	m_map = GetLevelLayout();
-	if ( options.mapPath.empty() == false )
+	const bool packaged = options.packagedMap.bytes.empty() == false;
+	if ( packaged )
+	{
+		std::string error;
+		if ( DeserializeMap( options.packagedMap.bytes.data(), options.packagedMap.bytes.size(), m_map, error ) == false )
+		{
+			Log( "cannot use map %s: %s", options.packagedMap.name.c_str(), error.c_str() );
+			return false;
+		}
+		m_map.name = options.packagedMap.name;
+	}
+	else if ( options.mapPath.empty() == false )
 	{
 		std::string error;
 		if ( LoadMapFile( options.mapPath, m_map, m_mapBytes, error ) == false )
@@ -491,7 +504,7 @@ bool GameServer::Start( const ServerOptions& options )
 			}
 		}
 	}
-	if ( options.mapPath.empty() || added )
+	if ( options.mapPath.empty() || added || packaged )
 	{
 		QuantizeLayout( m_map );
 		SerializeMap( m_map, m_mapBytes );
@@ -510,16 +523,11 @@ bool GameServer::Start( const ServerOptions& options )
 		}
 	}
 	m_mapHash = MapHash( m_mapBytes.data(), m_mapBytes.size() );
+	EncodeMap( packaged );
+	if ( m_mapMessage.size() > kMaxMessageBytes )
 	{
-		MsgMap sent;
-		sent.hash = m_mapHash;
-		sent.map = m_mapBytes;
-		Encode( sent, m_mapMessage );
-		if ( m_mapMessage.size() > kMaxMessageBytes )
-		{
-			Log( "the map is %zu MB to send, and a message may be %zu: no game could join", m_mapMessage.size() >> 20, kMaxMessageBytes >> 20 );
-			return false;
-		}
+		Log( "the map is %zu MB to send, and a message may be %zu: no game could join", m_mapMessage.size() >> 20, kMaxMessageBytes >> 20 );
+		return false;
 	}
 	// A spawn naming a kind neither the map nor a running mod has spawns nothing: said, once.
 	if ( m_motions )
@@ -642,7 +650,9 @@ bool GameServer::Start( const ServerOptions& options )
 
 	Log( "listening on port %u, %u Hz, fingerprint %016llx, map %s (%u statics, %u props, hash %016llx), the %s network model",
 		 options.port, options.config.tickRate, (unsigned long long)BuildFingerprint(),
-		 options.mapPath.empty() ? "built-in sandbox" : options.mapPath.c_str(), unsigned( m_map.statics.size() ),
+		 packaged					  ? options.packagedMap.name.c_str()
+		 : options.mapPath.empty() ? "built-in sandbox"
+								   : options.mapPath.c_str(), unsigned( m_map.statics.size() ),
 		 unsigned( m_map.props.size() ), (unsigned long long)m_mapHash, ToString( options.netModel ) );
 
 	{
@@ -950,6 +960,16 @@ void GameServer::HandleEvent( const NetEvent& ev, double now )
 				{
 					HasMap( *c, now );
 				}
+				else if ( r.Ok() && msg.hash == 0 && c->sentWholeMap == false && m_options.packagedMap.bytes.empty() == false )
+				{
+					// It has not got the map's package: the level itself (what it looks like it will lack).
+					c->sentWholeMap = true;
+					if ( m_wholeMap.empty() )
+					{
+						EncodeMap( false );
+					}
+					m_transport.Send( c->peer, ChannelReliable, m_wholeMap, true );
+				}
 			}
 			else if ( *type == MsgType::Input && c != nullptr && c->welcomed )
 			{
@@ -1077,6 +1097,7 @@ void GameServer::HandleHello( PeerId peer, const MsgHello& hello, double now )
 		s.tick = UINT32_MAX;
 	}
 	target->hasMap = false;
+	target->sentWholeMap = false;
 	if ( hello.mapHash == m_mapHash )
 	{
 		HasMap( *target, now );
@@ -1862,6 +1883,24 @@ void GameServer::SendPrivates( const Client& c )
 	Deliver( c, m_buffer, true, &CrowdBench::other );
 }
 
+// The level as it is sent: the whole of it, or a mod's by its package and what this one has besides.
+void GameServer::EncodeMap( bool byPackage )
+{
+	MsgMap sent;
+	sent.hash = m_mapHash;
+	if ( byPackage )
+	{
+		sent.package = m_options.packagedMap.package;
+		sent.packagedMap = m_options.packagedMap.map;
+		sent.map = MakePatch( m_options.packagedMap.bytes, m_mapBytes );
+	}
+	else
+	{
+		sent.map = m_mapBytes;
+	}
+	Encode( sent, byPackage ? m_mapMessage : m_options.packagedMap.bytes.empty() ? m_mapMessage : m_wholeMap );
+}
+
 bool GameServer::ReplaceItem( const ModPackage& item )
 {
 	bool known = false;
@@ -1876,6 +1915,11 @@ bool GameServer::ReplaceItem( const ModPackage& item )
 	if ( known == false )
 	{
 		return false;
+	}
+	if ( m_options.packagedMap.bytes.empty() == false && m_options.packagedMap.package.mod == item.mod )
+	{
+		m_options.packagedMap.package = item; // (the same level: another is no look alone)
+		EncodeMap( true );
 	}
 	// (Whoever joins from now on gets it in the welcome's schema.)
 	EncodeSchema( m_schema, m_schemaBytes );

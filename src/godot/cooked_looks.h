@@ -55,6 +55,9 @@ godot::String KindScene( const godot::String& kind );
 std::shared_ptr<const ItemLook> Find( const godot::String& scene );
 // The look of a character's scene, for its animation set. Null: no package has one.
 std::shared_ptr<CharacterLook> Character( const godot::String& scene, const anim::AnimSet& set );
+// A map's scene, built, by the map's name ("night": the mod's own; "arena.night": another of the arena
+// mod's). Null: no package has it.
+godot::Node* Map( const godot::String& name );
 // (Sound, SheetText, Build: cue_cooked.h, for the cue nodes.)
 // A simulation file or an ozz archive of the items, by its res:// path (M305: what the game read from
 // a mounted pack: a character's, an animation pack's). False: none.

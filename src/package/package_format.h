@@ -40,12 +40,14 @@ namespace cb::package
 {
 
 inline constexpr uint32_t kFormatVersion = 1;
-// The game a package is cooked for; the reader reads every one up to its own. 4: looks and characters as
+// The game a package is cooked for; the reader reads every one up to its own. 5: maps (a package without
+// one still says 4, and is the same file as before). 4: looks and characters as
 // scenes; 3: HUDs as scenes, and textures. (What an older one has instead is refused: publish it again.)
-inline constexpr uint32_t kEngineVersion = 4;
+inline constexpr uint32_t kEngineVersion = 5;
+inline constexpr uint32_t kEngineVersionWithoutMaps = 4;
 
 // The caps: what a chunk, a package and each kind of thing may be at most.
-inline constexpr uint64_t kMaxPackageBytes = 64u << 20;
+inline constexpr uint64_t kMaxPackageBytes = 128u << 20;
 inline constexpr uint64_t kMaxChunkBytes = 16u << 20;
 inline constexpr uint32_t kMaxManifestBytes = 1u << 20;
 inline constexpr uint32_t kMaxChunks = 4096;
@@ -54,6 +56,7 @@ inline constexpr size_t kMaxModName = 64;
 inline constexpr size_t kMaxChunkName = 256;
 inline constexpr size_t kMaxName = 64;
 inline constexpr uint64_t kMaxTextBytes = 4u << 20;	   // a simulation file's, a sheet's
+inline constexpr uint64_t kMaxMapBytes = 64u << 20;	   // a baked map's, unpacked (sim/map.h, kMapByteLimit)
 inline constexpr uint32_t kMaxSurfaces = 64;			   // a mesh's
 inline constexpr uint32_t kMaxSurfaceVertices = 262144; // a surface's
 inline constexpr uint32_t kMaxSurfaceIndices = 3u * 262144u;
@@ -74,8 +77,9 @@ enum class ChunkKind : uint8_t
 	Sound = 7,	  // a WAV file, whole (E2: Godot reads it, after the header is checked here)
 	Pack = 8,
 	Hud = 9,
-	Scene = 10,	  // a scene, every node and property of it (scene_format.h): a look, a character, a HUD
+	Scene = 10,	  // a scene, every node and property of it (scene_format.h): a look, a character, a HUD, a map
 	Texture = 11, // a picture, ready for the graphics card
+	Map = 12,	  // a baked map, maps/<map>.cbmap (sim/map.h), packed: the server's and every game's level
 };
 const char* ChunkKindName( ChunkKind kind );
 
@@ -141,6 +145,16 @@ struct Sound
 	bool operator==( const Sound& ) const = default;
 };
 
+// --- A baked map ------------------------------------------------------------------------------------
+
+// Its bytes as the server sends them (what is in them is the simulation's to check: DeserializeMap).
+struct Map
+{
+	std::vector<uint8_t> bytes;
+	bool operator==( const Map& ) const = default;
+};
+std::vector<uint8_t> EncodeMap( const std::vector<uint8_t>& map );
+
 // --- The package ---------------------------------------------------------------------------------------
 
 struct Budgets
@@ -166,12 +180,12 @@ struct Chunk
 	std::string name;
 	std::vector<uint8_t> bytes;
 	// What the reader made of it (the kinds that are not plain bytes or text).
-	std::variant<std::monostate, Mesh, Sound, Scene, Texture> read;
+	std::variant<std::monostate, Mesh, Sound, Scene, Texture, Map> read;
 };
 
 struct Package
 {
-	uint32_t engineVersion = kEngineVersion;
+	uint32_t engineVersion = kEngineVersionWithoutMaps;
 	std::string mod;
 	std::vector<Chunk> chunks;
 	std::vector<NameRead> reads;
@@ -186,6 +200,10 @@ bool Read( const uint8_t* data, size_t size, Package& out, std::string& why );
 // out from the chunks, as Read checks them.
 std::vector<uint8_t> Write( const Package& item );
 std::vector<uint8_t> EncodeMesh( const Mesh& mesh );
+// The map a package has by its name (maps/<name>.cbmap); null: none.
+const Map* MapOf( const Package& item, const std::string& name );
+// The maps it has, by their names.
+std::vector<std::string> MapNames( const Package& item );
 // What a package's chunks use (the manifest's budgets): the reader's sum, for the writer.
 Budgets BudgetsOf( const Package& item );
 

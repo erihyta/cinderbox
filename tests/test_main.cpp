@@ -5298,8 +5298,8 @@ void TestPackageFormat()
 		}
 	}
 	CHECK( same );
-	// (Parts: the scenes' nodes: the HUD's 8, the item's 3, the character's 6, the effect's 5.)
-	CHECK( read.budgets.triangles == 12 && read.budgets.vertices == 24 && read.budgets.parts == 22 && read.budgets.soundMilliseconds == 149 &&
+	// (Parts: the scenes' nodes: the HUD's 8, the item's 3, the character's 6, the effect's 5, the map's 5.)
+	CHECK( read.budgets.triangles == 12 && read.budgets.vertices == 24 && read.budgets.parts == 27 && read.budgets.soundMilliseconds == 149 &&
 		   read.budgets.textureBytes == 236 );
 	std::printf( "    the sample: %zu bytes, %zu chunks (an ozz clip of %zu bytes among them); read back the same\n", bytes.size(), read.chunks.size(), ozz.size() );
 
@@ -5404,6 +5404,9 @@ void TestPackageFormat()
 		 },
 		  {}, "publish it again" },
 		{ "a HUD of an older game", [&]( Package& i ) { chunkOf( i, ChunkKind::Scene ).kind = ChunkKind::Hud; }, {}, "publish it again" },
+		{ "a map that is none", [&]( Package& i ) { chunkOf( i, ChunkKind::Map ).bytes = EncodeMap( std::vector<uint8_t>( 100, 1 ) ); }, {}, "not a baked map" },
+		{ "a map in a folder of the maps", [&]( Package& i ) { chunkOf( i, ChunkKind::Map ).name = "maps/more/yard.cbmap"; }, {}, "its name" },
+		{ "a map that says it unpacks to 60 MB", [&]( Package& i ) { put32( chunkOf( i, ChunkKind::Map ).bytes, 1, 60u << 20 ); }, {}, "more than it can be" },
 		{ "a scene for something else", [&]( Package& i ) { chunkOf( i, ChunkKind::Scene ).bytes[0] = 9; }, {}, "a scene for something" },
 		{ "a scene that does not unpack", [&]( Package& i ) { chunkOf( i, ChunkKind::Scene ).bytes[20] ^= 0x55; }, {}, "unpack" },
 		{ "a scene that says it unpacks to 60 MB", [&]( Package& i ) { put32( chunkOf( i, ChunkKind::Scene ).bytes, 2, 60u << 20 ); }, {}, "more than it can be" },
@@ -5607,7 +5610,11 @@ void TestPackageStore()
 	const fs::path store = fs::temp_directory_path() / "cb_test_package_store";
 	std::error_code ec;
 	fs::remove_all( store, ec );
-	const std::vector<uint8_t> good = Write( SamplePackage( PackageOzz() ) );
+	// (Without its map: a package with one has larger limits, below.)
+	Package sample = SamplePackage( PackageOzz() );
+	const std::vector<uint8_t> withMap = Write( sample );
+	sample.chunks.erase( std::remove_if( sample.chunks.begin(), sample.chunks.end(), []( const Chunk& c ) { return c.kind == ChunkKind::Map; } ), sample.chunks.end() );
+	const std::vector<uint8_t> good = Write( sample );
 	const StoreLimits limits;
 	std::string path, why;
 	CHECK( AddToStore( store.string(), good, limits, path, why ) && why.empty() );
@@ -5650,6 +5657,13 @@ void TestPackageStore()
 		}
 	}
 	CHECK( files() == 1 && fs::exists( store / "other" ) == false );
+	{
+		StoreLimits few;
+		few.parts = 3;
+		CHECK( StoreRefusal( withMap, few ).empty() );
+		few.mapParts = 3;
+		CHECK( StoreRefusal( withMap, few ).find( "parts" ) != std::string::npos );
+	}
 
 	// The store checked again: what was added holds; what was put there by hand is said.
 	size_t items = 0;

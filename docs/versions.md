@@ -12,6 +12,7 @@ Earlier versions were not written down: the protocol's 1 to 3, the replay's 1, t
 
 | Version | What changed |
 |---|---|
+| 126 | A mod's map is named by its package: `Map` says which, and carries only what the server's level has besides; `HaveMap` of 0 asks for the whole. A map's name may be MOD.MAP (M333). Packages of maps are version 5 |
 | 125 | The level goes first, in a message of its own (`Map`), and the world once the game has it (`HaveMap`): a `Hello` names the level it has already. The world's image names the level's meshes and terrain instead of carrying them. Maps of version 17 (meshes and heights as differences) (M332) |
 | 124 | The packages servers name hold looks and characters as scenes (package version 4, M331): a game of 123 reads none of them |
 | 123 | The packages servers name hold HUDs as scenes and pictures (package version 3, M330): a game of 122 reads none of them |

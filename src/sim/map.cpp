@@ -686,7 +686,7 @@ bool DeserializeMap( const uint8_t* data, size_t size, LevelLayout& out, std::st
 
 	LevelLayout layout;
 	layout.name = rd.Text();
-	if ( rd.ok == false || SafeName( layout.name ) == false )
+	if ( rd.ok == false || SafeDottedName( layout.name ) == false )
 	{
 		error = "bad map name";
 		return false;

@@ -98,6 +98,7 @@ The mods that ship:
 | `frag` | the item `frag.grenade` from its look (slot 6, key H); events `frag.release`, `frag.thrown`, `frag.grenade.expired`, `frag.blast`; `declare.Slots( 6 )`; options `frag.damage`, `frag.radius`, `frag.push`, `frag.refill_seconds`, `frag.carry`, `frag.break_radius` (the hole: a wall's pieces whose centre is this close go; default half of `frag.radius`; 0: nothing breaks), `frag.rubble_seconds` (pieces go after this long; 0 keeps them); the global fields `frag.radius`, `frag.push`, `frag.break_radius`, `frag.rubble_seconds` (those options, for its sheet) | the fused grenade, the example of [an item's time being up](motions.md#things-that-fly-the-grenades), of [an item's own motion](sheets.md#examples-the-shipped-sheets) and of a [stack](items.md#stacks): three to a slot, thrown one at a time from the hand; it bounces, and when its time is up its sheet sets it off on every machine (the blast, the hole, what is loose thrown); the mod hurts who is near and gives them back one at a time while a player has fewer than three |
 | `physgun` (off) | the item `physgun.gun` from its look (slot 9); `declare.Slots( 9 )` | the physics gun: hold the use button at a loose body to grab it, the wheel moves it nearer or further, E and the mouse turn it, the right button freezes it in place, R unfreezes the one looked at, R twice every one you froze. All of it is its sheet (`client/rules/physgun.cbsheet`): every simulation runs it, and what it does to bodies reaches every machine as the server's physics events, on the same tick. The mod declares only the item and its slot; every player starts with one (the default starter pack) when the mod runs |
 | `vehicles` | its kinds `vehicles.buggy` (several bodies: a chassis, four `CbWheel`s, the front ones steering, a driver's seat and a passenger's), `vehicles.wheel` (driven from a seat), `vehicles.seat` (its `CbSeat`: E sits you down, W A S D drive what is joined to it, jump stands you up), `vehicles.passenger_seat` (you only ride) | no rules: how they drive is the engine's, from their nodes ([a mod's kinds](maps.md#a-mods-kinds)). `/spawn buggy` makes one; the tool gun puts the wheel and the seat on anything |
+| `night` (its map played) | the map `night`: a yard at night, in fog; no code | the example of [a map of your own](maps.md#a-map-of-your-own): textures, a sky, fog, lamps, a fire, one of the game's shaders |
 | `spawn` | the command `/spawn`; options `spawn.burst` (5), `spawn.burst_seconds` (5), `spawn.max_items` (100) | `/spawn NAME` in the chat puts an item or an entity in front of who typed it, the closest name there is (`/spawn crate`, `/spawn beach ball`, `/spawn pistl`); `/spawn` alone says what there is. An entity stands where its player looks, theirs (the caps count it, the tool gun's Z undoes it), and stays; an item lies there until E. A game that names its mods (the `tdm` preset) leaves it out. The example of [a command](#commands-players-type) |
 | `toolgun` (off) | the item `toolgun.gun` from its look (slot 8); `declare.Slots( 8 )` | the tool gun: [E] the next tool, held the wheel of tools (the mouse points, letting go takes it) (weld, rope, elastic, axis, ball socket, no-collide, inflator, remover, duplicator: [RMB] copies, [LMB] a copy where you look; thruster, balloon and button: the props mod's, welded where you look; wheel: on an axle where you look; seat: welded, upright, facing your way, both the vehicles mod's); [Z], gun in hand or not, undoes the newest thing you made (`ctx.Undo`); [LMB] uses it on what is under the crosshair (a joint takes two clicks: the first thing, then the second or the level); [RMB] forgets the first click (the inflator: smaller); [R] lets go of every joint of what is under the crosshair. All of it is its sheet (`client/rules/toolgun.cbsheet`, which lists the tools a sandbox's tool gun has that a sheet cannot say yet); every player starts with one (the default starter pack) when the mod runs |
 | `grenade` (off) | the item `grenade.shell` from its look (slot 7); events `grenade.release`, `grenade.thrown`, `grenade.blast`; `declare.Slots( 7 )`; option `grenade.refill_seconds` | the impact grenade, switched off (its `disabled` file; start it by name): thrown from the hand, it goes off on the first hard hit (`ctx.Hits`) |
@@ -484,10 +485,10 @@ Each mod's look is a Godot project of its own, `server_mods/<mod>/client/` (a ch
 | Folder | Holds |
 |---|---|
 | `rules/` | the [rules sheets](sheets.md) (`.cbsheet`) and their tests (`.cbtest`, which Godot's file list does not show) |
-| `scenes/` | what is made in Godot: items, kinds, HUDs, effects, animation packs, motion sets, characters |
+| `scenes/` | what is made in Godot: items, kinds, [maps](maps.md#a-map-of-your-own), HUDs, effects, animation packs, motion sets, characters |
 | `assets/` | what is brought in: sounds (`assets/sfx/`), clips (`assets/clips/`), models |
 | `addons/cinderbox/` | the SDK's: the extension and the placeholder skeleton. Never part of the mod |
-| `.cinderbox/` | everything baked (`items/`, `kinds/`, `motions/`, `anim/`, `characters/`) and the names the server's mods declare. Godot hides it; nobody edits it; commit it |
+| `.cinderbox/` | everything baked (`items/`, `kinds/`, `maps/`, `motions/`, `anim/`, `characters/`) and the names the server's mods declare. Godot hides it; nobody edits it; commit it |
 
 **What a scene is, its root says**, so folders under `scenes/` are the modder's own (ours are
 `prefabs/`, `ui/`, `vfx/`, `animations/`, `motions/`). Three things go by name:
@@ -506,6 +507,17 @@ the game's. To draw something in the place of the game's or another mod's, put i
 **In the editor**, nodes the game takes have orange icons; one whose icon is still Godot's own colour
 is left out of the mod (publishing says so).
 
+### A mod without code
+
+A mod needs no C++: a folder with a `client/` project alone is a mod, and its package is all of it. Its
+items (with their sheets, fields and poses), its kinds, what its sheets declare, its HUDs and its maps run.
+`vehicles` and `night` are such mods.
+
+- **It runs** when the server is built with its folder there, as a mod with code does; or by name, from its
+  package alone: `cb_server --mods vehicles,combat`.
+- **One with a map** runs only when its map is played (`--map night`), or when `--mods` names it.
+- **What still needs code**: rules that are no item's, kind's or HUD's (a round, a shop, a chat command).
+
 ## Packages
 
 A mod's **look** (reactions, HUD, meshes, sounds) is a package, like a Steam Workshop or
@@ -520,7 +532,7 @@ beforehand, or fetched when they connect.
 | Subscribed packages | kept: `user://workshop/<mod>/<sha256>.cbpackage` (`%APPDATA%\Godot\app_userdata\Cinderbox\workshop`, or `--workshop=DIR`) |
 | Cached packages | fetched on connect: `user://cache/<mod>/<sha256>.cbpackage` (or `--cache=DIR`); at start, what was not used for 30 days goes, then the least recently used past 2 GB (and the packs packages carried until M305, once unpacked to `user://cache/packs/`) |
 | The workshop store | where missing packages come from: for now a folder of the same layout (`--store=DIR`, or Settings > Workshop store). `godot/workshop.gd` is the one place a real store plugs in: Cinderbox's own, not Steam ([ROADMAP.md](../ROADMAP.md#6b-cooked-packages)) |
-| Into a store | only through its check (M305.2): `cb_store add STORE FILE.cbpackage` (or `publish_mod.ps1 -Store DIR`) reads it with the package reader and holds it to the store's limits (16 MB, 100,000 triangles, 200,000 vertices, 32 MB of textures, 2 minutes of sound, 4096 parts; `--max-...` to set them), then writes it at `<mod>/<sha256>.cbpackage`; what it refuses never reaches the store. `cb_store check STORE` checks every file there again |
+| Into a store | only through its check (M305.2): `cb_store add STORE FILE.cbpackage` (or `publish_mod.ps1 -Store DIR`) reads it with the package reader and holds it to the store's limits (16 MB, 100,000 triangles, 200,000 vertices, 32 MB of textures, 2 minutes of sound, 4096 parts; one with a map 128 MB, 2 million triangles and vertices, 256 MB of textures, 40,000 parts; `--max-...` to set the first), then writes it at `<mod>/<sha256>.cbpackage`; what it refuses never reaches the store. `cb_store check STORE` checks every file there again |
 | What the server announces | the hash from `bin/packages/<mod>.package` (the build copies `package.cfg` there; `--packages DIR` to use another folder) |
 
 Joining a server from the menu:

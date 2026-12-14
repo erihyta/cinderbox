@@ -87,6 +87,26 @@ func update() -> void:
 	_camera_moved()
 
 
+## The world's light without the world's picture: its sky lights what is held and is not drawn.
+func light_by(world: Environment) -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.sky = world.sky
+	env.ambient_light_source = world.ambient_light_source
+	env.ambient_light_color = world.ambient_light_color
+	env.ambient_light_energy = world.ambient_light_energy
+	env.ambient_light_sky_contribution = world.ambient_light_sky_contribution
+	if world.ambient_light_source == Environment.AMBIENT_SOURCE_BG:
+		# (Of the background, which here is clear: the sky's, or the colour's.)
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY if world.background_mode == Environment.BG_SKY else Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = world.background_color
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if world.sky != null else Environment.REFLECTION_SOURCE_DISABLED
+	env.background_energy_multiplier = world.background_energy_multiplier
+	env.tonemap_mode = world.tonemap_mode
+	env.tonemap_exposure = world.tonemap_exposure
+	_view_model_camera.environment = env
+
+
 func make_view_model() -> void:
 	var layer: int = game.client.get_view_layer()
 	camera.cull_mask &= ~layer
@@ -99,15 +119,7 @@ func make_view_model() -> void:
 	_view_model_camera.cull_mask = layer
 	_view_model_camera.near = 0.01
 	_view_model_camera.far = 20.0
-	# The world's light without the world's picture: the sky lights what is held and is not drawn.
-	var world := (game.get_node("WorldEnvironment") as WorldEnvironment).environment
-	var env := Environment.new()
-	env.background_mode = Environment.BG_CLEAR_COLOR
-	env.sky = world.sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = world.tonemap_mode
-	_view_model_camera.environment = env
+	light_by((game.get_node("WorldEnvironment") as WorldEnvironment).environment)
 	_view_model.add_child(_view_model_camera)
 	game.add_child(_view_model)
 	# Under every HUD: over the world and nothing else.

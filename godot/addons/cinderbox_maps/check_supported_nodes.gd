@@ -4,11 +4,12 @@ extends SceneTree
 ##
 ##   godot --headless --path godot --script res://addons/cinderbox_maps/check_supported_nodes.gd
 ##
-## Every 3D node Godot has, and the plain ones beside them, is put in a look; every control in a HUD.
+## Every 3D node Godot has, and the plain ones beside them, is put in a look and in a map; every control in a
+## HUD.
 ## One on the list is there whole, one that is not on it is left out. Exit code 1 if any does not hold.
 
 ## On the list for a character's scene or an animation pack's, where another node cooks them.
-const CHARACTERS := ["Skeleton3D", "AnimationTree"]
+const CHARACTERS := ["AnimationTree"]
 ## Nodes that are no part of a scene by themselves, or need a device to be made.
 const SKIPPED := ["Window", "SubViewport"]
 
@@ -34,24 +35,13 @@ func _make(type: String) -> Node:
 	return node
 
 
-func _cooks_in_a_look(type: String) -> bool:
-	var root := Node3D.new()
+func _cooks_in(type: String, use: String) -> bool:
+	var root: Node = CanvasLayer.new() if use == "hud" else Node3D.new()
 	root.name = "Root"
 	var node := _make(type)
 	node.name = "Node"
 	root.add_child(node)
-	var baked: Dictionary = CbPackageFile.baked_scene(root, "look")
-	root.free()
-	return _whole(baked)
-
-
-func _cooks_in_a_hud(type: String) -> bool:
-	var root := CanvasLayer.new()
-	root.name = "Hud"
-	var node := _make(type)
-	node.name = "Node"
-	root.add_child(node)
-	var baked: Dictionary = CbPackageFile.baked_scene(root, "hud")
+	var baked: Dictionary = CbPackageFile.baked_scene(root, use)
 	root.free()
 	return _whole(baked)
 
@@ -72,11 +62,11 @@ func _initialize() -> void:
 				or ClassDB.class_get_api_type(type) == ClassDB.APIType.API_EDITOR or type in SKIPPED:
 			continue
 		var control: bool = ClassDB.is_parent_class(type, "Control") or type == "CanvasLayer"
-		if not control and not ClassDB.is_parent_class(type, "Node3D") and not type in ["Node", "AnimationPlayer", "AnimationTree", "AudioStreamPlayer"]:
+		if not control and not ClassDB.is_parent_class(type, "Node3D") and not type in ["Node", "AnimationPlayer", "AnimationTree", "AudioStreamPlayer", "WorldEnvironment"]:
 			continue
 		looked += 1
 		orange += int(type in listed)
-		var cooks: bool = _cooks_in_a_hud(type) if control else _cooks_in_a_look(type)
+		var cooks: bool = _cooks_in(type, "hud") if control else _cooks_in(type, "look") or _cooks_in(type, "map")
 		if type in CHARACTERS:
 			_check(type in listed and not cooks, "%s is on the list, for characters" % type)
 		elif type in listed:

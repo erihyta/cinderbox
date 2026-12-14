@@ -1,9 +1,14 @@
 # Server gameplay mods, compiled into cb_server.
 #
-# Every folder here that contains <name>/<name>.cpp is a mod. That file defines
+# Every folder here that contains <name>/<name>.cpp is a mod with rules of its own. That file defines
 #     std::unique_ptr<cb::mods::ServerMod> CreateMod_<name>();
 # and every .cpp in the folder is compiled with it. Adding a mod is adding a folder and
 # re-running CMake; the registry below is generated from what it finds.
+#
+# A mod may have no C++ at all: a folder with a client/ project alone is a mod whose package is all of it
+# (its items, its kinds, its sheets, its HUDs: src/server/package_mod.h). One that brings a map (its
+# client/.cinderbox/maps has baked maps) runs only when that map is played (cb_server --map <name>), or
+# when --mods names it.
 #
 # A mod whose folder has a file named "disabled" is compiled in but does not run unless the server
 # is started with it by name (cb_server --mods a,b,<name>): a way to switch a mod off without
@@ -18,16 +23,30 @@ list(SORT CB_MOD_ENTRIES)
 # Adding or removing a "disabled" file changes the registry too: the build has to notice it (the
 # glob above only sees the mod folders themselves).
 file(GLOB CB_MOD_DISABLED CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*/disabled")
+file(GLOB CB_MOD_MAPS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*/client/.cinderbox/maps/*.cbmap")
 
 set(CB_MOD_SOURCES "")
 set(CB_MOD_DECLARATIONS "")
 set(CB_MOD_TABLE "")
 set(CB_MOD_PACKAGE_COMMANDS "")
 foreach(entry ${CB_MOD_ENTRIES})
-	if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${entry}" AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${entry}/${entry}.cpp")
-		file(GLOB mod_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${entry}/*.cpp")
-		list(APPEND CB_MOD_SOURCES ${mod_sources})
-		string(APPEND CB_MOD_DECLARATIONS "std::unique_ptr<cb::mods::ServerMod> CreateMod_${entry}();\n")
+	set(has_code false)
+	if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${entry}/${entry}.cpp")
+		set(has_code true)
+	endif()
+	if(has_code OR EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${entry}/client/project.godot")
+		set(on_by_default true)
+		if(has_code)
+			file(GLOB mod_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${entry}/*.cpp")
+			list(APPEND CB_MOD_SOURCES ${mod_sources})
+			string(APPEND CB_MOD_DECLARATIONS "std::unique_ptr<cb::mods::ServerMod> CreateMod_${entry}();\n")
+		else()
+			string(APPEND CB_MOD_DECLARATIONS "static std::unique_ptr<cb::mods::ServerMod> CreateMod_${entry}()\n{\n\treturn cb::mods::MakePackageMod( \"${entry}\" );\n}\n")
+			file(GLOB mod_maps "${CMAKE_CURRENT_SOURCE_DIR}/${entry}/client/.cinderbox/maps/*.cbmap")
+			if(mod_maps)
+				set(on_by_default false)
+			endif()
+		endif()
 		set(has_client false)
 		if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${entry}/client")
 			set(has_client true)
@@ -38,7 +57,6 @@ foreach(entry ${CB_MOD_ENTRIES})
 				message(WARNING "server mod '${entry}' has client content but no published package: run tools/publish_mod.ps1 -Mod ${entry}")
 			endif()
 		endif()
-		set(on_by_default true)
 		if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${entry}/disabled")
 			set(on_by_default false)
 		endif()

@@ -41,7 +41,7 @@ inline constexpr size_t kMaxSceneText = 262144; // a text property's bytes
 inline constexpr uint32_t kMaxTextureSide = 4096;
 // What a scene or a texture unpacks to, and everything of a package together.
 inline constexpr uint64_t kMaxUnpackedBytes = 64u << 20;
-inline constexpr uint64_t kMaxPackageUnpackedBytes = 256u << 20;
+inline constexpr uint64_t kMaxPackageUnpackedBytes = 384u << 20;
 
 // What a scene is for: which approved kinds it may have, and what the game does with it.
 enum class SceneUse : uint8_t
@@ -49,6 +49,7 @@ enum class SceneUse : uint8_t
 	Hud = 1,
 	Look = 2,	   // an item's, an effect's, an entity's, the world's reactions
 	Character = 3, // a character's, or its ragdoll's
+	Map = 4,	   // a level's: its nodes in the game's tree, its sky, its fog
 };
 
 // What an unapproved kind's node is built as: an empty one of these, at its place.

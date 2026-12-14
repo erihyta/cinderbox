@@ -2,7 +2,7 @@
 //
 //   cb_server [--port N] [--tick-rate HZ] [--seed N] [--substeps N]
 //             [--spawn-lifetime SEC] [--spawns-per-player N] [--spawns-global N]
-//             [--map FILE.cbmap | --map NAME] [--record FILE] [--record-view FILE [--view-rate HZ] [--view-compact]] [--mods A,B | --mods none] [--list-mods]
+//             [--map NAME | --map FILE.cbmap] [--record FILE] [--record-view FILE [--view-rate HZ] [--view-compact]] [--mods A,B | --mods none] [--list-mods]
 //             [--dump-names FILE] [--exit-when-empty SEC] [--packages DIR] [--mod-option NAME=VALUE]... [--move NAME=VALUE]...
 //             [--character NAME [--workshop DIR]] [--quiet]
 //             [--fake-players N [--fake-seed N] [--fake-radius M] [--fake-rtt MS] [--fake-fight]] [--bench SEC]
@@ -16,8 +16,9 @@
 //   prints what the fake players would have been sent (per player and per second, by part) and the
 //   tick's parts, and stops.
 //
-// --map NAME: maps/NAME.cbmap, next to this executable, in the working folder, or in a checkout the
-// project's godot/maps.
+// --map NAME: a mod's map (the mod's name, or MOD.MAP where it has several), out of the mod's package, which
+// players then need too; else maps/NAME.cbmap, next to this executable, in the working folder, or in a
+// checkout the project's godot/maps.
 // --move NAME=VALUE: how players move (sim/move_params.h): walk_speed, sprint_speed, accelerate,
 // friction, stop_speed, air_control, gravity, jump_speed, turn_rate, max_fall. A character that says
 // how it moves (its anim.cfg, "move.walk_speed") wins over these; a mod's SetMove wins over both.
@@ -57,6 +58,7 @@
 //   cb_server --preset tdm      team deathmatch, the slice (ROADMAP step 4)
 
 #include "game_server.h"
+#include "package_mod.h"
 #include "registry.h"
 
 #include <algorithm>
@@ -86,7 +88,7 @@ void Usage()
 {
 	std::printf( "usage: cb_server [--port N] [--tick-rate HZ] [--seed N] [--substeps N]\n"
 				 "                 [--spawn-lifetime SEC] [--spawns-per-player N] [--spawns-global N]\n"
-				 "                 [--map FILE.cbmap | --map NAME] [--record FILE] [--record-view FILE [--view-rate HZ] [--view-compact]] [--mods A,B | --mods none] [--list-mods]\n"
+				 "                 [--map NAME | --map FILE.cbmap] [--record FILE] [--record-view FILE [--view-rate HZ] [--view-compact]] [--mods A,B | --mods none] [--list-mods]\n"
 				 "                 [--dump-names FILE] [--exit-when-empty SEC] [--packages DIR] [--mod-option NAME=VALUE]... [--move NAME=VALUE]...\n"
 				 "                 [--physics-threads N] [--net-model hybrid|inputs] [--every-character] [--state-budget N] [--client-budget KBITS] [--state-threads N] [--lag-compensation MS]\n"
 				 "                 [--character NAME [--workshop DIR]] [--preset NAME] [--starter-pack NAME] [--quiet]\n"
@@ -635,9 +637,47 @@ int main( int argc, char** argv )
 		Usage();
 		return 1;
 	}
-	// A map named without a folder or an extension is maps/<name>.cbmap: next to this executable, in
-	// the working folder, or (in a checkout) the project's own maps.
+	auto workshop = std::make_shared<WorkshopPackages>( workshopDir );
+	// A map named without a folder is a mod's ("night": the mod's map of its own name; "arena.night": another
+	// of the arena mod's), out of the mod's package; or maps/<name>.cbmap: next to this executable, in the
+	// working folder, or (in a checkout) the project's own maps.
 	if ( options.mapPath.empty() == false && std::filesystem::path( options.mapPath ).has_parent_path() == false &&
+		 std::filesystem::path( options.mapPath ).extension() != ".cbmap" )
+	{
+		const size_t dot = options.mapPath.find( '.' );
+		const std::string mod = options.mapPath.substr( 0, dot );
+		std::string map = dot == std::string::npos ? mod : options.mapPath.substr( dot + 1 );
+		cb::ModPackage item;
+		if ( ReadPackage( packagesDir, mod, item ) )
+		{
+			std::string error;
+			const std::shared_ptr<const cb::package::Package> cooked = workshop->Get( item, error );
+			const std::vector<std::string> maps = cooked != nullptr ? cb::package::MapNames( *cooked ) : std::vector<std::string>();
+			if ( dot == std::string::npos && maps.size() == 1 )
+			{
+				map = maps[0]; // (the only one it has, whatever its scene is called)
+			}
+			if ( const cb::package::Map* found = cooked != nullptr ? cb::package::MapOf( *cooked, map ) : nullptr )
+			{
+				options.packagedMap = { map == mod ? mod : mod + "." + map, item, map, found->bytes };
+				if ( std::find( modNames.begin(), modNames.end(), mod ) == modNames.end() )
+				{
+					modNames.push_back( mod ); // (what else it has runs with it)
+				}
+			}
+			else if ( cooked == nullptr || maps.empty() == false )
+			{
+				std::string has;
+				for ( const std::string& name : maps )
+				{
+					has += ( has.empty() ? "" : ", " ) + ( name == mod ? mod : mod + "." + name );
+				}
+				std::printf( "no map %s: %s\n", options.mapPath.c_str(), cooked == nullptr ? error.c_str() : ( "mod " + mod + " has " + has ).c_str() );
+				return 1;
+			}
+		}
+	}
+	if ( options.mapPath.empty() == false && options.packagedMap.bytes.empty() && std::filesystem::path( options.mapPath ).has_parent_path() == false &&
 		 std::filesystem::path( options.mapPath ).has_extension() == false )
 	{
 		std::vector<std::filesystem::path> places = { exeDir / "maps", std::filesystem::current_path() / "maps" };
@@ -651,6 +691,12 @@ int main( int argc, char** argv )
 				options.mapPath = ( place / ( options.mapPath + ".cbmap" ) ).string();
 				break;
 			}
+		}
+		if ( std::filesystem::path( options.mapPath ).has_extension() == false )
+		{
+			std::printf( "no map named %s: no package of a mod %s in %s, and no maps/%s.cbmap\n", options.mapPath.c_str(), options.mapPath.c_str(),
+						 packagesDir.c_str(), options.mapPath.c_str() );
+			return 1;
 		}
 	}
 	cb::PhysicsThreads::Start( g_physicsThreads >= 0 ? g_physicsThreads : cb::PhysicsThreads::Suggested() );
@@ -684,15 +730,21 @@ int main( int argc, char** argv )
 	for ( const std::string& name : modNames )
 	{
 		std::unique_ptr<cb::mods::ServerMod> mod = cb::mods::CreateMod( name );
+		cb::ModPackage manifest;
+		const bool packageAlone = mod == nullptr && ReadPackage( packagesDir, name, manifest );
+		if ( packageAlone )
+		{
+			mod = cb::mods::MakePackageMod( name ); // (one this server was not built with: its package is all of it)
+		}
 		if ( mod == nullptr )
 		{
-			std::printf( "no mod named %s (see --list-mods)\n", name.c_str() );
+			std::printf( "no mod named %s (see --list-mods), and no package of one in %s\n", name.c_str(), packagesDir.c_str() );
 			return 1;
 		}
 		server.AddMod( std::move( mod ) );
 
 		// The item players need for this mod's look, if it has one.
-		bool clientContent = false;
+		bool clientContent = packageAlone;
 		for ( const cb::mods::ModInfo& info : cb::mods::CompiledMods() )
 		{
 			clientContent |= name == info.name && info.clientContent;
@@ -730,7 +782,6 @@ int main( int argc, char** argv )
 		std::printf( "character: %s, shipped with the game (%s, %zu hitboxes)\n", characterName.c_str(),
 					 options.character->animations->Description().c_str(), options.character->hitboxes.boxes.size() );
 	}
-	auto workshop = std::make_shared<WorkshopPackages>( workshopDir );
 	if ( characterName != "none" && characterName.empty() == false && options.character == nullptr )
 	{
 		cb::ModPackage item;

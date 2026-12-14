@@ -17,26 +17,58 @@ for what is solid: an **entity** (`CbEntity`: what is made, owned and removed to
 | `CbEntity`, `breakable` on | A [wall that breaks](#walls-that-break): static and whole until a mod breaks it, then the `CbBody` pieces under it. |
 | `CbSpawn` | Where players appear. One per map without a `tag`. With a `tag` (M277), a place a server mod names instead: the teams mod spawns team 1 within the radius of the one tagged `team1`, team 2 at `team2` (`Context::Place`; map version 13) |
 
-1. Make a scene in `godot/maps/`, for example `arena.tscn` (copy `example_arena.tscn` to start).
-   `test_ground.tscn` is the arena opened onto bumpy terrain with a building-sized block on it, for
-   trying movement, slopes and the camera, and a ball pit (a 5 x 5 m pen of 181 balls pushed by
-   characters) south-east of the spawn. `make_test_ground.gd` makes it anew from the arena, without
-   what was added by hand since (the pushed balls, the critter, the ball pit). `arena.tscn` (M278)
-   is the slice's map: a city block for 8 to 10 players, 140 m across inside a skyline of tall
-   blocks (a park with trees and a fountain in the middle, a ring road and four streets, two
-   towers, two open garages with ramps, brick walls for cover, street lamps, team spawns at the west
-   and east sides of the ring road). Its walls break, cut into chunks ([below](#the-arenas-walls)).
-   `tools/make_arena.py` wrote its first draft; once it is edited in Godot, edit it there.
-2. Place static `CbBody` nodes for the collision ([shapes](#collision-shapes) under them), entities
-   (`CbEntity` with a `CbBody`) for what moves, and your own meshes, lights and effects for the look.
-3. Press **Bake Map** in the 3D toolbar, or run `tools\bake_map.ps1 -Scene res://maps/arena.tscn`.
-4. Run the server on it: `cb_server --map arena` (it finds `maps/arena.cbmap` next to the server,
-   in the working folder, or in a checkout's `godot/maps`), or name the file: `--map path\arena.cbmap`.
+### A map of your own
 
-The server sends the baked map to every client when it first joins, before the world, so clients always play the server's
-level and can never disagree about it. Clients then look for `res://maps/<name>.tscn` to draw it; if
-they do not have that scene, they draw the baked collision boxes instead, which is what the
-built-in sandbox does.
+A map is a [mod](server-mods.md#a-mods-project) like any other: a project of its own, published and fetched
+the same way. `server_mods/night` is one to look at and copy: a yard at night, in fog.
+
+1. Make a scene under `scenes/` whose root is a **`CbMap`**, named as the mod (`scenes/night.tscn`). A mod
+   with several maps has a scene for each.
+2. Put in it static `CbBody` nodes for what is solid ([shapes](#collision-shapes) under them), entities
+   (`CbEntity` with a `CbBody`) for what moves, one `CbSpawn`, and [how it looks](#how-a-map-looks).
+3. **Save the scene**: that bakes it. What does not fit, or is left out, is said in the Output panel.
+4. Press **Test mod**, or publish (`tools\publish_mod.ps1 -Mod night`) and run a server on it:
+   `cb_server --map night`. A map named otherwise than its mod is `--map arena.night`.
+
+What else the mod has (items, kinds, sheets, a HUD) runs with its map. It needs no C++
+([mods that are a package alone](server-mods.md#a-mod-without-code)), and nobody is asked for a map's package
+unless the server plays that map.
+
+### How a map looks
+
+Anything you put in the scene. The package keeps every node and every property; the game builds the kinds
+it approves (orange icons):
+
+| | |
+|---|---|
+| Sky, fog, light | `WorldEnvironment` (its `Environment`, with a procedural, physical or panorama sky), `DirectionalLight3D`, `OmniLight3D`, `SpotLight3D`, `FogVolume`, `ReflectionProbe` |
+| Shapes | `MeshInstance3D`, `MultiMeshInstance3D` (many of one mesh), `GridMap`, the CSG shapes |
+| The rest | [what a look is made of](looks.md#what-a-look-is-made-of): materials with pictures, [the game's shaders](looks.md#shaders), `GPUParticles3D`, `Decal`, `Label3D`, `AnimationPlayer`, sheets; and `Sprite3D` |
+
+- **Whose sky**: a map with a `WorldEnvironment` is lit by what is in it alone, as in your editor. One
+  with only a `DirectionalLight3D` has it in place of the game's sun. Any other has the game's sky and sun.
+- **Baked light** (`LightmapGI`) and sounds placed in the scene are not shown yet: publishing says so.
+- **The look is not the collision**: a `GridMap` or a CSG shape needs a static `CbBody` with shapes under it.
+
+### The game's own maps
+
+They are scenes in `godot/maps/` for now (they become mods like any other: ROADMAP 6e), baked with **Bake
+Map** in the 3D toolbar or `tools\bake_map.ps1 -Scene res://maps/arena.tscn`, and run by name or by file
+(`cb_server --map arena`, `--map path\arena.cbmap`).
+
+| | |
+|---|---|
+| `arena` | a city block for 8 to 10 players, 140 m across, with [walls that break](#the-arenas-walls) |
+| `test_ground` | for trying movement, slopes, the camera and physics, with a pit of balls south-east of the spawn. `make_test_ground.gd` makes it anew from the arena, without what was added by hand since |
+| `example_arena` | a small one |
+
+### How a map reaches a player
+
+The server names the map's package and sends only what its other mods add to the map (their kinds), so a
+large map joins as fast as a small one. A game without the package says so and leaves, or fetches it first.
+A map that is no mod's (the game's own, a file) is sent whole, once, before the world. Either way both
+sides build the level from the same bytes, checked by their hash, and can never disagree about it. A map
+with no scene to draw is drawn as its collision shapes, as the built-in sandbox is.
 
 Baked values are rounded to fixed-point (1/1024 m,
 1/4096 rad) so a map is identical on every platform, and the order of the nodes in the scene is
