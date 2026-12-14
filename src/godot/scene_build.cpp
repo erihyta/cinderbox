@@ -5,11 +5,13 @@
 #include "approved_kinds.h"
 #include "cooked_looks.h"
 #include "scene_values.h"
+#include "terrain.h"
 
 #include <godot_cpp/classes/animation.hpp>
 #include <godot_cpp/classes/animation_library.hpp>
 #include <godot_cpp/classes/animation_player.hpp>
 #include <godot_cpp/classes/node3d.hpp>
+#include <godot_cpp/classes/packed_scene.hpp>
 #include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/classes/shader.hpp>
 #include <godot_cpp/classes/skeleton3d.hpp>
@@ -146,6 +148,23 @@ public:
 					node = nullptr;
 					missing = "would make more than a scene may have made (a " + m_names[n.kind] + ")";
 				}
+				if ( terrain::Is( node ) )
+				{
+					Array regions;
+					String why;
+					for ( const package::Property& p : n.properties )
+					{
+						if ( m_scene.names[p.name] == terrain::kRegions && p.value.kind == ValueKind::List && p.value.values.size() <= package::kMostEntries )
+						{
+							regions = Whole( p.value );
+							LeftOf( p.value, why );
+						}
+					}
+					if ( const String not_shown = terrain::Hold( node, regions ); not_shown.is_empty() == false || why.is_empty() == false )
+					{
+						said( "regions", why + not_shown );
+					}
+				}
 			}
 			else if ( kind == nullptr || kind->treat != package::Treat::Place )
 			{
@@ -234,6 +253,12 @@ private:
 			made.missing = "is a shader that is not one of the game's";
 			return made;
 		}
+		if ( made.kind == String( "PackedScene" ) )
+		{
+			made.held = Part( r, made.left );
+			made.missing = "is a scene with nothing in it";
+			return made;
+		}
 		made.held = Kinds()->instantiate( made.kind );
 		auto* resource = Object::cast_to<Resource>( made.held );
 		if ( auto* mesh = Object::cast_to<ArrayMesh>( resource ) )
@@ -262,6 +287,48 @@ private:
 		return made;
 	}
 
+	// A scene a resource holds: its nodes built as any scene's, packed again for the resource to make its own of.
+	Variant Part( const package::SceneResource& r, std::vector<String>& left )
+	{
+		for ( const package::Property& p : r.properties )
+		{
+			const auto* nodes = p.value.kind == ValueKind::Chunk ? std::get_if<package::Scene>( &m_item.chunks[size_t( p.value.whole )].read ) : nullptr;
+			if ( nodes == nullptr || nodes->use != package::SceneUse::Part || m_scene.use == package::SceneUse::Part )
+			{
+				continue;
+			}
+			LeftOut missed;
+			Node* root = BuildBaked( m_item, size_t( p.value.whole ), &missed, &m_shared );
+			if ( root == nullptr )
+			{
+				continue;
+			}
+			for ( const String& what : missed.said )
+			{
+				left.push_back( what );
+			}
+			Ref<PackedScene> packed;
+			packed.instantiate();
+			packed->pack( root );
+			memdelete( root );
+			// (What every resource that takes it makes of it again: counted each time.)
+			int64_t vertices = 0;
+			for ( uint16_t chunk : nodes->chunks )
+			{
+				if ( const auto* mesh = std::get_if<package::Mesh>( &m_item.chunks[chunk].read ) )
+				{
+					for ( const package::Surface& surface : mesh->surfaces )
+					{
+						vertices += surface.vertexCount;
+					}
+				}
+			}
+			m_parts[packed->get_instance_id()] = int64_t( nodes->nodes.size() ) * kPartNode + vertices;
+			return packed;
+		}
+		return Variant();
+	}
+
 	// One of the game's own shaders, by its name; NIL: none (a modder's own text is kept in the package,
 	// and not built).
 	Variant OurShader( const package::SceneResource& r ) const
@@ -274,7 +341,7 @@ private:
 			{
 				continue;
 			}
-			for ( const char* folder : { "res://shaders/", "res://addons/cinderbox/shaders/" } )
+			for ( const char* folder : kShaderFolders )
 			{
 				const String path = String( folder ) + FromUtf8( name ) + String( ".gdshader" );
 				if ( ResourceLoader::get_singleton()->exists( path, "Shader" ) )
@@ -319,7 +386,8 @@ private:
 		{
 			const String& name = m_names[p.name];
 			const std::string& plain = m_scene.names[p.name];
-			if ( Never( name ) || name.begins_with( "cinderbox/" ) || name == String( "_surfaces" ) || plain.rfind( "tracks/", 0 ) == 0 )
+			// (What the bake drops is dropped here too: a package made by hand may name it, a folder to read say.)
+			if ( Never( name ) || package::Lists( kind.drops, plain ) || name.begins_with( "cinderbox/" ) || name == String( "_surfaces" ) || plain.rfind( "tracks/", 0 ) == 0 )
 			{
 				continue;
 			}
@@ -566,6 +634,15 @@ private:
 					why = "(it takes no " + made.kind + ")";
 					return false;
 				}
+				if ( auto part = m_parts.find( Object::cast_to<Object>( made.held )->get_instance_id() ); part != m_parts.end() )
+				{
+					m_partsLeft -= part->second;
+					if ( m_partsLeft < 0 )
+					{
+						why = "(more scenes in its resources than a scene may have)";
+						return false;
+					}
+				}
 				for ( const String& left : made.left )
 				{
 					why += ( why.is_empty() ? String( ": " ) : String( "; " ) ) + left;
@@ -574,7 +651,15 @@ private:
 			}
 			case ValueKind::Chunk:
 			{
-				if ( std::holds_alternative<package::Texture>( m_item.chunks[size_t( v.whole )].read ) == false || Takes( k, "ImageTexture" ) == false )
+				const auto* texture = std::get_if<package::Texture>( &m_item.chunks[size_t( v.whole )].read );
+				if ( texture != nullptr && Takes( k, "Image" ) )
+				{
+					const Ref<Image> image = ImageOf( *texture );
+					out = image;
+					why = image.is_valid() ? String() : String( "(an image Godot does not take)" );
+					return why.is_empty();
+				}
+				if ( texture == nullptr || Takes( k, "ImageTexture" ) == false )
 				{
 					why = "(it takes no picture)";
 					return false;
@@ -604,6 +689,23 @@ private:
 					}
 				}
 				out = Whole( v );
+				if ( k.type == Variant::ARRAY && k.hint == PROPERTY_HINT_ARRAY_TYPE && Kinds()->class_exists( k.hintText ) )
+				{
+					// (A list of one kind of resource holds those alone, each once, as many as ours says.)
+					Array fit;
+					for ( const Variant& one : Array( out ) )
+					{
+						const auto* held = Object::cast_to<Resource>( one );
+						if ( held != nullptr && held->is_class( k.hintText ) && fit.has( one ) == false && fit.size() < std::max<int64_t>( int64_t( package::MostOf( kind, name ) ), 1 ) )
+						{
+							fit.push_back( one );
+						}
+					}
+					terrain::Number( fit );
+					LeftOf( v, why );
+					out = fit;
+					return true;
+				}
 				if ( package::IsArray( v.kind ) )
 				{
 					LeftOf( v, why );
@@ -806,6 +908,10 @@ private:
 	// How often an object's list may still be asked for again, besides once for each object (a mesh's surfaces
 	// come with the mesh): a scene made to ask forever ends here.
 	int m_looks = 4000;
+	// The scenes resources hold, by what each makes when one takes it, and how much more may be made.
+	static constexpr int64_t kPartNode = 64; // (a node, in vertices)
+	std::map<uint64_t, int64_t> m_parts;
+	int64_t m_partsLeft = 8 * package::kMostVertices;
 };
 
 } // namespace

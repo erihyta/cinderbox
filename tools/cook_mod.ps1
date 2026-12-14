@@ -34,6 +34,7 @@ $Godot = Find-Godot $Godot
 . (Join-Path $PSScriptRoot "sdk_parts.ps1")
 Copy-SdkExtension $Project
 Copy-SdkPlaceholder $Project
+Copy-SdkTerrain $Project
 
 & $Godot --headless --path $Project --import | Out-Null
 

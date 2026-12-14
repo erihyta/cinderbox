@@ -51,6 +51,10 @@ $mode = if ($Debug) { "--export-debug" } else { "--export-release" }
 & $Godot --headless --path $project $mode "Windows" $exe
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exe)) { throw "export failed" }
 
+# Terrain3D's library is in it, and its licence goes where it does.
+New-Item -ItemType Directory -Force (Join-Path $Output "licenses") | Out-Null
+Copy-Item (Join-Path $root "godot\addons\terrain_3d\LICENSE.txt") (Join-Path $Output "licenses\Terrain3D.txt") -Force
+
 $mods = Join-Path $root "mods"
 if (Test-Path $mods) {
 	New-Item -ItemType Directory -Force (Join-Path $Output "mods") | Out-Null

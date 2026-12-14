@@ -557,6 +557,10 @@ public:
 	}
 	// Where a player in `slot` appears when joining or respawning.
 	b3Vec3 SpawnPoint( PlayerSlot slot ) const;
+	b3Vec3 SpawnPlace( PlayerSlot slot ) const;
+	b3Vec3 OutOfTheGround( b3Vec3 place ) const;
+	// How far under a point the level is, `far` at most.
+	float LevelBelow( b3Vec3 from, float far ) const;
 
 	// The item `holder` (a player's NetId) holds in `socket`, or 0.
 	// The item `holder` has in use in `socket` (stowed items are in nobody's hand), or 0.

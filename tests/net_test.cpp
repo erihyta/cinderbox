@@ -3912,7 +3912,7 @@ void TestPackagedMap()
 	package::Package read;
 	CHECK( package::Cook( item, file, why, &read ) );
 	CHECK( package::MapNames( read ) == std::vector<std::string>{ "big" } && package::MapOf( read, "big" ) != nullptr && package::MapOf( read, "big" )->bytes == level &&
-		   package::MapOf( read, "other" ) == nullptr && read.engineVersion == package::kEngineVersion );
+		   package::MapOf( read, "other" ) == nullptr && read.engineVersion == package::kEngineVersionOfMaps );
 	const double levelKb = double( chunk.bytes.size() ) / 1024.0;
 	const ModPackage named{ "yard", Sha256Hex( file.data(), file.size() ) };
 	auto put = [&]( const char* where, const std::vector<uint8_t>& bytes ) {

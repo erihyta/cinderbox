@@ -94,6 +94,14 @@ func _level() -> Node:
 	return scene
 
 
+## The terrain of check_terrain.gd.
+func _terrain() -> Node:
+	var maker: SceneTree = load("res://addons/cinderbox_maps/check_terrain.gd").new()
+	var scene: Node = maker._level()
+	maker.free()
+	return scene
+
+
 ## Every resource it takes given one of those there are, and every number one that is not its default.
 func _fill(object: Object, resources: Array[Resource], picture: Texture2D) -> void:
 	for p in object.get_property_list():
@@ -132,6 +140,7 @@ func _initialize() -> void:
 		_scenes[use] = [_everything(use)]
 	_scenes["look"].append(_rich())
 	_scenes["map"].append(_level())
+	_scenes["map"].append(_terrain())
 	for path in ["res://characters/mannequin/character.tscn"]:
 		_scenes["character"].append((load(path) as PackedScene).instantiate())
 	for use in USES:

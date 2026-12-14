@@ -1143,6 +1143,57 @@ void TestMapBig()
 	CHECK( MapFits( map, kMapByteLimit + 1, error ) == false && error.find( "64 MB" ) != std::string::npos );
 }
 
+// A spawn on a hillside: the places around it are at its height, some in the hill. Every player stands on the
+// ground, the ones who were given a place in it too; and one past the hill's edge falls, as it did.
+void TestSpawnHill()
+{
+	LevelLayout map;
+	map.name = "hill";
+	LevelHeightField field;
+	field.countX = field.countZ = 65;
+	for ( uint32_t z = 0; z < 65; ++z )
+	{
+		for ( uint32_t x = 0; x < 65; ++x )
+		{
+			field.heights.push_back( 0.5f * float( x ) ); // (up along x, a metre every two)
+		}
+	}
+	map.heightFields.push_back( field );
+	map.statics.push_back( { { 0.0f, 0.0f, 0.0f }, { 64.0f, 32.0f, 64.0f }, 0.0f, 0.0f, 0.0f, ShapeKind::HeightField, 0 } );
+	map.spawnCenter = { 32.0f, 17.5f, 32.0f };
+	map.spawnRadius = 4.0f;
+	Simulation sim( TestConfig(), map );
+	InputFrame frame;
+	for ( PlayerSlot slot = 0; slot < 16; ++slot )
+	{
+		frame.events.push_back( { PlayerEventType::Join, slot } );
+	}
+	int inside = 0;
+	for ( PlayerSlot slot = 0; slot < 16; ++slot )
+	{
+		const b3Vec3 at = sim.SpawnPoint( slot );
+		CHECK( at.y > 0.5f * at.x && at.y < 0.5f * at.x + 10.0f );
+		inside += at.y != 17.5f ? 1 : 0;
+	}
+	for ( int i = 0; i < 180; ++i )
+	{
+		frame.tick = sim.Tick();
+		sim.Step( frame );
+		frame.events.clear();
+	}
+	int standing = 0;
+	for ( PlayerSlot slot = 0; slot < 16; ++slot )
+	{
+		const b3Vec3 at = sim.EntityTransform( sim.PlayerNetId( slot ) )->position;
+		standing += at.y > 0.5f * at.x && at.y < 0.5f * at.x + 2.0f ? 1 : 0;
+	}
+	std::printf( "    %d of 16 places were in the hill; %d players stand on it\n", inside, standing );
+	CHECK( inside >= 4 && standing == 16 );
+	map.spawnCenter.x = 70.0f;
+	const Simulation beside( TestConfig(), map );
+	CHECK( beside.SpawnPoint( 4 ).y == 17.5f );
+}
+
 // Rolling and drag (a body's, as a map's prop has them): of three balls rolled off the same ramp,
 // the one without rolling resistance rolls on, the one with it comes to a stop, and the one with
 // drag stops sooner; the values survive the file.
@@ -5293,14 +5344,48 @@ void TestPackageFormat()
 		}
 		if ( const Texture* texture = std::get_if<Texture>( &read.chunks[i].read ) )
 		{
-			same = same && EncodeTexture( *texture ) == made.chunks[i].bytes && texture->height == 4 &&
+			same = same && EncodeTexture( *texture ) == made.chunks[i].bytes && ( texture->height == 4 || texture->height == 64 ) &&
 				   texture->pixels.size() == TextureBytes( texture->format, texture->width, texture->height, texture->mipmaps );
 		}
 	}
 	CHECK( same );
-	// (Parts: the scenes' nodes: the HUD's 8, the item's 3, the character's 6, the effect's 5, the map's 5.)
-	CHECK( read.budgets.triangles == 12 && read.budgets.vertices == 24 && read.budgets.parts == 27 && read.budgets.soundMilliseconds == 149 &&
-		   read.budgets.textureBytes == 236 );
+	// (Parts: the scenes' nodes: the HUD's 8, the item's 3, the character's 6, the effect's 5, the map's 6, its plant's 2.)
+	CHECK( read.budgets.triangles == 12 && read.budgets.vertices == 24 && read.budgets.parts == 30 && read.budgets.soundMilliseconds == 149 &&
+		   read.budgets.textureBytes == 236 + 2 * 64 * 64 * 4 );
+	CHECK( read.engineVersion == kEngineVersionOfTerrain );
+
+	// A terrain's heights: on the simulation's grid, the nearest to what they were, however steep and far down.
+	{
+		Texture t;
+		t.format = TextureFormat::Heights;
+		t.width = 61;
+		t.height = 33;
+		std::vector<float> heights;
+		uint32_t random = 7;
+		for ( int i = 0; i < t.width * t.height; ++i )
+		{
+			random = random * 1664525u + 1013904223u;
+			heights.push_back( ( float( random >> 8 ) / 16777216.0f - 0.5f ) * ( i % 5 == 0 ? 30000.0f : 12.0f ) );
+		}
+		heights[3] = std::nanf( "" );
+		heights[4] = 1e30f;
+		t.pixels.resize( heights.size() * 4 );
+		std::memcpy( t.pixels.data(), heights.data(), t.pixels.size() );
+		Texture back;
+		uint64_t room = 1u << 30;
+		std::string cannot;
+		CHECK( ReadTexture( EncodeTexture( t ), back, room, cannot ) && back.pixels.size() == t.pixels.size() );
+		float most = 0.0f;
+		bool grid = true;
+		for ( size_t i = 0; i < heights.size() && back.pixels.size() == t.pixels.size(); ++i )
+		{
+			float height;
+			std::memcpy( &height, &back.pixels[i * 4], 4 );
+			grid = grid && height == OnGrid( height ) && height == OnGrid( heights[i] );
+			most = i == 3 || i == 4 ? most : std::max( most, std::fabs( height - heights[i] ) );
+		}
+		CHECK( grid && most <= 0.5f / 1024.0f && OnGrid( heights[3] ) == 0.0f && OnGrid( heights[4] ) == kMostHeight );
+	}
 	std::printf( "    the sample: %zu bytes, %zu chunks (an ozz clip of %zu bytes among them); read back the same\n", bytes.size(), read.chunks.size(), ozz.size() );
 
 	// Mistakes, one each: what is changed (in the item, then written; or in its bytes), and what the
@@ -5404,7 +5489,29 @@ void TestPackageFormat()
 		 },
 		  {}, "publish it again" },
 		{ "a HUD of an older game", [&]( Package& i ) { chunkOf( i, ChunkKind::Scene ).kind = ChunkKind::Hud; }, {}, "publish it again" },
-		{ "a map in a package for an older game", {}, [&]( std::vector<uint8_t>& b ) { put32( b, 12, 4 ); }, "for a game without them" },
+		{ "a map in a package for an older game", {}, [&]( std::vector<uint8_t>& b ) { put32( b, 12, 4 ); }, "for a newer game than the package says" },
+		{ "a terrain in a package for an older game", {}, [&]( std::vector<uint8_t>& b ) { put32( b, 12, 5 ); }, "for a newer game than the package says" },
+		{ "heights with mipmaps", [&]( Package& i ) {
+			 for ( Chunk& c : i.chunks )
+			 {
+				 c.bytes[1] = c.kind == ChunkKind::Texture && c.bytes[0] == uint8_t( TextureFormat::Heights ) ? 1 : c.bytes[1];
+			 }
+		 },
+		  {}, "with mipmaps" },
+		{ "a HUD for a plant", [&]( Package& i ) {
+			 for ( Chunk& c : i.chunks )
+			 {
+				 c.bytes[0] = c.kind == ChunkKind::Scene && c.bytes[0] == uint8_t( SceneUse::Part ) ? uint8_t( SceneUse::Hud ) : c.bytes[0];
+			 }
+		 },
+		  {}, "no such chunk" },
+		{ "a plant of plants", [&]( Package& i ) {
+			 for ( Chunk& c : i.chunks )
+			 {
+				 c.bytes[0] = c.kind == ChunkKind::Scene && c.bytes[0] == uint8_t( SceneUse::Map ) ? uint8_t( SceneUse::Part ) : c.bytes[0];
+			 }
+		 },
+		  {}, "no such chunk" },
 		{ "a map that is none", [&]( Package& i ) { chunkOf( i, ChunkKind::Map ).bytes = EncodeMap( std::vector<uint8_t>( 100, 1 ) ); }, {}, "not a baked map" },
 		{ "a map in a folder of the maps", [&]( Package& i ) { chunkOf( i, ChunkKind::Map ).name = "maps/more/yard.cbmap"; }, {}, "its name" },
 		{ "a map that says it unpacks to 60 MB", [&]( Package& i ) { put32( chunkOf( i, ChunkKind::Map ).bytes, 1, 60u << 20 ); }, {}, "more than it can be" },
@@ -5614,7 +5721,8 @@ void TestPackageStore()
 	// (Without its map: a package with one has larger limits, below.)
 	Package sample = SamplePackage( PackageOzz() );
 	const std::vector<uint8_t> withMap = Write( sample );
-	sample.chunks.erase( std::remove_if( sample.chunks.begin(), sample.chunks.end(), []( const Chunk& c ) { return c.kind == ChunkKind::Map; } ), sample.chunks.end() );
+	const auto isMap = []( const Chunk& c ) { return c.kind == ChunkKind::Map; };
+	sample.chunks.erase( std::find_if( sample.chunks.begin(), sample.chunks.end(), isMap ), sample.chunks.end() ); // (and its scene, what that shows, and the clip)
 	const std::vector<uint8_t> good = Write( sample );
 	const StoreLimits limits;
 	std::string path, why;
@@ -19581,6 +19689,7 @@ int main( int argc, char** argv )
 		{ "map_bodies", TestMapBodies },
 		{ "map_surfaces", TestMapSurfaces },
 		{ "map_big", TestMapBig },
+		{ "spawn_hill", TestSpawnHill },
 		{ "rolling", TestRolling },
 		{ "breakable", TestBreakable },
 		{ "holes", TestHoles },

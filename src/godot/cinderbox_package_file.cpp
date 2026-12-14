@@ -695,8 +695,9 @@ Dictionary CbPackageFile::cook( const String& project, const String& mod, const 
 				bake( path, root, cb::package::SceneUse::Map, {} );
 				continue;
 			}
-			// (A part maps place, of no kind: it is in their scenes.)
-			if ( auto* entity = Object::cast_to<CbEntity>( root ); entity != nullptr && entity->get_class() == String( "CbEntity" ) && entity->IsPart() )
+			// (A part maps place, a body of the level or an entity of no kind: it is in their scenes.)
+			if ( auto* entity = Object::cast_to<CbEntity>( root );
+				 root->get_class() == String( "CbBody" ) || ( entity != nullptr && entity->get_class() == String( "CbEntity" ) && entity->IsPart() ) )
 			{
 				memdelete( root );
 				continue;

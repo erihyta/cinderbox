@@ -110,7 +110,7 @@ void PutF64( Out& o, double v )
 
 bool KnownKind( uint8_t k )
 {
-	return ( k >= 1 && k <= 7 ) || ( k >= 10 && k <= 20 ) || ( k >= 25 && k <= 28 ) || k == 30 || k == 31 || k == 40 || k == 41 || ( k >= 50 && k <= 59 );
+	return ( k >= 1 && k <= 7 ) || ( k >= 10 && k <= 20 ) || ( k >= 25 && k <= 28 ) || k == 30 || k == 31 || k == 40 || k == 41 || ( k >= 50 && k <= 60 );
 }
 
 class SceneReader
@@ -230,9 +230,10 @@ private:
 			case ValueKind::Table:
 			{
 				const uint64_t count = uint64_t( b.U32() ) * ( v.kind == ValueKind::Table ? 2 : 1 );
-				if ( Holds( count, 1 ) == false )
+				m_values += count;
+				if ( Holds( count, 1 ) == false || m_values > kMaxValues )
 				{
-					return Fail( "a list longer than what is left" );
+					return Fail( "a list longer than what is left, or more than " + std::to_string( kMaxValues ) + " values in the scene's" );
 				}
 				for ( uint64_t i = 0; i < count; ++i )
 				{
@@ -316,6 +317,7 @@ private:
 
 	Bytes& b;
 	Scene& m_scene;
+	uint64_t m_values = 0; // in lists and tables, so far
 };
 
 void WriteValue( Out& o, const Value& v )
@@ -434,6 +436,8 @@ Block BlockOf( TextureFormat format )
 	{
 		case TextureFormat::Rgba8:
 		case TextureFormat::Rf:
+		case TextureFormat::Heights:
+		case TextureFormat::Bits:
 			return { 1, 4 };
 		case TextureFormat::R8:
 			return { 1, 1 };
@@ -510,6 +514,8 @@ size_t FloatsEach( ValueKind kind )
 		case ValueKind::Colors:
 		case ValueKind::Vector4s:
 			return 4;
+		case ValueKind::Transform3Ds:
+			return 12;
 		default:
 			return 0;
 	}
@@ -575,9 +581,67 @@ bool PathInside( const std::string& path, int depth )
 	return true;
 }
 
+float OnGrid( float height )
+{
+	// (Within what a whole number holds, and a float holds exactly.)
+	return std::isfinite( height ) ? std::round( std::clamp( height, -kMostHeight, kMostHeight ) * kHeightGrid ) / kHeightGrid : 0.0f;
+}
+
+namespace
+{
+
+// What a height is expected to be: on the plane of the three before it, as a baked map's are (sim/map.cpp).
+uint32_t Expected( const std::vector<uint32_t>& heights, size_t at, size_t width )
+{
+	const bool first = at < width;
+	if ( at % width == 0 )
+	{
+		return first ? 0u : heights[at - width];
+	}
+	return first ? heights[at - 1] : heights[at - 1] + heights[at - width] - heights[at - width - 1];
+}
+
+std::vector<uint8_t> DifferencesOf( const std::vector<uint8_t>& floats, size_t width )
+{
+	const size_t n = floats.size() / 4;
+	std::vector<uint32_t> heights( n );
+	std::vector<uint8_t> out( n * 4 );
+	for ( size_t i = 0; i < n; ++i )
+	{
+		float height;
+		std::memcpy( &height, &floats[i * 4], 4 );
+		heights[i] = uint32_t( int32_t( OnGrid( height ) * kHeightGrid ) );
+		const int32_t d = int32_t( heights[i] - Expected( heights, i, width ) );
+		const uint32_t difference = ( uint32_t( d ) << 1 ) ^ uint32_t( d >> 31 );
+		for ( size_t plane = 0; plane < 4; ++plane )
+		{
+			out[plane * n + i] = uint8_t( difference >> ( 8 * plane ) );
+		}
+	}
+	return out;
+}
+
+std::vector<uint8_t> HeightsFrom( const std::vector<uint8_t>& planes, size_t width )
+{
+	const size_t n = planes.size() / 4;
+	std::vector<uint32_t> heights( n );
+	std::vector<uint8_t> out( n * 4 );
+	for ( size_t i = 0; i < n; ++i )
+	{
+		const uint32_t difference =
+			uint32_t( planes[i] ) | uint32_t( planes[n + i] ) << 8 | uint32_t( planes[2 * n + i] ) << 16 | uint32_t( planes[3 * n + i] ) << 24;
+		heights[i] = Expected( heights, i, width ) + ( ( difference >> 1 ) ^ ( 0u - ( difference & 1u ) ) );
+		const float height = std::clamp( float( int32_t( heights[i] ) ) / kHeightGrid, -kMostHeight, kMostHeight );
+		std::memcpy( &out[i * 4], &height, 4 );
+	}
+	return out;
+}
+
+} // namespace
+
 bool TextureFormatKnown( uint8_t format )
 {
-	return format >= uint8_t( TextureFormat::Rgba8 ) && format <= uint8_t( TextureFormat::Rh );
+	return format >= uint8_t( TextureFormat::Rgba8 ) && format <= uint8_t( TextureFormat::Bits );
 }
 
 uint64_t TextureBytes( TextureFormat format, uint32_t width, uint32_t height, bool mipmaps )
@@ -617,7 +681,20 @@ bool ReadTexture( const std::vector<uint8_t>& bytes, Texture& texture, uint64_t&
 			  " a side)";
 		return false;
 	}
-	return ReadPacked( b, TextureBytes( texture.format, texture.width, texture.height, texture.mipmaps ), room, texture.pixels, why );
+	if ( texture.mipmaps && ( texture.format == TextureFormat::Heights || texture.format == TextureFormat::Bits ) )
+	{
+		why = "heights, or what is painted, with mipmaps";
+		return false;
+	}
+	if ( ReadPacked( b, TextureBytes( texture.format, texture.width, texture.height, texture.mipmaps ), room, texture.pixels, why ) == false )
+	{
+		return false;
+	}
+	if ( texture.format == TextureFormat::Heights )
+	{
+		texture.pixels = HeightsFrom( texture.pixels, texture.width );
+	}
+	return true;
 }
 
 std::vector<uint8_t> EncodeTexture( const Texture& texture )
@@ -627,7 +704,7 @@ std::vector<uint8_t> EncodeTexture( const Texture& texture )
 	o.U8( texture.mipmaps ? 1 : 0 );
 	o.U16( texture.width );
 	o.U16( texture.height );
-	WritePacked( o, texture.pixels );
+	WritePacked( o, texture.format == TextureFormat::Heights ? DifferencesOf( texture.pixels, texture.width ) : texture.pixels );
 	return std::move( o.bytes );
 }
 
@@ -636,7 +713,7 @@ bool ReadScene( const std::vector<uint8_t>& bytes, Scene& scene, uint64_t& room,
 	scene = Scene{};
 	Bytes head( bytes.data(), bytes.size() );
 	const uint8_t use = head.U8();
-	if ( head.ok() == false || use < uint8_t( SceneUse::Hud ) || use > uint8_t( SceneUse::Map ) )
+	if ( head.ok() == false || use < uint8_t( SceneUse::Hud ) || use > uint8_t( SceneUse::Part ) )
 	{
 		why = "a scene for something the reader does not know (" + std::to_string( use ) + ")";
 		return false;
