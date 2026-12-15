@@ -2655,6 +2655,14 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 	m_turnCharacters.resize( m_drivers.size() );
 	m_playerPushes.clear();
 	m_deferPlayerPushes = true;
+	using Clock = std::chrono::steady_clock;
+	auto detailStart = [&] { return m_profileDetails ? Clock::now() : Clock::time_point{}; };
+	auto detailEnd = [&]( Clock::time_point from, uint64_t& part ) {
+		if ( m_profileDetails )
+		{
+			part += uint64_t( std::chrono::duration_cast<std::chrono::nanoseconds>( Clock::now() - from ).count() );
+		}
+	};
 	auto clock = std::chrono::steady_clock::now();
 	auto spentOn = [&clock]( uint64_t& part ) {
 		const auto now = std::chrono::steady_clock::now();
@@ -2744,6 +2752,7 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 				const AnimState before = GetAnimState( e );
 				// What it carries: each item's board, for its items' motions (M287), its timers counted
 				// down here too (an item's timer runs while it is carried).
+				const auto itemsFrom = detailStart();
 				m_itemBoardsScratch.clear();
 				m_itemBoardsOf.clear();
 				for ( const EntityRef& r : ItemsOf( netId ) )
@@ -2767,6 +2776,7 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 					}
 					m_itemBoardsOf.push_back( r.netId );
 				}
+				detailEnd( itemsFrom, m_profile.motionItemsNs );
 				Blackboard board = GetBoard( e );
 				// Its timers count down first (M287: a field "timer", a second a second, to 0), and a field
 				// naming an entity that is gone is emptied.
@@ -2883,7 +2893,15 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 				m_refusalScratch.clear();
 				motionIn.refusals = &m_refusalScratch;
 				motionIn.items = &m_itemBoardsScratch;
+				const auto runFrom = detailStart();
 				RunMotions( *m_motions, motionIn, motion, c, board, boardChanged, m_motionEvents, m_motionActive );
+				detailEnd( runFrom, m_profile.motionRunNs );
+				if ( m_profileDetails )
+				{
+					++m_profile.motionDrivers;
+					m_profile.motionItems += m_itemBoardsScratch.size();
+					m_profile.motionActive += m_motionActive.size();
+				}
 				if ( m_refusalScratch.empty() == false && slot >= 0 )
 				{
 					m_motionNotes[size_t( slot )] = { m_refusalScratch.back().motion, m_refusalScratch.back().why, m_globals.tick };
@@ -2926,7 +2944,9 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 				}
 				// The effects read the state the motions just decided (the parameters that hold).
 				SetMotionState( e, motion );
+				const auto effectsFrom = detailStart();
 				ApplyMotionEffects( e, c, t, in, motion, boardBefore, m_motionActive, values );
+				detailEnd( effectsFrom, m_profile.motionEffectsNs );
 			}
 			m_seen = nullptr;
 			m_seenBy = 0;
@@ -2934,6 +2954,7 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 		// (Stored once every player's motions have run: until then the others read it as it was.)
 		m_turnCharacters[d] = c;
 	}
+	const auto commitFrom = detailStart();
 	m_deferPlayerPushes = false;
 	for ( size_t d = 0; d < m_drivers.size(); ++d )
 	{
@@ -2946,6 +2967,7 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 	ApplyPlayerPushes();
 	// Bodies thrown with a mark, striking someone (M290).
 	StrikeThrown();
+	detailEnd( commitFrom, m_profile.motionCommitNs );
 	spentOn( m_profile.motionsNs );
 
 	// Then every player moves, and its animation runs: each on the world as the tick found it (the

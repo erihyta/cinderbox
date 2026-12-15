@@ -181,6 +181,9 @@ public:
 		std::array<uint64_t, kLastCommandType + 1> byCommandNs{}, byCommandCount{};
 		// Across all callers of ItemsOf, including the server's mods.
 		uint64_t holderRebuilds = 0, holderRebuildNs = 0;
+		// Detail inside motionsNs. Includes elapsed time only when ProfileDetails is enabled.
+		uint64_t motionItemsNs = 0, motionRunNs = 0, motionEffectsNs = 0, motionCommitNs = 0;
+		uint64_t motionDrivers = 0, motionItems = 0, motionActive = 0;
 		uint64_t commandsNs = 0;   // events and commands
 		uint64_t charactersNs = 0; // the characters' movement, motions and animation
 		uint64_t physicsNs = 0;	   // the physics step

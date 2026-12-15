@@ -119,9 +119,17 @@ Import-Csv $trace | Sort-Object { [double]$_.ms } -Descending | Select-Object -F
   any immediately resulting physics events in the duration. `frame_command_count`
   counts what remains for the network frame after filtering. Holder index rebuilds
   can occur in several phases. Their duration overlaps those phases.
+* Within `motions`, the four `motion_*_ms` columns time carried-item preparation,
+  rule evaluation, effect application and the final character writes, pushes and
+  thrown-object checks. The remainder includes per-character setup and writeback.
+  `motion_drivers` counts calls to `RunMotions`, `motion_items` counts carried
+  items prepared and `motion_active` counts active entries including end actions.
+  Compare those counts tick by tick before interpreting time differences.
 
 Verify the simulation hash and plan digest before comparing traces. Detailed timers
 add work, especially for command-heavy frames. Leave tracing off for speed comparisons.
+The [comparison runner](#comparing-selectors) includes the mean first-pass time
+in milliseconds per tick in the `motions` column of `results.csv`.
 
 ## The Godot checks
 

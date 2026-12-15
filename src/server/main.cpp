@@ -116,7 +116,10 @@ struct TickTrace
 			b.saveStateMs, b.saveLayoutMs, b.savePuppetsMs, b.saveEventsMs, b.saveVersionsMs,
 			double( b.impacts ), double( std::accumulate( b.events.begin(), b.events.end(), uint64_t{} ) ),
 			double( std::accumulate( b.commands.begin(), b.commands.end(), uint64_t{} ) ),
-			double( p.holderRebuilds ), double( p.holderRebuildNs ) / 1e6
+			double( p.holderRebuilds ), double( p.holderRebuildNs ) / 1e6,
+			double( p.motionItemsNs ) / 1e6, double( p.motionRunNs ) / 1e6,
+			double( p.motionEffectsNs ) / 1e6, double( p.motionCommitNs ) / 1e6,
+			double( p.motionDrivers ), double( p.motionItems ), double( p.motionActive )
 		};
 		for ( size_t type = 1; type <= cb::kLastCommandType; ++type )
 		{
@@ -137,7 +140,8 @@ struct TickTrace
 		std::fprintf( file, "tick,update_ms,thread_cycles,ms,mods,step,save,wait,finish,send,"
 							"commands,characters,physics,after,slots,motions,mover,animation,"
 							"state,layout,puppets,events,versions,impact_count,event_count,frame_command_count,"
-							"holder_rebuild_count,holder_rebuild_ms" );
+							"holder_rebuild_count,holder_rebuild_ms,motion_items_ms,motion_run_ms,"
+							"motion_effects_ms,motion_commit_ms,motion_drivers,motion_items,motion_active" );
 		for ( size_t type = 1; type <= cb::kLastCommandType; ++type )
 		{
 			std::fprintf( file, ",count_%s,cmd_%s", cb::CommandName( type ), cb::CommandName( type ) );

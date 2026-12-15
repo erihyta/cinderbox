@@ -76,6 +76,7 @@ foreach ($n in $Players) {
                 p50 = Read-CrowdMetric $report 'p50'
                 p95 = Read-CrowdMetric $report 'p95'
                 p99 = Read-CrowdMetric $report 'p99'
+                motions = Read-CrowdMetric $report 'the characters: slots [0-9.]+, motions'
                 plan = Read-CrowdMetric $report 'planning states'
                 walkSum = Read-CrowdMetric $report 'the walk'
                 chooseSum = Read-CrowdMetric $report 'choosing'
@@ -85,7 +86,7 @@ foreach ($n in $Players) {
                 peakMiB = $peak
             }
             $row | Export-Csv "$run/results.csv" -Append -UseQuotes AsNeeded
-            Write-Host "Tick $($row.tick) ms, planning $($row.plan) ms, selection $($row.chooseSum) worker ms, peak $peak MiB"
+            Write-Host "Tick $($row.tick) ms, motions $($row.motions) ms, planning $($row.plan) ms, selection $($row.chooseSum) worker ms, peak $peak MiB"
         }
     }
 }
