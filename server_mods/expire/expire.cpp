@@ -54,14 +54,14 @@ public:
 		// a few milliseconds a tick at 1023 players, each carrying ten.)
 		m_next.clear();
 		size_t at = 0;
-		for ( uint32_t item : ctx.Items() )
+		for ( const auto& [item, holder] : ctx.ItemHolders() )
 		{
 			while ( at < m_seen.size() && m_seen[at].first < item )
 			{
 				++at;
 			}
 			Seen seen = at < m_seen.size() && m_seen[at].first == item ? m_seen[at].second : Seen{};
-			if ( ctx.ItemHolder( item ) != 0 )
+			if ( holder != 0 )
 			{
 				seen.held = true;
 				seen.since = 0;

@@ -4361,36 +4361,49 @@ uint32_t Simulation::ResolveTarget( uint32_t target ) const
 	return target;
 }
 
-std::vector<uint32_t> Simulation::CarriedItemsOf( uint32_t holder ) const
+const std::vector<Simulation::EntityRef>& Simulation::CarriedItemRefs( uint32_t holder ) const
 {
-	std::vector<uint32_t> out;
 	if ( holder == 0 )
 	{
-		return out;
+		static const std::vector<EntityRef> none;
+		return none;
 	}
-	for ( const EntityRef& r : ItemsOf( holder ) )
-	{
-		const HeldItem* item = flecs::entity( m_world, r.entity ).try_get<HeldItem>();
-		if ( item != nullptr && item->holder == holder )
-		{
-			out.push_back( r.netId );
-		}
-	}
+	const auto& refs = ItemsOf( holder );
 	if ( s_checkIndexes )
 	{
-		std::vector<uint32_t> scanned;
+		size_t at = 0;
 		for ( const EntityRef& r : m_entities )
 		{
 			const HeldItem* item = flecs::entity( m_world, r.entity ).try_get<HeldItem>();
 			if ( item != nullptr && item->holder == holder )
 			{
-				scanned.push_back( r.netId );
+				if ( at >= refs.size() || refs[at].netId != r.netId || refs[at].entity != r.entity )
+				{
+					std::fprintf( stderr, "CarriedItemRefs( %u ): mismatch at %u\n", holder, r.netId );
+					std::abort();
+				}
+				++at;
 			}
 		}
-		if ( scanned != out )
+		if ( at != refs.size() )
 		{
-			std::fprintf( stderr, "CarriedItemsOf( %u ): the index and every entity differ\n", holder );
+			std::fprintf( stderr, "CarriedItemRefs( %u ): extra items in index\n", holder );
 			std::abort();
+		}
+	}
+	return refs;
+}
+
+std::vector<uint32_t> Simulation::CarriedItemsOf( uint32_t holder ) const
+{
+	const auto& refs = CarriedItemRefs( holder );
+	std::vector<uint32_t> out;
+	for ( const EntityRef& r : refs )
+	{
+		const HeldItem* item = flecs::entity( m_world, r.entity ).try_get<HeldItem>();
+		if ( item != nullptr && item->holder == holder )
+		{
+			out.push_back( r.netId );
 		}
 	}
 	return out;

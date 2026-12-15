@@ -244,6 +244,8 @@ declare.ItemProperty( m_bat, "holster", declare.Socket( "Back" ) ); // the engin
 | `SelectedSlot( player )` | which one is selected (-1: empty hands) |
 | `SlotItem( player, slot )` | the item in one (0: empty) |
 | `CarriedItems( player )` | everything carried, each with its `slot` |
+| `CarriedItemsView( player )` | same list in NetId order, shared for one tick. Use `const auto&` and keep a copy if needed after the Context ends |
+| `ItemHolders()` | all (item, holder) pairs in item NetId order, with holder 0 for loose items |
 
 The `inventory` mod's rules:
 

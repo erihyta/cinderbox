@@ -692,6 +692,8 @@ public:
 	{
 		return m_entities;
 	}
+	// As CarriedItemsOf, with entity handles for reading components. Valid until the world changes.
+	const std::vector<EntityRef>& CarriedItemRefs( uint32_t holder ) const;
 	// Every item lying in the world (held by no one), in NetId order: an index, not a scan.
 	const std::vector<EntityRef>& WorldItems() const
 	{

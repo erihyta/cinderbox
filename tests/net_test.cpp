@@ -435,6 +435,87 @@ size_t CountPlayers( Simulation& sim )
 	return n;
 }
 
+// A fixed world per Context, including empty bags. Expire must see even a one-tick pickup.
+void TestItemViews()
+{
+	SimConfig config;
+	config.slots = 4;
+	Simulation sim( config, LevelLayout{} );
+	sim.SetItemShapes( { ItemShape{} } );
+	InputFrame frame;
+	frame.events.push_back( { PlayerEventType::Join, 0 } );
+	frame.events.push_back( { PlayerEventType::Join, 1 } );
+	sim.Step( frame );
+	frame = {};
+	frame.tick = sim.Tick();
+	SimCommand give;
+	give.type = CommandType::SpawnItem;
+	give.target = SlotTarget( 0 );
+	frame.commands.assign( 3, give );
+	sim.Step( frame );
+	const uint32_t player = sim.PlayerNetId( 0 );
+	const auto ids = sim.CarriedItemsOf( player );
+	auto expire = mods::CreateMod( "expire" );
+	CHECK( ids.size() == 3 && expire );
+	if ( ids.size() != 3 || !expire )
+	{
+		return;
+	}
+
+	ModSchema schema;
+	flecs::world world;
+	std::array<PlayerInput, kMaxPlayers> previous{};
+	uint64_t rng = 1;
+	const std::map<std::string, std::string> options = { { "expire.seconds", "0.05" } }; // 3 ticks at 60 Hz
+	auto setHolder = [&]( size_t i, uint32_t holder ) {
+		auto e = sim.FindEntity( ids[i] );
+		HeldItem item = e.get<HeldItem>();
+		item.holder = holder;
+		item.count = i == 0 ? 5 : 0;
+		e.set<HeldItem>( item );
+	};
+	setHolder( 2, 0 ); // never seen held
+	for ( uint32_t t = 0; t <= 6; ++t )
+	{
+		setHolder( 0, t == 0 || t == 2 ? player : 0 );
+		setHolder( 1, t < 3 ? player : 0 );
+		frame.commands.clear();
+		frame.tick = sim.Tick() + t;
+		mods::Context ctx( sim, schema, frame, previous, world, rng );
+		if ( t == 0 )
+		{
+			ctx.SetOptions( &options );
+			expire->Start( ctx );
+		}
+		const auto& bag = ctx.CarriedItemsView( 0 );
+		CHECK( ctx.CarriedItemsView( kNoPlayer ).empty() && ctx.CarriedItemsView( 1 ).empty() );
+		CHECK( &bag == &ctx.CarriedItemsView( 0 ) );
+		const auto expected = sim.CarriedItemsOf( player );
+		CHECK( bag.size() == expected.size() );
+		for ( size_t i = 0; i < bag.size() && i < expected.size(); ++i )
+		{
+			CHECK( bag[i].netId == expected[i] && bag[i].count == ( expected[i] == ids[0] ? 5 : 1 ) );
+		}
+		const auto holders = ctx.ItemHolders();
+		CHECK( holders.size() == ids.size() );
+		for ( size_t i = 0; i < holders.size() && i < ids.size(); ++i )
+		{
+			CHECK( holders[i].first == ids[i] && holders[i].second == ctx.ItemHolder( ids[i] ) );
+		}
+		expire->Tick( ctx );
+		CHECK( frame.commands.size() == ( t == 6 ? 2u : 0u ) );
+		if ( frame.commands.size() == 2 )
+		{
+			CHECK( frame.commands[0].type == CommandType::Destroy && frame.commands[0].target == ids[0] );
+			CHECK( frame.commands[1].type == CommandType::Destroy && frame.commands[1].target == ids[1] );
+		}
+		ctx.Destroy( ids[0] );
+		auto copy = ctx.CarriedItems( 0 );
+		copy.clear();
+		CHECK( ctx.CarriedItemsView( 0 ).size() == expected.size() && ctx.ItemHolders() == holders );
+	}
+}
+
 // Two players ask about the same prompts from different places. Commands issued by one
 // player take effect only after all queries for the tick have been answered.
 void TestPickupPrompts()
@@ -10112,6 +10193,7 @@ int main( int argc, char** argv )
 		{ "aim_views", TestAimViews },
 		{ "pickup", TestPickup },
 		{ "pickup_prompts", TestPickupPrompts },
+		{ "item_views", TestItemViews },
 		{ "inventory", TestInventory },
 		{ "item_layers", TestItemLayers },
 		{ "item_poses", TestItemPoses },

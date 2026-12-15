@@ -131,7 +131,7 @@ private:
 				since = 0;
 				continue;
 			}
-			std::vector<CarriedItem> carried = ctx.CarriedItems( slot );
+			const auto& carried = ctx.CarriedItemsView( slot );
 			int has = 0;
 			for ( const CarriedItem& it : carried )
 			{
