@@ -3164,8 +3164,20 @@ void GameServer::SendStates()
 		// keep, a snapshot to send, wait for them.
 		m_made = false;
 		m_makingStates = true;
+		if ( m_options.fakeInputs )
+		{
+			m_stateQueued = std::chrono::steady_clock::now();
+		}
 		m_making = std::thread( [this, players = std::move( players ), &newest, layout]() {
+			if ( m_options.fakeInputs )
+			{
+				m_stateStarted = std::chrono::steady_clock::now();
+			}
 			MakeStates( newest, *layout, players );
+			if ( m_options.fakeInputs )
+			{
+				m_stateReady = std::chrono::steady_clock::now();
+			}
 			m_made = true;
 		} );
 		m_stats.stateMsTotal += std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - start ).count();
@@ -3278,6 +3290,16 @@ void GameServer::FinishStates( bool wait )
 	m_makingStates = false;
 	auto start = std::chrono::steady_clock::now();
 	m_bench.stateWaitMs += BenchCounts() ? std::chrono::duration<double, std::milli>( start - waitFrom ).count() : 0.0;
+	if ( m_options.fakeInputs && BenchCounts() )
+	{
+		// Only the portion of the job after the main thread needs it can stall the join.
+		using Ms = std::chrono::duration<double, std::milli>;
+		++m_bench.stateJobs;
+		m_bench.stateDispatchMs += Ms( m_stateStarted - m_stateQueued ).count();
+		m_bench.stateWorkMs += Ms( m_stateReady - m_stateStarted ).count();
+		m_bench.stateWindowMs += Ms( waitFrom - m_stateQueued ).count();
+		m_bench.stateLateMs += std::max( 0.0, Ms( m_stateReady - waitFrom ).count() );
+	}
 	const StateFrame& newest = m_states.back(); // (no state is kept while it is made)
 	const KeptLayout* now = KeptLayoutOf( newest.tick );
 	m_bench.planMs += BenchCounts() ? m_madePlanMs : 0.0;

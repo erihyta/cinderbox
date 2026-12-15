@@ -26,6 +26,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <deque>
 #include <map>
@@ -517,6 +518,8 @@ private:
 	bool m_makingStates = false;
 	std::vector<size_t> m_planned; // (the clients whose plans are being made)
 	double m_madePlanMs = 0.0, m_madeEncodeMs = 0.0;
+	// Recorded crowds only. Read the coordinator's timestamps after it has finished.
+	std::chrono::steady_clock::time_point m_stateQueued, m_stateStarted, m_stateReady;
 	// What came while they were made, done after: acknowledgements (client, state), and the events
 	// at characters.
 	std::vector<std::pair<size_t, uint32_t>> m_heldAcks;
