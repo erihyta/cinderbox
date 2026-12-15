@@ -6,6 +6,120 @@ How many players a server holds, what limits it, and every measurement behind th
 the netcode works; [docs/HISTORY.md](HISTORY.md) has each milestone in full. Moved here from the
 roadmap on 2026-11-17 (M261.6); the measurements are as they were taken, each with its milestone.
 
+## Character motions
+
+**2026-12-15.** Motion time fell in **all 12 paired comparisons** at 255
+and 1,023 players. The server showed no reliable gain in throughput. At 1,023
+players, full-tick p95 rose in all four pairs across both scheduling conditions.
+Keep the change under evaluation before merging.
+
+| CPU scheduling | Players | Pairs | Motions, ms | Mean tick, ms | Tick p95, ms | Tick p99, ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Default | 16 | 2 | 0.035 → 0.030 | 0.68 → 0.66 | 0.93 → 0.91 | 1.07 → 1.01 |
+| Default | 255 | 4 | 1.480 → 1.335 | 14.74 → 15.89 | 31.52 → 37.21 | 51.95 → 55.42 |
+| Default | 1,023 | 2 | 5.375 → 4.765 | 57.37 → 57.27 | 103.00 → 107.64 | 166.52 → 154.46 |
+| Performance cores | 255 | 4 | 0.963 → 0.853 | 10.05 → 10.03 | 18.21 → 17.81 | 27.94 → 28.63 |
+| Performance cores | 1,023 | 2 | 4.315 → 3.645 | 42.87 → 44.02 | 71.74 → 75.28 | 97.50 → 96.95 |
+
+Arrows compare the previous build with the candidate. Columns average each
+run's reported means or percentiles, with tracing off. The server prints motion
+means to 0.01 ms, too coarse to claim a meaningful improvement at 16 players.
+
+**Interpreting slower ticks.** With default scheduling, 255-player mean ticks
+were faster in two pairs and slower in two. The largest slowdown was pair 3.
+Motions saved 0.02 ms while mods took 1.69 ms longer and physics took 0.49 ms
+longer. On performance cores at 1,023, physics took 0.34 and 0.56 ms longer
+in the two pairs. The measurements cannot establish why the other phases
+changed. Investigate gameplay mods next and keep measuring tail latency.
+Even with a mean below 16.67 ms at 255, the p95 exceeds the 60 Hz budget.
+
+### What changed
+
+The [motion evaluator](../src/sim/motions.cpp) now prepares the character's
+expression inputs once per driver. It checks input and event triggers before
+searching carried items. An idle motion still runs when it needs to refill,
+finish, process an order or check a stop condition. Edge and continuous
+conditions still run every tick. Starting a motion only scans its peers when
+it can cancel one or share a cooldown.
+
+The [simulation](../src/sim/simulation.cpp) reuses storage for carried-item
+fields. An item without fields reads as zero and allocates space on its first
+write. A downed character's motion state is read once. When no effects are
+active, the simulation still releases expired grabs before skipping effect
+setup. Tests cover idle actions and two players carrying the same item kinds
+with different field values.
+
+### Where the time went
+
+These [detailed traces](testing.md#tracing-the-main-thread) have extra timer
+overhead. They compare the instrumented reference (`05a2d068`) and candidate
+(`8e96f923`) once per size. All figures below are mean ms per tick.
+
+| Players | Item preparation | Rule evaluation | Effects | Full motion pass |
+|---:|---:|---:|---:|---:|
+| 255 | 0.285 → 0.183 | 0.536 → 0.405 | 0.316 → 0.324 | 1.652 → 1.419 |
+| 1,023 | 0.933 → 0.623 | 1.791 → 1.409 | 1.325 → 1.305 | 5.809 → 5.043 |
+
+The full motion pass also includes per-character setup, writeback, deferred
+pushes and thrown-object checks. At 1,023 players the server evaluated 790
+drivers and prepared 9,482 items per tick on average. The two traces at each
+size matched tick by tick on driver, item and active-motion counts, command
+counts by type, impacts, events and inventory rebuilds. Whole ticks in the
+instrumented pairs rose from 15.70 to 16.23 ms and 59.04 to 61.81 ms. Use
+the untraced pairs above to compare speed.
+
+### Reproducing the comparison
+
+[Use the comparison runner](testing.md#comparing-selectors) with the same
+mannequin sandbox recordings as the inventory test. The untraced reference
+was `57b9d983` (executable SHA-256 prefix `1a118d1d9ded`), the candidate
+`8e96f923` (`5217e1202233`). Windows x64, i9-14900HX, Clang release, eight
+state workers, three physics workers, simulated 100 ms RTT, 300 warmup and
+600 measured ticks. Each process ran alone with no simultaneous builds or
+tests. The order was reference, candidate, candidate, reference, repeated
+at 255. The extra two default pairs at 255 followed the 1,023-player runs.
+
+The separate performance-core experiment used the same binaries, inputs
+and worker counts. Windows CPU set information on this machine identified
+group 0 logical processors 0–15 as the eight higher-performance cores, two
+logical processors each. For this experiment only, the PowerShell process
+running the comparison set an affinity mask of `0xffff` and
+each server child was checked for that mask at startup. The original process
+mask was restored afterwards. Verify processor numbering on the target machine
+before repeating this experiment. No power plan or server default changed.
+
+The two scheduling conditions ran at different times. CPU frequency, thermal
+conditions and unrelated background activity were uncontrolled. Avoid inferring
+a causal speedup from the difference between them. Estimated traffic is for
+simulated clients. These tests do not measure actual network or client costs.
+
+All 28 untraced runs and four profiles matched the previous recorded-input
+results for simulation hash, completed plan digest and non-timing traffic
+summary. No clients restarted. All 42 focused tests, 3,062 reference tick
+hashes and 48 replay checksums passed locally.
+
+<details>
+<summary>Individual untraced pairs, in run order (milliseconds)</summary>
+
+| CPU | Players | Pair | Motions | Mean tick | p50 | p95 | p99 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Default | 16 | 1 | 0.04 → 0.03 | 0.69 → 0.64 | 0.676 → 0.625 | 0.973 → 0.887 | 1.099 → 0.958 |
+| Default | 16 | 2 | 0.03 → 0.03 | 0.66 → 0.67 | 0.643 → 0.644 | 0.888 → 0.939 | 1.044 → 1.061 |
+| Default | 255 | 1 | 1.44 → 1.26 | 15.18 → 15.00 | 12.194 → 11.207 | 32.504 → 35.994 | 51.895 → 55.362 |
+| Default | 255 | 2 | 1.41 → 1.29 | 14.91 → 16.28 | 12.843 → 12.091 | 30.490 → 38.484 | 48.529 → 65.709 |
+| Default | 1023 | 1 | 5.52 → 4.98 | 58.60 → 58.61 | 51.350 → 49.782 | 110.547 → 113.764 | 172.508 → 165.944 |
+| Default | 1023 | 2 | 5.23 → 4.55 | 56.14 → 55.92 | 49.819 → 49.583 | 95.455 → 101.522 | 160.541 → 142.968 |
+| Default | 255 | 3 | 1.58 → 1.56 | 13.84 → 17.41 | 10.699 → 12.088 | 31.827 → 43.332 | 57.369 → 58.729 |
+| Default | 255 | 4 | 1.49 → 1.23 | 15.01 → 14.86 | 12.462 → 12.585 | 31.253 → 31.044 | 50.024 → 41.881 |
+| P cores | 255 | 1 | 0.88 → 0.87 | 9.47 → 9.99 | 8.195 → 8.873 | 17.235 → 16.805 | 24.304 → 25.369 |
+| P cores | 255 | 2 | 0.99 → 0.84 | 10.44 → 10.03 | 9.065 → 8.566 | 19.518 → 19.504 | 31.947 → 27.688 |
+| P cores | 255 | 3 | 1.00 → 0.83 | 10.42 → 9.27 | 9.332 → 8.228 | 18.541 → 14.764 | 29.319 → 27.897 |
+| P cores | 255 | 4 | 0.98 → 0.87 | 9.88 → 10.81 | 8.873 → 9.221 | 17.539 → 20.171 | 26.185 → 33.581 |
+| P cores | 1023 | 1 | 4.13 → 3.49 | 42.16 → 43.07 | 38.642 → 39.499 | 69.762 → 71.952 | 95.096 → 95.707 |
+| P cores | 1023 | 2 | 4.50 → 3.80 | 43.57 → 44.97 | 40.258 → 40.554 | 73.713 → 78.598 | 99.905 → 98.186 |
+
+</details>
+
 ## Inventory index
 
 **2026-12-15.** The server now keeps each holder's items in NetId order as

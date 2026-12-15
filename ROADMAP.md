@@ -11,7 +11,7 @@ experiment runs alongside that roadmap and has no release number.
 | Shipped game | [Design](DESIGN.md) describes the hybrid peer, C++ server mods, sheets and cooked packages. [History](docs/HISTORY.md) records completed work. |
 | Architecture | [Universal presentation client](docs/presentation-client-plan.md). The agreed destination is server Luau, data-only asset packs and a bounded shared runtime. Gameplay authors choose which results to replicate and which operations clients reproduce. |
 | First experiment | [Scoreboard and baseline](docs/scoreboard.md). Compare individual scores with a shared award counter on the current protocol. Keep the shipped implementation available for comparison. |
-| Server performance | The [inventory index](docs/scaling.md#inventory-index) eliminated repeated scans during respawns. [Main thread traces](docs/scaling.md#server-main-thread) show that mods and simulation alone exceed the 60 Hz budget at 1,023 players. Next, profile character motions, then gameplay mods and timing variability. |
+| Server performance | After the [inventory index](docs/scaling.md#inventory-index), [character motions](docs/scaling.md#character-motions) ran faster in each large crowd pair. Full-tick p95 rose in every 1,023-player pair. Keep the branch under review and investigate gameplay mods and timing variability next. |
 | Still open | How to represent general operations, migrate existing games and phase out handwritten sheets. Review these decisions before committing to the older Studio and Luau implementation details in steps 9 and 10. |
 
 The launch plan below retains earlier decisions and their rationale. Read references to sheets
