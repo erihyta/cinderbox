@@ -2677,6 +2677,9 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 		const PlayerInput& in = m_drivers[d].input;
 		Character c = e.get<Character>();
 		const bool down = c.dead || e.has<Downed>();
+		// A downed character may still have end actions. Read its motion state
+		// once, whether it exits here or goes on to evaluate them.
+		MotionState motion = m_motions ? GetMotionState( e ) : MotionState{};
 		if ( down )
 		{
 			// Held buttons are still tracked, so a jump held through the respawn is not a press.
@@ -2689,13 +2692,12 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 			wasOn.clear();
 			if ( m_motions && m_globals.tick > 0 )
 			{
-				MotionsOnAt( GetMotionState( e ), m_globals.tick - 1, wasOn );
+				MotionsOnAt( motion, m_globals.tick - 1, wasOn );
 			}
 			if ( wasOn.empty() )
 			{
 				if ( m_motions )
 				{
-					MotionState motion = GetMotionState( e );
 					motion.prevActions = in.actions;
 					SetMotionState( e, motion );
 					if ( const MotionHold* hold = e.try_get<MotionHold>(); hold != nullptr && hold->on != 0 )
@@ -2727,7 +2729,6 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 			// them (an NPC's: as they are).
 			m_seen = slot >= 0 ? SeenAt( in ) : nullptr;
 			m_seenBy = netId;
-			MotionState motion = GetMotionState( e );
 			// Its keys its entities start on (a thruster's), pressed or let go of: theirs on every machine
 			// as physics events (M325).
 			if ( m_followsPhysics == false && m_entityKeys != 0 && c.frozen == 0 )
@@ -2753,17 +2754,30 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 				// What it carries: each item's board, for its items' motions (M287), its timers counted
 				// down here too (an item's timer runs while it is carried).
 				const auto itemsFrom = detailStart();
-				m_itemBoardsScratch.clear();
+				const auto& items = ItemsOf( netId );
+				m_itemBoardsScratch.resize( items.size() );
 				m_itemBoardsOf.clear();
-				for ( const EntityRef& r : ItemsOf( netId ) )
+				for ( size_t k = 0; k < items.size(); ++k )
 				{
-					flecs::entity carried( m_world, r.entity );
+					const EntityRef& r = items[k];
+					const flecs::entity carried( m_world, r.entity );
 					const HeldItem& held = carried.get<HeldItem>();
-					MotionInputs::ItemBoard& one = m_itemBoardsScratch.emplace_back();
+					MotionInputs::ItemBoard& one = m_itemBoardsScratch[k];
 					one.kind = held.kind;
 					one.stowed = held.stowed != 0;
-					one.board = GetBoard( carried );
-					one.board.values.resize( m_config.fields );
+					m_itemBoardsOf.push_back( r.netId );
+
+					// Reuse field storage across drivers. Missing fields read as zero
+					// and grow on the first write, so an absent board needs no timers.
+					const auto* fields = m_config.fields == 0 ? nullptr :
+						static_cast<const int32_t*>( ecs_get_id( m_world.c_ptr(), r.entity, m_boardId ) );
+					if ( !fields )
+					{
+						one.board.values.clear();
+						one.changed = false;
+						continue;
+					}
+					one.board.values.assign( fields, m_config.fields );
 					one.changed = ForgetGone( one.board );
 					for ( uint16_t timer : m_motions->entityTimers )
 					{
@@ -2774,7 +2788,6 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 							one.changed = true;
 						}
 					}
-					m_itemBoardsOf.push_back( r.netId );
 				}
 				detailEnd( itemsFrom, m_profile.motionItemsNs );
 				Blackboard board = GetBoard( e );
@@ -8278,20 +8291,6 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 									 const Blackboard& boardIn, const std::vector<MotionActive>& active, const AnimGraphInputs& playerValues )
 {
 	const float dt = m_config.TimeStep();
-	// (What a pick or a keep changes, the lines after it read.)
-	Blackboard board = boardIn;
-	board.values.resize( m_config.fields );
-	auto setField = [&]( uint16_t slot, uint32_t value ) {
-		if ( slot >= board.values.size() )
-		{
-			return;
-		}
-		board.values[slot] = int32_t( value );
-		Blackboard now = GetBoard( e );
-		now.values.resize( m_config.fields );
-		now.values[slot] = int32_t( value );
-		SetBoard( e, now );
-	};
 	if ( const MotionGrab* grab = e.try_get<MotionGrab>(); grab != nullptr && grab->count != 0 )
 	{
 		bool still = false;
@@ -8306,6 +8305,24 @@ void Simulation::ApplyMotionEffects( flecs::entity e, Character& c, const Transf
 			e.set<MotionGrab>( off );
 		}
 	}
+	if ( active.empty() )
+	{
+		return;
+	}
+	// (What a pick or a keep changes, the lines after it read.)
+	Blackboard board = boardIn;
+	board.values.resize( m_config.fields );
+	auto setField = [&]( uint16_t slot, uint32_t value ) {
+		if ( slot >= board.values.size() )
+		{
+			return;
+		}
+		board.values[slot] = int32_t( value );
+		Blackboard now = GetBoard( e );
+		now.values.resize( m_config.fields );
+		now.values[slot] = int32_t( value );
+		SetBoard( e, now );
+	};
 	for ( const MotionActive& on : active )
 	{
 		const Motion& m = m_motions->list[on.index];

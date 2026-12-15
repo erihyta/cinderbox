@@ -2557,6 +2557,12 @@ void RunMotions( const Motions& motions, const MotionInputs& in, MotionState& st
 	auto before = [&]( const MotionInputs::ItemBoard& item ) {
 		return itemsBefore.empty() ? &item.board.values : &itemsBefore[size_t( &item - in.items->data() )];
 	};
+	// The character and state reader are common to all this driver's motions.
+	AnimGraphInputs values = *in.values;
+	values.motionState = ReadMotionState;
+	values.motionUser = &reader;
+	values.statuses = state.statuses;
+	values.tickRate = in.tickRate;
 	for ( size_t i = 0; i < motions.list.size(); ++i )
 	{
 		const Motion& m = motions.list[i];
@@ -2566,8 +2572,41 @@ void RunMotions( const Motions& motions, const MotionInputs& in, MotionState& st
 			continue; // (an item's: Simulation::RunItemMotions; an entity's: RunEntityMotions)
 		}
 		const bool isWhile = m.when == Motion::When::While;
-		// What its expressions read: the player's values, its curves, and its step's time (0 when off).
-		AnimGraphInputs values = *in.values;
+		slot.flags = uint8_t( slot.flags & ~kSlotHalted );
+		bool on = slot.lastTick != 0 && in.tick < slot.untilTick && isWhile == false;
+		// Check input and event triggers before looking up an item. Edges and
+		// while conditions still need their expressions evaluated every tick.
+		bool triggered = true;
+		if ( m.when == Motion::When::Press )
+		{
+			triggered = Pressed( m, in, state.prevActions );
+		}
+		else if ( m.when == Motion::When::Event )
+		{
+			triggered = m.trigger >= 0 && HeardEvent( m.trigger, in );
+		}
+		else if ( m.when == Motion::When::Release || m.when == Motion::When::Tap || m.when == Motion::When::Hold )
+		{
+			// (M288) An action coming up, a short press, a long one.
+			const ActionBits bit = m.action >= 0 && m.action < kMaxActions ? ActionBits( 1 ) << m.action : 0;
+			const bool down = ( in.input->actions & bit ) != 0;
+			const bool was = ( state.prevActions & bit ) != 0;
+			const uint32_t since = m.action >= 0 && m.action < kTimedActions && state.downTicks[m.action] != 0 ? state.downTicks[m.action] - 1 : in.tick;
+			const uint32_t held = in.tick - since;
+			const uint32_t limit = std::max<uint32_t>( 1, Ticks( m.holdSeconds, in.tickRate ) );
+			triggered = bit != 0 && ( m.when == Motion::When::Release ? ( was && down == false )
+									  : m.when == Motion::When::Tap ? ( was && down == false && held < limit )
+																	: ( down && held == limit ) );
+		}
+		// No work remains for an idle slot unless it was ordered to start,
+		// has end lines, is waiting for a stop condition or may refill uses.
+		if ( !triggered && !on && ( slot.flags & ( kSlotAsked | kSlotWasOn ) ) == 0 && slot.stopped == 0 &&
+			 ( m.uses == 0 || slot.used == 0 ) )
+		{
+			continue;
+		}
+
+		// Reset each motion's own inputs, including any changes made by its predecessor.
 		values.curves = &m.curves;
 		// An item's motion: its item's board (the copy in the hand, or the first carried).
 		MotionInputs::ItemBoard* mine = nullptr;
@@ -2578,21 +2617,19 @@ void RunMotions( const Motions& motions, const MotionInputs& in, MotionState& st
 				if ( one.kind == uint16_t( m.heldKind ) && ( mine == nullptr || ( mine->stowed && one.stowed == false ) ) && ( m.heldCarried || one.stowed == false ) )
 				{
 					mine = &one;
+					if ( !one.stowed )
+					{
+						break; // First held copy wins over any stowed copy.
+					}
 				}
 			}
 		}
 		values.itemBoard = mine != nullptr ? before( *mine ) : nullptr;
-		values.motionState = ReadMotionState;
-		values.motionUser = &reader;
-		values.statuses = state.statuses;
-		values.tickRate = in.tickRate;
 		values.builtins[AnimExpr::Holding] = m.probe && in.held == int( i ) && in.holdAlive ? 1.0f : 0.0f;
-		slot.flags = uint8_t( slot.flags & ~kSlotHalted );
 		values.builtins[AnimExpr::Time] =
 			slot.lastTick != 0 && in.tick < slot.untilTick && in.tick >= MotionStepStart( slot ) ? float( in.tick - MotionStepStart( slot ) ) * dt : 0.0f;
 		// A while motion that was on last tick goes on without asking its cooldown again.
 		const bool wasOn = isWhile && slot.lastTick != 0 && slot.untilTick == in.tick;
-		bool on = slot.lastTick != 0 && in.tick < slot.untilTick && isWhile == false;
 
 		// One that is held ends by its condition (not on the tick it started), or when what its
 		// probe holds on to is gone.
@@ -2625,41 +2662,11 @@ void RunMotions( const Motions& motions, const MotionInputs& in, MotionState& st
 
 		// An edge's condition is asked every tick, so a turn to true is seen whenever it comes (the
 		// first answer is only remembered: a player who spawns standing has not landed).
-		bool turned = false;
 		if ( m.when == Motion::When::Edge )
 		{
 			bool holds = EvaluateAnimExpr( m.edge, values, 0.0f ) != 0.0f;
-			turned = ( slot.edge & 1u ) != 0 && ( slot.edge & 2u ) == 0 && holds;
+			triggered = ( slot.edge & 1u ) != 0 && ( slot.edge & 2u ) == 0 && holds;
 			slot.edge = uint8_t( 1u | ( holds ? 2u : 0u ) );
-		}
-
-		// What would start it (a press, an event, an edge; a while motion, every tick), then what may
-		// keep it from starting, in order: the first that does is why (MotionInputs::refusals).
-		bool triggered = true;
-		if ( m.when == Motion::When::Press )
-		{
-			triggered = Pressed( m, in, state.prevActions );
-		}
-		else if ( m.when == Motion::When::Event )
-		{
-			triggered = m.trigger >= 0 && HeardEvent( m.trigger, in );
-		}
-		else if ( m.when == Motion::When::Edge )
-		{
-			triggered = turned;
-		}
-		else if ( m.when == Motion::When::Release || m.when == Motion::When::Tap || m.when == Motion::When::Hold )
-		{
-			// (M288) An action coming up, a short press, a long one.
-			const ActionBits bit = m.action >= 0 && m.action < kMaxActions ? ActionBits( 1 ) << m.action : 0;
-			const bool down = ( in.input->actions & bit ) != 0;
-			const bool was = ( state.prevActions & bit ) != 0;
-			const uint32_t since = m.action >= 0 && m.action < kTimedActions && state.downTicks[m.action] != 0 ? state.downTicks[m.action] - 1 : in.tick;
-			const uint32_t held = in.tick - since;
-			const uint32_t limit = std::max<uint32_t>( 1, Ticks( m.holdSeconds, in.tickRate ) );
-			triggered = bit != 0 && ( m.when == Motion::When::Release ? ( was && down == false )
-									  : m.when == Motion::When::Tap ? ( was && down == false && held < limit )
-																	: ( down && held == limit ) );
 		}
 		// Another motion asked it to start (an order), as if it were triggered.
 		if ( ( slot.flags & kSlotAsked ) != 0 )
@@ -2854,7 +2861,7 @@ void RunMotions( const Motions& motions, const MotionInputs& in, MotionState& st
 			bool ends = onceStatements( first, isWhile, wasOn == false );
 
 			// (M288) Starting, it ends what it cancels, and its shared cooldown starts for the others.
-			if ( wasOn == false )
+			if ( !wasOn && ( m.sharedGroup >= 0 || !m.cancelTags.empty() || !m.cancelMotions.empty() ) )
 			{
 				for ( size_t j = 0; j < motions.list.size(); ++j )
 				{

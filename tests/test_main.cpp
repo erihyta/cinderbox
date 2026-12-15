@@ -5032,6 +5032,57 @@ void TestItemMotions()
 	uint32_t p1 = sim.PlayerNetId( 1 );
 	CHECK( BoardToFloat( sim.BoardValue( p1, 0 ) ) == 0.0f && BoardToFloat( sim.BoardValue( p1, 1 ) ) == 0.0f );
 	CHECK( carried() > carriedThen );
+
+	// Both drivers now have the same two kinds. The second one's new boots
+	// must not inherit the first one's charge from the reused item buffer.
+	give( 1, false );
+	give( 0, true );
+	for ( SimCommand& giveToSecond : f.commands )
+	{
+		giveToSecond.target = SlotTarget( 1 );
+	}
+	step( 1 );
+	CHECK( sim.BoardValue( p1, 2 ) == 0 );
+	step( 1 );
+	CHECK( BoardToFloat( sim.BoardValue( p1, 2 ) ) > 0.0f );
+}
+
+void TestIdleMotions()
+{
+	// No trigger this tick. Refills, the end of a previous motion and a
+	// queued start still run, and a halt from the previous tick expires.
+	Motions motions;
+	motions.list.resize( 4 );
+	for ( Motion& m : motions.list )
+	{
+		m.steps.resize( 1 );
+		m.duration = 1.0f;
+	}
+	motions.list[0].uses = 1;
+	motions.list[0].refillOnGround = true;
+	motions.list[1].hasEnd = true;
+	MotionState state;
+	state.slots.resize( 4 );
+	state.slots[0].used = 1;
+	state.slots[1].flags = kSlotWasOn;
+	state.slots[2].flags = kSlotAsked;
+	state.slots[3].flags = kSlotHalted;
+	Character c;
+	c.grounded = 1;
+	PlayerInput input{};
+	AnimGraphInputs values;
+	MotionInputs in;
+	in.tick = 10;
+	in.input = &input;
+	in.values = &values;
+	Blackboard board;
+	bool changed = false;
+	std::vector<ModEventRecord> events;
+	std::vector<MotionActive> active;
+	RunMotions( motions, in, state, c, board, changed, events, active );
+	CHECK( state.slots[0].used == 0 );
+	CHECK( active.size() == 2 && active[0].index == 1 && active[0].ending && active[1].index == 2 && active[1].started );
+	CHECK( state.slots[1].flags == 0 && state.slots[2].flags == 0 && state.slots[3].flags == 0 );
 }
 
 // A motion's steps (a rules sheet's motion block, docs/sheets.md): a wait for a condition, a
@@ -19860,6 +19911,7 @@ int main( int argc, char** argv )
 		{ "item_blast", TestItemBlast },
 		{ "motion_repeats", TestMotionRepeats },
 		{ "item_motions", TestItemMotions },
+		{ "idle_motions", TestIdleMotions },
 		{ "motion_conditions", TestMotionConditions },
 		{ "links", TestLinks },
 		{ "probe_holds", TestProbeHolds },
