@@ -1,38 +1,23 @@
 # Cinderbox — Roadmap
 
-The road to launch: what comes next, in order, and why. **Launch** is the day Cinderbox opens to
-people outside the project ([the goal](#the-goal)); the plan names no version number.
+## Current work
 
-| Read with | For |
+**2026-12-15 · M335 is the last shipped milestone.** Maps and Terrain3D are in the game.
+The [step 6e plan](docs/step6e-plan.md) reserves M336 for bots on big maps. The scoreboard
+experiment runs alongside that roadmap and has no release number.
+
+| Track | Status |
 |---|---|
-| [DESIGN.md](DESIGN.md) | how it works today |
-| [docs/HISTORY.md](docs/HISTORY.md) | every milestone done, newest last |
-| [docs/scaling.md](docs/scaling.md) | how many players a server holds, and every measurement behind it |
-| [docs/hytale-comparison.md](docs/hytale-comparison.md) | what Cinderbox could take from Hytale's mods and plugins ([what was taken](#from-the-hytale-comparison)) |
+| Shipped game | [Design](DESIGN.md) describes the hybrid peer, C++ server mods, sheets and cooked packages. [History](docs/HISTORY.md) records completed work. |
+| Architecture | [Universal presentation client](docs/presentation-client-plan.md). The agreed destination is server Luau, data-only asset packs and a bounded shared runtime. Gameplay authors choose which results to replicate and which operations clients reproduce. |
+| First experiment | [Scoreboard and baseline](docs/scoreboard.md). Compare individual scores with a shared award counter on the current protocol. Keep the shipped implementation available for comparison. |
+| Server performance | [Update selection with recorded inputs](docs/scaling.md#network-update-selection) after the [character and state work](docs/scaling.md#character-simulation-and-network-states) and [pickup fix](docs/scaling.md#pickup-before-and-after). Planning time and memory improved. Both large crowds still exceed the 60 Hz tick budget. |
+| Still open | How to represent general operations, migrate existing games and phase out handwritten sheets. Review these decisions before committing to the older Studio and Luau implementation details in steps 9 and 10. |
 
-Rewritten after M261 (M261.6), an outside review's findings added (M261.7), shortened (M261.8); a
-second review, the pack check's hole and the owner's decisions on packages added (M261.9);
-the macOS test's run made steady (M261.10); the repository moved out of OneDrive (M261.11); the pack
-check tightened (M262).
-Statements about what exists were checked against the code at `3d67daf` (M261.8's merge); what is
-planned says so. Detail of finished steps is in the history.
-
-## Where it stands (M261)
-
-| Area | Today |
-|---|---|
-| The simulation | flecs and Box3D, deterministic on six builds (Windows: Clang, GCC, MSVC; Linux: GCC, Clang; macOS arm64: Clang); CI compares snapshots and the pose hash across all of them |
-| Netcode | an authoritative server, two network models (the server's choice). **Hybrid** (the default since 2026-11-01): every client steps the physics from the server's events, never sent as state; other characters are puppets of a few bytes; your own is predicted; lag compensation. **Inputs**: every client simulates everything from everyone's inputs. Replays, view files, bots, a network simulator, a chaos test |
-| Scale | 1023 players a server; 255 fighting in one crowd hold 60 Hz on the server and draw at 47 frames a second; 1023 in one crowd run below 60 Hz ([docs/scaling.md](docs/scaling.md)) |
-| The client | Godot 4.8 with the engine as a GDExtension; draws whatever a source hands it (a server, a replay, a view file) and runs no mod's code; reads a mod only from its package, through our own reader (no Godot loader sees a mod's bytes); every body drawn one way, through the RenderingServer |
-| Bodies | a character per body, any skeleton, possession of a body or a prop, NPCs a mod drives on the server's navigation mesh |
-| Animation | Godot AnimationTrees baked to a deterministic subset (blend spaces, TimeScale, crossfade curves, OneShot, Add2, nested machines) that the simulation runs; packs and overlays items bring; far bodies posed less often (M259) |
-| Sounds | an item's sounds are WAVs our reader checks and reads; Godot is given their samples, never the file |
-| Rules | 27 server mods in C++, compiled into the server, 18 on by default; server games as presets (`--preset tdm`, M276). What moves bodies is in sheets every simulation runs, so it is predicted: brawl, dash, flight, grapple, frag, grenade, cannon. The bat and the guns are still C++ with hand-written predictions |
-| Looks | reactions, predictions and HUD lines in sheets; an item's looks, HUDs and sounds cooked, read by our reader and built by our code ([6b](#6b-cooked-items)); what is inside an item fuzzed |
-| The world | props, destructible walls, items, containers; maps baked from Godot scenes |
-| Modding | a Godot project per mod, made from the SDK; Test mod (build, publish, play in one step); a look published again is taken up live; packages found by hash, never sent over the game connection; the store is a folder; the editor knows a mod's names after a server build |
-| Tests | 181 tests in `ctest`, all passing, and 28 Godot checks (`check_*.gd`, 20 of them in CI since M269); the determinism CI after every push (M261.8's merge went red on macOS: `net_brawl_lag_compensation` short of strikes there, made steady in M261.10). Every test in the runners' tables is registered, read from the tables themselves (M263) |
+The launch plan below retains earlier decisions and their rationale. Read references to sheets
+as descriptions of the existing authoring system. For measurements, match each number to its
+build and workload in [scaling](docs/scaling.md). The protocol has 1,023 player slots. Actual
+capacity depends on the game and hardware.
 
 ## The goal
 
@@ -95,14 +80,14 @@ Which steps launch needs: [the road](#the-road).
 | 11 | [Avatars](#11-avatars) | after the alpha | yes (decided 2026-11-17) |
 | 12 | [Godot's own, used](#12-godots-own-used) | one row done (M259) | what the slice and launch need (translations, themes) |
 | | [Before launch](#before-launch) | open | yes |
-| | [A thousand in one crowd](#a-thousand-in-one-crowd) | later | no: 255 in one fight hold 60 Hz today |
+| | [A thousand in one crowd](#a-thousand-in-one-crowd) | later | no. See [isolated crowd measurements](docs/scaling.md#network-update-selection) for current limits. |
 
 - **Groundwork first** (done, M262 to M272): the pack check could be bypassed (tightened: M262), four
   tests never ran (registered: M263), a malformed welcome aborted the client (an error since M266),
   and thread safety rested on comments (TSan in CI since M270, which found a race). Every later step
   leans on them.
-- **Packages before anyone else's**: a Godot pack from a stranger can run code today
-  (M261.9). Until 6b, the alpha loads official items only.
+- **Packages before anyone else's** (done in 6b). The game now reads cooked packages through
+  its own reader. The original reason is in [history](docs/HISTORY.md) under M261.9.
 - **Steps 5, 6 and 6b before the alpha** (the owner, 2026-11-21): the slice stops after M281 (its
   map, teams, bots and first weapons are there) and goes on in [4c](#4c-the-slice-continued). The
   owner's next weapons need the sheets step 6 makes (telekinesis needs `at POINT` and a pull on
@@ -673,6 +658,9 @@ hitboxes follow):
 
 ### 9. Cinderbox Studio
 
+> The [presentation client plan](docs/presentation-client-plan.md) changes the authoring target.
+> Revisit the sheet-specific editor work below before scheduling it.
+
 Godot's editor is the studio; the extension makes it the mod tool. (An editor of our own was raised
 again on 2026-11-17: open, [step 0](#0-decisions).)
 
@@ -707,8 +695,9 @@ instruction limit), and fast. Rules run on the server only, so they need no dete
   from a script in the mod's item: a server runs items from different authors without a build; a
   script reloads on save; a script's error stops its mod, not the server.
 - **C++ stays** for engine mechanisms and mods too heavy for a script.
-- **What is predicted stays in sheets**: a Lua VM's memory cannot be copied cheaply for rollback; a
-  sheet's state is 28 bytes a motion.
+- **Prediction**. The running game uses sheets. The [new direction](docs/presentation-client-plan.md)
+  is to generate bounded shared definitions from explicit declarations and keep Luau server-side.
+  The rollback representation remains open.
 - The shipped mods move over in the order the slice needs them; rules travel through a store only
   once the sandbox holds.
 - **`GameServer` is split** when this step starts (connections, the schema, the mod host, states,
@@ -872,8 +861,8 @@ In the order they would likely come back.
 
 ### A thousand in one crowd
 
-1023 players run in one crowd today, below 60 Hz. What is left, each measured
-([docs/scaling.md](docs/scaling.md)):
+These figures come from [earlier workloads](docs/scaling.md). For the current default game,
+read the [recorded-input crowd measurements](docs/scaling.md#network-update-selection) before using them for capacity planning.
 
 | Where | What is left |
 |---|---|
@@ -912,6 +901,9 @@ where they touch (glue, M202), each breakable; costs and permissions a mod's; sa
 mod; caps per player and server, static pieces where possible (every piece is snapshot state).
 
 ### A deterministic VM for heavy predicted logic
+
+> Earlier proposal. The [new direction](docs/presentation-client-plan.md) combines native
+> operations and bounded instructions. The choice of runtime is still open.
 
 WebAssembly, for what a sheet cannot say and must still be predicted (an NPC's brain): any source
 language, memory cheap to copy for rollback, deterministic with canonical NaNs and no threads, an

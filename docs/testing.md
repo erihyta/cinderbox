@@ -8,8 +8,11 @@ All tools are in `<build dir>/bin`.
 
 | Tool | What it does |
 |---|---|
+| `cb_scoreboard` | [Headless scoreboard](scoreboard.md). Tests score totals, slot reuse, a snapshot, a late join, a reconnect, packet loss, duplication and replay. CTest name `scoreboard`. |
+| `cb_scoreboard --bench N [--uncapped]` | Isolated no-award, per-player and shared comparisons for N fake players. The optional flag removes the byte limit and raises the entity budget. |
 | `cb_server --map NAME` | Runs a mod's map instead of the built-in sandbox |
 | `cb_server --record FILE` | Records the whole session (input frames plus checksums) |
+| `cb_server --bench SEC --fake-players N --bench-inputs FILE` | Runs a fixed crowd using a preloaded recording. See [comparing selectors](#comparing-selectors) and the [timings](scaling.md#network-update-selection). |
 | `cb_replay info\|verify FILE` | Summarizes a recording, or re-simulates it and checks every checksum |
 | `cb_server --record-view FILE [--view-rate HZ] [--view-compact]` | Records the session as a view file: the frames a viewer is shown, playable without a simulation. `--view-rate 20` keeps 20 frames a second instead of one per tick; `--view-compact` writes them the way a stream would (positions and animation on a grid, a few millimetres off at most) |
 | `CB_TEST_STALL_MS=150 cb_net_tests NAME` | The network tests' session frozen that many milliseconds every second or so, as a busy machine freezes a process (M271): for looking into what a hitch does |
@@ -46,6 +49,45 @@ All tools are in `<build dir>/bin`.
 | `godot --path server_mods/<mod>/client --script <repo>/godot/addons/cinderbox_maps/check_item_preview.gd -- --scene=res://scenes/prefabs/<item>.tscn --out=F.png [--aim] [--view] [--cue=NAME --after=SEC]` | Draws an item's in-hand preview (`CbItem.preview_hold`) outside the editor and saves the picture: the figure beside the item, or with `--view` what the holder sees in first person (the editor's panel); with `--cue` that cue is fired a second in and the picture taken `--after` seconds later (a swing, a shot). Exit code 1 when no figure appears, when what is in the hand is not one copy of the item or is not its cooked look (M303.4: what the game draws), or when the other hand is not at its marker |
 | `scripts/stress_test.sh --bots N --full M --latency MS --jitter MS --loss % --rollback T [--reconcile-every N] [--spin 1] [--physics-threads N] [--server-physics-threads N]` | Starts a server, the simulator and the bots, and prints a summary. For each full bot: where a second went (steps, snapshots saved and loaded, hashes: how many and what one costs) what a step is made of (commands, characters, physics, the rest), what the physics step is made of (pairs, collide, solve, ...) and what the physics world holds (bodies, how many awake, contacts). `--spin 1`: the full bots' threads never sleep, as a game that draws does not; without it a processor saving power runs them at a third of its speed and every time is too high. Times still differ two to three times between runs on a laptop (heat): compare runs made one after another |
 
+
+## Comparing selectors
+
+Use [the PowerShell 7 runner](../scripts/bench_selection.ps1) from the repository root.
+Save the reference executable next to its assets before rebuilding the candidate. Both
+builds need the same recorded-input harness, release settings, mods and game assets.
+Run on AC power under the same power profile, close other resource-intensive tasks
+and finish builds and tests first. The script changes no machine settings.
+
+```powershell
+$bin = Join-Path $env:LOCALAPPDATA "cinderbox-build/$(Split-Path -Leaf $PWD.Path)/clang-release/bin"
+./scripts/bench_selection.ps1 -Reference "$bin/cb_server_bench_reference.exe" -Candidate "$bin/cb_server.exe"
+```
+
+For each of 16, 255 and 1,023 players the script looks for `inputs-N.cbr` in
+`build/selection`. If absent it runs the reference with `--record` once, outside
+the measurements. Use a fresh `-Inputs` directory for a new workload. The capture
+uses the mannequin on the built-in sandbox, seed 42, fighting within 15 m (25 m
+at 1,023). The replay reader checks the configuration, build fingerprint, map,
+duration and fixed roster. Keep game content and options consistent across runs.
+
+Each timed process loads the recording before starting the clock. Only slot inputs
+come from it. The server still computes the gameplay, physics and network updates,
+including simulated acknowledgements at 100 ms RTT. In this mode asynchronous updates
+finish at the next state boundary so an early worker completion cannot change the
+acknowledgement schedule. The ordinary server still sends completed work as soon as
+it can. A comparative run uses eight additional state workers, three physics workers,
+300 warmup ticks and 600 measured ticks. The input copy is timed. The bot brains,
+file loading and recording are outside the measurement.
+
+The default two pairs run reference, candidate, candidate, reference at each size.
+Use `-Players 255 -Pairs 4` for more repetitions. Each run directory contains process
+logs, SHA-256 hashes of the binaries and recordings, and `results.csv`. The runner
+stops on a restart or a mismatch in the plan digest, final simulation hash or
+non-timing crowd summary. The plan digest folds the server's existing per-client
+plan hashes in client and state order, including warmup. It covers update IDs and
+bases, removals, input slots and event serials. It cannot prove packet byte equality.
+Use `ctest -R '^net_crowd_playback$'` to compare single-threaded and multi-worker
+playback under a small update budget.
 
 ## The Godot checks
 

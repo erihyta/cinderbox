@@ -1,7 +1,14 @@
 # Cinderbox
 
 A deterministic multiplayer third-person physics sandbox, built with flecs, Box3D, ENet and
-ozz-animation, with a Godot 4 client (rendering, VFX, UI and mods).
+ozz-animation, with a Godot 4.8 client.
+
+**Start here** · [Current work](ROADMAP.md#current-work) · [Running architecture](DESIGN.md) ·
+[Contributor and agent guide](AGENTS.md)
+
+The [universal presentation client plan](docs/presentation-client-plan.md) aims to let one
+client play different games using server-defined behavior and asset packs. The first
+[scoreboard prototype](docs/scoreboard.md) runs separately. The game still uses the systems below.
 
 | Part | How |
 |---|---|
@@ -9,12 +16,12 @@ ozz-animation, with a Godot 4 client (rendering, VFX, UI and mods).
 | Netcode | an authoritative server, client prediction and rollback, recordings that replay |
 | Rules | C++ server mods that change the world only through commands: `inventory`, `combat`, `gun`, `melee`, `brawl`, `pickup`, `deathmatch`, `waves`, ... |
 | The rules language | what moves on screen (an item's use, a dash, a hook, a skill) is a sheet the simulation runs, so it is predicted: [docs/sheets.md](docs/sheets.md) |
-| Looks | Godot scenes with no scripts (reactions, predictions, HUD nodes), shipped as packages. Checked for scripts before they load; Godot's parsers are not safe against malformed files, so install only packs you trust ([ROADMAP.md](ROADMAP.md#6b-cooked-items)) |
+| Looks | Cooked `.cbpackage` data for scenes, sounds, reactions and HUDs. Cinderbox reads packages and builds approved Godot objects. See [packages and packs](DESIGN.md#packages-and-packs). |
 | Bodies | a player drives a body: its own character, another character's, or a loose prop; a mod drives bodies too (NPCs), which walk the server's navigation mesh |
 | The world | physics props, destructible walls broken into authored pieces, items in the world, containers |
 | Authoring | maps, characters, their animation trees, items and motions are made in the Godot editor and baked for the server |
 
-[docs/HISTORY.md](docs/HISTORY.md) lists every milestone done, the newest last. [ROADMAP.md](ROADMAP.md) is the road to launch, rewritten after M261.
+[History](docs/HISTORY.md) records completed milestones. The [roadmap](ROADMAP.md) tracks plans and open decisions.
 
 ## The manual
 

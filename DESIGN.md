@@ -1,6 +1,8 @@
 # Cinderbox — Design
 
-How Cinderbox works today, by subsystem, and the rules that must always hold.
+How the running game works, by subsystem. For future changes see the
+[presentation client plan](docs/presentation-client-plan.md). The [scoreboard experiment](docs/scoreboard.md)
+uses the existing hybrid protocol in a standalone test executable.
 
 | Read with | For |
 |---|---|
@@ -11,8 +13,9 @@ How Cinderbox works today, by subsystem, and the rules that must always hold.
 
 ## The shape of it
 
-A multiplayer third-person physics sandbox. The goals are determinism and a clean architecture;
-the look does not matter.
+The server owns gameplay decisions. A live client has a simulation peer and a Godot viewer.
+The peer follows the server and predicts local actions. The viewer draws frames from live play,
+replays or view files.
 
 ```
 inputs ──> server: simulation + mods ──> authoritative frames (inputs + mod commands) ──> every simulation
@@ -24,7 +27,7 @@ looks (packages, no scripts) <── viewer (Godot) <── ViewFrame <── a 
 |---|---|
 | One deterministic simulation | The server and every client run the same C++. The physics world is never sent as state: a client steps it from everyone's inputs and the mods' commands (the inputs model), or from the server's commands and physics events (the hybrid, the default). In the hybrid the characters are sent as state ([Netcode](#netcode)) |
 | Mechanisms in the engine, rules in mods | The engine moves bodies, holds items and runs state machines; what a pistol or a round is lives in a server mod |
-| Clients present, they do not decide | A client never runs a rule; it draws what mods publish, with looks made of data |
+| Clients present, they do not decide | Clients run shared deterministic motions, evaluate bindings and predict local actions. Server mod code runs only on the server. |
 | Authored in Godot, baked for the simulation | Maps, characters, state machines and item bodies are Godot scenes; a bake turns them into small files the server reads |
 | A viewer and its sources | The Godot viewer draws frames and does not know where they come from |
 | Mods travel as packages | Servers name packages by SHA-256; the game connection never carries mod files. A package is read by our own reader, what is inside it by our compilers, never by a Godot loader |
@@ -43,7 +46,7 @@ looks (packages, no scripts) <── viewer (Godot) <── ViewFrame <── a 
 | Pathfinding | Recast & Detour 1.6.0, server only (a navigation mesh built at start; not part of the simulation) |
 | Client | Godot 4.8 through two GDExtensions (godot-cpp 4.5 API): a viewer and a peer |
 | Game rules | C++ server mods compiled into `cb_server` (`server_mods/`); they change the world only through commands |
-| Looks | Godot scenes in resource packs; scripts are refused by two checks (the first tightened in M262: [Packages and packs](#packages-and-packs)) |
+| Looks | Godot scenes cooked into packages and read by Cinderbox ([packages and packs](#packages-and-packs)) |
 | Build output | `%LOCALAPPDATA%/cinderbox-build/<project folder>/<preset>`: outside OneDrive, one per checkout |
 
 | Library | Holds | Links |
@@ -222,6 +225,10 @@ function of its inputs alone:
 - While the state threads make a state's messages, nothing they read changes: acknowledgements and
   events at characters are held (`m_heldAcks`, `m_heldEvents`); keeping a state, a snapshot, a client
   joining or leaving, or any message but an input waits for `FinishStates`.
+- Each worker reuses one `Selection` while building successive clients' plans. Every entry read
+  must belong to the current client. Only the finished `Plan` and the client's own history
+  outlive that pass. Groups with equal priority still go in state order. See the
+  [recorded-input comparison](docs/scaling.md#network-update-selection).
 
 The constants and the reasons behind each mechanism are in the code's comments and in
 [docs/HISTORY.md](docs/HISTORY.md) (M244 to M261, with the costs measured when it was built); today's
@@ -376,8 +383,12 @@ are under `res://mods/<mod>/`, and what it names is its own when it has it, else
 ```
 server_mods/gun/client/  ──publish_mod.ps1──>  workshop: gun/<sha256>.cbpackage   (a package, M299: players have it)
                                      └──> package.cfg (sha256) ──build──> bin/packages/gun.package
-cb_server announces "gun <sha256>" in the schema; a client without that exact package leaves and says what is missing
+cb_server announces "gun <sha256>" in the schema
+client checks workshop and cache, then the configured store for any missing package
 ```
+
+The [workshop](godot/workshop.gd) checks files against their hashes. The store is currently a
+folder. Joining requires the exact packages the server names.
 
 A package's scene (a HUD's, a look's, a character's, a map's) is every node and property of it, by Godot's own lists
 (`src/package/scene_format.h`, `src/godot/scene_bake.h`): no property is named in our code. What
@@ -396,25 +407,12 @@ keeps the game safe from one made by hand:
 | The scene guard (`cue_guard.*`) | before a scene is instantiated | listed node classes only, no scripts, no signal connections, node paths that stay in the scene, animations and reactions that call only listed methods, advance expressions cleared |
 | Baked files | at cook time | `cook_mod.ps1` bakes item bodies and characters from the scenes that ship, so an item is never stale |
 
-- **Identity is the content hash**: every player on a server sees the same look; an update is a new
-  package.
-- **Load order**: base game, the server's packages, then the player's own mods (which have the last word).
-  Every pack is loaded with `replace_files`: an item may replace the base game's files in the moddable
-  folders, and another item's.
-- **The validator decides before anything loads**: the scene guard comes after the load
-  (`game.gd`'s HUD, `presentation.gd`'s reactions, `cinderbox_client.cpp`'s prefabs all load first),
-  and Godot runs a built-in script inside `ResourceLoader.load`. Until M262 an escaped `GDScript`
-  type in a text resource passed the validator's search of the bytes (found in M261.9), an escaped
-  `res://` passed its redirect check, and any file under `.godot/exported` and `.godot/imported` was
-  accepted. Since M262 it refuses text resources and escapes, reads a binary resource's external
-  resources (Godot follows an id before a path), and ties each converted file to the redirect of the
-  file it is a copy of (named by the MD5 of that file's path), so a pack replaces only what it may
-  replace anyway. What no byte check can promise is that Godot's parsers are safe against a
-  malformed binary file: packages, which no Godot loader reads, end that
-  ([ROADMAP.md](ROADMAP.md#6b-cooked-items)).
-- **What the guard does hold**: a scene with no script still cannot act (no `HTTPRequest`, `Timer`
-  or wired signal is instantiated): every scene the game shows is instantiated through it
-  (`cue::Instantiate`). The editor's item preview instantiates the mod's own reactions without it.
+- **Identity**. The server names the required package by content hash. Republishing a changed
+  package gives it a new hash.
+- **Restyles**. [boot.gd](godot/boot.gd) reads the player's cooked packages at startup. The game
+  reapplies them after the server's packages so local looks, HUDs and sounds take precedence.
+  Old Godot ZIP packs are skipped. The previous pack validator is described in
+  [history](docs/HISTORY.md) under M262.
 - **Honest limit**: what a client reads from a server is not fuzzed yet
   ([ROADMAP.md](ROADMAP.md#before-launch)). An item's bytes are: the reader, its sheets and
   simulation files, and ozz's archives, which our code checks whole before ozz reads them
@@ -585,6 +583,7 @@ knows where items are.
 
 | Kind | Where | Covers |
 |---|---|---|
+| Headless scoreboard experiment | [tests/scoreboard.cpp](tests/scoreboard.cpp) (`cb_scoreboard`) | Two score delivery modes over loopback, snapshot and replay checks, optional crowd comparison |
 | Unit and scenario tests | `tests/test_main.cpp` (`cb_tests`) | map format, commands, movement, motions, events, state machines, poses, hitboxes, items, the frame codec, snapshots, rollback, the hybrid without a network |
 | Network tests | `tests/net_test.cpp` (`cb_net_tests`) | sessions over loopback and a lossy link, both models, mods end to end, sources, the crowd bench |
 | Headless Godot checks | `godot/addons/cinderbox_maps/check_*.gd` (28) | reactions, predictions, the scene guard, the pack validator, the track player, the pose winning over Godot animation, retargeting, movement, motion bakes, the menu |

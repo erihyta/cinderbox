@@ -1,0 +1,149 @@
+# A universal presentation client
+
+**Direction agreed on 2026-12-15.** The first [scoreboard experiment](scoreboard.md) is underway.
+The rest of the sequence is proposed.
+The starting point is M335, commit `ae60d45e`. [DESIGN.md](../DESIGN.md) describes the running
+engine. [The roadmap](../ROADMAP.md) still has M336 assigned to bots on big maps.
+
+**Start with one question.** Can the same game award ten points to every eligible player by
+sending either the new scores or one shared operation, with identical results through a join,
+packet loss and replay? The first test uses a cumulative count of fixed awards on the existing
+hybrid model. The general operation with explicit roster versions below remains an open experiment.
+
+## What we decided
+
+The primary goal is a simpler engine. A server author should be able to make a party game, an
+RTS or a factory simulation with the same installed client. We want the highest practical player
+count on one server. For a specified game and hardware target, aim for the client to reach its
+rendering or simulation limit before server networking does. Measure where the limit actually is.
+
+| Part | Responsibility |
+|---|---|
+| Server | Own the game and its authoritative state. Run the whole game headlessly, including every shared calculation. Decide what each client may know. |
+| Godot and asset packs | Author and publish meshes, materials, clips, sounds, layouts, maps, collision geometry, sockets and other data. Keep gameplay logic out of packs. |
+| Server modules | Author game code in Luau alongside assets in the editor. Deploy scripts only to the server. Use explicit library declarations for shared behavior. Retire handwritten sheet syntax as an authoring requirement. |
+| Shared engine | Combine fast native mechanisms with a small, bounded instruction set for deterministic math, conditions and composition. Start with primitives. Add reusable conveniences when games demonstrate the need. |
+| Presentation client | Load approved assets and validated definitions, follow authoritative operations and state, predict where allowed, evaluate bindings and present the world. No arbitrary server Luau runs here. |
+
+The server library generates definitions from explicit declarations. It needn't infer intent
+from ordinary Luau functions. A server and a client should consume the same definition for a
+shared operation. An owner can choose result replication or shared computation where the game's
+dependencies permit either. Keep that choice visible to people and coding agents.
+
+### What crosses the network
+
+Separate these decisions. A single label such as *hot* cannot determine all of them.
+
+| Question | Choices and consequences |
+|---|---|
+| What lasts? | **Hot** means something happened. **Durable** means a current value or object must be recoverable. A hot operation can change durable state. Durability here covers joining and recovery. Saving across server restarts is a separate feature. |
+| Who computes? | Server only, server with replicated results, or server and clients running a deterministic operation. A local presentation binding can read either kind of public result. |
+| Who receives it? | Everyone, an explicit group, relevant clients or the owner. A client must have every required input and permission to see it. |
+| When? | Confirmed tick or explicitly supported prediction with reconciliation. Shared execution alone grants no prediction. |
+| Can it be missed? | A cosmetic cue may expire. A state-changing operation needs ordered application exactly once, or recovery from an authoritative baseline covering it. |
+
+The game chooses semantics. The engine handles encoding, batching, scheduling, acknowledgements,
+deduplication, recovery, snapshots and replay. Keep packet construction out of game code. Make
+bytes, recipients, update rate and computation cost visible per operation.
+
+### Examples the design must express
+
+* **Sword condition.** The server confirms a clash between two item identities. With shared
+  execution, both sides calculate new durability from the same starting values. With result
+  replication, the server sends the new values. In either case a local binding selects rusty
+  steel below 30. If condition is private, replicate only the allowed appearance to observers.
+* **Scoreboard.** One award applies to a particular roster at a particular tick. Everyone
+  eligible receives ten points. The score survives a join. An old celebration doesn't play again.
+* **Thruster.** A start and a stop drive continuous native physics between them. Compare the
+  existing [thruster](../server_mods/props/client/rules/thruster.cbsheet) against generated definitions.
+* **Factory.** Given an initial snapshot, recipes, a start tick and all external inputs, clients
+  should reproduce production locally. Use elapsed ticks for independent production, scheduled
+  completions for interacting machines and per-tick work only where needed. A blocked output,
+  external delivery or change of power must affect all participants at the same logical time.
+
+## What we have and what is missing
+
+| Existing evidence at M335 | Consequence for the prototype |
+|---|---|
+| [Server startup](../src/server/game_server.cpp) combines declarations, scene parts and sheets. The [client](../src/client/game_client.cpp) and [replay](../src/net/replay.cpp) compile motions from the schema. | Reuse the join and replay paths. Try producing a typed definition directly, without generating text for a new parser. |
+| [Scene parts](../src/sheet/sheet_parts.h) are recorded from what sheets request. [HUD scenes](../server_mods/combat/client/scenes/ui/hud_combat.tscn) already contain expressions and field names. | Dropping sheet files alone would leave behavior in assets. Export named attachment points and layout elements. Move gameplay bindings into server declarations and check references before joining. |
+| [Hybrid characters](../src/sim/puppets.cpp) receive selected fields. Other players' stowed items can disappear and distant character events can expire. | A visible character list cannot define the award roster. A transient cue cannot be the sole carrier of a durable change. |
+| [The expression evaluator](../src/expr/expr.h) uses a bounded stack and float values. [Entity motions](../src/sim/physics_inputs.cpp) already run shared behavior. | Reuse what fits. Specify integer arithmetic, overflow, division, iteration order and scheduling before extending the instruction set. Keep scores and identities exact. |
+| [PhysicsHash](../src/sim/physics_inputs.cpp) covers physical transforms, velocities and ragdoll poses. | Compare shared gameplay state separately. Matching physics can hide a wrong score, timer or inventory. |
+
+## First experiment
+
+**Proposed scope.** A headless test with a public score table, one integer operation and two
+execution modes. Start with a small C++ declaration in the test. Leave Luau integration, a general
+VM, UI rewrites and package changes for later. Keep the existing game playable.
+
+1. **Record the baseline.** Pin the build, seed, map, tick rate, player count and link conditions.
+   Measure the existing shared score field path and a run with no awards. Keep the results for
+   comparison. The [frame limit](../src/sim/types.h) is 1,024 commands. At 1,023 players a naive
+   per-player write leaves space for just one more command. Measure spill into later ticks.
+2. **Write the expected results first.** Use stable participant identities independent of
+   reusable player slots. For this test, apply membership changes before awards at the same tick.
+   Use a public roster version shared by all observers. Start with no prediction.
+3. **Run both modes.** In result mode publish authoritative totals. In shared mode send one
+   logical award with tick, sequence, roster version and amount to each participating client.
+   The server executes it too. Avoid sending the resulting individual scores again through
+   character deltas. Count actual bytes including repeats and corrections.
+4. **Verify recovery.** A baseline contains the roster, totals and last included sequence.
+   Apply subsequent operations in order. A missing roster version requires catch-up or a fresh
+   baseline. Never guess membership. Compare sorted identity and score pairs at the same
+   confirmed sequence. Record bytes and time to recover.
+5. **Prove it on the network.** Extend the [simulation tests](../tests/test_main.cpp) and
+   [network harness](../tests/net_test.cpp). Try clean links, latency, loss, duplicate delivery,
+   late joins, reconnects and replay. Check that other character updates can lag independently.
+
+### Test vector
+
+| Tick | Input | Required result |
+|---|---|---|
+| 99 | A has 3 and B has 8 | A 3, B 8 |
+| 100 | Award 1 gives everyone 10 | A 13, B 18 |
+| 101 | B leaves. C reuses B's slot and starts at 0. Award 2 gives everyone 10. | A 23, C 10 |
+| 102 | A duplicate of award 1 arrives. A new observer joins. | Both observers see A 23, C 10. No duplicate credit or historical cues. |
+| 103 | An observer missing award 2 obtains a baseline through 2, then receives the delayed award | A 23, C 10. The baseline covers the delayed award. |
+
+**Pass criteria.** Both modes match the expected totals at each confirmed boundary. A deliberately
+wrong score is detected even with matching physics. The shared award payload per recipient stays
+constant in size for a stable roster, apart from encoding widths. Report total server traffic,
+roster costs and CPU separately. One logical broadcast still has many recipients. If total costs
+rise or the implementation duplicates state management, explain why before expanding it.
+
+## Next experiments and migration
+
+| Order proposed | Deliverable | Evidence needed to proceed |
+|---|---|---|
+| 1 | Score experiment above | Correct joins and replay in both modes, costs measured against the current build |
+| 2 | Sword condition and material binding | An observer leaves relevance, misses changes, returns and sees the correct material. A private variant reveals only the allowed appearance. |
+| 3 | Generate the same definitions from server Luau and use a data-only asset pack | No handwritten sheets for these examples. No client script. Invalid dependencies fail with useful diagnostics. |
+| 4 | Port the thruster and compare with the current implementation | Same input recording, tick-by-tick physics and gameplay checks on supported platforms. Preserve prediction and the existing game. |
+| 5 | Farming and a 10,000-machine factory | Compare per-tick, scheduled and calculated production. Include blocked machines, external events, late joins and a one-hour run. Measure work and memory on both ends. |
+| 6 | Deathmatch and crowd validation | Play a real match. Compare the existing and proposed paths under the same load before selecting defaults or retiring old paths. |
+
+Use [the test tools](testing.md) and [scaling methodology](scaling.md). Compare a small party,
+255 and 1,023 players in crowded and spread-out scenes. Use [recorded inputs](testing.md#comparing-selectors)
+to compare server work and estimated traffic under identical inputs, live bots through `cb_netsim` for delivery, and
+`tools/crowd_client.ps1` for client costs. Record median and tail tick times, client frame times,
+outbound bytes by category, bytes per recipient, join size, resync frequency and peak memory.
+Compare against the 16.67 ms tick budget at 60 Hz. M257's crowded run found that pusher positions
+dominated frame bytes at 1,023 players. Keep those costs visible alongside gameplay savings.
+
+Add cost reporting early. Flag per-player broadcasts inside player loops, repeated unchanged
+values and large amounts of work triggered by a tiny input. Bound iteration and scheduling.
+Reject shared declarations that depend on unavailable data. Define a consistent failure outcome
+for an exceeded budget so peers cannot silently skip different work.
+
+### Cleanup and open decisions
+
+* Keep the current sheets, package reader, motion and reaction runners, test fixtures and
+  benchmarks as references. Remove an old path when its replacement serves shipped content,
+  passes the relevant checks and survives a playtest. Track dependencies before deleting tools.
+* The destination changes the roadmap's assumption that predicted logic stays in handwritten
+  sheets. Preserve the editor's ability to check asset references without a native server rebuild.
+  Revisit steps 9 and 10, replay compatibility and package versioning after the first comparisons.
+* Still open are the instruction format, whether to extend the evaluator, how to group dependent
+  simulations for relevance and recovery, runtime limits, and which high-level helpers to ship.
+  Record each choice with evidence. No wholesale cleanup, VM choice or migration date is implied.

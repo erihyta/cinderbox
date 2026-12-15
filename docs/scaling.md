@@ -6,9 +6,178 @@ How many players a server holds, what limits it, and every measurement behind th
 the netcode works; [docs/HISTORY.md](HISTORY.md) has each milestone in full. Moved here from the
 roadmap on 2026-11-17 (M261.6); the measurements are as they were taken, each with its milestone.
 
-## Where it stands (M261)
+## Network update selection
 
-| | Today |
+**2026-12-15.** At 1,023 players the server used about **828 MiB less peak memory**
+and spent **18% less time planning updates**. Whole ticks averaged 68.91 ms before and
+68.15 ms after. One pair was faster and the other slower. The measurements support a
+memory and planning improvement. They provide little evidence of higher server capacity.
+
+| Players | Pairs | Mean tick, ms | Mean of tick p95s, ms | Planning, ms | Selecting, summed worker ms | Peak working set, MiB |
+|---:|---:|---:|---:|---:|---:|---:|
+| 16 | 2 | 0.68 → 0.67 | 0.96 → 0.93 | 0.03 → 0.03 | 0.03 → 0.03 | 117 → 118 |
+| 255 | 4 | 18.50 → 19.10 | 40.37 → 42.34 | 2.52 → 2.09 | 7.44 → 5.49 | 372 → 326 |
+| 1,023 | 2 | 68.91 → 68.15 | 140.23 → 140.11 | 14.30 → 11.69 | 37.66 → 28.47 | 2,135 → 1,307 |
+
+Every arrow compares the previous selector with the optimized selector. Values are
+averages of the [individual runs](selection.csv), rounded for display. The runner
+samples the process peak working set every 250 ms, including startup and preloaded
+recordings. The p95 column averages each run's 95th percentile. It is sensitive to
+the alternating state and non-state ticks and occasional long stalls.
+
+**Why planning improved.** [GameServer](../src/server/game_server.cpp) now keeps
+temporary entity and group data per worker. With eight worker threads and the
+coordinator, nine sets of scratch storage replace up to 1,023. Each client still has
+its own acknowledgement history. Workers share the visible group membership and
+retained delta-base ticks. They skip base lookups for unchanged records and retain
+chosen members directly instead of scanning all groups again. A single integer heap
+key preserves the exact positive float priority and breaks ties by state order.
+
+**Why ticks changed less.** Workers plan and encode while the main thread simulates.
+At 1,023 players, waiting for state workers fell from 1.76 to 0.64 ms per tick.
+Encoding averaged 10.80 → 11.24 ms. Selection totals add elapsed time across workers.
+The new selection timer includes sorting the chosen updates, previously counted
+in `nextSum`. Use elapsed planning time to compare the whole planning stage.
+
+At 255, all four pairs improved planning but three had slower full ticks. The mean
+tick increased 3.2%. Both builds spent about 0.02 ms per tick waiting on workers.
+This workload still misses the 16.67 ms budget. With just two to four pairs and
+other phases varying, the full-tick differences are too small to establish a
+capacity gain or pin the slowdown on a single cause.
+
+**Comparison controls.** See [how to run it](testing.md#comparing-selectors).
+Windows x64, Core i9-14900HX, Clang 22.1.5, `clang-release`, unchanged desktop
+settings. Each process ran alone, without parallel builds or tests. The order at
+each size was reference, optimized, optimized, reference. We repeated that sequence
+at 255 because the first pairs were close to the 16.67 ms budget. Both builds ran
+the same 300 warmup ticks and 600 timed ticks. The reference used the previous
+character and state changes plus the new measurement harness. Its executable SHA-256
+starts with `a1a867b44c6c`, the candidate's with `43400b89a345`.
+
+Both builds read recorded player inputs in memory. Simulating the game, selecting
+and encoding updates, sending to simulated clients and handling their acknowledgements
+all remain in the workload. Fake-player decisions and recording are outside it.
+The benchmark fixes when completed states affect acknowledgements. Compare these
+columns with each other. The earlier measurements below include bot decisions
+and use normal worker completion timing.
+
+All runs matched on the final simulation hash, the digest of completed client
+plans and the non-timing crowd summary at each size. No fake client restarted.
+The plan digests were `294ab58530d6bae7`, `dcc7b98ab37b2c19` and `89da051947736025`
+at 16, 255 and 1,023 respectively. Estimated outbound rates stayed at 1.7, 125.3
+and 1,507.6 Mbit/s per simulated second. Real network and client costs remain
+outside the test. Independent replay verification passed 16 checksums over
+900 ticks for each recording. The final simulation hash in every timed run
+also matched the corresponding verified replay.
+
+## Character simulation and network states
+
+**2026-12-15.** The median server tick fell by 2.06 ms at 255 players. At 1,023 players
+the median tick took 3.03 ms longer despite cheaper character simulation and state saving.
+Neither crowd fits the 16.67 ms budget for 60 Hz.
+
+| Players | Whole tick before, ms (range) | Whole tick after, ms (range) | Characters, ms | Saving states, ms | Planning updates, ms |
+|---:|---:|---:|---:|---:|---:|
+| 16 | 0.76 (0.75–0.80) | 0.70 (0.70–0.80) | 0.18 → 0.15 | 0.14 → 0.11 | 0.03 → 0.03 |
+| 255 | 22.01 (19.52–27.37) | 19.95 (18.70–21.62) | 5.41 → 4.26 | 3.29 → 2.34 | 2.48 → 2.59 |
+| 1,023 | 93.89 (67.13–98.58) | 96.92 (94.38–99.84) | 19.83 → 18.73 | 15.81 → 13.32 | 15.64 → 15.20 |
+
+Each value is the median of three run averages. The ranges cover those averages. Whole
+tick includes sending. Planning and encoding overlap simulation on worker threads, so
+adding those times to the whole tick would double-count work.
+
+### What changed
+
+* [Character simulation](../src/sim/simulation.cpp) reads the existing item index in
+  NetId order after slots settle. Both movement passes use the same held and carried
+  kinds. [Motions](../src/sim/motions.cpp) copy item field values on the first write so
+  every condition still reads the original values. At 255 players the motion pass
+  went from 2.55 to 1.62 ms, at 1,023 from 9.70 to 7.56 ms.
+* [State serialization](../src/sim/stand_ins.cpp) determines the component mask once
+  per Flecs table per save. The [server](../src/server/game_server.cpp) reuses the
+  expired history buffer after readers finish, walks the sorted entity list alongside
+  the state and allocates puppet records only for eligible characters. Serialization
+  alone fell from 1.57 to 0.82 ms at 255 and from 8.07 to 5.29 ms at 1,023.
+* The planner splits shared and stowed items once per state. Each client merges its own
+  items into the shared list in NetId order. At 1,023 the walk summed over workers fell
+  from 88.03 to 72.61 ms per tick. Choosing updates rose from 37.17 to 41.84 ms summed
+  over workers. Elapsed planning time changed little at either crowd size.
+
+### How to interpret the comparison
+
+The baseline includes the [pickup fix](#pickup-before-and-after). Both builds used the
+same machine, compiler, command, warmup and radii given below. Each series ran 16, 255
+and 1,023 simulated players in that order. The six series ran sequentially in the order
+`before`, `before2`, `after`, `before3`, `after2`, `after3`. No builds, other benchmarks
+or tests ran concurrently. [All 18 runs](character-state.csv) give milliseconds per
+tick except for the player count and wall seconds, which include warmup. The two
+`Sum` columns add work across threads.
+
+At 1,023 the 15 simulated seconds took a median 128.6 s before and 151.1 s after,
+including mass joins. Physics rose from 8.06 to 9.60 ms per measured tick and fake
+input from 19.51 to 20.68 ms. The latter includes a nearest-player search by the
+benchmark's simulated clients. Those timings varied even on the unchanged build.
+These runs establish no overall speedup at 1,023. Measure the input generator separately
+before using these totals to estimate capacity for real clients.
+
+For each player count all six runs matched on the non-timing crowd summary and command
+deferrals. No fake client restarted. The 32-player replay check described below produced
+byte-identical recordings and passed all 11 checksums. The tests cover reading an item's
+fields before and after a write and stowing and re-equipping an acknowledged item over
+a lossy connection.
+
+## Pickup before and after
+
+On 2026-12-15 the 1,023-player server tick dropped from **699.96 to 98.59 ms**.
+The [pickup mod](../server_mods/pickup/pickup.cpp) asks for prompts near each eligible
+player. On M335 (`ae60d45e`), every query walked the entire world, about 15,000 entities
+at this size. Even a world with no prompts paid that cost for each player.
+
+[PromptsNear](../src/server/mod_api.cpp) now gathers transformed prompts once on the first
+query of the tick, while mods share a read-only view of the simulation. Each player checks
+only those prompts. Results are ordered by distance, then NetId. The next tick gathers
+fresh positions and membership. Maps with many actual prompts still pay for a scan of
+those prompts per player.
+
+| Players | Radius | Pickup ms/tick, before → after | Whole tick ms including sending, before → after | Tick speedup | Wall seconds for 15 s of play, before → after |
+|---:|---:|---:|---:|---:|---:|
+| 16 | 15 m | 0.11 → 0.01 | 0.85 → 0.76 | 1.12× | 0.8 → 0.8 |
+| 255 | 15 m | 41.18 → 0.22 | 62.53 → 21.34 | 2.93× | 63.2 → 22.2 |
+| 1,023 | 25 m | 615.55 → 0.69 | 699.96 → 98.59 | 7.10× | 694.7 → 161.6 |
+
+**What still limits 60 Hz.** At 255 players the mean tick still exceeds 16.67 ms by
+4.67 ms. Simulation took 9.33 ms, including 4.91 ms for characters. At 1,023 players
+simulation took 36.27 ms, including 20.91 ms for characters. Saving states took 18.58 ms
+and planning updates 15.84 ms. Encoding runs on worker threads and overlaps other work.
+The server also deferred commands during mass joins and again at tick 689 at 1,023 players.
+
+**How to repeat.** Windows x64, Core i9-14900HX, Clang 22.1.5, `clang-release`
+(RelWithDebInfo), built-in sandbox, default mods and hybrid networking. Run each row
+once in order, rebuild with the fix, then repeat. Run one server at a time with no
+concurrent builds, tests or other benchmarks. Substitute the player count and radius
+in metres from the table.
+
+```text
+cb_server --character mannequin --fake-players N --fake-radius R --fake-seed 42 --fake-rtt 100 --fake-fight --bench 15
+```
+
+The server runs as fast as possible. Tick means cover the last 10 simulated seconds
+after 5 seconds of warmup. Wall time includes warmup. These are single runs, so small
+timing differences carry little weight. Both columns were measured here. The
+[original scoreboard baseline](scoreboard.md#existing-game) overlapped other work.
+
+All three pairs had identical non-timing benchmark summaries, no fake client restarts
+and matching command deferrals. Estimated outbound traffic stayed at 1.7, 125.3 and
+1,507.6 Mbit/s respectively per simulated second. This benchmark measures server work
+and estimates traffic. Client frame rates and real network throughput require separate tests.
+In a separate 32-player check (15 m, same flags, `--bench 10 --record <file>`), the two
+recordings were byte-identical. `cb_replay verify` passed all 11 checksums over 600 ticks.
+The [prompt test](../tests/net_test.cpp) covers ties, radius, offsets, prompt settings
+and changes between ticks.
+
+## Historical results through M261
+
+| | At the time of measurement |
 |---|---|
 | Players a server takes | 1023 (`kMaxPlayers`; a slot is two bytes since M252) |
 | Players fighting in one crowd at 60 Hz | **255**: the server's thread 15 to 17.5 ms a tick of its 16.7 (M258); each player 0.51 Mbit/s down (M257), 34 kbit/s up (M261) |

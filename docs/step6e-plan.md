@@ -2,7 +2,8 @@
 
 Written 2026-12-13; rewritten the same day around the generic bake (the owner: no binding each node and
 property by hand, and Terrain3D and other plugins to come).
-**Approved 2026-12-13, with what [§7](#7-decided-by-the-owner-2026-12-13-as-proposed) proposes.** Built so far: M330 to M333.
+**Approved 2026-12-13, with what [§7](#7-decided-by-the-owner-2026-12-13-as-proposed) proposes.**
+M330 through M335 are in [history](HISTORY.md). M336 remains planned.
 [ROADMAP 6e](../ROADMAP.md#6e-the-studios-groundwork) has the parts before it.
 
 **The aim**: what a modder makes in Godot is what the game shows, with no list of properties kept by
