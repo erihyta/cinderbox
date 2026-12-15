@@ -40,12 +40,14 @@ namespace cb::package
 {
 
 inline constexpr uint32_t kFormatVersion = 1;
-// The game a package is cooked for; the reader reads every one up to its own. 5: maps (a package without
-// one still says 4, and is the same file as before). 4: looks and characters as
+// The game a package is cooked for; the reader reads every one up to its own. A package says the least its
+// chunks need (EngineVersionOf), so one without what is new is the same file as before. 6: terrain (heights,
+// what is painted on them, scenes inside a scene's resources). 5: maps. 4: looks and characters as
 // scenes; 3: HUDs as scenes, and textures. (What an older one has instead is refused: publish it again.)
-inline constexpr uint32_t kEngineVersion = 5;
+inline constexpr uint32_t kEngineVersion = 6;
+inline constexpr uint32_t kEngineVersionOfTerrain = 6;
+inline constexpr uint32_t kEngineVersionOfMaps = 5;
 inline constexpr uint32_t kEngineVersionWithoutMaps = 4;
-inline constexpr uint32_t kEngineVersionOfMaps = 5; // (the least one with a map says: the reader refuses less)
 
 // The caps: what a chunk, a package and each kind of thing may be at most.
 inline constexpr uint64_t kMaxPackageBytes = 128u << 20;
@@ -200,6 +202,8 @@ bool Read( const uint8_t* data, size_t size, Package& out, std::string& why );
 // them from the structs), the sizes, the hashes and the budgets filled in. The budgets are worked
 // out from the chunks, as Read checks them.
 std::vector<uint8_t> Write( const Package& item );
+// The least engine version a chunk needs (0: any).
+uint32_t EngineVersionOf( const Chunk& chunk );
 std::vector<uint8_t> EncodeMesh( const Mesh& mesh );
 // The map a package has by its name (maps/<name>.cbmap); null: none.
 const Map* MapOf( const Package& item, const std::string& name );

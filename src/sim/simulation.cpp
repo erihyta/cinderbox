@@ -1919,6 +1919,40 @@ b3ShapeId Simulation::ShapeOf( const PhysicsBody& pb ) const
 
 b3Vec3 Simulation::SpawnPoint( PlayerSlot slot ) const
 {
+	return OutOfTheGround( SpawnPlace( slot ) );
+}
+
+// The places around a map's spawn are at its height: on a hillside some are in the hill, with nothing under
+// them to stand on, or half in it. Such a one is put on the ground there. (One with no ground above it either is
+// over an edge, and falls, as its map says.)
+b3Vec3 Simulation::OutOfTheGround( b3Vec3 place ) const
+{
+	constexpr float kUnder = 1000.0f, kAbove = 40.0f, kStands = 1.0f;
+	const float under = LevelBelow( place, kUnder );
+	if ( under < kUnder )
+	{
+		return { place.x, place.y + std::max( kStands - under, 0.0f ), place.z };
+	}
+	const float above = LevelBelow( { place.x, place.y + kAbove, place.z }, kAbove );
+	return above < kAbove ? b3Vec3{ place.x, place.y + kAbove - above + kStands, place.z } : place;
+}
+
+float Simulation::LevelBelow( b3Vec3 from, float far ) const
+{
+	PhysicsArena::Scope scope( *m_arena );
+	b3QueryFilter filter = { ~uint64_t( 0 ), CatStatic, 0, nullptr };
+	float closest = 1.0f;
+	auto nearest = []( b3ShapeId, b3Pos, b3Vec3, float fraction, uint64_t, int, int, void* context ) -> float {
+		float& best = *static_cast<float*>( context );
+		best = std::min( best, fraction );
+		return fraction;
+	};
+	b3World_CastRay( m_physicsWorld, from, { 0.0f, -far, 0.0f }, filter, nearest, &closest );
+	return closest * far;
+}
+
+b3Vec3 Simulation::SpawnPlace( PlayerSlot slot ) const
+{
 	const LevelLayout& layout = m_map;
 	if ( slot >= kMaxPlayers )
 	{
@@ -5663,7 +5697,7 @@ void Simulation::RespawnPlayer( flecs::entity e, const SimCommand& command )
 	}
 	if ( command.mode == 1 )
 	{
-		PlaceCharacter( e, ToVec( command.a ), detmath::YawToRadians( command.index ) );
+		PlaceCharacter( e, ToVec( command.a ), detmath::YawToRadians( command.index ) ); // (where a mod puts it: the mod's)
 	}
 	else
 	{

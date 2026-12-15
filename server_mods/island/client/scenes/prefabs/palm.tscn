@@ -1,0 +1,65 @@
+[gd_scene format=3]
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_t0d13"]
+height = 6.0
+radius = 0.24
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_oigmc"]
+albedo_color = Color(0.42, 0.32, 0.22, 1)
+roughness = 0.9
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_3kgw2"]
+material = SubResource("StandardMaterial3D_oigmc")
+top_radius = 0.14
+bottom_radius = 0.26
+height = 6.0
+radial_segments = 10
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1iqfe"]
+cull_mode = 2
+albedo_color = Color(0.2, 0.42, 0.14, 1)
+roughness = 0.9
+
+[sub_resource type="PrismMesh" id="PrismMesh_u6k7p"]
+material = SubResource("StandardMaterial3D_1iqfe")
+size = Vector3(0.9, 2.8, 0.06)
+
+[node name="Palm" type="CbBody" unique_id=1776219001]
+static = true
+
+[node name="Shape" type="CollisionShape3D" parent="." unique_id=1338744700]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.8, 0)
+shape = SubResource("CylinderShape3D_t0d13")
+
+[node name="Mesh" type="MeshInstance3D" parent="." unique_id=101861056]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.8, 0)
+mesh = SubResource("CylinderMesh_3kgw2")
+
+[node name="Frond0" type="MeshInstance3D" parent="." unique_id=1718908490]
+transform = Transform3D(1, 0, 0, 0, -0.32328954, -0.9463001, 0, 0.9463001, -0.32328954, 0, 5.279723, 1.23019)
+mesh = SubResource("PrismMesh_u6k7p")
+
+[node name="Frond1" type="MeshInstance3D" parent="." unique_id=1387883437]
+transform = Transform3D(0.6234898, 0.73984724, -0.25275794, 0, -0.32328954, -0.9463001, -0.7818315, 0.59000844, -0.20156774, 0.9618014, 5.279723, 0.7670109)
+mesh = SubResource("PrismMesh_u6k7p")
+
+[node name="Frond2" type="MeshInstance3D" parent="." unique_id=1356176699]
+transform = Transform3D(-0.22252095, 0.92257434, -0.315184, 0, -0.32328954, -0.9463001, -0.9749279, -0.21057159, 0.07193869, 1.1993465, 5.279723, -0.27374306)
+mesh = SubResource("PrismMesh_u6k7p")
+
+[node name="Frond3" type="MeshInstance3D" parent="." unique_id=150638204]
+transform = Transform3D(-0.90096885, 0.4105843, -0.1402701, 0, -0.32328954, -0.9463001, -0.43388382, -0.8525869, 0.2912738, 0.5337596, 5.279723, -1.1083629)
+mesh = SubResource("PrismMesh_u6k7p")
+
+[node name="Frond4" type="MeshInstance3D" parent="." unique_id=1954576740]
+transform = Transform3D(-0.90096885, -0.41058424, 0.14027008, 0, -0.32328954, -0.9463001, 0.43388376, -0.8525869, 0.2912738, -0.5337595, 5.279723, -1.1083629)
+mesh = SubResource("PrismMesh_u6k7p")
+
+[node name="Frond5" type="MeshInstance3D" parent="." unique_id=192817637]
+transform = Transform3D(-0.222521, -0.92257434, 0.315184, 0, -0.32328954, -0.9463001, 0.9749279, -0.21057165, 0.071938716, -1.1993465, 5.279723, -0.27374312)
+mesh = SubResource("PrismMesh_u6k7p")
+
+[node name="Frond6" type="MeshInstance3D" parent="." unique_id=456361444]
+transform = Transform3D(0.6234897, -0.73984736, 0.252758, 0, -0.32328954, -0.9463001, 0.7818316, 0.5900083, -0.2015677, -0.9618015, 5.279723, 0.7670108)
+mesh = SubResource("PrismMesh_u6k7p")

@@ -234,5 +234,8 @@ licenses.
 
 ## Credits
 
+- Terrain: [Terrain3D](https://github.com/TokisanGames/Terrain3D) by Cory Petkovsek, Roope Palmroos and
+  contributors, MIT (`godot/addons/terrain_3d/LICENSE.txt`, put there by the build; an exported game has it
+  in `licenses/`).
 - Default character and its animations: [Universal Animation Library](https://quaternius.com) by
   Quaternius, CC0 (`godot/characters/mannequin/source/LICENSE.txt`).

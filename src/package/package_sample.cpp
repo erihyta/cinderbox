@@ -340,7 +340,7 @@ Package SamplePackage( const std::vector<uint8_t>& ozz )
 	}
 	{
 		// A map: its level (a header alone: what is in one is the simulation's to read) and its scene, a
-		// sky, a sun, and one entity, the baked map's first.
+		// sky, a sun, one entity, the baked map's first, and a terrain of one region with a plant on it.
 		Chunk level;
 		level.kind = ChunkKind::Map;
 		level.name = "maps/yard.cbmap";
@@ -349,6 +349,33 @@ Package SamplePackage( const std::vector<uint8_t>& ozz )
 		baked[4] = 17;
 		level.bytes = EncodeMap( baked );
 		item.chunks.push_back( std::move( level ) );
+		const uint16_t ground = uint16_t( item.chunks.size() );
+		for ( const TextureFormat format : { TextureFormat::Heights, TextureFormat::Bits } )
+		{
+			Texture t;
+			t.format = format;
+			t.width = t.height = 64;
+			t.pixels.resize( 64 * 64 * 4 );
+			for ( uint32_t i = 0; i < 64 * 64; ++i )
+			{
+				const float height = OnGrid( 3.0f * std::sin( float( i % 64 ) * 0.2f ) + 0.05f * float( i / 64 ) );
+				const uint32_t painted = ( i / 64 ) % 3 << 27 | ( i % 64 ) << 16;
+				std::memcpy( &t.pixels[i * 4], format == TextureFormat::Heights ? static_cast<const void*>( &height ) : static_cast<const void*>( &painted ), 4 );
+			}
+			Chunk c;
+			c.kind = ChunkKind::Texture;
+			c.name = "res://scenes/yard.tscn:image" + std::to_string( int( format ) );
+			c.bytes = EncodeTexture( t );
+			item.chunks.push_back( std::move( c ) );
+		}
+		const uint16_t bush = uint16_t( item.chunks.size() );
+		{
+			SceneMaker part( SceneUse::Part );
+			const int64_t leaves = part.Resource( "SphereMesh", { part.Whole( "radial_segments", ValueKind::Int, 8 ), part.Whole( "rings", ValueKind::Int, 4 ) } );
+			part.Node( "Node3D", NodeBase::Node3D, "Bush", kNoParent, {} );
+			part.Node( "MeshInstance3D", NodeBase::Node3D, "BushLOD0", 0, { part.Whole( "mesh", ValueKind::Resource, leaves ) } );
+			add( "res://scenes/yard.tscn:part0", part );
+		}
 		SceneMaker yard( SceneUse::Map );
 		const int64_t sky = yard.Resource( "ProceduralSkyMaterial", { yard.Floats( "sky_top_color", ValueKind::Color, { 0.01f, 0.01f, 0.04f, 1 } ) } );
 		const int64_t over = yard.Resource( "Sky", { yard.Whole( "sky_material", ValueKind::Resource, sky ) } );
@@ -360,6 +387,36 @@ Package SamplePackage( const std::vector<uint8_t>& ozz )
 		yard.Node( "DirectionalLight3D", NodeBase::Node3D, "Moon", 0, { yard.Number( "light_energy", 0.3 ) } );
 		yard.Node( "CbEntity", NodeBase::Node3D, "Crate", 0, { yard.Whole( "cinderbox/look", ValueKind::Int, 0 ) } );
 		yard.Node( "MeshInstance3D", NodeBase::Node3D, "Look", 3, { yard.Whole( "mesh", ValueKind::Resource, box ) } );
+		const int64_t shrub = yard.Resource( "PackedScene", { yard.Whole( "nodes", ValueKind::Chunk, bush ) } );
+		const int64_t plant = yard.Resource( "Terrain3DMeshAsset", { yard.Whole( "scene_file", ValueKind::Resource, shrub ) } );
+		Property plants = yard.Of( "mesh_list", ValueKind::List );
+		Value first;
+		first.kind = ValueKind::Resource;
+		first.whole = plant;
+		plants.value.values = { first };
+		const int64_t assets = yard.Resource( "Terrain3DAssets", { plants } );
+		// (Where its plants are: by the plant's number, by the cell, the places, a colour each.)
+		Value places, colors, cell, changed, planted, byCell, number;
+		places.kind = ValueKind::Transform3Ds;
+		places.floats = { 1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0.5f, 5, 1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 0.5f, 7 };
+		colors.kind = ValueKind::Colors;
+		colors.floats = { 1, 1, 1, 1, 0.8f, 1, 0.8f, 1 };
+		cell.kind = ValueKind::Vector2i;
+		cell.wholes = { 0, 0 };
+		changed.whole = 1;
+		planted.kind = ValueKind::List;
+		planted.values = { places, colors, changed };
+		byCell.kind = ValueKind::Table;
+		byCell.values = { cell, planted };
+		number.kind = ValueKind::Int;
+		Property instances = yard.Of( "instances", ValueKind::Table );
+		instances.value.values = { number, byCell };
+		const int64_t region = yard.Resource( "Terrain3DRegion", { yard.Whole( "region_size", ValueKind::Int, 64 ), yard.Whole( "height_map", ValueKind::Chunk, ground ),
+																   yard.Whole( "control_map", ValueKind::Chunk, ground + 1 ), instances } );
+		Property regions = yard.Of( "cinderbox/regions", ValueKind::List );
+		first.whole = region;
+		regions.value.values = { first };
+		yard.Node( "Terrain3D", NodeBase::Node3D, "Terrain3D", 0, { yard.Whole( "assets", ValueKind::Resource, assets ), regions } );
 		add( "res://scenes/yard.tscn", yard );
 	}
 

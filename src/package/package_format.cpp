@@ -546,10 +546,6 @@ bool Read( const uint8_t* data, size_t size, Package& out, std::string& why )
 			return fail( "chunk " + std::to_string( i ) + ": a kind the reader does not know (" + std::to_string( kind ) + ")" );
 		}
 		e.kind = ChunkKind( kind );
-		if ( e.kind == ChunkKind::Map && out.engineVersion < kEngineVersionOfMaps )
-		{
-			return fail( "a map in a package that says it is for a game without them (" + std::to_string( out.engineVersion ) + ")" );
-		}
 		if ( ChunkNameFits( e.kind, e.name ) == false )
 		{
 			return fail( "chunk " + std::to_string( i ) + ": its name \"" + e.name.substr( 0, 64 ) + "\" (" + ChunkKindName( e.kind ) + ")" );
@@ -614,6 +610,10 @@ bool Read( const uint8_t* data, size_t size, Package& out, std::string& why )
 		chunk.name = e.name;
 		chunk.bytes.assign( at, at + e.size );
 		at += e.size;
+		if ( EngineVersionOf( chunk ) > out.engineVersion )
+		{
+			return fail( e.name + ": for a newer game than the package says it is for (" + std::to_string( out.engineVersion ) + ")" );
+		}
 		std::string reason;
 		if ( ReadChunk( chunk, reason, room ) == false )
 		{
@@ -622,16 +622,18 @@ bool Read( const uint8_t* data, size_t size, Package& out, std::string& why )
 		out.chunks.push_back( std::move( chunk ) );
 	}
 
-	// What a scene's values name: pictures and meshes.
+	// What a scene's values name: pictures, meshes, and the scenes its resources hold (which hold none).
 	for ( const Chunk& chunk : out.chunks )
 	{
 		const Scene* scene = std::get_if<Scene>( &chunk.read );
 		for ( size_t i = 0; scene != nullptr && i < scene->chunks.size(); ++i )
 		{
-			if ( scene->chunks[i] >= out.chunks.size() || ( std::holds_alternative<Texture>( out.chunks[scene->chunks[i]].read ) == false &&
-															std::holds_alternative<Mesh>( out.chunks[scene->chunks[i]].read ) == false ) )
+			const auto* named = scene->chunks[i] < out.chunks.size() ? &out.chunks[scene->chunks[i]].read : nullptr;
+			const Scene* part = named != nullptr ? std::get_if<Scene>( named ) : nullptr;
+			if ( named == nullptr || ( std::holds_alternative<Texture>( *named ) == false && std::holds_alternative<Mesh>( *named ) == false &&
+									   ( part == nullptr || part->use != SceneUse::Part || scene->use == SceneUse::Part ) ) )
 			{
-				return fail( chunk.name + ": a picture or a mesh that is no such chunk (" + std::to_string( scene->chunks[i] ) + ")" );
+				return fail( chunk.name + ": a picture, a mesh or a part that is no such chunk (" + std::to_string( scene->chunks[i] ) + ")" );
 			}
 		}
 	}
@@ -702,6 +704,17 @@ std::vector<std::string> MapNames( const Package& item )
 	return out;
 }
 
+uint32_t EngineVersionOf( const Chunk& chunk )
+{
+	const uint8_t first = chunk.bytes.empty() ? 0 : chunk.bytes[0]; // (a texture's format, a scene's use)
+	if ( ( chunk.kind == ChunkKind::Texture && first >= uint8_t( TextureFormat::Heights ) ) ||
+		 ( chunk.kind == ChunkKind::Scene && first == uint8_t( SceneUse::Part ) ) )
+	{
+		return kEngineVersionOfTerrain;
+	}
+	return chunk.kind == ChunkKind::Map ? kEngineVersionOfMaps : 0;
+}
+
 std::vector<uint8_t> EncodeMap( const std::vector<uint8_t>& map )
 {
 	Out o;
@@ -711,9 +724,13 @@ std::vector<uint8_t> EncodeMap( const std::vector<uint8_t>& map )
 
 std::vector<uint8_t> Write( const Package& item )
 {
-	const bool maps = std::any_of( item.chunks.begin(), item.chunks.end(), []( const Chunk& c ) { return c.kind == ChunkKind::Map; } );
+	uint32_t version = item.engineVersion;
+	for ( const Chunk& chunk : item.chunks )
+	{
+		version = std::max( version, EngineVersionOf( chunk ) );
+	}
 	Out manifest;
-	manifest.U32( maps ? std::max( item.engineVersion, kEngineVersionOfMaps ) : item.engineVersion );
+	manifest.U32( version );
 	manifest.Str8( item.mod );
 	manifest.U16( uint16_t( std::min<size_t>( item.chunks.size(), 65535 ) ) );
 	for ( const Chunk& chunk : item.chunks )
@@ -813,7 +830,7 @@ std::string Describe( const Package& item )
 		}
 		else if ( const Texture* texture = std::get_if<Texture>( &c.read ) )
 		{
-			static const char* const kFormats[] = { "?", "RGBA8", "R8", "RG8", "BC1", "BC3", "BC4", "BC5", "BC6H", "BC6HU", "BC7", "R32F", "R16F" };
+			static const char* const kFormats[] = { "?", "RGBA8", "R8", "RG8", "BC1", "BC3", "BC4", "BC5", "BC6H", "BC6HU", "BC7", "R32F", "R16F", "heights", "bits" };
 			s << ", " << texture->width << " x " << texture->height << " " << kFormats[size_t( texture->format )]
 			  << ( texture->mipmaps ? " with mipmaps" : "" );
 		}

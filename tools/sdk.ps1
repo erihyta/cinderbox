@@ -3,6 +3,7 @@
 #   powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -Setup             put the extension into sdk\, to open it in Godot
 #   powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -New <mod>         make server_mods\<mod>\client from it
 #   powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -New <mod> -Map    a map to start from instead (no C++)
+#   powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -Terrain <mod>     Terrain3D and its tools into an existing project
 #   powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -Update <mod>      refresh an existing project's SDK parts
 #   powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -Extensions        copy the SDK's parts (the built extension) into every mod's, character's and the SDK's project
 #   powershell -ExecutionPolicy Bypass -File tools\sdk.ps1 -Starters          rebuild sdk\starters' animation packs
@@ -22,7 +23,7 @@
 # and the server's half, which declares exactly the names those scenes use:
 #   server_mods\<mod>\<mod>.cpp                   the rules (C++, compiled into the server)
 # With -Map it makes scenes\<mod>.tscn alone: a small map (a floor, a ramp, crates, a wall that breaks, where
-# players appear), baked: Test mod plays it at once.
+# players appear), baked: Test mod plays it at once. Terrain3D is in the project, to sculpt a terrain with.
 # Files that are already there are kept: -New on an existing project only adds what is missing.
 #
 # Then: open the project in Godot, author, and publish with tools\publish_mod.ps1 -Mod <mod>.
@@ -32,6 +33,7 @@ param(
 	[string]$New = "",
 	[switch]$Map,
 	[string]$Update = "",
+	[string]$Terrain = "",
 	[switch]$Starters,
 	[switch]$Extensions,
 	[string]$Godot = ""
@@ -43,7 +45,7 @@ $sdk = Join-Path $root "sdk"
 $game = Join-Path $root "godot"
 
 . (Join-Path $PSScriptRoot "godot.ps1")
-if ($Setup -or $Starters -or $New -or $Update) { $Godot = Find-Godot $Godot }
+if ($Setup -or $Starters -or $New -or $Update -or $Terrain) { $Godot = Find-Godot $Godot }
 
 . (Join-Path $PSScriptRoot "sdk_parts.ps1")
 
@@ -89,7 +91,9 @@ if ($New) {
 
 if ($New -and $Map) {
 	Starter "map.tscn" (Join-Path $project "scenes\$New.tscn") $New
+	Enable-SdkTerrain $project
 	Copy-SdkExtension $project
+	Copy-SdkTerrain $project
 	Import $project
 	# (Baked, so the server's build knows a map's mod: it runs only when its map is played.)
 	& $Godot --headless --path $project --script (Join-Path $game "addons\cinderbox_maps\bake_mod.gd")
@@ -133,8 +137,18 @@ if ($Update) {
 	if (-not (Test-Path (Join-Path $project "project.godot"))) { throw "no project at $project" }
 	Copy-SdkExtension $project
 	Copy-SdkPlaceholder $project -Force
+	Copy-SdkTerrain $project
 	Import $project
 	Write-Host "updated $project"
+}
+
+if ($Terrain) {
+	$project = Join-Path $root "server_mods\$Terrain\client"
+	if (-not (Test-Path (Join-Path $project "project.godot"))) { throw "no project at $project" }
+	Enable-SdkTerrain $project
+	Copy-SdkTerrain $project
+	Import $project
+	Write-Host "Terrain3D is in ${project}: open it in Godot and add a Terrain3D node to its map"
 }
 
 # The extension alone, into every project that has a copy of it (each mod's and character's look,
@@ -151,10 +165,11 @@ if ($Extensions) {
 	foreach ($project in $projects) {
 		Copy-SdkExtension $project
 		if ($project -ne $sdk) { Copy-SdkPlaceholder $project }
+		Copy-SdkTerrain $project
 		Write-Host "extension -> $project"
 	}
 }
 
-if (-not ($Setup -or $Starters -or $New -or $Update -or $Extensions)) {
-	Write-Host "pass -Setup, -New <mod>, -Update <mod>, -Extensions or -Starters (see the top of this file)"
+if (-not ($Setup -or $Starters -or $New -or $Update -or $Terrain -or $Extensions)) {
+	Write-Host "pass -Setup, -New <mod>, -Update <mod>, -Terrain <mod>, -Extensions or -Starters (see the top of this file)"
 }

@@ -19,7 +19,8 @@
 //   (properties: u16 count, each u16 name, a value; a value: u8 ValueKind and what it holds)
 //
 // A texture chunk: u8 format (TextureFormat), u8 mipmaps (1: the whole chain), u16 width, u16 height,
-// then packed: the pixels or blocks, the largest picture first.
+// then packed: the pixels or blocks, the largest picture first. (Heights: whole numbers of 1/1024 m, each
+// as it differs from what its neighbours expect, all their lowest bytes first. Read, they are Rf's floats.)
 //
 // Packed: u8 0 and the bytes, or u8 1, u32 their size and the bytes deflated.
 
@@ -36,6 +37,7 @@ inline constexpr uint32_t kMaxSceneResources = 16384;
 inline constexpr uint32_t kMaxSceneDepth = 200;	 // nodes under nodes
 inline constexpr uint32_t kMaxProperties = 2048; // one node's or resource's
 inline constexpr uint32_t kMaxValueDepth = 8;	 // lists in lists
+inline constexpr uint32_t kMaxValues = 1'000'000; // what its lists and tables hold, all together
 inline constexpr size_t kMaxNodeName = 128;
 inline constexpr size_t kMaxSceneText = 262144; // a text property's bytes
 inline constexpr uint32_t kMaxTextureSide = 4096;
@@ -50,6 +52,7 @@ enum class SceneUse : uint8_t
 	Look = 2,	   // an item's, an effect's, an entity's, the world's reactions
 	Character = 3, // a character's, or its ragdoll's
 	Map = 4,	   // a level's: its nodes in the game's tree, its sky, its fog
+	Part = 5,	   // one a map's resource holds (a terrain's plant): no scene of its own
 };
 
 // What an unapproved kind's node is built as: an empty one of these, at its place.
@@ -103,6 +106,7 @@ enum class ValueKind : uint8_t
 	Vector3s = 57, // 3
 	Colors = 58,   // 4
 	Vector4s = 59, // 4
+	Transform3Ds = 60, // 12: a list of them (a terrain's plants)
 };
 // How many floats (or whole numbers) a kind of value holds; 0: none, or as many as it says.
 size_t FloatsOf( ValueKind kind );
@@ -183,8 +187,14 @@ enum class TextureFormat : uint8_t
 	Bc7 = 10,  // BPTC_RGBA
 	Rf = 11,   // a 32-bit float: heights
 	Rh = 12,   // a 16-bit float
+	Heights = 13, // a terrain's, on the simulation's grid (1/1024 m): what is drawn is what is walked on
+	Bits = 14,	  // 32 bits that are no number (what is painted where on a terrain)
 };
 bool TextureFormatKnown( uint8_t format );
+// A height as a package keeps it: the nearest on the simulation's grid.
+inline constexpr float kHeightGrid = 1024.0f;
+inline constexpr float kMostHeight = 16384.0f;
+float OnGrid( float height );
 // How many bytes a picture has, with its mipmaps when it has them.
 uint64_t TextureBytes( TextureFormat format, uint32_t width, uint32_t height, bool mipmaps );
 

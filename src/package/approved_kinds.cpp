@@ -104,6 +104,20 @@ const std::vector<ApprovedKind> kKinds = {
 	{ "CSGMesh3D", kInMap },
 	{ "CSGPolygon3D", kInMap, "polygon" },
 
+	// Its terrain (Terrain3D: src/godot/terrain.h). Not its folder, its own collision, the editor's of it; nor a
+	// shader of the modder's own.
+	{ "Terrain3D", kInMap, "", "mesh_size 128 ocean_mesh_size 128", "", "", Treat::Build,
+	  "data_directory region_size collision_mode collision_shape_size collision_radius collision_target collision_layer collision_mask collision_priority physics_material "
+	  "clipmap_target light_target debug_level label_distance label_size save_16_bit free_editor_textures mouse_layer buffer_shader_override "
+	  "buffer_shader_override_enabled" },
+	{ "Terrain3DMaterial", kInMap, "_shader_parameters", "", "", "", Treat::Build,
+	  "shader_override shader_override_enabled buffer_shader_override buffer_shader_override_enabled" },
+	{ "Terrain3DAssets", kInMap, "mesh_list texture_list", "mesh_list 256 texture_list 32" },
+	{ "Terrain3DTextureAsset", kInMap },
+	{ "Terrain3DMeshAsset", kInMap },
+	{ "Terrain3DRegion", kInMap, "instances", "", "", "", Treat::Build, "version edited deleted modified height_range" },
+	{ "PackedScene", kInMap }, // (a plant's: a scene of its own in the package, of the kinds a map may have)
+
 	// Materials.
 	{ "StandardMaterial3D", kInWorld },
 	{ "ORMMaterial3D", kInWorld },
@@ -179,7 +193,7 @@ bool Is( const std::string& word, const std::string& property )
 
 uint8_t UseBit( SceneUse use )
 {
-	return uint8_t( 1u << ( uint8_t( use ) - 1 ) );
+	return use == SceneUse::Part ? uint8_t( kInMap ) : uint8_t( 1u << ( uint8_t( use ) - 1 ) );
 }
 
 const std::vector<ApprovedKind>& ApprovedKinds()

@@ -10,6 +10,9 @@ CMakeUserPresets.json
 # Godot
 godot/.godot/
 godot/bin/
+# Terrain3D, put there by the build (cmake/Dependencies.cmake)
+godot/addons/terrain_3d/
+sdk/addons/terrain_3d/
 *.cbr
 
 # Mods

@@ -61,6 +61,7 @@ Each runs headless and exits 0 when everything held.
 | `godot --headless --path godot --script res://addons/cinderbox_maps/check_map_surfaces.gd` | Level surfaces: a `ConcavePolygonShape3D` as a triangle mesh, a `HeightMapShape3D` as a height field (holes too); either under an entity's body or in an item refused |
 | `godot --headless --path godot --script res://addons/cinderbox_maps/check_map_bodies.gd` | Entities and their bodies: one with shapes and a mesh as a template drawn by its node, a plain crate in the prop list, a kind defined and placed by name, a static body alone the level's, a moving one alone refused |
 | `godot --headless --path godot --script res://addons/cinderbox_maps/check_map_breakable.gd` | A breakable `CbEntity`: a static template of its shapes and look, its `CbBody` children its pieces, which of them touch and which hold it up |
+| `godot --headless --path godot --script res://addons/cinderbox_maps/check_terrain.gd` | A map's terrain (Terrain3D), its regions in a folder as a modder's are: the map's height fields the ground the plugin has at every point and triangle, its hole a hole; the package's terrain in the tree with no folder, its heights on the grid, what is painted to the bit, its colour and plants. With a window, the ground at its outer edges too |
 | `godot --headless --path godot --script res://addons/cinderbox_maps/check_map_joints.gd` | A map's joints (`CbJoint`): a rope and a hinge baked; one naming nothing, a breakable's piece or one body twice skipped and said |
 | `godot --headless --path godot --script res://addons/cinderbox_maps/check_fracture.gd` | The fracture tool (`CbEntity.fracture`, the editor's Fracture button): the chunks fill the wall, each goes through it, the same settings give the same chunks, crowding at the focus, faces outward, convex walls cut, each chunk baked as a hull |
 | `godot --headless --path godot --script res://addons/cinderbox_maps/check_workshop.gd -- --workshop=DIR --cache=DIR --store=DIR` | Where packages come from: missing, then fetched from the store into the cache a piece at a time, subscribed and trimmed (three empty folders of its own); a package (the melee project) fetched, read by the package reader and used, with no pack (M305); one damaged, an old zip, or cooked as another mod refused |
@@ -155,7 +156,7 @@ lights, a decal, words and an animation, then draws it with no node and gives it
 steps (with a window it also compares the two pictures);
 `check_map_bake` does it for a level (a sky, fog, a grid, many of one mesh, CSG, its entities' numbers), and
 asks whose sky and sun are lit under which map;
-`check_damaged_packages` builds 1,500 scenes (HUDs, looks, characters, maps) of every approved kind, damaged as
+`check_damaged_packages` builds 1,500 scenes (HUDs, looks, characters, maps, a terrain) of every approved kind, damaged as
 somebody writing a package by hand could, draws the looks, plays their animations, poses the characters, and only asks that the game is still there; `check_sound_samples` (M305) gives a WAV of each kind the
 reader takes to Godot as the game does, its samples and not the file, and refuses the rest;
 `check_persons` has reactions act on persons out of the tree: what they create is drawn where a socket

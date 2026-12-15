@@ -17,8 +17,10 @@
 
 #include "package_format.h"
 
+#include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/classes/mesh.hpp>
 #include <godot_cpp/classes/node.hpp>
+#include <godot_cpp/classes/packed_scene.hpp>
 #include <godot_cpp/classes/texture2d.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
@@ -67,6 +69,10 @@ public:
 private:
 	friend class SceneWriter;
 	bool PictureChunk( const godot::Ref<godot::Texture2D>& texture, const std::string& scene, uint16_t& chunk, godot::String& why );
+	// An image a resource holds, as it is (a terrain's heights, as heights).
+	bool ImageChunk( const godot::Ref<godot::Image>& image, cb::package::TextureFormat format, const std::string& scene, uint16_t& chunk, godot::String& why );
+	// A scene a resource holds (a plant's): a scene chunk of its own, for nothing but that. `left` gets what of it is not shown.
+	bool PartChunk( const godot::Ref<godot::PackedScene>& part, const std::string& scene, uint16_t& chunk, godot::PackedStringArray& left, godot::String& why );
 	bool MeshChunk( const godot::Ref<godot::Mesh>& mesh, const std::string& scene, uint16_t& chunk, godot::PackedStringArray& left, godot::String& why );
 	uint16_t Add( cb::package::ChunkKind kind, const godot::Ref<godot::Resource>& of, const std::string& otherwise, std::vector<uint8_t> bytes );
 

@@ -4,6 +4,7 @@
 #include "cinderbox_map_nodes.h" // MapLookNodes
 #include "package_cook.h"
 #include "scene_values.h"
+#include "terrain.h"
 
 #include <godot_cpp/classes/material.hpp>
 #include <godot_cpp/classes/primitive_mesh.hpp>
@@ -78,6 +79,53 @@ bool SceneBaker::PictureChunk( const Ref<Texture2D>& texture, const std::string&
 	return true;
 }
 
+bool SceneBaker::ImageChunk( const Ref<Image>& image, package::TextureFormat format, const std::string& scene, uint16_t& chunk, String& why )
+{
+	if ( auto found = m_made.find( image->get_instance_id() ); found != m_made.end() )
+	{
+		chunk = found->second;
+		return true;
+	}
+	package::Texture made;
+	if ( ImageFrom( image, format, made, why ) == false )
+	{
+		return false;
+	}
+	std::vector<uint8_t> bytes = package::EncodeTexture( made );
+	if ( bytes.size() > package::kMaxChunkBytes )
+	{
+		why = "an image of more than " + String::num_int64( int64_t( package::kMaxChunkBytes >> 20 ) ) + " MB, packed";
+		return false;
+	}
+	chunk = Add( package::ChunkKind::Texture, image, scene + ":image", std::move( bytes ) );
+	return true;
+}
+
+bool SceneBaker::PartChunk( const Ref<PackedScene>& part, const std::string& scene, uint16_t& chunk, PackedStringArray& left, String& why )
+{
+	if ( auto found = m_made.find( part->get_instance_id() ); found != m_made.end() )
+	{
+		chunk = found->second;
+		return true;
+	}
+	Node* root = part->instantiate();
+	if ( root == nullptr )
+	{
+		why = "a scene with nothing in it";
+		return false;
+	}
+	LeftOut missed;
+	const bool baked = Bake( root, scene + ":part" + std::to_string( m_made.size() ), package::SceneUse::Part, missed, why );
+	memdelete( root );
+	left.append_array( missed.said );
+	if ( baked )
+	{
+		chunk = uint16_t( m_item.chunks.size() - 1 );
+		m_made[part->get_instance_id()] = chunk;
+	}
+	return baked;
+}
+
 bool SceneBaker::MeshChunk( const Ref<Mesh>& mesh, const std::string& scene, uint16_t& chunk, PackedStringArray& left, String& why )
 {
 	if ( auto found = m_made.find( mesh->get_instance_id() ); found != m_made.end() )
@@ -96,9 +144,6 @@ bool SceneBaker::MeshChunk( const Ref<Mesh>& mesh, const std::string& scene, uin
 
 namespace
 {
-
-// The game's own shaders, where its project and a mod's have them (the SDK's copy).
-const char* const kShaderFolders[] = { "res://shaders/", "res://addons/cinderbox/shaders/" };
 
 // Whether a resource is written as it says itself: one Godot's lists say all of. A mesh is so when it is
 // one of Godot's shapes on the approved list; any other is its arrays.
@@ -121,17 +166,27 @@ package::Treat TreatOf( Node* node, Node* root, package::SceneUse use )
 	return kind != nullptr ? kind->treat : package::Treat::Build;
 }
 
-// The nodes under a node that are in its scene's bake. (What sits in a socket in the editor is a preview.)
-std::vector<Node*> Kept( Node* node, Node* root, package::SceneUse use )
+// The nodes of a scene under one of them. (A terrain makes nodes of its own under it, nobody's.)
+std::vector<Node*> Under( Node* node )
 {
 	std::vector<Node*> out;
-	for ( int c = 0; c < node->get_child_count( false ) && node->is_class( "CbSocket" ) == false; ++c )
+	for ( int c = 0; c < node->get_child_count( false ); ++c )
 	{
-		if ( Node* child = node->get_child( c, false ); TreatOf( child, root, use ) != package::Treat::Leave )
+		if ( Node* child = node->get_child( c, false ); terrain::Is( node ) == false || child->get_owner() != nullptr )
 		{
 			out.push_back( child );
 		}
 	}
+	return out;
+}
+
+// Those that are in its scene's bake. (What sits in a socket in the editor is a preview.)
+std::vector<Node*> Kept( Node* node, Node* root, package::SceneUse use )
+{
+	std::vector<Node*> out = Under( node );
+	out.erase( std::remove_if( out.begin(), out.end(),
+							   [&]( Node* child ) { return node->is_class( "CbSocket" ) || TreatOf( child, root, use ) == package::Treat::Leave; } ),
+			   out.end() );
 	return out;
 }
 
@@ -208,6 +263,24 @@ public:
 			}
 			package::Property p;
 			String why;
+			if ( auto* image = Object::cast_to<Image>( value ) )
+			{
+				bool drop = false;
+				uint16_t chunk = 0;
+				const package::TextureFormat format = terrain::FormatOf( object, name, Ref<Image>( image ), drop );
+				if ( drop == false && m_baker.ImageChunk( Ref<Image>( image ), format, m_name, chunk, why ) )
+				{
+					p.name = Named( name );
+					p.value.kind = ValueKind::Chunk;
+					p.value.whole = chunk;
+					out.push_back( std::move( p ) );
+				}
+				else if ( drop == false )
+				{
+					m_left.Add( node, of.is_empty() ? name : of, "its " + ( of.is_empty() ? name : of + String( ": its " ) + name ) + " (" + why + ")" );
+				}
+				continue;
+			}
 			if ( ValueOf( value, p.value, node, of.is_empty() ? name : of + String( ": its " ) + name, why ) == false ||
 				 ( p.value.kind == ValueKind::Path && depth >= 0 && package::PathInside( p.value.text, depth ) == false ) )
 			{
@@ -415,6 +488,21 @@ public:
 			case Variant::ARRAY:
 			{
 				const Array v = from;
+				if ( v.is_typed() && v.get_typed_builtin() == Variant::TRANSFORM3D )
+				{
+					to.kind = ValueKind::Transform3Ds;
+					to.floats.reserve( size_t( v.size() ) * 12 );
+					for ( int64_t i = 0; i < v.size(); ++i )
+					{
+						const Transform3D t = v[i];
+						for ( int row = 0; row < 3; ++row )
+						{
+							to.floats.insert( to.floats.end(), { float( t.basis[row].x ), float( t.basis[row].y ), float( t.basis[row].z ) } );
+						}
+						to.floats.insert( to.floats.end(), { float( t.origin.x ), float( t.origin.y ), float( t.origin.z ) } );
+					}
+					return Finite( to, why );
+				}
 				to.kind = ValueKind::List;
 				for ( int64_t i = 0; i < v.size(); ++i )
 				{
@@ -490,6 +578,30 @@ public:
 					m_resources.erase( id );
 					return false;
 				}
+			}
+			else if ( auto* part = Object::cast_to<PackedScene>( resource ) )
+			{
+				uint16_t chunk = 0;
+				PackedStringArray missed;
+				if ( scene.use == package::SceneUse::Part )
+				{
+					why = "a scene in a scene in a resource";
+				}
+				if ( why.is_empty() == false || m_baker.PartChunk( Ref<PackedScene>( part ), m_name, chunk, missed, why ) == false )
+				{
+					m_resources.erase( id );
+					return false;
+				}
+				for ( const String& what : missed )
+				{
+					m_left.Add( node, property, "its " + property + ": " + what );
+				}
+				r.kind = Named( "PackedScene" );
+				package::Property p;
+				p.name = Named( "nodes" );
+				p.value.kind = ValueKind::Chunk;
+				p.value.whole = chunk;
+				r.properties.push_back( std::move( p ) );
 			}
 			else if ( resource->get_class() == String( "Shader" ) && OursNamed( resource->get_path() ).is_empty() == false )
 			{
@@ -660,6 +772,29 @@ bool SceneBaker::Bake( Node* root, const std::string& name, package::SceneUse us
 			p.value.whole = look->second;
 			n.properties.push_back( std::move( p ) );
 		}
+		if ( terrain::Is( w.node ) && TreatOf( w.node, root, use ) == package::Treat::Build )
+		{
+			String cannot;
+			Array regions;
+			for ( const Ref<Resource>& region : terrain::RegionsOf( w.node, cannot ) )
+			{
+				regions.push_back( region );
+			}
+			package::Property p;
+			if ( cannot.is_empty() && writer.ValueOf( regions, p.value, path, "regions", cannot ) )
+			{
+				p.name = writer.Named( terrain::kRegions );
+				n.properties.push_back( std::move( p ) );
+			}
+			if ( cannot.is_empty() == false )
+			{
+				left.Add( path, "regions", "has no ground: " + cannot );
+			}
+			if ( Object* material = w.node->get( "material" ); material != nullptr && bool( material->get( "shader_override_enabled" ) ) )
+			{
+				left.Add( path, "material", "its material's shader_override (a shader of your own: the game has Terrain3D's)" );
+			}
+		}
 		if ( w.node == root && PutByTheGame( use ) )
 		{
 			// (Where a look's root is, is where the game puts it.)
@@ -764,16 +899,20 @@ PackedStringArray CompareBaked( Node* scene, Node* built, package::SceneUse use,
 				}
 			}
 		}
-		const std::vector<Node*> kept = Kept( a, scene, use );
-		if ( int( kept.size() ) != b->get_child_count( false ) )
+		if ( skipped == false && terrain::Is( a ) && left.where.count( { path, "regions" } ) == 0 )
+		{
+			terrain::Compare( a, b, path, out );
+		}
+		const std::vector<Node*> kept = Kept( a, scene, use ), made = Under( b );
+		if ( kept.size() != made.size() )
 		{
 			out.push_back( path + String( ": " ) + String::num_int64( int64_t( kept.size() ) ) + String( " children, built " ) +
-						   String::num_int64( b->get_child_count( false ) ) );
+						   String::num_int64( int64_t( made.size() ) ) );
 			return;
 		}
 		for ( size_t i = 0; i < kept.size(); ++i )
 		{
-			compare( kept[i], b->get_child( int32_t( i ), false ) );
+			compare( kept[i], made[i] );
 		}
 	};
 	compare( scene, built );

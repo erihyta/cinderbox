@@ -28,6 +28,9 @@ godot::String FromUtf8( const std::string& s );
 std::string Utf8( const godot::String& s );
 godot::ClassDBSingleton* Kinds();
 
+// The game's own shaders, where its project and a mod's have them (the SDK's copy), and Terrain3D's sea.
+inline constexpr const char* kShaderFolders[] = { "res://shaders/", "res://addons/cinderbox/shaders/", "res://addons/terrain_3d/extras/shaders/" };
+
 // --- What Godot says of a kind ----------------------------------------------------------------------
 
 // One of its properties, as Godot lists it.
@@ -87,6 +90,10 @@ size_t ElementsOf( const cb::package::Value& v );
 // A picture as Godot's import keeps it (a package has its pixels, not how it was made).
 bool IsPicture( godot::Object* object );
 godot::Ref<godot::ImageTexture> PictureOf( const cb::package::Texture& t );
+// The image itself (a terrain's heights, what is painted on it); null: one Godot does not take.
+godot::Ref<godot::Image> ImageOf( const cb::package::Texture& t );
+// An image as it is, to the last bit; as a terrain's heights or bits, when `format` is one of those.
+bool ImageFrom( const godot::Ref<godot::Image>& image, cb::package::TextureFormat format, cb::package::Texture& out, godot::String& why );
 // An image as a package's picture: as the import made it when the graphics card reads that, else made
 // so. False, and why, when it is none.
 bool PictureFrom( godot::Ref<godot::Image> image, cb::package::Texture& out, godot::String& why );

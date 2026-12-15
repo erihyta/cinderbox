@@ -49,7 +49,7 @@ for project in godot server_mods/*/client characters/*/client mods_src/* sdk; do
 done
 
 for name in anim_tree damaged_packages drawn_effects drawn_look drawn_reactions fracture grips guard hud_cook item_cues item_parts look look_bake map_bake map_bodies map_breakable map_joints map_shapes map_surfaces \
-	motion_blocks movement persons predictions prompt rules sheet_editor sound_samples supported_nodes; do
+	motion_blocks movement persons predictions prompt rules sheet_editor sound_samples supported_nodes terrain; do
 	run "$name" --path godot --script "res://addons/cinderbox_maps/check_$name.gd"
 done
 run keys --path godot --script res://addons/cinderbox_maps/check_keys.gd -- "--config=$(native "$tmp/keys.cfg")"

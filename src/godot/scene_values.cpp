@@ -51,13 +51,15 @@ bool Never( const String& name )
 KnownProperties PropertiesOf( Object* object )
 {
 	KnownProperties out;
+	const std::string its = Utf8( object->get_class() );
 	const TypedArray<Dictionary> list = object->get_property_list();
 	for ( int64_t i = 0; i < list.size(); ++i )
 	{
 		const Dictionary p = list[i];
 		const String name = p.get( "name", "" );
 		const int64_t usage = p.get( "usage", 0 );
-		if ( Never( name ) || ( usage & ( PROPERTY_USAGE_GROUP | PROPERTY_USAGE_CATEGORY | PROPERTY_USAGE_SUBGROUP ) ) != 0 )
+		// (One that is not its look is nobody's to set: not a package's, a sheet's or an animation's.)
+		if ( Never( name ) || ( usage & ( PROPERTY_USAGE_GROUP | PROPERTY_USAGE_CATEGORY | PROPERTY_USAGE_SUBGROUP ) ) != 0 || package::Dropped( its, Utf8( name ) ) )
 		{
 			continue;
 		}
@@ -346,6 +348,10 @@ Variant PlainVariant( const Value& v )
 			return PackedOf<PackedColorArray>( f, 4, []( const float* p ) { return Color( p[0], p[1], p[2], p[3] ); } );
 		case ValueKind::Vector4s:
 			return PackedOf<PackedVector4Array>( f, 4, []( const float* p ) { return Vector4( p[0], p[1], p[2], p[3] ); } );
+		case ValueKind::Transform3Ds:
+			return PackedOf<TypedArray<Transform3D>>( f, 12, []( const float* p ) {
+				return Transform3D( Basis( p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8] ), Vector3( p[9], p[10], p[11] ) );
+			} );
 		default:
 			return Variant();
 	}
@@ -387,20 +393,62 @@ bool IsPicture( Object* object )
 	return kind == String( "CompressedTexture2D" ) || kind == String( "ImageTexture" ) || kind == String( "PortableCompressedTexture2D" );
 }
 
-Ref<ImageTexture> PictureOf( const package::Texture& t )
+Ref<Image> ImageOf( const package::Texture& t )
 {
+	Image::Format format = t.format == package::TextureFormat::Heights || t.format == package::TextureFormat::Bits ? Image::FORMAT_RF : Image::FORMAT_MAX;
 	for ( const PictureFormat& f : kPictureFormats )
 	{
-		if ( f.ours == t.format )
-		{
-			PackedByteArray bytes;
-			bytes.resize( int64_t( t.pixels.size() ) );
-			std::copy( t.pixels.begin(), t.pixels.end(), bytes.ptrw() );
-			const Ref<Image> image = Image::create_from_data( t.width, t.height, t.mipmaps, f.godot, bytes );
-			return image.is_valid() && image->is_empty() == false ? ImageTexture::create_from_image( image ) : Ref<ImageTexture>();
-		}
+		format = f.ours == t.format ? f.godot : format;
 	}
-	return Ref<ImageTexture>();
+	if ( format == Image::FORMAT_MAX )
+	{
+		return Ref<Image>();
+	}
+	PackedByteArray bytes;
+	bytes.resize( int64_t( t.pixels.size() ) );
+	std::copy( t.pixels.begin(), t.pixels.end(), bytes.ptrw() );
+	const Ref<Image> image = Image::create_from_data( t.width, t.height, t.mipmaps, format, bytes );
+	return image.is_valid() && image->is_empty() == false ? image : Ref<Image>();
+}
+
+Ref<ImageTexture> PictureOf( const package::Texture& t )
+{
+	const Ref<Image> image = t.format == package::TextureFormat::Heights || t.format == package::TextureFormat::Bits ? Ref<Image>() : ImageOf( t );
+	return image.is_valid() ? ImageTexture::create_from_image( image ) : Ref<ImageTexture>();
+}
+
+bool ImageFrom( const Ref<Image>& image, package::TextureFormat format, package::Texture& out, String& why )
+{
+	out = package::Texture{};
+	Ref<Image> kept = image;
+	const bool numbers = format == package::TextureFormat::Heights || format == package::TextureFormat::Bits;
+	if ( numbers && kept->get_format() != Image::FORMAT_RF )
+	{
+		kept = kept->duplicate();
+		kept->convert( Image::FORMAT_RF );
+	}
+	if ( numbers && kept->has_mipmaps() )
+	{
+		kept = kept == image ? Ref<Image>( kept->duplicate() ) : kept;
+		kept->clear_mipmaps();
+	}
+	for ( const PictureFormat& f : kPictureFormats )
+	{
+		out.format = f.godot == kept->get_format() ? f.ours : out.format;
+	}
+	out.format = numbers ? format : out.format;
+	const PackedByteArray bytes = kept->get_data();
+	if ( kept->is_empty() || kept->get_width() > int64_t( package::kMaxTextureSide ) || kept->get_height() > int64_t( package::kMaxTextureSide ) ||
+		 package::TextureBytes( out.format, uint32_t( kept->get_width() ), uint32_t( kept->get_height() ), kept->has_mipmaps() ) != uint64_t( bytes.size() ) )
+	{
+		why = "an image of " + String::num_int64( kept->get_width() ) + " x " + String::num_int64( kept->get_height() ) + " a package does not take";
+		return false;
+	}
+	out.width = uint16_t( kept->get_width() );
+	out.height = uint16_t( kept->get_height() );
+	out.mipmaps = kept->has_mipmaps();
+	out.pixels.assign( bytes.ptr(), bytes.ptr() + bytes.size() );
+	return true;
 }
 
 bool PictureFrom( Ref<Image> image, package::Texture& out, String& why )
@@ -809,10 +857,15 @@ bool SameResource( Object* a, Object* b, String* why )
 	{
 		return false;
 	}
+	if ( a->get_class() == String( "PackedScene" ) )
+	{
+		return true; // (one made of the nodes a package had of the other: their names are not their files')
+	}
 	const std::string kind = Utf8( a->get_class() );
 	for ( const auto& [name, value] : StoredOf( a ) )
 	{
-		if ( package::Dropped( kind, Utf8( name ) ) == false && Same( value, b->get( name ) ) == false )
+		// (A shader's "_name" is its maker's code's to set, not the scene's: a terrain's sea has where the camera is.)
+		if ( package::Dropped( kind, Utf8( name ) ) == false && name.begins_with( "shader_parameter/_" ) == false && Same( value, b->get( name ) ) == false )
 		{
 			if ( why != nullptr )
 			{

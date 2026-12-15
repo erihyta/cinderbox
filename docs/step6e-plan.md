@@ -171,7 +171,7 @@ Each is merged, pushed and playable on its own.
 | **M332** ([done](HISTORY.md)) | **Colliders of a real map's size**: the level's memory sized right; a mesh or terrain no longer in the world's image; the bake refuses what will not fit, with why | half a million triangles and a 2049 x 2049 terrain start, play and are joined with 0 desyncs | medium |
 | **M333** ([done](HISTORY.md)) | **A map in a package**: `CbMap`, mods without C++, `--map NAME`, the welcome names the map, the map drawn from its package, its sky and fog | two games join a map the base game does not have, at night in fog; a missing or wrong package says so; the game's own sky is back after leaving | large |
 | **M334** ([done](HISTORY.md)) | **Ours move**: `arena` and `test_ground` mods of their own, `example_arena` the SDK's starter; the old way of loading gone; the manual's "make a map"; the Fracture button in every mod's project | tests, presets and playtests run on the moved maps, reference hashes the same | medium |
-| **M335** | **Terrain3D**: in the game and the SDK, its adapter, its colliders | a sculpted, painted terrain is walked on in two games with 0 desyncs | medium |
+| **M335** ([done](HISTORY.md)) | **Terrain3D**: in the game and the SDK, its adapter, its colliders | a sculpted, painted terrain is walked on in two games with 0 desyncs | medium |
 | **M336** | **Bots on big maps**: the navigation mesh in tiles, on several threads | bots cross a 1025 x 1025 terrain; the server is up within a few seconds | medium |
 
 **Why this order**: HUDs are nodes already, the smallest thing to prove the bake on. Terrain3D is tried

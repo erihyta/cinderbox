@@ -24,6 +24,16 @@ func _check(ok: bool, what: String) -> void:
 
 ## A node of the class with the least it needs to be something.
 func _make(type: String) -> Node:
+	if type == "Terrain3D":
+		# (Its ground is files in a folder: check_terrain.gd's.)
+		var maker: SceneTree = load("res://addons/cinderbox_maps/check_terrain.gd").new()
+		var map: Node = maker._level()
+		maker.free()
+		var terrain: Node = map.get_node("Terrain3D")
+		map.remove_child(terrain)
+		terrain.owner = null
+		map.free()
+		return terrain
 	var node: Node = ClassDB.instantiate(type)
 	if node is MeshInstance3D:
 		node.mesh = BoxMesh.new()

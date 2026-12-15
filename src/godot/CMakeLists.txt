@@ -39,6 +39,7 @@ add_library(cinderbox_gd SHARED
 	object_source.cpp
 	project_files.cpp
 	supported_nodes.cpp
+	terrain.cpp
 	register_types.cpp
 )
 

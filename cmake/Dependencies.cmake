@@ -184,6 +184,42 @@ if(CB_BUILD_GODOT)
 		set_property(TARGET godot-cpp PROPERTY INTERFACE_LINK_OPTIONS "")
 		set_property(TARGET godot-cpp PROPERTY LINK_OPTIONS "")
 	endif()
+
+	# --- Terrain3D 1.1.0 (MIT), as its makers built it: a map's terrain (src/godot/terrain.h) ---
+	# The game gets its library, and its sea's shader; the SDK, and every mod's project that asks for it (tools\sdk_parts.ps1),
+	# its editor tools too. (The download is kept beside the build directories: it is 45 MB.)
+	FetchContent_Declare(terrain3d
+		URL https://github.com/TokisanGames/Terrain3D/releases/download/v1.1.0-stable/Terrain3D_v1.1.0-stable.zip
+		URL_HASH SHA256=51b78bc758f5759cbc8eaaab14e5cf4e8661717e265fdd760f5abf945f15b243
+		DOWNLOAD_DIR "${CMAKE_BINARY_DIR}/../downloads"
+	)
+	FetchContent_MakeAvailable(terrain3d)
+	set(CB_TERRAIN3D "${terrain3d_SOURCE_DIR}/addons/terrain_3d")
+	if(WIN32)
+		set(CB_TERRAIN3D_LIBS "${CB_TERRAIN3D}/bin/libterrain.windows.debug.x86_64.dll" "${CB_TERRAIN3D}/bin/libterrain.windows.release.x86_64.dll")
+	elseif(APPLE)
+		set(CB_TERRAIN3D_LIBS "${CB_TERRAIN3D}/bin/libterrain.macos.debug.framework" "${CB_TERRAIN3D}/bin/libterrain.macos.release.framework")
+	else()
+		set(CB_TERRAIN3D_LIBS "${CB_TERRAIN3D}/bin/libterrain.linux.debug.x86_64.so" "${CB_TERRAIN3D}/bin/libterrain.linux.release.x86_64.so")
+	endif()
+	# (Copied only when they differ: a library a running game or editor holds stays.)
+	set(CB_TERRAIN3D_GAME "${PROJECT_SOURCE_DIR}/godot/addons/terrain_3d")
+	set(CB_TERRAIN3D_SDK "${PROJECT_SOURCE_DIR}/sdk/addons/terrain_3d")
+	file(COPY "${CB_TERRAIN3D}/LICENSE.txt" "${CB_TERRAIN3D}/terrain.gdextension" "${CB_TERRAIN3D}/terrain.gdextension.uid" DESTINATION "${CB_TERRAIN3D_GAME}")
+	file(COPY "${CB_TERRAIN3D}/icons/terrain3d.svg" "${CB_TERRAIN3D}/icons/terrain3d.svg.import" DESTINATION "${CB_TERRAIN3D_GAME}/icons")
+	file(COPY "${CB_TERRAIN3D}/extras/shaders/ocean_shader.gdshader" "${CB_TERRAIN3D}/extras/shaders/ocean_shader.gdshader.uid" DESTINATION "${CB_TERRAIN3D_GAME}/extras/shaders")
+	file(COPY "${CB_TERRAIN3D}/" DESTINATION "${CB_TERRAIN3D_SDK}" PATTERN "bin" EXCLUDE PATTERN "csharp" EXCLUDE)
+	foreach(to IN ITEMS "${CB_TERRAIN3D_GAME}" "${CB_TERRAIN3D_SDK}")
+		file(COPY ${CB_TERRAIN3D_LIBS} DESTINATION "${to}/bin")
+	endforeach()
+	# (Godot learns of an extension when a project is imported: the game's, imported before this one came, is told.)
+	set(CB_EXTENSIONS "${PROJECT_SOURCE_DIR}/godot/.godot/extension_list.cfg")
+	if(EXISTS "${CB_EXTENSIONS}")
+		file(READ "${CB_EXTENSIONS}" listed)
+		if(NOT listed MATCHES "terrain_3d")
+			file(APPEND "${CB_EXTENSIONS}" "res://addons/terrain_3d/terrain.gdextension\n")
+		endif()
+	endif()
 endif()
 
 # Box3D internal headers are needed by the physics snapshot shim (see src/sim/box3d_shim.c).

@@ -1,4 +1,5 @@
 #include "cinderbox_map_nodes.h"
+#include "terrain.h"
 
 #include "cinderbox_body.h"
 #include "cinderbox_entity_nodes.h"
@@ -1212,6 +1213,23 @@ void BakeNode( Node* node, const Transform3D& parent, BakeContext& ctx )
 			}
 		}
 	}
+	else if ( terrain::Is( node ) )
+	{
+		// (Where its regions are, is where they are: the plugin takes no place from its node.)
+		String why;
+		for ( const BakedShape& ground : terrain::ShapesOf( node, why ) )
+		{
+			LevelBox piece = PieceAt( ground.at, ground.kind, ground.half );
+			if ( AddHeightField( ground, node->get_name(), ctx, piece ) )
+			{
+				ctx.layout.statics.push_back( piece );
+			}
+		}
+		if ( why.is_empty() == false )
+		{
+			ctx.warnings.push_back( String( "no ground of " ) + node->get_name() + ": " + why );
+		}
+	}
 	else if ( auto* joint = Object::cast_to<CbJoint>( node ) )
 	{
 		ctx.joints.push_back( { joint, here } );
@@ -1565,6 +1583,10 @@ Dictionary BakeMap( Node* root, const String& mapName, std::vector<uint8_t>& byt
 				holes += hole;
 			}
 			piece["holes"] = holes;
+			PackedFloat32Array heights;
+			heights.resize( int64_t( field.heights.size() ) );
+			std::copy( field.heights.begin(), field.heights.end(), heights.ptrw() );
+			piece["heights"] = heights; // row by row, a row along its columns
 		}
 		if ( box.kind == ShapeKind::Hull )
 		{
