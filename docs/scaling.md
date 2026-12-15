@@ -6,6 +6,129 @@ How many players a server holds, what limits it, and every measurement behind th
 the netcode works; [docs/HISTORY.md](HISTORY.md) has each milestone in full. Moved here from the
 roadmap on 2026-11-17 (M261.6); the measurements are as they were taken, each with its milestone.
 
+## Gameplay mods
+
+**2026-12-15.** Inventory, frag and expire together took less time in
+all 12 pairs at 255 and 1,023 players. At 1,023 the reduction was **75%
+with default scheduling and 78% on performance cores**. The improvement
+in the full server tick was smaller and less consistent.
+
+| Scheduling | Players | Pairs | Three mods | All mods | Mean tick | Tick p95 | Tick p99 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Default | 16 | 2 | 0.055 → 0.020 | 0.165 → 0.125 | 0.685 → 0.635 | 0.94 → 0.88 | 1.07 → 1.00 |
+| Default | 255 | 4 | 2.765 → 0.625 | 5.518 → 3.790 | 16.800 → 16.295 | 39.76 → 39.66 | 56.03 → 59.20 |
+| Default | 1,023 | 2 | 9.300 → 2.295 | 18.080 → 12.525 | 63.885 → 62.795 | 114.31 → 117.09 | 155.80 → 155.96 |
+| P cores | 16 | 2 | 0.070 → 0.025 | 0.180 → 0.130 | 0.695 → 0.645 | 0.90 → 0.87 | 1.00 → 0.99 |
+| P cores | 255 | 4 | 1.553 → 0.340 | 3.305 → 2.068 | 10.148 → 9.068 | 17.93 → 16.10 | 27.44 → 25.52 |
+| P cores | 1,023 | 2 | 5.445 → 1.190 | 11.355 → 7.470 | 40.935 → 37.630 | 63.21 → 55.97 | 86.22 → 73.94 |
+
+Values are baseline → candidate in ms per tick, averaged across runs.
+Percentiles are means of per-run percentiles. Individual mod means are
+printed to 0.01 ms, so small differences at 16 players are hard to resolve.
+The three-mod column sums the printed values. The all-mods column includes the rest of
+the gameplay pass.
+
+| Scheduling | Players | Pairs | Inventory | Frag | Expire | Wait for state workers |
+|---|---:|---:|---:|---:|---:|---:|
+| Default | 16 | 2 | 0.025 → 0.010 | 0.020 → 0.010 | 0.010 → 0.000 | 0.000 → 0.000 |
+| Default | 255 | 4 | 1.168 → 0.223 | 1.063 → 0.228 | 0.535 → 0.175 | 0.018 → 0.023 |
+| Default | 1,023 | 2 | 3.690 → 0.885 | 3.600 → 0.815 | 2.010 → 0.595 | 1.350 → 2.920 |
+| P cores | 16 | 2 | 0.030 → 0.010 | 0.025 → 0.010 | 0.015 → 0.005 | 0.000 → 0.000 |
+| P cores | 255 | 4 | 0.645 → 0.120 | 0.555 → 0.120 | 0.353 → 0.100 | 0.005 → 0.015 |
+| P cores | 1,023 | 2 | 2.265 → 0.425 | 2.005 → 0.425 | 1.175 → 0.340 | 0.575 → 1.405 |
+
+### Where the savings went
+
+At 1,023 with default scheduling, the two mean tick changes were **8.44 ms
+faster** and **6.26 ms slower**. The whole mod pass saved 5.56 ms on average.
+Simulation took 2.77 ms longer and sending took 1.62 ms longer, including
+1.57 ms more waiting for the state workers. Both performance-core pairs
+improved mean and p95 despite an extra 0.83 ms of waiting on average.
+
+The [server](../src/server/game_server.cpp) overlaps state preparation with
+the next tick and joins the worker before sending. At 1,023, wait time went
+up in every pair. Shorter gameplay work may leave less time for workers to
+finish before the join. The timings cannot separate that from changes in
+worker speed or scheduling. Measure when each job starts, finishes and is
+needed before changing worker counts or update cadence.
+
+At 255, default p95 rose in three pairs. One 8.65 ms improvement left the
+average almost flat. On performance cores the mean tick improved in all four
+pairs, but one pair accounts for 3.91 ms of the 4.32 ms sum of differences.
+Average p95 fell below the 16.67 ms budget for 60 Hz. Two of four candidate
+runs still exceeded it. At this size the wait for network workers was tiny
+in both configurations. Investigate the slowest simulation ticks separately
+before making a player capacity claim.
+
+### What changed in the mods
+
+[Inventory](../server_mods/inventory/inventory.cpp) and [frag](../server_mods/frag/frag.cpp)
+were building the same list of carried items every tick. Each query copied
+IDs from the holder index, looked each ID up again and read its component a
+second time. The [mod context](../src/server/mod_api.cpp) now reads the
+indexed entity handles directly and builds one read-only list per requested
+slot. The first reader pays for building it, so use the combined time when
+comparing mods. The existing `CarriedItems` API still returns an owned copy.
+The list expires with the context before the simulation applies the commands.
+
+Inventory skips repeated reads for dead bodies and stops looking for starter
+gear once it has found everything. [Expire](../server_mods/expire/expire.cpp)
+still checks every tick in NetId order. It reads each ID and holder in a
+single scan, so a pickup lasting one tick still resets the timer. The new
+`net_item_views` test checks that case, simultaneous expiry order, never-held
+items, stack counts, empty bags and the visibility of queued commands.
+
+### Repeating the gameplay comparison
+
+The [comparison runner](testing.md#comparing-selectors) used the same three
+mannequin sandbox recordings as the motion comparison. The reference was
+`7e459ba7` (server SHA-256 prefix `5217e1202233`) and the candidate was
+`a396e7ec` (`4a26c322b149`). Windows x64, i9-14900HX, Clang Release,
+eight state workers, three physics workers, simulated 100 ms RTT, tracing
+off. Every process ran alone for 300 warmup and 600 measured ticks. There
+were no concurrent local builds or tests. Bot decisions came from the
+recording. The server recomputed gameplay, physics and network updates.
+
+Run `scripts/bench_selection.ps1` with the two executables and then repeat
+with `-ProcessorAffinity 0xFFFF`. Windows reported logical processors 0–15
+as the eight performance cores here. The runner sets and checks the mask
+on each server. No system settings changed. The scheduling runs happened
+at different times. CPU clocks, thermals and other background activity were
+uncontrolled. Compare builds within a scheduling configuration. Simulated
+clients give no direct measure of real network or rendering costs.
+
+Each size ran reference, candidate, candidate, reference under default
+scheduling and then on performance cores. After inspecting the first
+255-player p95 results, we repeated that size with `-Players 255` on
+performance cores and then with default scheduling. All 32 runs matched
+the previous motion build on final simulation hash, update plan digest and
+non-timing traffic summary. No simulated clients restarted. Locally, 50
+focused tests, 3,062 reference tick hashes and 48 replay checksums passed.
+
+<details>
+<summary>Individual gameplay comparisons in ms per tick</summary>
+
+| Scheduling | Players | Pair | Three mods | Mean tick | Tick p95 | Tick p99 |
+|---|---:|---:|---:|---:|---:|---:|
+| Default | 16 | 1 | 0.05 → 0.02 | 0.68 → 0.61 | 0.94 → 0.86 | 1.03 → 0.98 |
+| Default | 16 | 2 | 0.06 → 0.02 | 0.69 → 0.66 | 0.94 → 0.89 | 1.10 → 1.03 |
+| Default | 255 | 1 | 2.91 → 0.69 | 17.78 → 17.12 | 40.83 → 42.19 | 60.49 → 54.94 |
+| Default | 255 | 2 | 2.76 → 0.60 | 16.19 → 15.59 | 36.48 → 41.08 | 50.17 → 56.13 |
+| Default | 255 | 3 | 2.68 → 0.56 | 17.38 → 16.35 | 46.11 → 37.46 | 61.55 → 60.91 |
+| Default | 255 | 4 | 2.71 → 0.65 | 15.85 → 16.12 | 35.64 → 37.88 | 51.89 → 64.82 |
+| Default | 1,023 | 1 | 10.02 → 2.24 | 68.49 → 60.05 | 124.62 → 110.46 | 167.55 → 142.36 |
+| Default | 1,023 | 2 | 8.58 → 2.35 | 59.28 → 65.54 | 104.01 → 123.73 | 144.05 → 169.57 |
+| P cores | 16 | 1 | 0.08 → 0.03 | 0.73 → 0.65 | 0.94 → 0.86 | 1.08 → 0.94 |
+| P cores | 16 | 2 | 0.06 → 0.02 | 0.66 → 0.64 | 0.87 → 0.88 | 0.91 → 1.05 |
+| P cores | 255 | 1 | 1.50 → 0.36 | 9.72 → 9.68 | 16.94 → 18.73 | 27.64 → 24.75 |
+| P cores | 255 | 2 | 1.83 → 0.29 | 11.91 → 8.00 | 23.26 → 15.47 | 36.95 → 26.03 |
+| P cores | 255 | 3 | 1.41 → 0.33 | 9.20 → 8.85 | 14.40 → 13.15 | 19.46 → 21.72 |
+| P cores | 255 | 4 | 1.47 → 0.38 | 9.76 → 9.74 | 17.14 → 17.05 | 25.74 → 29.60 |
+| P cores | 1,023 | 1 | 5.02 → 1.12 | 38.06 → 35.89 | 58.35 → 57.11 | 78.62 → 78.62 |
+| P cores | 1,023 | 2 | 5.87 → 1.26 | 43.81 → 39.37 | 68.06 → 54.83 | 93.82 → 69.26 |
+
+</details>
+
 ## Character motions
 
 **2026-12-15.** Motion time fell in **all 12 paired comparisons** at 255
@@ -30,7 +153,7 @@ were faster in two pairs and slower in two. The largest slowdown was pair 3.
 Motions saved 0.02 ms while mods took 1.69 ms longer and physics took 0.49 ms
 longer. On performance cores at 1,023, physics took 0.34 and 0.56 ms longer
 in the two pairs. The measurements cannot establish why the other phases
-changed. Investigate gameplay mods next and keep measuring tail latency.
+changed. The [gameplay mod comparison](#gameplay-mods) follows up on these timings.
 Even with a mean below 16.67 ms at 255, the p95 exceeds the 60 Hz budget.
 
 ### What changed
