@@ -6,6 +6,70 @@ How many players a server holds, what limits it, and every measurement behind th
 the netcode works; [docs/HISTORY.md](HISTORY.md) has each milestone in full. Moved here from the
 roadmap on 2026-11-17 (M261.6); the measurements are as they were taken, each with its milestone.
 
+## Server main thread
+
+**2026-12-15.** At 1,023 players, running the mods and stepping the simulation
+together took longer than 16.67 ms on **every one of 1,200 measured ticks**.
+Waiting for network state workers averaged only 0.48 and 0.64 ms. Even eliminating
+that wait would leave the server far beyond its 60 Hz budget.
+
+| Players | Pass | Mean tick, ms | p95, ms | Over budget / 600 | Mods, ms | Step, ms | Save, ms | Send, ms |
+|---:|:---:|---:|---:|---:|---:|---:|---:|---:|
+| 16 | C | 0.69 | 0.93 | 0 | 0.16 | 0.34 | 0.11 | 0.05 |
+| 16 | D | 0.66 | 0.86 | 0 | 0.16 | 0.33 | 0.10 | 0.05 |
+| 255 | C | 6.91 | 8.27 | 0 | 1.89 | 3.53 | 0.91 | 0.40 |
+| 255 | D | 19.01 | 40.36 | 240 | 6.02 | 9.07 | 2.47 | 0.99 |
+| 1,023 | C | 38.76 | 71.37 | 600 | 10.16 | 18.85 | 5.09 | 3.75 |
+| 1,023 | D | 65.26 | 132.92 | 600 | 17.54 | 29.58 | 10.91 | 5.69 |
+
+[Per-run results](main-thread.csv) and [how to trace](testing.md#tracing-the-main-thread).
+Times are elapsed milliseconds on the main thread. Phase columns are means over
+all measured ticks, including ticks without a save. Other work accounts for
+the remainder. Sending includes waiting for and finishing the previous update.
+These measurements exclude state sampling. Full update times including benchmark
+overhead are in `update_ms`.
+
+**Recurring costs.** At 1,023 players, characters took 9.58 and 14.84 ms
+inside the step, including 3.78 and 5.85 ms in motions. Physics took 4.98 and
+8.58 ms. The inventory and frag mods together took 3.61 and 6.27 ms. For
+sustained throughput, profile the motion pass and those two mods first.
+State preparation still matters. Of the 30 slowest ticks, 19 in C and 29 in D
+saved a state. Worker wait averaged under 0.02 ms in each of those groups.
+
+**Variation.** These are two runs of the same release executable, in ascending
+(C) and descending (D) player order, one process at a time. The machine, worker
+counts, warmup and recordings match the [selector comparison](#network-update-selection).
+Each CSV had 600 sequential ticks and reproduced the printed timing percentiles.
+Each run matched the previous simulation hash, plan digest and non-timing crowd
+report, with zero restarts. No gameplay or scheduling change was tested.
+
+In C, the first five blocks of 100 ticks at 1,023 players averaged 31.7–34.0 ms
+each. The last averaged 68.5 ms. Several phases slowed together, even on ticks
+without item grants. The reason is unresolved. These runs establish neither a
+speedup nor a reliable 255-player capacity. Repeat with CPU frequency, scheduling
+and thermal measurements before attributing differences between runs to code.
+
+### Why respawning can be expensive
+
+In the 1,023-player recording, four respawns led to four batches of 12
+`SpawnItem` commands at state ticks 870, 883, 896 and 899. Each of those ticks
+rebuilt the holder index 24–26 times. At 255 players, 17 of the first pass's
+30 slowest ticks created at least 12 items each.
+
+[Inventory](../server_mods/inventory/inventory.cpp) hands out starter gear at
+the start of a life. In [the simulation](../src/sim/simulation.cpp), adding a new
+item invalidates the index. `GiveSlot` looks up a free slot, so `ItemsOf` rebuilds
+the index by visiting every entity. Assigning the holder invalidates it again.
+`SettleSlots` then needs the index immediately. A dozen ordinary grants can
+therefore trigger two dozen full scans. Other changes in the same tick can add
+more. The rebuild timer spans all callers and overlaps command time.
+
+The first change to test is maintaining the holder lists incrementally during
+grants, preserving entity order and the result of each intervening query. Check
+the index against a full scan, test stack merges and full inventories, then verify
+replay, join and plan equivalence. Compare the same respawn ticks and the whole
+run separately. Four spikes alone cannot explain 600 missed deadlines.
+
 ## Network update selection
 
 **2026-12-15.** At 1,023 players the server used about **828 MiB less peak memory**
