@@ -13,6 +13,7 @@
 #include "util.h"
 
 #include <algorithm>
+#include <bit>
 #include <filesystem>
 #include <sstream>
 #include <fstream>
@@ -2737,12 +2738,13 @@ void GameServer::StateAcknowledged( Client& c, uint32_t tick )
 
 // What a client is sent of the newest state, by distance (SendStates). Reads only the plan, the
 // client's own bookkeeping and the kept states: a worker thread's.
-void GameServer::PlanState( Plan& plan, Client& c, const StateFrame& newest, const KeptLayout& now,
+void GameServer::PlanState( Plan& plan, Selection& work, Client& c, const StateFrame& newest, const KeptLayout& now,
 							const Visibility& visible, const std::vector<std::pair<uint32_t, PlayerSlot>>& players )
 {
 	const uint32_t every = std::max( m_options.stateEvery, 1u );
 	const uint32_t baseTick = plan.base != nullptr ? plan.base->tick : kNoStateBase;
 	plan.updates.clear();
+	plan.bases.clear();
 	plan.inputSlots.clear();
 	plan.says.clear();
 	plan.sent.tick = newest.tick;
@@ -2753,34 +2755,20 @@ void GameServer::PlanState( Plan& plan, Client& c, const StateFrame& newest, con
 	plan.sent.puppets.clear();
 	plan.sent.covered.clear();
 	plan.events.clear();
-	plan.added.clear();
-	plan.sending.clear();
+	work.added.clear();
+	work.sending.clear();
 	auto clock = std::chrono::steady_clock::now();
 	auto spentOn = [&clock]( double& ms ) {
 		const auto now = std::chrono::steady_clock::now();
 		ms = std::chrono::duration<double, std::milli>( now - clock ).count();
 		clock = now;
 	};
-	// Whether a state is kept, by tick: the same few ticks come up for most entities.
-	uint32_t lastAsked = 0;
-	bool lastKept = false;
-	auto keptAt = [&]( uint32_t tick ) {
-		if ( tick != lastAsked )
-		{
-			lastAsked = tick;
-			lastKept = newest.tick - tick <= kOldestBase * every && KeptLayoutOf( tick ) != nullptr;
-		}
-		return lastKept;
-	};
 	const size_t n = now.layout.entities.size();
 	const size_t groups = now.heads.size();
-	plan.knownAt.resize( n );
-	plan.entries.resize( n );
-	plan.groupScore.assign( groups, 0.0f );
-	plan.groupChosen.assign( groups, 0 );
-	plan.groupSize.assign( groups, 0 );
-	plan.groupBytes.assign( groups, 0 );
-	plan.due.clear();
+	work.knownAt.resize( n );
+	work.entries.resize( n );
+	work.groupScore.assign( groups, 0.0f );
+	work.due.clear();
 	// Whose each entity is, as this client is sent it: its own (its character and what it holds),
 	// or another's character or what another's holds, sent as a puppet (M253).
 	auto mineOf = [&]( size_t i ) {
@@ -2811,7 +2799,7 @@ void GameServer::PlanState( Plan& plan, Client& c, const StateFrame& newest, con
 			gone( c.known[k++] );
 		}
 		Client::Known* had = k < c.known.size() && c.known[k].netId == netId ? &c.known[k++] : nullptr;
-		plan.knownAt[i] = had;
+		work.knownAt[i] = had;
 		const bool mine = plan.ownId != 0 && ( netId == plan.ownId || row.holder == plan.ownId );
 		const bool puppet = puppetOf( i, mine );
 		const bool otherKind = had != nullptr && had->removing == false && had->acked != 0 && had->ackedPuppet != puppet;
@@ -2819,12 +2807,16 @@ void GameServer::PlanState( Plan& plan, Client& c, const StateFrame& newest, con
 		float score = mine ? 1e9f : sentAt == 0 ? 1e6f : 0.0f;
 		if ( now.head[i] == uint32_t( i ) )
 		{
-			Plan::Entry& entry = plan.entries[i];
-			entry.owed = mine ? 0.0f : std::min( kMostOwed, ( sentAt != 0 ? had->priority : 0.0f ) + Matters( plan, now, i ) );
-			score += mine ? 0.0f : entry.owed;
+			const float owed = mine ? 0.0f : std::min( kMostOwed, ( sentAt != 0 ? had->priority : 0.0f ) + Matters( plan, now, i ) );
+			score += owed;
+			// Accrue now. Sending the group resets it below, including unchanged members.
+			if ( had != nullptr && !had->removing )
+			{
+				had->priority = owed;
+			}
 		}
 		const uint32_t g = now.groupOf[i];
-		plan.groupScore[g] = std::max( plan.groupScore[g], score );
+		work.groupScore[g] = std::max( work.groupScore[g], score );
 	};
 	const auto own = visible.stowed.find( plan.ownId );
 	if ( own == visible.stowed.end() )
@@ -2859,11 +2851,10 @@ void GameServer::PlanState( Plan& plan, Client& c, const StateFrame& newest, con
 	// did, or whole: the bytes packing leaves of it). What it has already costs nothing: it is not
 	// sent.
 	auto stands = [&]( uint32_t i ) {
-		Plan::Entry& entry = plan.entries[i];
+		Selection::Entry& entry = work.entries[i];
 		const uint32_t netId = now.layout.entities[i].netId;
-		Client::Known* had = plan.knownAt[i];
-		entry.had = had;
-		entry.chosen = false;
+		Client::Known* had = work.knownAt[i];
+		entry.covered = false;
 		entry.puppet = puppetOf( i, mineOf( i ) );
 		const bool has = had != nullptr && had->removing == false;
 		// (A record it has of the other kind is no base for this one.)
@@ -2871,7 +2862,13 @@ void GameServer::PlanState( Plan& plan, Client& c, const StateFrame& newest, con
 		entry.acked = has && otherKind == false ? had->acked : 0;
 		const uint64_t version = entry.puppet ? now.viewHash[i] : now.fullHash[i];
 		entry.same = entry.acked != 0 && had->ackedHash == version && had->sentHash == version;
-		const bool whole = entry.acked == 0 || keptAt( entry.acked ) == false;
+		if ( entry.same )
+		{
+			return; // No bytes and no base needed, even if the old state expired.
+		}
+		const uint32_t age = newest.tick - entry.acked;
+		entry.kept = entry.acked != 0 && age < visible.keptAge.size() && visible.keptAge[age] != 0;
+		const bool whole = !entry.kept;
 		// One whose base is too old, sent nothing since it acknowledged one: against the record it
 		// has, if that one is still kept (its puppet whole: M257).
 		entry.carried = whole && entry.acked != 0 && entry.puppet && now.viewRecordHash[i] != 0 && had->updatedAt == entry.acked
@@ -2885,7 +2882,7 @@ void GameServer::PlanState( Plan& plan, Client& c, const StateFrame& newest, con
 	// through, or as far back as they are sent. Its update is due for them too.
 	const uint32_t windowFrom = newest.tick > kEventWindow ? newest.tick - kEventWindow : 0;
 	auto eventsFrom = [&]( size_t h ) {
-		const Client::Known* had = plan.entries[h].had;
+		const Client::Known* had = work.knownAt[h];
 		const bool has = had != nullptr && had->removing == false;
 		return std::max( { has ? had->eventsAcked : 0u, has ? had->eventsSent : 0u, windowFrom } );
 	};
@@ -2902,60 +2899,71 @@ void GameServer::PlanState( Plan& plan, Client& c, const StateFrame& newest, con
 														   : 1e30;
 	for ( size_t g = 0; g < groups; ++g )
 	{
-		if ( plan.groupScore[g] >= 1.0f )
+		if ( work.groupScore[g] >= 1.0f )
 		{
-			plan.due.push_back( { plan.groupScore[g], now.heads[g] } );
+			// Positive IEEE floats sort by their unsigned bits. The low word
+			// breaks exact ties in favour of the earlier head, without rounding.
+			const uint64_t priority = std::bit_cast<uint32_t>( work.groupScore[g] );
+			work.due.push_back( ( priority << 32 ) | ~now.heads[g] );
 		}
 	}
-	// (A heap, the most owed on top; of two as owed, the first in the state.)
-	auto below = []( const auto& x, const auto& y ) { return x.first < y.first || ( x.first == y.first && x.second > y.second ); };
-	std::make_heap( plan.due.begin(), plan.due.end(), below );
+	std::make_heap( work.due.begin(), work.due.end() );
 	size_t spent = 0;
 	double spentBytes = 0.0;
 	uint32_t missed = 0;
-	while ( plan.due.empty() == false && missed < kMostMissed )
+	while ( work.due.empty() == false && missed < kMostMissed )
 	{
-		std::pop_heap( plan.due.begin(), plan.due.end(), below );
-		const auto [score, h] = plan.due.back();
-		plan.due.pop_back();
+		std::pop_heap( work.due.begin(), work.due.end() );
+		const uint32_t h = ~uint32_t( work.due.back() );
+		work.due.pop_back();
 		const uint32_t g = now.groupOf[h];
-		for ( uint32_t m = now.memberAt[g]; m < now.memberAt[g + 1]; ++m )
+		const bool own = work.groupScore[g] >= 1e9f;
+		const auto& memberAt = own ? now.memberAt : visible.memberAt;
+		const auto& members = own ? now.members : visible.members;
+		const size_t start = work.sending.size();
+		uint32_t count = 0, bytes = 0;
+		for ( uint32_t m = memberAt[g]; m < memberAt[g + 1]; ++m )
 		{
-			const uint32_t i = now.members[m];
-			if ( hiddenFrom( i ) )
+			const uint32_t i = members[m];
+			if ( own && hiddenFrom( i ) )
 			{
 				continue;
 			}
 			stands( i );
-			plan.groupSize[g] += plan.entries[i].same ? 0 : 1;
-			plan.groupBytes[g] += plan.entries[i].same ? 0 : plan.entries[i].bytes;
+			work.sending.push_back( i );
+			if ( !work.entries[i].same )
+			{
+				++count;
+				bytes += work.entries[i].bytes;
+			}
 		}
-		const bool eventsDue = isHead( h ) && h < now.newestEvent.size() && now.newestEvent[h] != 0 && now.newestEvent[h] > eventsFrom( h );
-		plan.groupBytes[g] += eventsDue ? kEventsBytes : 0;
-		if ( plan.groupSize[g] == 0 && eventsDue == false )
+		const bool eventsDue = isHead( h ) && !hiddenFrom( h ) && h < now.newestEvent.size() && now.newestEvent[h] != 0 && now.newestEvent[h] > eventsFrom( h );
+		bytes += eventsDue ? kEventsBytes : 0;
+		if ( count == 0 && eventsDue == false )
 		{
+			work.sending.resize( start );
 			continue;
 		}
-		const bool own = score >= 1e9f;
-		const bool over = spent + plan.groupSize[g] > m_options.stateBudget || spentBytes + double( plan.groupBytes[g] ) > budget;
+		const bool over = spent + count > m_options.stateBudget || spentBytes + double( bytes ) > budget;
 		if ( own == false && spent > 0 && over )
 		{
+			work.sending.resize( start );
 			missed += 1;
 			continue;
 		}
 		missed = 0;
-		plan.groupChosen[g] = 1;
-		spent += own ? 0 : plan.groupSize[g];
-		spentBytes += own ? 0.0 : double( plan.groupBytes[g] );
+		spent += own ? 0 : count;
+		spentBytes += own ? 0.0 : double( bytes );
 	}
 	plan.budgeted = spentBytes;
 	// The events at the characters chosen (M257), all it was not sent of those kept (its own
 	// character's, only those a mod said and those about another character, M297.5: the rest its
 	// game says itself, predicting it; what happens to another player is the server's to say).
-	for ( size_t g = 0; g < groups; ++g )
+	// Preserve the state's NetId order for both events and updates.
+	std::sort( work.sending.begin(), work.sending.end() );
+	for ( uint32_t h : work.sending )
 	{
-		const uint32_t h = now.heads[g];
-		if ( plan.groupChosen[g] == 0 || isHead( h ) == false || h >= now.newestEvent.size() || now.newestEvent[h] == 0 )
+		if ( !isHead( h ) || h >= now.newestEvent.size() || now.newestEvent[h] == 0 )
 		{
 			continue;
 		}
@@ -2975,37 +2983,16 @@ void GameServer::PlanState( Plan& plan, Client& c, const StateFrame& newest, con
 			}
 		}
 		plan.sent.covered.push_back( { netId, from > windowFrom ? from : 0u } );
-		plan.entries[h].chosen = true; // (marks it covered, below)
+		work.entries[h].covered = true;
 	}
 	spentOn( plan.chooseMs );
-	// What it is sent (in NetId order: the message's), and what it will have, in its own records:
-	// those sent, and those it has already (their turn taken); the rest owed what they were and this
-	// state's share, more by the next.
-	for ( size_t g = 0; g < groups; ++g )
-	{
-		if ( plan.groupChosen[g] != 0 )
-		{
-			for ( uint32_t m = now.memberAt[g]; m < now.memberAt[g + 1]; ++m )
-			{
-				if ( hiddenFrom( now.members[m] ) == false )
-				{
-					plan.sending.push_back( now.members[m] );
-				}
-			}
-		}
-		else if ( const uint32_t h = now.heads[g]; isHead( h ) && !hiddenFrom( h ) && plan.knownAt[h] != nullptr && plan.knownAt[h]->removing == false )
-		{
-			plan.knownAt[h]->priority = plan.entries[h].owed;
-		}
-	}
-	std::sort( plan.sending.begin(), plan.sending.end() );
-	for ( uint32_t i : plan.sending )
+	// Commit each chosen group, including members the client already has.
+	for ( uint32_t i : work.sending )
 	{
 		const uint32_t netId = now.layout.entities[i].netId;
-		Plan::Entry& entry = plan.entries[i];
-		const bool covered = entry.chosen; // (by the events, above)
-		entry.chosen = true;
-		Client::Known* had = plan.knownAt[i];
+		Selection::Entry& entry = work.entries[i];
+		const bool covered = entry.covered;
+		Client::Known* had = work.knownAt[i];
 		if ( entry.same )
 		{
 			// What it has (acknowledged, and nothing else sent since): not sent, its turn taken.
@@ -3015,10 +3002,13 @@ void GameServer::PlanState( Plan& plan, Client& c, const StateFrame& newest, con
 			continue;
 		}
 		// Against the record it has, if that one is still kept here and there.
-		const bool kept = entry.acked != 0 && keptAt( entry.acked );
+		if ( c.fake && c.slot % 8 == 0 )
+		{
+			plan.bases.push_back( had == nullptr ? Plan::Base::New : entry.acked == 0 ? Plan::Base::Unacknowledged : Plan::Base::Old );
+		}
 		const uint64_t version = entry.puppet ? now.viewHash[i] : now.fullHash[i];
 		plan.updates.push_back(
-			{ netId, kept ? entry.acked : 0u, entry.puppet, entry.carried, entry.carried != nullptr ? uint32_t( had->ackedViewHash ) : 0u } );
+			{ netId, entry.kept ? entry.acked : 0u, entry.puppet, entry.carried, entry.carried != nullptr ? uint32_t( had->ackedViewHash ) : 0u } );
 		plan.sent.updated.push_back( netId );
 		plan.sent.hashes.push_back( version );
 		plan.sent.viewHashes.push_back( entry.puppet ? now.viewRecordHash[i] : 0 );
@@ -3038,15 +3028,15 @@ void GameServer::PlanState( Plan& plan, Client& c, const StateFrame& newest, con
 		}
 		else
 		{
-			plan.added.push_back( known );
+			work.added.push_back( known );
 		}
 	}
 	// (The new ones into its records, in NetId order: the next walk goes through them in step with
 	// a state's entities. Out of order, M250 sent everything after a gone one whole in every state.)
-	if ( plan.added.empty() == false )
+	if ( work.added.empty() == false )
 	{
 		const size_t had = c.known.size();
-		c.known.insert( c.known.end(), plan.added.begin(), plan.added.end() );
+		c.known.insert( c.known.end(), work.added.begin(), work.added.end() );
 		std::inplace_merge( c.known.begin(), c.known.begin() + std::ptrdiff_t( had ), c.known.end(),
 							[]( const Client::Known& a, const Client::Known& b ) { return a.netId < b.netId; } );
 	}
@@ -3191,9 +3181,37 @@ void GameServer::MakeStates( const StateFrame& newest, const KeptLayout& now, co
 		auto& list = now.hidden[i] ? visible.stowed[holder] : visible.shared;
 		list.push_back( { i, now.layout.entities[i].netId, holder } );
 	}
-	m_stateWorkers.Run( m_planned.size(), [&]( size_t n, int ) {
+	// Every other player's group has the same visible subset. Keep the complete
+	// membership in the layout for a client's own group.
+	visible.members.reserve( visible.shared.size() );
+	visible.memberAt.reserve( now.heads.size() + 1 );
+	for ( size_t g = 0; g < now.heads.size(); ++g )
+	{
+		visible.memberAt.push_back( uint32_t( visible.members.size() ) );
+		for ( uint32_t m = now.memberAt[g]; m < now.memberAt[g + 1]; ++m )
+		{
+			if ( !now.hidden[now.members[m]] )
+			{
+				visible.members.push_back( now.members[m] );
+			}
+		}
+	}
+	visible.memberAt.push_back( uint32_t( visible.members.size() ) );
+	// Acknowledgements can refer to different ticks for every entity. Mark
+	// actual retained ticks once, including gaps between states.
+	visible.keptAge.resize( kOldestBase * m_options.stateEvery + 1 );
+	for ( const StateFrame& state : m_states )
+	{
+		const uint32_t age = newest.tick - state.tick;
+		if ( age < visible.keptAge.size() )
+		{
+			visible.keptAge[age] = 1;
+		}
+	}
+	m_selections.resize( size_t( m_stateWorkers.Threads() ) + 1 );
+	m_stateWorkers.Run( m_planned.size(), [&]( size_t n, int worker ) {
 		const size_t i = m_planned[n];
-		PlanState( m_plans[i], m_clients[i], newest, now, visible, players );
+		PlanState( m_plans[i], m_selections[size_t( worker )], m_clients[i], newest, now, visible, players );
 	} );
 	const auto encodeFrom = std::chrono::steady_clock::now();
 	m_madePlanMs = std::chrono::duration<double, std::milli>( encodeFrom - planFrom ).count();
@@ -3657,8 +3675,9 @@ void GameServer::SampleState( const Plan& plan, PlayerSlot slot, const StateFram
 	// Whose each update is: the player's own (its character, what it holds), another's character, or
 	// what another holds. What changed in another's, against the record the player has.
 	std::vector<net::EntityUpdate> withoutItems, ownOnly;
-	for ( const net::EntityUpdate& u : plan.updates )
+	for ( size_t update = 0; update < plan.updates.size(); ++update )
 	{
+		const net::EntityUpdate& u = plan.updates[update];
 		const net::StateSpan* span = now.layout.Find( u.netId );
 		if ( span == nullptr )
 		{
@@ -3694,12 +3713,12 @@ void GameServer::SampleState( const Plan& plan, PlayerSlot slot, const StateFram
 		const net::StateSpan* was = then != nullptr ? then->layout.Find( u.netId ) : nullptr;
 		if ( was == nullptr )
 		{
-			const Plan::Entry& entry = plan.entries[i];
+			const Plan::Base base = plan.bases[update];
 			m_bench.wholeRecords += 1;
 			m_bench.wholeRecordBytes += span->recordSize;
-			m_bench.wholeNew += entry.had == nullptr ? 1 : 0;
-			m_bench.wholeUnacknowledged += entry.had != nullptr && entry.acked == 0 ? 1 : 0;
-			m_bench.wholeOld += entry.had != nullptr && entry.acked != 0 ? 1 : 0;
+			m_bench.wholeNew += base == Plan::Base::New ? 1 : 0;
+			m_bench.wholeUnacknowledged += base == Plan::Base::Unacknowledged ? 1 : 0;
+			m_bench.wholeOld += base == Plan::Base::Old ? 1 : 0;
 			m_bench.wholeCharacters += holder == 0 ? 1 : 0;
 			continue;
 		}

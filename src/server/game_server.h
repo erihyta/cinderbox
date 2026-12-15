@@ -549,30 +549,9 @@ private:
 		uint64_t hash = 0;
 		Client::Sent sent;
 		int message = -1;
-		// M258: each entity's record of what the client has (into its `known`; null: none), the
-		// records new to it (added once the plan is made), and the entities its update sends.
-		std::vector<Client::Known*> knownAt;
-		std::vector<Client::Known> added;
-		std::vector<uint32_t> sending;
-		// (Scratch: each entity of the newest state, how it stands for this client.)
-		struct Entry
-		{
-			const Client::Known* had = nullptr;
-			uint32_t acked = 0;
-			float score = 0.0f; // 0: not due
-			bool chosen = false;
-			bool puppet = false; // sent as a puppet's view (M253)
-			bool same = false;	 // what it has of it already (acknowledged, and nothing else sent since)
-			float owed = 0.0f;	 // M257: a group head's priority with this state's share (Known::priority)
-			uint32_t bytes = 0;	 // what its update would take, as last time or whole
-			// M257: its base too old, the record the client has (net::EntityUpdate::carried; null: none).
-			const net::StateSpan* carried = nullptr;
-		};
-		std::vector<Entry> entries;		// (by layout.entities; filled for the heads, and for the members of groups owed)
-		std::vector<float> groupScore;	// by group (KeptLayout::heads): its most owed member's
-		std::vector<uint8_t> groupChosen; // by group
-		std::vector<uint32_t> groupSize, groupBytes; // by group, for those owed: what its update takes
-		std::vector<std::pair<float, uint32_t>> due; // groups owed: score, the head (layout.entities)
+		// Only the benchmark's sampled clients keep why an update needed a whole record.
+		enum class Base : uint8_t { New, Unacknowledged, Old };
+		std::vector<Base> bases;
 		double budgeted = 0.0; // M257: the bytes the others' updates were thought to take
 		std::vector<net::CharacterEvent> events; // M257: the events at the characters it is sent
 		double walkMs = 0.0, chooseMs = 0.0, nextMs = 0.0, restMs = 0.0; // (the bench's: M258)
@@ -588,6 +567,24 @@ private:
 	// M257: what packing leaves of a state's bytes, lately (the budget is of bytes sent; what an
 	// update takes is known before packing).
 	double m_packed = 0.5;
+	// Scratch for one worker. Pointers into a client's known records are used
+	// only during selection. Only Plan is needed for encoding and delivery.
+	struct Selection
+	{
+		struct Entry
+		{
+			const net::StateSpan* carried;
+			uint32_t acked, bytes;
+			bool covered, puppet, same, kept;
+		};
+		std::vector<Client::Known*> knownAt;
+		std::vector<Entry> entries;
+		std::vector<Client::Known> added;
+		std::vector<uint32_t> sending;
+		std::vector<float> groupScore;
+		std::vector<uint64_t> due;
+	};
+	std::vector<Selection> m_selections;
 	std::vector<Plan> m_plans;
 	std::vector<Message> m_messages;
 	std::vector<net::UpdateCache> m_updateCaches;
@@ -607,8 +604,10 @@ private:
 		};
 		std::vector<Entry> shared;
 		std::unordered_map<uint32_t, std::vector<Entry>> stowed;
+		std::vector<uint32_t> memberAt, members; // shared members of each group
+		std::vector<uint8_t> keptAge; // eligible delta bases indexed by age in ticks
 	};
-	void PlanState( Plan& plan, Client& c, const net::StateFrame& newest, const KeptLayout& now,
+	void PlanState( Plan& plan, Selection& work, Client& c, const net::StateFrame& newest, const KeptLayout& now,
 					const Visibility& visible, const std::vector<std::pair<uint32_t, PlayerSlot>>& players );
 	const KeptLayout* KeptLayoutOf( uint32_t tick ) const;
 	// What a character (a kept state's entity `i`) matters to a client, a state's share of its
