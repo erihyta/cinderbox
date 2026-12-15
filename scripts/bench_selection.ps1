@@ -6,13 +6,16 @@ param(
     [Parameter(Mandatory)][string]$Candidate,
     [string]$Inputs = 'build/selection',
     [int[]]$Players = @(16, 255, 1023),
-    [ValidateRange(1, 20)][int]$Pairs = 2
+    [ValidateRange(1, 20)][int]$Pairs = 2,
+    [long]$ProcessorAffinity = 0
 )
 $ErrorActionPreference = 'Stop'
+if ($ProcessorAffinity -and !$IsWindows) { throw 'ProcessorAffinity requires Windows' }
 $servers = @{ reference = (Resolve-Path -LiteralPath $Reference).Path; candidate = (Resolve-Path -LiteralPath $Candidate).Path }
 $work = (New-Item -ItemType Directory -Path $Inputs -Force).FullName
 $run = (New-Item -ItemType Directory -Path (Join-Path $work (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))).FullName
 Write-Host "Logs and results in $run"
+"processor affinity $(if ($ProcessorAffinity) { '0x{0:X}' -f $ProcessorAffinity } else { 'inherited' })" | Add-Content "$run/builds.txt"
 foreach ($name in 'reference', 'candidate') {
     "$name $((Get-FileHash -LiteralPath $servers[$name]).Hash)" | Add-Content "$run/builds.txt"
 }
@@ -27,6 +30,12 @@ function Invoke-CrowdServer([string]$exe, [string[]]$arguments, [string]$log) {
     foreach ($argument in $arguments) { $start.ArgumentList.Add($argument) }
     $process = [System.Diagnostics.Process]::Start($start)
     try {
+        if ($ProcessorAffinity) {
+            # Apply only to this server before the warmup, leaving the caller's mask alone.
+            $process.ProcessorAffinity = [IntPtr]$ProcessorAffinity
+            $process.Refresh()
+            if ($process.ProcessorAffinity.ToInt64() -ne $ProcessorAffinity) { throw 'Server affinity mismatch' }
+        }
         $stdout = $process.StandardOutput.ReadToEndAsync()
         $stderr = $process.StandardError.ReadToEndAsync()
         $peak = 0L
@@ -38,7 +47,10 @@ function Invoke-CrowdServer([string]$exe, [string[]]$arguments, [string]$log) {
         if ($process.ExitCode) { throw "Server exited with $($process.ExitCode). See $log" }
         return [math]::Round($peak / 1MB)
     }
-    finally { $process.Dispose() }
+    finally {
+        if (!$process.HasExited) { $process.Kill(); $process.WaitForExit() }
+        $process.Dispose()
+    }
 }
 
 function Read-CrowdMetric([string]$report, [string]$label) {
@@ -76,6 +88,7 @@ foreach ($n in $Players) {
                 p50 = Read-CrowdMetric $report 'p50'
                 p95 = Read-CrowdMetric $report 'p95'
                 p99 = Read-CrowdMetric $report 'p99'
+                mods = Read-CrowdMetric $report 'at most: mods'
                 motions = Read-CrowdMetric $report 'the characters: slots [0-9.]+, motions'
                 plan = Read-CrowdMetric $report 'planning states'
                 walkSum = Read-CrowdMetric $report 'the walk'
@@ -84,6 +97,11 @@ foreach ($n in $Players) {
                 encode = Read-CrowdMetric $report 'encoding them'
                 wait = Read-CrowdMetric $report 'waited for them'
                 peakMiB = $peak
+            }
+            $modReport = [regex]::Match($report, '(?m)^  mods: (.*) ms').Groups[1].Value
+            foreach ($mod in 'inventory', 'frag', 'expire') {
+                $value = [regex]::Match($modReport, "\b$mod ([0-9.]+)").Groups[1].Value
+                $row | Add-Member -NotePropertyName $mod -NotePropertyValue $value
             }
             $row | Export-Csv "$run/results.csv" -Append -UseQuotes AsNeeded
             Write-Host "Tick $($row.tick) ms, motions $($row.motions) ms, planning $($row.plan) ms, selection $($row.chooseSum) worker ms, peak $peak MiB"

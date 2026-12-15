@@ -80,6 +80,13 @@ update. A comparative run uses eight additional state workers, three physics wor
 300 warmup ticks and 600 measured ticks. The input copy is timed. The bot brains,
 file loading and recording are outside the measurement.
 
+On Windows, repeat the command with `-ProcessorAffinity 0xFFFF` to restrict each
+server to logical processors 0–15. Check the host topology first. Those processors
+are the eight performance cores on the measured i9-14900HX. The runner verifies
+the requested mask at process startup and records it in `builds.txt`. Omitting the
+option inherits normal scheduling. The CSV includes total mod time and separate
+inventory, frag and expire means in ms per tick when those mods are present.
+
 The default two pairs run reference, candidate, candidate, reference at each size.
 Use `-Players 255 -Pairs 4` for more repetitions. Each run directory contains process
 logs, SHA-256 hashes of the binaries and recordings, and `results.csv`. The runner
