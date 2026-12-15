@@ -205,6 +205,7 @@ Simulation::~Simulation()
 		b3DestroyWorld( m_characterWorld );
 		b3DestroyWorld( m_physicsWorld );
 	}
+	m_itemsByHolderStale = true; // No need to maintain lists during world teardown.
 	ReleaseFlecsWorld( m_world );
 }
 
@@ -485,7 +486,7 @@ flecs::entity Simulation::CreateEntity( bool character )
 	// character's goes at the end, a physics entity's before the characters'.
 	auto it = std::lower_bound( m_entities.begin(), m_entities.end(), netId, []( const EntityRef& r, uint32_t id ) { return r.netId < id; } );
 	m_entities.insert( it, { netId, e.id() } );
-	IndexesStale();
+	m_shapeLookupStale = true;
 	return e;
 }
 
@@ -550,7 +551,7 @@ void Simulation::DestroyEntity( flecs::entity e )
 	if ( it != m_entities.end() && it->netId == netId )
 	{
 		m_entities.erase( it );
-		IndexesStale();
+		m_shapeLookupStale = true;
 	}
 	e.destruct();
 }
@@ -1344,16 +1345,66 @@ void Simulation::RegisterIndexes()
 		[this]( flecs::entity, const PhysicsBody& ) { m_shapeLookupStale = true; } );
 	m_world.observer<const RagdollBodies>( "RagdollLookupStale" ).event( flecs::OnSet ).event( flecs::OnRemove ).each(
 		[this]( flecs::entity, const RagdollBodies& ) { m_shapeLookupStale = true; } );
-	// Items: only a change of holder matters (a slot or a socket is read fresh at each use).
-	m_world.observer<const HeldItem>( "HolderChanged" ).event( flecs::OnSet ).each( [this]( flecs::entity e, const HeldItem& item ) {
-		auto known = m_holderOf.find( e.id() );
-		if ( known == m_holderOf.end() || known->second != item.holder )
+	m_world.observer<const HeldItem>( "HolderChanged" ).event( flecs::OnSet ).each(
+		[this]( flecs::entity e, const HeldItem& item ) { UpdateIndexedItem( e, &item ); } );
+	m_world.observer<const HeldItem>( "HolderGone" ).event( flecs::OnRemove ).each(
+		[this]( flecs::entity e, const HeldItem& ) { UpdateIndexedItem( e, nullptr ); } );
+}
+
+void Simulation::UpdateIndexedItem( flecs::entity e, const HeldItem* item )
+{
+	if ( m_itemsByHolderStale )
+	{
+		return; // The next rebuild will see the final state.
+	}
+	auto before = []( const EntityRef& ref, uint32_t id ) { return ref.netId < id; };
+	auto known = m_indexedItems.find( e.id() );
+	if ( known != m_indexedItems.end() )
+	{
+		const IndexedItem old = known->second;
+		if ( item && item->holder == old.holder )
+		{
+			return; // Slots, sockets and stack sizes are read directly from HeldItem.
+		}
+		// On removal the entity may already be leaving the world. Use its saved NetId.
+		auto bucket = m_itemsByHolder.find( old.holder );
+		if ( bucket == m_itemsByHolder.end() )
 		{
 			m_itemsByHolderStale = true;
+			return;
 		}
-	} );
-	m_world.observer<const HeldItem>( "HolderGone" ).event( flecs::OnRemove ).each(
-		[this]( flecs::entity, const HeldItem& ) { m_itemsByHolderStale = true; } );
+		auto& items = bucket->second;
+		auto pos = std::lower_bound( items.begin(), items.end(), old.netId, before );
+		if ( pos == items.end() || pos->entity != e.id() )
+		{
+			m_itemsByHolderStale = true;
+			return;
+		}
+		items.erase( pos );
+		if ( items.empty() && old.holder != 0 )
+		{
+			m_itemsByHolder.erase( bucket );
+		}
+		if ( !item )
+		{
+			m_indexedItems.erase( known );
+			return;
+		}
+		known->second.holder = item->holder;
+	}
+	else
+	{
+		if ( !item )
+		{
+			return;
+		}
+		known = m_indexedItems.emplace( e.id(), IndexedItem{ item->holder, e.get<NetId>().value } ).first;
+	}
+
+	// Picking up an older item must produce the same order as scanning m_entities.
+	auto& items = m_itemsByHolder[item->holder];
+	const uint32_t id = known->second.netId;
+	items.insert( std::lower_bound( items.begin(), items.end(), id, before ), { id, e.id() } );
 }
 
 const std::vector<Simulation::EntityRef>& Simulation::ItemsOf( uint32_t holder ) const
@@ -1362,13 +1413,12 @@ const std::vector<Simulation::EntityRef>& Simulation::ItemsOf( uint32_t holder )
 	{
 		const auto from = m_profileDetails ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
 		m_itemsByHolder.clear();
-		auto& holderOf = const_cast<std::unordered_map<flecs::entity_t, uint32_t>&>( m_holderOf );
-		holderOf.clear();
+		m_indexedItems.clear();
 		for ( const EntityRef& r : m_entities )
 		{
 			if ( const HeldItem* item = flecs::entity( m_world, r.entity ).try_get<HeldItem>() )
 			{
-				holderOf[r.entity] = item->holder;
+				m_indexedItems[r.entity] = { item->holder, r.netId };
 				m_itemsByHolder[item->holder].push_back( r );
 			}
 		}
@@ -1430,8 +1480,8 @@ void Simulation::SettleSlots( uint32_t holder, uint8_t selected )
 	// and is held with one hand while it is there.
 	uint8_t leftSlot = kNoSlot;
 	bool leftFree = true;
-	// (A copy: setting an item below may make the index stale and rebuild it.)
-	const std::vector<EntityRef> items = ItemsOf( holder );
+	// Changing a socket or stowing an item leaves its holder list intact.
+	const auto& items = ItemsOf( holder );
 	for ( const EntityRef& r : items )
 	{
 		const HeldItem* item = flecs::entity( m_world, r.entity ).try_get<HeldItem>();
@@ -3993,6 +4043,7 @@ bool Simulation::DeserializeEcs( const std::vector<uint8_t>& in )
 	m_globalBoard.assign( reinterpret_cast<const int32_t*>( rd.Take( size_t( m_config.globalFields ) * 4 ) ), m_config.globalFields );
 	uint32_t count = rd.Read<uint32_t>();
 
+	m_itemsByHolderStale = true; // Skip per-item updates while replacing the entity list.
 	ecs_world_t* world = m_world.c_ptr();
 	std::vector<EntityRef> restored;
 	restored.reserve( count );
@@ -4051,7 +4102,7 @@ bool Simulation::DeserializeEcs( const std::vector<uint8_t>& in )
 	}
 
 	m_entities = std::move( restored );
-	IndexesStale();
+	m_shapeLookupStale = true;
 	return true;
 }
 
@@ -4652,7 +4703,7 @@ void Simulation::ApplyCommand( const SimCommand& command )
 				anim.graph[l] = AnimGraphLayerState{};
 			}
 			SetAnimState( e, anim );
-			IndexesStale();
+			m_shapeLookupStale = true;
 			return;
 		}
 
@@ -5143,7 +5194,7 @@ void Simulation::SpawnFromEvent( const PhysicsEvent& event )
 		join.vector = axle ? Float3{ event.hitVector.x, event.hitVector.y, event.hitVector.z } : Float3{};
 		MakeJoint( join, body, other );
 	}
-	IndexesStale();
+	m_shapeLookupStale = true;
 }
 
 void Simulation::RestOn( flecs::entity e, b3BodyId body, b3Vec3 point, b3Vec3 normal, const std::vector<flecs::entity>& parts )
@@ -5266,7 +5317,7 @@ std::vector<flecs::entity> Simulation::MakeParts( flecs::entity root, uint32_t k
 			parts[joint.b - 1].set<WheelRole>( role );
 		}
 	}
-	IndexesStale();
+	m_shapeLookupStale = true;
 	return parts;
 }
 

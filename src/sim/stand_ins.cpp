@@ -319,7 +319,7 @@ PhysicsBody Simulation::MoveBodyToWorld( b3BodyId body, b3WorldId to )
 	ByteReader r( description.data(), description.size() );
 	b3ShapeId first;
 	b3BodyId moved = BuildBody( r, to, BuildAs::Described, { xf.p, xf.q }, linear, angular, first );
-	IndexesStale();
+	m_shapeLookupStale = true;
 	return MakePhysicsBody( moved, first );
 }
 
@@ -670,6 +670,7 @@ bool Simulation::ApplyState( const uint8_t* data, size_t size, PlayerSlot own, S
 		m_globals.playerNetIds[own] = ownNetId;
 	}
 
+	m_itemsByHolderStale = true; // Skip per-item updates while replacing the entity list.
 	ecs_world_t* world = m_world.c_ptr();
 	std::vector<EntityRef> restored;
 	restored.reserve( m_entities.size() + records.size() );
@@ -856,7 +857,7 @@ bool Simulation::ApplyState( const uint8_t* data, size_t size, PlayerSlot own, S
 		++existing;
 	}
 	m_entities = std::move( restored );
-	IndexesStale();
+	m_shapeLookupStale = true;
 	return true;
 }
 

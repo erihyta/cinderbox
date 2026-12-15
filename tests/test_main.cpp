@@ -16067,6 +16067,74 @@ void TestItemFields()
 	CHECK( sim.BoardValue( guns[0], 1 ) == 7 && sim.BoardValue( guns[1], 1 ) == 12 );
 }
 
+void TestHolderIndex()
+{
+	SimConfig config = TestConfig();
+	config.slots = 12;
+	Simulation sim( config, FlatMap() );
+	sim.SetItemShapes( { ItemShape{} } );
+	InputFrame frame;
+	frame.events.push_back( { PlayerEventType::Join, 0 } );
+	frame.events.push_back( { PlayerEventType::Join, 1 } );
+	sim.Step( frame );
+	const uint32_t player = sim.PlayerNetId( 0 ), other = sim.PlayerNetId( 1 );
+	sim.IndexItems();
+	sim.ProfileDetails( true );
+
+	// A batch of starter gear. Every grant looks up free slots and settles the loadout.
+	frame = {};
+	frame.tick = sim.Tick();
+	SimCommand give;
+	give.type = CommandType::SpawnItem;
+	give.target = SlotTarget( 0 );
+	frame.commands.assign( 12, give );
+	sim.Step( frame );
+	const auto ids = sim.CarriedItemsOf( player );
+	CHECK( ids.size() == 12 && sim.WorldItems().empty() );
+	if ( ids.size() != 12 )
+	{
+		return;
+	}
+	CHECK( sim.Profile().holderRebuilds == 0 );
+	Snapshot saved;
+	sim.Save( saved );
+
+	// Transfer out of order, including the world bucket. Check before any further step.
+	auto move = [&]( size_t i, uint32_t holder ) {
+		auto e = sim.FindEntity( ids[i] );
+		HeldItem item = e.get<HeldItem>();
+		item.holder = holder;
+		e.set<HeldItem>( item );
+	};
+	move( 8, other );
+	move( 2, other );
+	move( 5, other );
+	const std::vector<uint32_t> expected{ ids[2], ids[5], ids[8] };
+	CHECK( sim.CarriedItemsOf( other ) == expected );
+	move( 8, 0 );
+	move( 2, 0 );
+	const auto& world = sim.WorldItems();
+	CHECK( world.size() == 2 && world[0].netId == ids[2] && world[1].netId == ids[8] );
+	sim.FindEntity( ids[5] ).remove<HeldItem>();
+	CHECK( sim.CarriedItemsOf( other ).empty() );
+	CHECK( sim.CarriedItemsOf( player ).size() == 9 && sim.Profile().holderRebuilds == 0 );
+
+	sim.Load( saved );
+	CHECK( sim.CarriedItemsOf( player ) == ids && sim.WorldItems().empty() );
+	CHECK( sim.Profile().holderRebuilds == 1 );
+	CHECK( sim.ComputeHash() == saved.hash );
+	frame = {};
+	frame.tick = sim.Tick();
+	SimCommand destroy;
+	destroy.type = CommandType::Destroy;
+	destroy.target = ids[2];
+	frame.commands = { destroy, give };
+	sim.Step( frame );
+	const auto replaced = sim.CarriedItemsOf( player );
+	CHECK( replaced.size() == 12 && replaced.back() > ids.back() );
+	CHECK( sim.Profile().holderRebuilds == 1 );
+}
+
 void TestSlots()
 {
 	SimConfig config = TestConfig();
@@ -19804,6 +19872,7 @@ int main( int argc, char** argv )
 		{ "nested_machine", TestNestedMachine },
 		{ "held_items", TestHeldItems },
 		{ "slots", TestSlots },
+		{ "holder_index", TestHolderIndex },
 		{ "slot_keys", TestSlotKeys },
 		{ "two_of_a_kind", TestTwoOfAKind },
 		{ "item_fields", TestItemFields },

@@ -1165,14 +1165,18 @@ private:
 	// (the observers in RegisterIndexes). Derived data: never hashed, never in a snapshot.
 	std::vector<std::pair<uint32_t, uint32_t>> m_shapeLookup;
 	bool m_shapeLookupStale = true;
-	// Each holder's items, in m_entities' order (holder 0: those lying in the world): what
-	// SlotItemOf, HeldItemOf, CarriedItemsOf, SettleSlots and the mods' ItemsNear walk instead of
-	// every entity. Rebuilt when an item gains, loses or changes its holder (the HeldItem
-	// observer), an entity is added or removed, or a snapshot is loaded. An item's own fields are
-	// read fresh at each use, so only who holds what is cached. Derived data, like the above.
+	// Each holder's items in NetId order (holder 0 means in the world). HeldItem
+	// observers maintain both directions. Snapshot and state loads replace whole
+	// sets of entities, so rebuild once on the next read. Never hashed or saved.
+	struct IndexedItem
+	{
+		uint32_t holder;
+		uint32_t netId;
+	};
 	mutable std::unordered_map<uint32_t, std::vector<EntityRef>> m_itemsByHolder;
+	mutable std::unordered_map<flecs::entity_t, IndexedItem> m_indexedItems;
 	mutable bool m_itemsByHolderStale = true;
-	std::unordered_map<flecs::entity_t, uint32_t> m_holderOf; // what the index was built with
+	void UpdateIndexedItem( flecs::entity e, const HeldItem* item );
 	const std::vector<EntityRef>& ItemsOf( uint32_t holder ) const;
 	void RegisterIndexes();
 
@@ -1182,11 +1186,6 @@ public:
 	static inline bool s_checkIndexes = false;
 
 private:
-	void IndexesStale()
-	{
-		m_shapeLookupStale = true;
-		m_itemsByHolderStale = true;
-	}
 	std::vector<ImpactRecord> m_impactScratch;
 	std::vector<int> m_markerScratch;
 	// The characters' second pass (M258): each driver's results, written after all have run.
