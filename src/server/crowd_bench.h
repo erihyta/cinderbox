@@ -99,7 +99,7 @@ struct CrowdBench
 	// M258: the server's own thread on a state's updates once they are made (sending them), and
 	// waiting for them to be made (when the next state, or a client, could not wait).
 	double stateFinishMs = 0.0, stateWaitMs = 0.0, stateAcksMs = 0.0; // (of the sending: the acknowledgements that waited)
-	uint64_t stateJobs = 0;
+	uint64_t stateJobs = 0, stateHelped = 0;
 	double stateDispatchMs = 0.0, stateWorkMs = 0.0, stateWindowMs = 0.0, stateLateMs = 0.0;
 	// The bench's own: sampling states by part (in the server's sending time, not a real server's work).
 	double sampleMs = 0.0;

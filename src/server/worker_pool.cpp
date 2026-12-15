@@ -26,22 +26,49 @@ void WorkerPool::Start( int threads )
 	}
 	m_threads.clear();
 	m_stop = false;
+	m_generation = 0; // New workers must wait for their first Run, even after a resize.
 	for ( int i = 0; i < threads; ++i )
 	{
 		m_threads.emplace_back( [this, i] { Work( i ); } );
 	}
 }
 
-void WorkerPool::Take( int worker )
+size_t WorkerPool::Take( int worker )
 {
+	size_t taken = 0;
 	for ( ;; )
 	{
 		const size_t item = m_next.fetch_add( 1, std::memory_order_relaxed );
 		if ( item >= m_count )
 		{
-			return;
+			return taken;
 		}
 		( *m_job )( item, worker );
+		++taken;
+	}
+}
+
+size_t WorkerPool::Help()
+{
+	{
+		std::lock_guard<std::mutex> lock( m_mutex );
+		if ( !m_job || m_next.load( std::memory_order_relaxed ) >= m_count )
+		{
+			return 0;
+		}
+		++m_busy; // Keep Run's callback alive until this helper has also returned from Take.
+	}
+	const size_t taken = Take( Threads() + 1 );
+	Done();
+	return taken;
+}
+
+void WorkerPool::Done()
+{
+	std::lock_guard<std::mutex> lock( m_mutex );
+	if ( --m_busy == 0 )
+	{
+		m_done.notify_one();
 	}
 }
 
@@ -85,11 +112,7 @@ void WorkerPool::Work( int worker )
 			seen = m_generation;
 		}
 		Take( worker );
-		{
-			std::lock_guard<std::mutex> lock( m_mutex );
-			m_busy -= 1;
-		}
-		m_done.notify_one();
+		Done();
 	}
 }
 

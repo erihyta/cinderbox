@@ -513,8 +513,13 @@ private:
 	void MakeStates( const net::StateFrame& newest, const KeptLayout& now, const std::vector<std::pair<uint32_t, PlayerSlot>>& players );
 	void FinishStates( bool wait );
 	void SendWholeStates( const net::StateFrame& newest );
-	std::thread m_making;
-	std::atomic<bool> m_made{ false };
+	// A single outstanding job. The coordinator publishes its results by returning
+	// to Idle. Only FinishStates on the main thread can consume them and send.
+	enum class StateJob { Idle, Make, Stop };
+	void CoordinateStates();
+	std::thread m_coordinator;
+	std::atomic<StateJob> m_stateJob{ StateJob::Idle };
+	std::vector<std::pair<uint32_t, PlayerSlot>> m_statePlayers;
 	bool m_makingStates = false;
 	std::vector<size_t> m_planned; // (the clients whose plans are being made)
 	double m_madePlanMs = 0.0, m_madeEncodeMs = 0.0;

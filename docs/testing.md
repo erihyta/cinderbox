@@ -122,6 +122,17 @@ Import-Csv $trace | Sort-Object { [double]$_.ms } -Descending | Select-Object -F
   The mod columns measure each mod's Tick call. The simulation step contains
   `commands`, `characters`, `physics` and `after`. The character and save columns
   break their parent times down further.
+* Filter to rows with `state_jobs` to study completed state batches. The row
+  records completion on the main thread. At the default cadence, the previous
+  tick submitted the job. `dispatch_ms` runs from submission to coordinator
+  startup, `work_ms` covers state preparation including `plan_ms` and
+  `encode_ms`, and `window_ms` runs from submission until the main thread
+  needs the result. `late_ms` is the positive part of dispatch plus work minus
+  that window. The difference between `wait` and `late_ms` includes notification,
+  scheduling and timer overhead. `wait` includes time spent helping the workers.
+  `helped_count` counts tasks the main thread claimed at that boundary. These
+  intervals overlap. Divide by completed jobs for per-batch means or by all
+  measured ticks for comparison with the untraced server report.
 * `count_*` and `cmd_*` measure commands applied by the simulation, including
   any immediately resulting physics events in the duration. `frame_command_count`
   counts what remains for the network frame after filtering. Holder index rebuilds

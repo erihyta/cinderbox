@@ -42,6 +42,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <latch>
 #include <limits>
 #include <map>
 #include <set>
@@ -8454,6 +8455,41 @@ void TestCrowdBench()
 	CHECK( b.knownMost <= b.entitiesMost + 64 );
 }
 
+// Park the coordinator and its workers so the waiting thread has a known amount to do.
+void TestWorkerHelp()
+{
+	WorkerPool pool;
+	CHECK( pool.Help() == 0 );
+	for ( int threads : { 2, 1, 3 } )
+	{
+		pool.Start( threads );
+		std::latch started( threads + 1 ), release( 1 );
+		std::array<std::atomic<int>, 64> visits{};
+		std::array<int, 5> counts{};
+		std::thread coordinator( [&] {
+			pool.Run( visits.size(), [&]( size_t i, int worker ) {
+				if ( i < size_t( threads + 1 ) )
+				{
+					started.count_down();
+					release.wait();
+				}
+				++visits[i];
+				++counts[size_t( worker )];
+			} );
+		} );
+		started.wait();
+		const size_t helped = pool.Help();
+		release.count_down();
+		coordinator.join();
+		CHECK( helped == visits.size() - size_t( threads + 1 ) );
+		CHECK( counts[size_t( threads + 1 )] == int( helped ) && pool.Help() == 0 );
+		for ( const auto& count : visits )
+		{
+			CHECK( count == 1 );
+		}
+	}
+}
+
 // Feed exactly the same inputs through the real server with and without state
 // workers. A small budget forces choices and a long run recycles the state ring.
 void TestCrowdPlayback()
@@ -8516,6 +8552,8 @@ void TestCrowdPlayback()
 		}
 		const CrowdBench& bench = h.server.Bench();
 		CHECK( bench.fakeInputMs == 0.0 && bench.planDigest != 0 && bench.wire > 0 );
+		CHECK( bench.stateJobs > 0 && bench.stateLateMs <= bench.stateWaitMs + 0.00001 );
+		CHECK( bench.stateWorkMs >= bench.planMs + bench.encodeMs - 0.00001 );
 		if ( workers == 0 )
 		{
 			digest = bench.planDigest;
@@ -10115,6 +10153,7 @@ int main( int argc, char** argv )
 		{ "hybrid_far", TestHybridFar },
 		{ "crowd_bench", TestCrowdBench },
 		{ "crowd_playback", TestCrowdPlayback },
+		{ "worker_help", TestWorkerHelp },
 		{ "lag_compensation", TestLagCompensation },
 		{ "brawl_lag_compensation", TestBrawlLagCompensation },
 		{ "seen_back_capped", TestSeenBackCapped },
