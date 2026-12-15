@@ -12,6 +12,8 @@
 //   trip (--fake-rtt, 100 ms) later; nothing goes on the network, it is counted. --fake-radius M:
 //   they walk back toward the spawn once M metres from it (a crowd). --fake-fight: they use what is
 //   in their hands on whoever is within reach. --fake-seed: the same seed plays the same session.
+// --bench-inputs FILE: preload a crowd recording and reuse just its player inputs. The server
+//   still simulates, plans, encodes and handles the fake acknowledgements.
 // --bench SEC: the server runs as fast as it can on a clock of its own for SEC seconds of game,
 //   prints what the fake players would have been sent (per player and per second, by part) and the
 //   tick's parts, and stops.
@@ -91,7 +93,7 @@ void Usage()
 				 "                 [--dump-names FILE] [--exit-when-empty SEC] [--packages DIR] [--mod-option NAME=VALUE]... [--move NAME=VALUE]...\n"
 				 "                 [--physics-threads N] [--net-model hybrid|inputs] [--every-character] [--state-budget N] [--client-budget KBITS] [--state-threads N] [--lag-compensation MS]\n"
 				 "                 [--character NAME [--workshop DIR]] [--preset NAME] [--starter-pack NAME] [--quiet]\n"
-				 "                 [--fake-players N [--fake-seed N] [--fake-radius M] [--fake-rtt MS] [--fake-fight]] [--bench SEC]\n" );
+				 "                 [--fake-players N [--fake-seed N] [--fake-radius M] [--fake-rtt MS] [--fake-fight]] [--bench SEC [--bench-inputs FILE]]\n" );
 }
 
 // The packages this server reads (packages, M299), each read and checked once: by its
@@ -381,7 +383,8 @@ bool FindMap( const std::string& name, const std::string& packagesDir, WorkshopP
 }
 
 bool ParseArgs( int argc, char** argv, cb::ServerOptions& o, std::vector<std::string>& mods, bool& listMods,
-				std::string& packagesDir, std::string& character, std::string& workshopDir, std::string& mapName )
+				std::string& packagesDir, std::string& character, std::string& workshopDir, std::string& mapName,
+				double& benchSeconds, std::string& benchInputs )
 {
 	for ( int i = 1; i < argc; ++i )
 	{
@@ -475,7 +478,17 @@ bool ParseArgs( int argc, char** argv, cb::ServerOptions& o, std::vector<std::st
 			++i; // (handled before anything starts)
 			continue;
 		}
-		if ( ( arg == "--exit-when-empty" || arg == "--bench" ) && i + 1 < argc )
+		if ( arg == "--bench" && i + 1 < argc )
+		{
+			benchSeconds = std::max( double( o.fakeWarmupSeconds ) + 5.0, std::atof( argv[++i] ) );
+			continue;
+		}
+		if ( arg == "--bench-inputs" && i + 1 < argc )
+		{
+			benchInputs = argv[++i];
+			continue;
+		}
+		if ( arg == "--exit-when-empty" && i + 1 < argc )
 		{
 			++i; // (read by main)
 			continue;
@@ -676,7 +689,9 @@ int main( int argc, char** argv )
 	std::string workshopDir = cb::DefaultWorkshopDir();
 	std::string mapName;
 	options.starterPackDirs.push_back( ( exeDir / "starter_packs" ).string() ); // (then the working folder's, the checkout's)
-	if ( ParseArgs( argc, argv, options, modNames, listMods, packagesDir, characterName, workshopDir, mapName ) == false )
+	double benchSeconds = 0.0;
+	std::string benchInputs;
+	if ( !ParseArgs( argc, argv, options, modNames, listMods, packagesDir, characterName, workshopDir, mapName, benchSeconds, benchInputs ) )
 	{
 		Usage();
 		return 1;
@@ -880,23 +895,33 @@ int main( int argc, char** argv )
 		std::shared_ptr<const cb::package::Package> item = packageOf( mod, ignored );
 		return item != nullptr && cb::LoadItemShape( *item, kind, shape, error, &properties );
 	};
+	if ( !benchInputs.empty() )
+	{
+		if ( benchSeconds == 0.0 || options.fakePlayers == 0 || !options.recordPath.empty() || !options.recordViewPath.empty() )
+		{
+			std::fprintf( stderr, "--bench-inputs needs --bench and --fake-players without recording\n" );
+			return 1;
+		}
+		auto replay = std::make_shared<cb::net::ReplayReader>();
+		std::string error;
+		if ( !replay->Open( benchInputs, error ) )
+		{
+			std::fprintf( stderr, "cannot load benchmark inputs: %s\n", error.c_str() );
+			return 1;
+		}
+		if ( replay->Truncated() || double( replay->Frames().size() ) < benchSeconds * options.config.tickRate )
+		{
+			std::fprintf( stderr, "benchmark input recording is incomplete or too short\n" );
+			return 1;
+		}
+		options.fakeInputs = std::move( replay );
+	}
 	if ( server.Start( options ) == false )
 	{
 		return 1;
 	}
 
-	// --bench SEC (M251): the server runs on a clock of its own, a tick a step, as fast as it can,
-	// for SEC seconds of game, then says what its fake players would have been sent and stops. A
-	// session is then the same however slow the machine.
-	double benchSeconds = 0.0;
-	for ( int i = 1; i + 1 < argc; ++i )
-	{
-		if ( std::string( argv[i] ) == "--bench" )
-		{
-			// (At least the warm-up and five seconds counted.)
-			benchSeconds = std::max( double( options.fakeWarmupSeconds ) + 5.0, std::atof( argv[i + 1] ) );
-		}
-	}
+	// --bench SEC advances one tick per update on a simulation clock.
 	double benchNow = 0.0;
 	using Clock = std::chrono::steady_clock;
 	const auto start = Clock::now();
@@ -904,6 +929,8 @@ int main( int argc, char** argv )
 	// The tick's parts over the whole run (the status lines' are since the last one).
 	double runTicks = 0.0, runTickMs = 0.0, runMods = 0.0, runStep = 0.0, runSave = 0.0, runSend = 0.0, runTickMax = 0.0;
 	cb::Simulation::StepProfile warm{}; // the step's profile as the bench's warm-up ended
+	std::vector<double> tickTimes;
+	double lastMeasured = 0.0;
 	uint64_t lastWire = 0;
 	auto keepTiming = [&] {
 		const auto& s = server.GetStats();
@@ -993,7 +1020,22 @@ int main( int argc, char** argv )
 			}
 		}
 
-		if ( now >= nextStatus )
+		// In playback, take the warmup boundary by tick. A five-second wall-clock
+		// status window can be a tick or two late due to floating point accumulation.
+		if ( options.fakeInputs && server.Tick() == server.Bench().fromTick )
+		{
+			warm = server.Sim().Profile();
+			server.ResetTickTiming();
+			lastMeasured = -server.Bench().sampleMs;
+		}
+		if ( options.fakeInputs && server.Tick() > server.Bench().fromTick )
+		{
+			const auto& stats = server.GetStats();
+			const double measured = stats.tickMsTotal + stats.sendMs - server.Bench().sampleMs;
+			tickTimes.push_back( measured - lastMeasured );
+			lastMeasured = measured;
+		}
+		if ( !options.fakeInputs && now >= nextStatus )
 		{
 			const auto& s = server.GetStats();
 			double avg = s.ticks ? s.tickMsTotal / double( s.ticks ) : 0.0;
@@ -1038,7 +1080,7 @@ int main( int argc, char** argv )
 		if ( benchSeconds > 0.0 )
 		{
 			benchNow += 1.0 / double( options.config.tickRate );
-			if ( benchNow < benchSeconds )
+			if ( options.fakeInputs ? server.Tick() < benchSeconds * options.config.tickRate : benchNow < benchSeconds )
 			{
 				continue;
 			}
@@ -1055,6 +1097,15 @@ int main( int argc, char** argv )
 			sp.animNs -= warm.animNs;
 			const double steps = sp.steps > 0 ? double( sp.steps ) : 1.0;
 			const double per = runTicks > 0.0 ? 1.0 / runTicks : 0.0;
+			if ( options.fakeInputs )
+			{
+				std::sort( tickTimes.begin(), tickTimes.end() );
+				const size_t n = tickTimes.size();
+				std::printf( "tick distribution   p50 %.3f ms, p95 %.3f ms, p99 %.3f ms\n", tickTimes[( n * 50 - 1 ) / 100],
+							 tickTimes[( n * 95 - 1 ) / 100], tickTimes[( n * 99 - 1 ) / 100] );
+				std::printf( "recorded inputs: %.0f timed ticks, plan digest %016llx, simulation %016llx\n", runTicks,
+							 (unsigned long long)server.Bench().planDigest, (unsigned long long)server.Sim().ComputeHash() );
+			}
 			std::printf( "%s", cb::FormatBench( server.Bench() ).c_str() );
 			// (Sending is outside the tick's own time; the bench's sampling is left out of it.)
 			const double sending = std::max( 0.0, runSend - server.Bench().sampleMs ) * per;

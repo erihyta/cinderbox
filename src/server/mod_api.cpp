@@ -1980,37 +1980,62 @@ std::vector<WorldItem> Context::ItemsNear( b3Vec3 point, float radius ) const
 	return out;
 }
 
-std::vector<WorldPrompt> Context::PromptsNear( b3Vec3 point, float radius ) const
+namespace
+{
+
+std::vector<WorldPrompt> GatherPrompts( Simulation& sim )
 {
 	std::vector<WorldPrompt> out;
 	constexpr uint32_t kPrompt = Fnv32( "Prompt" );
-	const std::vector<EntityTemplate>& kinds = m_sim.Map().templates;
-	for ( const Simulation::EntityRef& r : m_sim.Entities() )
-	{
-		const flecs::entity e( m_sim.World(), r.entity );
-		const TemplateRef* kind = e.try_get<TemplateRef>();
-		const Transform* t = e.try_get<Transform>();
-		if ( kind == nullptr || t == nullptr || kind->index >= kinds.size() || kinds[kind->index].Find( kPrompt ) == nullptr )
+	const auto& kinds = sim.Map().templates;
+	sim.World().each<TemplateRef>( [&]( flecs::entity e, const TemplateRef& kind ) {
+		if ( kind.index >= kinds.size() || kinds[kind.index].Find( kPrompt ) == nullptr )
 		{
-			continue;
+			return;
 		}
-		const EntityTemplate& k = kinds[kind->index];
+		const Transform* t = e.try_get<Transform>();
+		if ( t == nullptr )
+		{
+			return;
+		}
+		const EntityTemplate& k = kinds[kind.index];
 		const Shape* shape = e.try_get<Shape>();
 		const float scale = shape != nullptr ? shape->scale : 1.0f;
 		const b3Vec3 offset = TemplateVec3( k, kPrompt, Fnv32( "offset" ), b3Vec3{} );
 		WorldPrompt one;
-		one.netId = r.netId;
+		one.netId = e.get<NetId>().value;
 		one.position = b3Add( t->position, b3RotateVector( t->rotation, b3MulSV( scale, offset ) ) );
-		one.distance = b3Length( b3Sub( one.position, point ) );
 		one.reach = TemplateFloat( k, kPrompt, Fnv32( "distance" ), 2.5f );
 		one.look = TemplateBool( k, kPrompt, Fnv32( "look" ), true );
 		one.hold = TemplateFloat( k, kPrompt, Fnv32( "hold" ), 0.0f );
-		if ( one.distance <= radius )
+		out.push_back( one );
+	} );
+	return out;
+}
+
+} // namespace
+
+std::vector<WorldPrompt> Context::PromptsNear( b3Vec3 point, float radius ) const
+{
+	if ( !m_prompts )
+	{
+		m_prompts = GatherPrompts( m_sim );
+	}
+	std::vector<WorldPrompt> out;
+	for ( const WorldPrompt& prompt : *m_prompts )
+	{
+		const float distance = b3Length( b3Sub( prompt.position, point ) );
+		if ( distance <= radius )
 		{
-			out.push_back( one );
+			out.push_back( prompt );
+			out.back().distance = distance;
 		}
 	}
-	std::stable_sort( out.begin(), out.end(), []( const WorldPrompt& a, const WorldPrompt& b ) { return a.distance < b.distance; } );
+	// Flecs table order can change when an entity gains a component. Preserve the old
+	// NetId order for equally distant prompts, as pickup keeps the first match.
+	std::sort( out.begin(), out.end(), []( const WorldPrompt& a, const WorldPrompt& b ) {
+		return a.distance == b.distance ? a.netId < b.netId : a.distance < b.distance;
+	} );
 	return out;
 }
 

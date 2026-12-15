@@ -619,6 +619,19 @@ bool GameServer::Start( const ServerOptions& options )
 	std::random_device rd;
 	m_tokenState = ( uint64_t( rd() ) << 32 ) ^ rd() ^ uint64_t( std::chrono::steady_clock::now().time_since_epoch().count() );
 	AddFakePlayers();
+	if ( options.fakeInputs )
+	{
+		const auto& replay = *options.fakeInputs;
+		const auto& frames = replay.Frames();
+		if ( !m_bench.fakes || m_bench.fakes != options.fakePlayers || frames.empty() || replay.Truncated() ||
+			 replay.Fingerprint() != BuildFingerprint() || replay.Config() != m_options.config || replay.MapBytes() != m_mapBytes ||
+			 frames.front().events != m_pendingEvents ||
+			 std::any_of( frames.begin() + 1, frames.end(), []( const InputFrame& f ) { return !f.events.empty(); } ) )
+		{
+			Log( "benchmark inputs need a matching build, config, map and fixed crowd joining on tick zero" );
+			return false;
+		}
+	}
 
 	if ( options.recordHashes )
 	{
@@ -798,7 +811,12 @@ void GameServer::Update( double now )
 	m_transport.Poll( m_events );
 	// A state's updates made meanwhile go now (M258). A client's coming or going, or anything but an
 	// input, changes what they read: they are finished first.
-	FinishStates( false );
+	// In a recorded crowd benchmark, finish at the next state boundary even if
+	// workers finish early. Otherwise wall-clock scheduling changes the fake acks.
+	if ( !m_options.fakeInputs )
+	{
+		FinishStates( false );
+	}
 	for ( const NetEvent& ev : m_events )
 	{
 		ByteReader peek( ev.data.data(), ev.data.size() );
@@ -1416,6 +1434,12 @@ void GameServer::RunTick( double now )
 		}
 		if ( c.fake )
 		{
+			if ( m_options.fakeInputs )
+			{
+				c.lastInput = m_options.fakeInputs->Frames().at( tick ).inputs[c.slot];
+				frame.inputs[c.slot] = c.lastInput;
+				continue;
+			}
 			const auto from = std::chrono::steady_clock::now();
 			c.lastInput = FakeInput( c );
 			frame.inputs[c.slot] = c.lastInput;
@@ -1584,6 +1608,19 @@ void GameServer::RunTick( double now )
 			part = now;
 		};
 		StateFrame state;
+		// FinishStates joined the readers. Reuse the expiring state's storage
+		// instead of repeatedly growing a multi-megabyte vector from zero.
+		if ( m_states.size() == kStateHistory )
+		{
+			m_layouts.pop_front();
+			state.state = std::move( m_states.front().state );
+			m_states.pop_front();
+		}
+		else if ( !m_states.empty() )
+		{
+			const size_t last = m_states.back().state.size();
+			state.state.reserve( last + last / 16 );
+		}
 		state.tick = stateTick;
 		state.inputs = m_lastInputs;
 		m_sim->SaveState( state.state, true );
@@ -1595,17 +1632,34 @@ void GameServer::RunTick( double now )
 			// Where everything is (by NetId, as the state has them): what a client is near.
 			kept.placed.resize( kept.layout.entities.size() );
 			kept.hidden.assign( kept.layout.entities.size(), 0 );
+			std::vector<std::pair<uint32_t, PlayerSlot>> candidates;
+			// SaveState emits a subset of Entities() in the same order. Advance
+			// once, and reuse each holder lookup for both placement and visibility.
+			const auto& entities = m_sim->Entities();
+			auto ref = entities.begin();
 			for ( size_t i = 0; i < kept.layout.entities.size(); ++i )
 			{
 				const uint32_t netId = kept.layout.entities[i].netId;
-				const flecs::entity e = m_sim->FindEntity( netId );
-				const cb::HeldItem* held = e.is_valid() ? e.try_get<cb::HeldItem>() : nullptr;
+				while ( ref != entities.end() && ref->netId < netId )
+				{
+					++ref;
+				}
+				if ( ref == entities.end() || ref->netId != netId )
+				{
+					continue;
+				}
+				const flecs::entity e( m_sim->World(), ref->entity );
+				if ( m_sim->IsPuppet( e ) )
+				{
+					candidates.emplace_back( uint32_t( i ), e.get<Character>().slot );
+				}
+				const cb::HeldItem* held = e.try_get<cb::HeldItem>();
 				const uint32_t holder = held != nullptr ? held->holder : 0;
-				const Transform* at = m_sim->EntityTransform( holder != 0 ? holder : netId );
+				const flecs::entity by = holder != 0 ? m_sim->FindEntity( holder ) : e;
+				const Transform* at = by.is_valid() ? by.try_get<Transform>() : nullptr;
 				kept.placed[i] = { at != nullptr ? at->position : b3Vec3{}, holder };
 				// (A character's: a container's are seen by whoever opens it.)
-				const flecs::entity by = holder != 0 ? m_sim->FindEntity( holder ) : flecs::entity();
-				kept.hidden[i] = held != nullptr && held->stowed != 0 && held->socket == kNoSocket && by.is_valid() && by.has<Character>() ? 1 : 0;
+				kept.hidden[i] = holder != 0 && held->stowed != 0 && held->socket == kNoSocket && by.is_valid() && by.has<Character>() ? 1 : 0;
 			}
 			kept.head.resize( kept.layout.entities.size() );
 			for ( size_t i = 0; i < kept.layout.entities.size(); ++i )
@@ -1615,7 +1669,7 @@ void GameServer::RunTick( double now )
 			}
 			KeepGroups( kept );
 			spentOn( m_bench.saveLayoutMs );
-			KeepPuppets( kept );
+			KeepPuppets( kept, candidates );
 		}
 		spentOn( m_bench.savePuppetsMs );
 		KeepEvents( kept, stateTick );
@@ -1623,11 +1677,6 @@ void GameServer::RunTick( double now )
 		m_layouts.push_back( std::move( kept ) );
 		KeepRecordVersions( m_layouts.back(), stateTick );
 		spentOn( m_bench.saveVersionsMs );
-		while ( m_states.size() > kStateHistory )
-		{
-			m_states.pop_front();
-			m_layouts.pop_front();
-		}
 		const double ms = std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - start ).count();
 		m_stats.stateMsTotal += ms;
 		m_stats.saveMs += ms;
@@ -2411,7 +2460,7 @@ const net::StateSpan* GameServer::RecordVersionOf( uint32_t netId, uint64_t hash
 	return nullptr;
 }
 
-void GameServer::KeepPuppets( KeptLayout& kept )
+void GameServer::KeepPuppets( KeptLayout& kept, const std::vector<std::pair<uint32_t, PlayerSlot>>& candidates )
 {
 	const size_t n = kept.layout.entities.size();
 	kept.puppetGroup.assign( n, 0 );
@@ -2423,33 +2472,24 @@ void GameServer::KeepPuppets( KeptLayout& kept )
 	// Every character a client may draw as a puppet, its slot's last input saying how it looks (on
 	// the state threads, M258: the simulation is only read).
 	std::vector<int32_t> puppetAt( n, -1 );
-	std::vector<Puppet> made( n );
-	std::vector<uint8_t> isPuppet( n, 0 );
+	// Only candidates need a Puppet. Each worker writes a distinct slot,
+	// and the slots already follow the state's NetId order.
+	kept.puppets.resize( candidates.size() );
 	const size_t slicesOf = m_stateWorkers.Threads() > 0 ? size_t( m_stateWorkers.Threads() ) * 4 : 1;
 	m_sim->IndexItems(); // (who holds what, made here: the threads below read it, M260)
 	m_stateWorkers.Run( slicesOf, [&]( size_t slice, int ) {
-		for ( size_t i = n * slice / slicesOf; i < n * ( slice + 1 ) / slicesOf; ++i )
+		for ( size_t j = candidates.size() * slice / slicesOf; j < candidates.size() * ( slice + 1 ) / slicesOf; ++j )
 		{
+			const auto [i, slot] = candidates[j];
 			const uint32_t netId = kept.layout.entities[i].netId;
-			const flecs::entity e = m_sim->FindEntity( netId );
-			if ( m_sim->IsPuppet( e ) == false )
-			{
-				continue;
-			}
-			const PlayerSlot slot = e.get<Character>().slot;
 			const PlayerInput* input = slot < kMaxPlayers && m_sim->PlayerNetId( slot ) == netId ? &m_lastInputs[slot] : nullptr;
-			isPuppet[i] = m_sim->PuppetOf( netId, input, made[i] ) ? 1 : 0;
+			if ( m_sim->PuppetOf( netId, input, kept.puppets[j] ) )
+			{
+				puppetAt[i] = int32_t( j );
+				kept.puppetGroup[i] = 1;
+			}
 		}
 	} );
-	for ( size_t i = 0; i < n; ++i )
-	{
-		if ( isPuppet[i] != 0 )
-		{
-			puppetAt[i] = int32_t( kept.puppets.size() );
-			kept.puppets.push_back( made[i] );
-			kept.puppetGroup[i] = 1;
-		}
-	}
 	// And what each holds (its group's).
 	for ( size_t i = 0; i < n; ++i )
 	{
@@ -2698,7 +2738,7 @@ void GameServer::StateAcknowledged( Client& c, uint32_t tick )
 // What a client is sent of the newest state, by distance (SendStates). Reads only the plan, the
 // client's own bookkeeping and the kept states: a worker thread's.
 void GameServer::PlanState( Plan& plan, Client& c, const StateFrame& newest, const KeptLayout& now,
-							const std::vector<std::pair<uint32_t, PlayerSlot>>& players )
+							const Visibility& visible, const std::vector<std::pair<uint32_t, PlayerSlot>>& players )
 {
 	const uint32_t every = std::max( m_options.stateEvery, 1u );
 	const uint32_t baseTick = plan.base != nullptr ? plan.base->tick : kNoStateBase;
@@ -2761,27 +2801,18 @@ void GameServer::PlanState( Plan& plan, Client& c, const StateFrame& newest, con
 		had.removing = true;
 		plan.sent.removed.push_back( had.netId );
 	};
-	for ( size_t i = 0; i < n; ++i )
-	{
-		const uint32_t netId = now.layout.entities[i].netId;
+	// Merge this player's private items with the shared list. A previously
+	// visible item now stowed by someone else drops out just like a despawn.
+	auto visit = [&]( const Visibility::Entry& row ) {
+		const uint32_t i = row.index;
+		const uint32_t netId = row.netId;
 		while ( k < c.known.size() && c.known[k].netId < netId )
 		{
 			gone( c.known[k++] );
 		}
 		Client::Known* had = k < c.known.size() && c.known[k].netId == netId ? &c.known[k++] : nullptr;
 		plan.knownAt[i] = had;
-		const bool mine = mineOf( i );
-		if ( hiddenFrom( i ) )
-		{
-			// Another's item put away out of sight: not this client's (its holder's puppet says
-			// what it carries); one it has goes.
-			if ( had != nullptr )
-			{
-				gone( *had );
-			}
-			plan.knownAt[i] = nullptr;
-			continue;
-		}
+		const bool mine = plan.ownId != 0 && ( netId == plan.ownId || row.holder == plan.ownId );
 		const bool puppet = puppetOf( i, mine );
 		const bool otherKind = had != nullptr && had->removing == false && had->acked != 0 && had->ackedPuppet != puppet;
 		const uint32_t sentAt = had != nullptr && otherKind == false ? had->sentAt : 0;
@@ -2794,6 +2825,30 @@ void GameServer::PlanState( Plan& plan, Client& c, const StateFrame& newest, con
 		}
 		const uint32_t g = now.groupOf[i];
 		plan.groupScore[g] = std::max( plan.groupScore[g], score );
+	};
+	const auto own = visible.stowed.find( plan.ownId );
+	if ( own == visible.stowed.end() )
+	{
+		for ( const auto& row : visible.shared )
+		{
+			visit( row );
+		}
+	}
+	else
+	{
+		auto next = visible.shared.begin();
+		for ( const auto& item : own->second )
+		{
+			while ( next != visible.shared.end() && next->index < item.index )
+			{
+				visit( *next++ );
+			}
+			visit( item );
+		}
+		while ( next != visible.shared.end() )
+		{
+			visit( *next++ );
+		}
 	}
 	while ( k < c.known.size() )
 	{
@@ -2938,7 +2993,7 @@ void GameServer::PlanState( Plan& plan, Client& c, const StateFrame& newest, con
 				}
 			}
 		}
-		else if ( const uint32_t h = now.heads[g]; isHead( h ) && plan.knownAt[h] != nullptr && plan.knownAt[h]->removing == false )
+		else if ( const uint32_t h = now.heads[g]; isHead( h ) && !hiddenFrom( h ) && plan.knownAt[h] != nullptr && plan.knownAt[h]->removing == false )
 		{
 			plan.knownAt[h]->priority = plan.entries[h].owed;
 		}
@@ -3127,9 +3182,18 @@ void GameServer::SendStates()
 void GameServer::MakeStates( const StateFrame& newest, const KeptLayout& now, const std::vector<std::pair<uint32_t, PlayerSlot>>& players )
 {
 	const auto planFrom = std::chrono::steady_clock::now();
+	// Partition once for all clients. The worker threads only read these lists.
+	Visibility visible;
+	visible.shared.reserve( now.layout.entities.size() );
+	for ( uint32_t i = 0; i < now.layout.entities.size(); ++i )
+	{
+		const uint32_t holder = now.placed[i].holder;
+		auto& list = now.hidden[i] ? visible.stowed[holder] : visible.shared;
+		list.push_back( { i, now.layout.entities[i].netId, holder } );
+	}
 	m_stateWorkers.Run( m_planned.size(), [&]( size_t n, int ) {
 		const size_t i = m_planned[n];
-		PlanState( m_plans[i], m_clients[i], newest, now, players );
+		PlanState( m_plans[i], m_clients[i], newest, now, visible, players );
 	} );
 	const auto encodeFrom = std::chrono::steady_clock::now();
 	m_madePlanMs = std::chrono::duration<double, std::milli>( encodeFrom - planFrom ).count();
@@ -3199,6 +3263,11 @@ void GameServer::FinishStates( bool wait )
 		m_bench.planChooseMs += BenchCounts() ? plan.chooseMs : 0.0;
 		m_bench.planNextMs += BenchCounts() ? plan.nextMs : 0.0;
 		m_bench.planRestMs += BenchCounts() ? plan.restMs : 0.0;
+		if ( m_options.fakeInputs )
+		{
+			m_bench.planDigest = ( m_bench.planDigest ^ newest.tick ^ i ) * 0x100000001b3ull;
+			m_bench.planDigest = ( m_bench.planDigest ^ plan.hash ) * 0x100000001b3ull;
+		}
 	}
 	// What came while it was made.
 	for ( const auto& [client, tick] : m_heldAcks )

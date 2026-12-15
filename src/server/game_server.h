@@ -150,6 +150,8 @@ struct ServerOptions
 	// names) and acknowledges it a round trip later. Nothing goes on the network; what would have is
 	// counted (Bench()). The same seed plays the same session.
 	uint32_t fakePlayers = 0;
+	// Bench only. The first slots take their inputs from this recording instead of running brains.
+	std::shared_ptr<const net::ReplayReader> fakeInputs;
 	uint64_t fakeSeed = 1;
 	float fakeRadius = 0.0f;		 // metres from the map's spawn centre they walk back within (0: anywhere)
 	uint32_t fakeRoundTripMs = 100;
@@ -529,7 +531,7 @@ private:
 	void KeepGroups( KeptLayout& kept ); // (KeptLayout::heads and the rest: M258)
 	const net::StateSpan* RecordVersionOf( uint32_t netId, uint64_t hash ) const;
 	// A kept state's puppets, their views and the hashes (M253), as the world is when it is saved.
-	void KeepPuppets( KeptLayout& kept );
+	void KeepPuppets( KeptLayout& kept, const std::vector<std::pair<uint32_t, PlayerSlot>>& candidates );
 	// Sending states by distance, a step at a time (SendStates): each client's plan (what it is sent),
 	// the messages they make (one for clients whose plans say the same), and a cache of shared
 	// parts for each thread that encodes them.
@@ -596,8 +598,18 @@ private:
 	std::deque<PastPoses> m_past;
 	std::array<const PastPoses*, kMaxPlayers> m_seenBy{};
 	void RecordPast();
+	// One state's planning pass only. Both lists are in state (NetId) order.
+	struct Visibility
+	{
+		struct Entry
+		{
+			uint32_t index, netId, holder;
+		};
+		std::vector<Entry> shared;
+		std::unordered_map<uint32_t, std::vector<Entry>> stowed;
+	};
 	void PlanState( Plan& plan, Client& c, const net::StateFrame& newest, const KeptLayout& now,
-					const std::vector<std::pair<uint32_t, PlayerSlot>>& players );
+					const Visibility& visible, const std::vector<std::pair<uint32_t, PlayerSlot>>& players );
 	const KeptLayout* KeptLayoutOf( uint32_t tick ) const;
 	// What a character (a kept state's entity `i`) matters to a client, a state's share of its
 	// priority (M257): near, in its view, doing something, looking at it.

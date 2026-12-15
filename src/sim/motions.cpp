@@ -2552,14 +2552,11 @@ void RunMotions( const Motions& motions, const MotionInputs& in, MotionState& st
 	// What the items' fields were when the tick began: what every motion's conditions and amounts read
 	// (as the player's own board is: one motion's change is not another's condition in the same tick,
 	// M291: the pistol's last shot clicked empty at once, Fire and Dry heard the same press).
+	// Read directly until the first item write. Most players change no item this tick.
 	std::vector<BoardValues> itemsBefore;
-	if ( in.items != nullptr )
-	{
-		for ( const MotionInputs::ItemBoard& one : *in.items )
-		{
-			itemsBefore.push_back( one.board.values );
-		}
-	}
+	auto before = [&]( const MotionInputs::ItemBoard& item ) {
+		return itemsBefore.empty() ? &item.board.values : &itemsBefore[size_t( &item - in.items->data() )];
+	};
 	for ( size_t i = 0; i < motions.list.size(); ++i )
 	{
 		const Motion& m = motions.list[i];
@@ -2584,7 +2581,7 @@ void RunMotions( const Motions& motions, const MotionInputs& in, MotionState& st
 				}
 			}
 		}
-		values.itemBoard = mine != nullptr ? &itemsBefore[size_t( mine - in.items->data() )] : nullptr;
+		values.itemBoard = mine != nullptr ? before( *mine ) : nullptr;
 		values.motionState = ReadMotionState;
 		values.motionUser = &reader;
 		values.statuses = state.statuses;
@@ -2762,6 +2759,15 @@ void RunMotions( const Motions& motions, const MotionInputs& in, MotionState& st
 				Blackboard& to = change.item ? mine->board : board;
 				if ( change.item )
 				{
+					if ( itemsBefore.empty() )
+					{
+						itemsBefore.reserve( in.items->size() );
+						for ( const MotionInputs::ItemBoard& item : *in.items )
+						{
+							itemsBefore.push_back( item.board.values );
+						}
+						values.itemBoard = before( *mine );
+					}
 					mine->changed = true;
 				}
 				if ( perSecond == false )

@@ -4959,14 +4959,17 @@ void TestItemMotions()
 	ModSchema schema;
 	schema.fields.push_back( { "t.hand", BoardType::Float, BoardScope::Entity, 0 } );
 	schema.fields.push_back( { "t.carried", BoardType::Float, BoardScope::Entity, 1 } );
+	schema.fields.push_back( { "t.seen", BoardType::Float, BoardScope::Entity, 2 } );
 	schema.itemKinds = { "dash.boots", "gun.pistol" };
 	const std::string text = "cinderbox_motions\t2\n"
 							 "motion\tInHand\nwhen\twhile\nif\tdash.boots\nchange\tt.hand\t+=\t60\n"
-							 "motion\tCarried\nwhen\twhile\nif\tcarried.dash.boots and ( grounded )\nchange\tt.carried\t+=\t60\n";
+							 "motion\tCarried\nwhen\twhile\nif\tcarried.dash.boots and ( grounded )\nchange\tt.carried\t+=\t60\n"
+							 "motion\tCharge\nitem\tdash.boots\tcarried\nwhen\twhile\nif\tcarried.dash.boots\nchange\titem:t.hand\t+=\t60\n"
+							 "motion\tRead\nitem\tdash.boots\tcarried\nwhen\twhile\nif\titem:t.hand > 0\nchange\tt.seen\t+=\t60\n";
 	schema.motionSets.push_back( { "dash", "dash.boots", text } );
 	std::string warnings;
 	std::shared_ptr<const Motions> motions = CompileMotions( schema, warnings );
-	CHECK( motions != nullptr && warnings.empty() && motions->list.size() == 2 );
+	CHECK( motions != nullptr && warnings.empty() && motions->list.size() == 4 );
 	if ( motions == nullptr || warnings.empty() == false )
 	{
 		std::printf( "    %s\n", warnings.c_str() );
@@ -5008,7 +5011,13 @@ void TestItemMotions()
 
 	// Put away: the carried one runs, the hand's does not.
 	give( 0, true );
-	step( 31 );
+	// The boots are the second item. Even after Charge writes their board,
+	// Read sees its original value for this whole tick, then sees the change.
+	step( 1 );
+	CHECK( sim.BoardValue( p0, 2 ) == 0 );
+	step( 1 );
+	CHECK( BoardToFloat( sim.BoardValue( p0, 2 ) ) > 0.0f );
+	step( 29 );
 	float carriedThen = carried();
 	std::printf( "    boots put away: hand %.1f, carried %.1f\n", hand(), carriedThen );
 	CHECK( hand() == 0.0f && carriedThen > 20.0f );

@@ -27,8 +27,10 @@
 #include "box3d/collision.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
+#include <unordered_map>
 
 namespace cb
 {
@@ -470,6 +472,9 @@ void Simulation::SaveState( std::vector<uint8_t>& out, bool compact, uint32_t on
 	std::vector<uint8_t> description;
 	const int transformIndex = compact ? SnapIndex( IdOf<Transform>() ) : -1;
 	const int velocityIndex = compact ? SnapIndex( IdOf<Velocity>() ) : -1;
+	// Flecs entities in a table share the same components. Cache only for this
+	// read pass, so later adds, removals and restores need no invalidation.
+	std::unordered_map<const ecs_table_t*, uint64_t> masks;
 	uint32_t count = 0;
 	for ( const EntityRef& ref : m_entities )
 	{
@@ -490,34 +495,40 @@ void Simulation::SaveState( std::vector<uint8_t>& out, bool compact, uint32_t on
 		Put( out, ref.netId );
 		const size_t sizeAt = out.size();
 		Put( out, uint32_t( 0 ) );
-		uint64_t mask = 0;
-		for ( size_t i = 0; i < m_snapComponents.size(); ++i )
+		const auto [it, first] = masks.try_emplace( ecs_get_table( world, ref.entity ), 0 );
+		if ( first )
 		{
-			mask |= ecs_has_id( world, ref.entity, m_snapComponents[i].id ) ? uint64_t( 1 ) << i : 0;
-		}
-		Put( out, mask );
-		for ( size_t i = 0; i < m_snapComponents.size(); ++i )
-		{
-			const SnapComponent& sc = m_snapComponents[i];
-			if ( ( mask & ( uint64_t( 1 ) << i ) ) && sc.size > 0 )
+			for ( size_t i = 0; i < m_snapComponents.size(); ++i )
 			{
-				const auto* p = static_cast<const uint8_t*>( ecs_get_id( world, ref.entity, sc.id ) );
-				const size_t at = out.size();
-				out.insert( out.end(), p, p + sc.size );
-				if ( int( i ) == transformIndex )
-				{
-					Transform t;
-					std::memcpy( &t, out.data() + at, sizeof( t ) );
-					t = Rounded( t );
-					std::memcpy( out.data() + at, &t, sizeof( t ) );
-				}
-				else if ( int( i ) == velocityIndex )
-				{
-					Velocity v;
-					std::memcpy( &v, out.data() + at, sizeof( v ) );
-					v = { RoundedVec( v.linear, kSpeedGrid ), RoundedVec( v.angular, kSpeedGrid ) };
-					std::memcpy( out.data() + at, &v, sizeof( v ) );
-				}
+				it->second |= ecs_has_id( world, ref.entity, m_snapComponents[i].id ) ? uint64_t( 1 ) << i : 0;
+			}
+		}
+		Put( out, it->second );
+		// Lowest bit first preserves snapshot registration order, including zero-size tags.
+		for ( uint64_t bits = it->second; bits != 0; bits &= bits - 1 )
+		{
+			const int i = std::countr_zero( bits );
+			const SnapComponent& sc = m_snapComponents[size_t( i )];
+			if ( sc.size == 0 )
+			{
+				continue;
+			}
+			const auto* p = static_cast<const uint8_t*>( ecs_get_id( world, ref.entity, sc.id ) );
+			const size_t at = out.size();
+			out.insert( out.end(), p, p + sc.size );
+			if ( i == transformIndex )
+			{
+				Transform t;
+				std::memcpy( &t, out.data() + at, sizeof( t ) );
+				t = Rounded( t );
+				std::memcpy( out.data() + at, &t, sizeof( t ) );
+			}
+			else if ( i == velocityIndex )
+			{
+				Velocity v;
+				std::memcpy( &v, out.data() + at, sizeof( v ) );
+				v = { RoundedVec( v.linear, kSpeedGrid ), RoundedVec( v.angular, kSpeedGrid ) };
+				std::memcpy( out.data() + at, &v, sizeof( v ) );
 			}
 		}
 		const uint32_t record = uint32_t( out.size() - sizeAt - sizeof( uint32_t ) );

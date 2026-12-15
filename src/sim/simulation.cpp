@@ -1614,7 +1614,7 @@ void Simulation::ItemUses( uint32_t player, const PlayerInput& in, uint8_t prevB
 		out.push_back( { item, used, inUse } );
 	};
 	// The use button: what is in the hand.
-	if ( uint32_t hand = SlotItemOf( player, slots->selected ); hand != 0 )
+	if ( uint32_t hand = ( in.buttons & BtnUse ) != 0 ? SlotItemOf( player, slots->selected ) : 0; hand != 0 )
 	{
 		bool down = ( in.buttons & BtnUse ) != 0;
 		add( hand, ItemShapeOf( FindEntity( hand ).get<HeldItem>().kind ).use, down, down && ( prevButtons & BtnUse ) == 0 );
@@ -1640,7 +1640,7 @@ void Simulation::ItemUses( uint32_t player, const PlayerInput& in, uint8_t prevB
 		}
 		uint32_t copy = 0;
 		uint8_t at = kNoSlot;
-		for ( const EntityRef& r : m_entities )
+		for ( const EntityRef& r : ItemsOf( player ) )
 		{
 			const HeldItem* item = flecs::entity( m_world, r.entity ).try_get<HeldItem>();
 			if ( item == nullptr || item->holder != player || item->kind != kind || item->slot == kNoSlot || item->slot >= slots->count )
@@ -2548,27 +2548,8 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 		StepSlots( frame );
 		m_profile.slotsNs += uint64_t( std::chrono::duration_cast<std::chrono::nanoseconds>( std::chrono::steady_clock::now() - start ).count() );
 	}
-	// What everyone holds, for state machines that ask ("attack and melee.bat").
-	m_heldScratch.clear();
-	m_carriedScratch.clear();
-	m_carriedItemsScratch.clear();
-	if ( AnyGraph() || m_motions )
-	{
-		for ( const EntityRef& r : m_entities )
-		{
-			flecs::entity e( m_world, r.entity );
-			if ( const HeldItem* item = e.try_get<HeldItem>(); item != nullptr && item->holder != 0 )
-			{
-				m_carriedItemsScratch.push_back( { item->holder, uint32_t( r.netId ) } );
-				m_carriedScratch.push_back( { item->holder, item->kind } );
-				if ( item->stowed == 0 )
-				{
-					m_heldScratch.push_back( { item->holder, item->kind } );
-				}
-			}
-		}
-	}
-	// What a player holds, carries and uses, for what reads its items (motions, its state machine).
+	// Both passes see the same items as the slots left them. The holder index already
+	// lists each driver's items in NetId order. Read it before the movers use threads.
 	struct Kinds
 	{
 		uint16_t held[16];
@@ -2578,26 +2559,35 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 		uint16_t usingKinds[16];
 		uint32_t usingCount = 0;
 	};
-	// (By holder, each holder's in the order they were found: M258, each player looked its own up in
-	// every list, a thousand players' ten thousand items twice a tick.)
-	auto byHolder = []( const std::pair<uint32_t, uint16_t>& a, const std::pair<uint32_t, uint16_t>& b ) { return a.first < b.first; };
-	std::stable_sort( m_heldScratch.begin(), m_heldScratch.end(), byHolder );
-	std::stable_sort( m_carriedScratch.begin(), m_carriedScratch.end(), byHolder );
-	std::stable_sort( m_carriedItemsScratch.begin(), m_carriedItemsScratch.end(),
-					  []( const std::pair<uint32_t, uint32_t>& a, const std::pair<uint32_t, uint32_t>& b ) { return a.first < b.first; } );
-	std::stable_sort( m_usingScratch.begin(), m_usingScratch.end(), byHolder );
-	auto kindsOf = [this, byHolder]( uint32_t netId, Kinds& k ) {
-		auto take = [&]( const std::vector<std::pair<uint32_t, uint16_t>>& list, uint16_t* to, uint32_t& count, uint32_t most ) {
-			const std::pair<uint32_t, uint16_t> key{ netId, uint16_t( 0 ) };
-			for ( auto it = std::lower_bound( list.begin(), list.end(), key, byHolder ); it != list.end() && it->first == netId && count < most; ++it )
+	std::vector<Kinds> driverKinds( m_drivers.size() );
+	if ( AnyGraph() || m_motions )
+	{
+		auto byHolder = []( const auto& a, const auto& b ) { return a.first < b.first; };
+		std::stable_sort( m_usingScratch.begin(), m_usingScratch.end(), byHolder );
+		for ( size_t d = 0; d < m_drivers.size(); ++d )
+		{
+			const uint32_t netId = m_drivers[d].netId;
+			Kinds& k = driverKinds[d];
+			for ( const EntityRef& r : ItemsOf( netId ) )
 			{
-				to[count++] = it->second;
+				const HeldItem& item = flecs::entity( m_world, r.entity ).get<HeldItem>();
+				if ( k.carriedCount < 32 )
+				{
+					k.carried[k.carriedCount++] = item.kind;
+				}
+				if ( item.stowed == 0 && k.heldCount < 16 )
+				{
+					k.held[k.heldCount++] = item.kind;
+				}
 			}
-		};
-		take( m_heldScratch, k.held, k.heldCount, 16 );
-		take( m_carriedScratch, k.carried, k.carriedCount, 32 );
-		take( m_usingScratch, k.usingKinds, k.usingCount, 16 );
-	};
+			const std::pair<uint32_t, uint16_t> key{ netId, 0 };
+			for ( auto it = std::lower_bound( m_usingScratch.begin(), m_usingScratch.end(), key, byHolder );
+				  it != m_usingScratch.end() && it->first == netId && k.usingCount < 16; ++it )
+			{
+				k.usingKinds[k.usingCount++] = it->second;
+			}
+		}
+	}
 
 	// Two passes, so nothing depends on which slot a player has. First every player's motions, each
 	// on the world as the tick found it (no one has moved yet), with what they do to other players
@@ -2655,8 +2645,7 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 		moving[d] = down ? 0 : 1;
 		const Transform t = e.get<Transform>();
 		const uint8_t pressed = uint8_t( in.buttons & ~c.prevButtons );
-		Kinds kinds;
-		kindsOf( netId, kinds );
+		const Kinds& kinds = driverKinds[d];
 		const uint16_t* held = kinds.held;
 		const uint32_t heldCount = kinds.heldCount;
 		const uint16_t* carried = kinds.carried;
@@ -2699,36 +2688,26 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 				// down here too (an item's timer runs while it is carried).
 				m_itemBoardsScratch.clear();
 				m_itemBoardsOf.clear();
+				for ( const EntityRef& r : ItemsOf( netId ) )
 				{
-					const std::pair<uint32_t, uint32_t> key{ netId, 0u };
-					for ( auto it = std::lower_bound( m_carriedItemsScratch.begin(), m_carriedItemsScratch.end(), key,
-													  []( const std::pair<uint32_t, uint32_t>& a, const std::pair<uint32_t, uint32_t>& b ) { return a.first < b.first; } );
-						  it != m_carriedItemsScratch.end() && it->first == netId; ++it )
+					flecs::entity carried( m_world, r.entity );
+					const HeldItem& held = carried.get<HeldItem>();
+					MotionInputs::ItemBoard& one = m_itemBoardsScratch.emplace_back();
+					one.kind = held.kind;
+					one.stowed = held.stowed != 0;
+					one.board = GetBoard( carried );
+					one.board.values.resize( m_config.fields );
+					one.changed = ForgetGone( one.board );
+					for ( uint16_t timer : m_motions->entityTimers )
 					{
-						flecs::entity carried = FindEntity( it->second );
-						const HeldItem* held = carried.is_valid() ? carried.try_get<HeldItem>() : nullptr;
-						if ( held == nullptr )
+						const float left = size_t( timer ) < one.board.values.size() ? BoardToFloat( one.board.values[timer] ) : 0.0f;
+						if ( left > 0.0f )
 						{
-							continue;
+							one.board.values[timer] = BoardFromFloat( std::max( 0.0f, left - m_config.TimeStep() ) );
+							one.changed = true;
 						}
-						MotionInputs::ItemBoard one;
-						one.kind = held->kind;
-						one.stowed = held->stowed != 0;
-						one.board = GetBoard( carried );
-						one.board.values.resize( m_config.fields );
-						one.changed = ForgetGone( one.board );
-						for ( uint16_t timer : m_motions->entityTimers )
-						{
-							const float left = size_t( timer ) < one.board.values.size() ? BoardToFloat( one.board.values[timer] ) : 0.0f;
-							if ( left > 0.0f )
-							{
-								one.board.values[timer] = BoardFromFloat( std::max( 0.0f, left - m_config.TimeStep() ) );
-								one.changed = true;
-							}
-						}
-						m_itemBoardsScratch.push_back( one );
-						m_itemBoardsOf.push_back( it->second );
 					}
+					m_itemBoardsOf.push_back( r.netId );
 				}
 				Blackboard board = GetBoard( e );
 				// Its timers count down first (M287: a field "timer", a second a second, to 0), and a field
@@ -2926,8 +2905,7 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 		Transform t = e.get<Transform>();
 		PhysicsBody pb = e.get<PhysicsBody>();
 		const uint8_t pressed = uint8_t( in.buttons & ~c.prevButtons );
-		Kinds kinds;
-		kindsOf( netId, kinds );
+		const Kinds& kinds = driverKinds[d];
 		const uint16_t* held = kinds.held;
 		const uint32_t heldCount = kinds.heldCount;
 		const uint16_t* carried = kinds.carried;
@@ -7741,7 +7719,11 @@ void Simulation::ApplyForce( const Motion& m, const MotionEffect& effect, const 
 bool Simulation::ForgetGone( Blackboard& board ) const
 {
 	bool any = false;
-	for ( uint16_t slot : m_motions ? m_motions->entitySlots : std::vector<uint16_t>() )
+	if ( !m_motions )
+	{
+		return false;
+	}
+	for ( uint16_t slot : m_motions->entitySlots )
 	{
 		if ( slot < board.values.size() && board.values[slot] != 0 && EntityOfBody( uint32_t( board.values[slot] ) ).is_valid() == false )
 		{

@@ -435,6 +435,72 @@ size_t CountPlayers( Simulation& sim )
 	return n;
 }
 
+// Two players ask about the same prompts from different places. Commands issued by one
+// player take effect only after all queries for the tick have been answered.
+void TestPickupPrompts()
+{
+	LevelLayout map{};
+	EntityTemplate button;
+	button.name = "button";
+	button.components.push_back( { Fnv32( "Prompt" ), {} } );
+	EntityTemplate seat;
+	seat.name = "seat";
+	AuthoredComponent prompt;
+	prompt.id = Fnv32( "Prompt" );
+	prompt.fields.push_back( { Fnv32( "distance" ), { MapQuantize( 4.0f, kMapPositionScale ) } } );
+	prompt.fields.push_back( { Fnv32( "hold" ), { MapQuantize( 0.5f, kMapPositionScale ) } } );
+	prompt.fields.push_back( { Fnv32( "look" ), { 0 } } );
+	prompt.fields.push_back( { Fnv32( "offset" ), { MapQuantize( 1.0f, kMapPositionScale ), 0, 0 } } );
+	seat.components.push_back( prompt );
+	map.templates = { button, seat, EntityTemplate{} };
+	map.instances.push_back( { 0, { -2, 5, 0 }, 0, 0 } );
+	map.instances.push_back( { 0, { 2, 5, 0 }, 0, 0 } );
+	map.instances.push_back( { 1, { 0, 5, 8 }, 0, 1.5707963f } );
+	map.instances.push_back( { 2, { 0, 5, 0 }, 0, 0 } ); // closer, no prompt
+	Simulation sim( SimConfig{}, map );
+	CHECK( sim.Entities().size() == 4 );
+	if ( sim.Entities().size() != 4 )
+	{
+		return;
+	}
+	const uint32_t left = sim.Entities()[0].netId, right = sim.Entities()[1].netId;
+	flecs::entity chair = sim.FindEntity( sim.Entities()[2].netId );
+	Shape shape = chair.get<Shape>();
+	shape.scale = 2;
+	chair.set<Shape>( shape );
+	// Move the left button to another table. Equal distances still break by NetId.
+	sim.FindEntity( left ).add<StaticGeometry>();
+
+	ModSchema schema;
+	flecs::world world;
+	std::array<PlayerInput, kMaxPlayers> previous{};
+	uint64_t rng = 1;
+	InputFrame frame;
+	mods::Context ctx( sim, schema, frame, previous, world, rng );
+	CHECK( ctx.PromptsNear( { 0, 5, 0 }, 1.99f ).empty() );
+	const auto tied = ctx.PromptsNear( { 0, 5, 0 }, 2 );
+	CHECK( tied.size() == 2 && tied[0].netId == left && tied[1].netId == right && tied[0].distance == 2 &&
+		   tied[0].reach == 2.5f && tied[0].look && tied[0].hold == 0 );
+	// The local +X offset rotates to -Z and doubles with the seat's scale.
+	const auto offset = ctx.PromptsNear( { 0, 5, 6 }, 0.001f );
+	CHECK( offset.size() == 1 && offset[0].netId == chair.get<NetId>().value && offset[0].reach == 4 &&
+		   !offset[0].look && offset[0].hold == 0.5f );
+	ctx.Destroy( left );
+	ctx.SpawnKind( 0, { 10, 5, 0 }, 0, {}, 0, 0 );
+	const auto other = ctx.PromptsNear( { 1, 5, 0 }, 3 );
+	CHECK( other.size() == 2 && other[0].netId == right && other[0].distance == 1 && other[1].netId == left );
+	sim.Step( frame );
+
+	InputFrame next;
+	next.tick = sim.Tick();
+	mods::Context after( sim, schema, next, previous, world, rng );
+	CHECK( after.PromptsNear( { -2, 5, 0 }, 1 ).empty() );
+	const auto spawned = after.PromptsNear( { 10, 5, 0 }, 1 );
+	CHECK( spawned.size() == 1 && spawned[0].netId > right );
+	const auto moved = after.PromptsNear( { 0, 5, 6 }, 1 );
+	CHECK( moved.size() == 1 && moved[0].position.y < 5 );
+}
+
 // A client must play the server's map, not its own idea of a level. The server sends the baked
 // bytes on join; if that were skipped, entities created later (players spawning) would differ.
 void TestMapSync()
@@ -8307,6 +8373,76 @@ void TestCrowdBench()
 	CHECK( b.knownMost <= b.entitiesMost + 64 );
 }
 
+// Feed exactly the same inputs through the real server with and without state
+// workers. A small budget forces choices and a long run recycles the state ring.
+void TestCrowdPlayback()
+{
+	const auto path = std::filesystem::temp_directory_path() / "cb_crowd_playback.cbr";
+	constexpr uint32_t ticks = 240;
+	auto configure = []( ServerOptions& o ) {
+		o.netModel = net::NetModel::Hybrid;
+		o.fakePlayers = 12;
+		o.fakeWarmupSeconds = 1.0f;
+		o.fakeSeed = 7;
+		o.fakeRadius = 10.0f;
+		o.fakeFight = true;
+		o.stateBudget = 2;
+		o.stateEvery = 3;
+	};
+	auto advance = []( GameServer& server ) {
+		double now = 0.0;
+		for ( uint32_t t = 0; t < ticks; ++t )
+		{
+			server.Update( now );
+			now += 1.0 / 60.0;
+		}
+		CHECK( server.Tick() == ticks );
+	};
+	std::vector<uint64_t> hashes( ticks + 1 );
+	{
+		Harness h( 47961, path.string(), {}, {}, configure );
+		advance( h.server );
+		for ( uint32_t t = 0; t <= ticks; ++t )
+		{
+			CHECK( h.server.GetRecordedHash( t, hashes[t] ) );
+		}
+	}
+	auto inputs = std::make_shared<net::ReplayReader>();
+	std::string error;
+	const bool loaded = inputs->Open( path.string(), error );
+	std::filesystem::remove( path );
+	CHECK( loaded && inputs->Frames().size() == ticks );
+	if ( !loaded || inputs->Frames().size() != ticks )
+	{
+		return;
+	}
+	uint64_t digest = 0, wire = 0;
+	for ( int workers : { 0, 3 } )
+	{
+		Harness h( uint16_t( 47962 + workers ), {}, {}, {}, [&]( ServerOptions& o ) {
+			configure( o );
+			o.fakeInputs = inputs;
+			o.fakeSeed = 99; // A brain run by mistake would give different inputs.
+			o.fakeFight = false;
+			o.stateThreads = workers;
+		} );
+		advance( h.server );
+		for ( uint32_t t = 0; t <= ticks; ++t )
+		{
+			uint64_t actual = 0;
+			CHECK( h.server.GetRecordedHash( t, actual ) && actual == hashes[t] );
+		}
+		const CrowdBench& bench = h.server.Bench();
+		CHECK( bench.fakeInputMs == 0.0 && bench.planDigest != 0 && bench.wire > 0 );
+		if ( workers == 0 )
+		{
+			digest = bench.planDigest;
+			wire = bench.wire;
+		}
+		CHECK( bench.planDigest == digest && bench.wire == wire );
+	}
+}
+
 void TestHybridFar()
 {
 	LevelLayout wide;
@@ -8918,6 +9054,24 @@ void TestHybridPuppets()
 		CHECK( watcherCount == onServerCount && watcherInUse == onServerInUse &&
 			   std::equal( watcherKinds, watcherKinds + watcherCount, onServerKinds ) );
 	}
+
+	// After the watcher has acknowledged this item, put it away and take it
+	// out again. Only the watcher should lose it, even across dropped states.
+	const uint32_t fist = server.SlotItem( fighterId, 0 );
+	CHECK( fist != 0 && watcher.client->Sim()->FindEntity( fist ).is_valid() );
+	auto select = [&]( ActionBits key, bool visible ) {
+		fighter.script = [key]( uint32_t ) {
+			PlayerInput in;
+			in.actions = key;
+			return in;
+		};
+		h.RunUntil( h.Now() + 1.5 );
+		CHECK( server.SlotItem( fighterId, 0 ) == fist );
+		CHECK( fighter.client->Sim()->FindEntity( fist ).is_valid() );
+		CHECK( watcher.client->Sim()->FindEntity( fist ).is_valid() == visible );
+	};
+	select( kKeyHands, false );
+	select( kKeySlot1, true );
 }
 
 // Sets a field only its player sees and one everyone sees on every player, each its slot + 7.
@@ -9878,6 +10032,7 @@ int main( int argc, char** argv )
 		{ "hybrid_lossy", TestHybridLossy },
 		{ "hybrid_far", TestHybridFar },
 		{ "crowd_bench", TestCrowdBench },
+		{ "crowd_playback", TestCrowdPlayback },
 		{ "lag_compensation", TestLagCompensation },
 		{ "brawl_lag_compensation", TestBrawlLagCompensation },
 		{ "seen_back_capped", TestSeenBackCapped },
@@ -9955,6 +10110,7 @@ int main( int argc, char** argv )
 		{ "melee_pitch", TestMeleePitch },
 		{ "aim_views", TestAimViews },
 		{ "pickup", TestPickup },
+		{ "pickup_prompts", TestPickupPrompts },
 		{ "inventory", TestInventory },
 		{ "item_layers", TestItemLayers },
 		{ "item_poses", TestItemPoses },

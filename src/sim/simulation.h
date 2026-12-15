@@ -1111,9 +1111,7 @@ private:
 	void SetAnimState( flecs::entity e, const AnimState& state );
 	flecs::entity_t m_animId = 0;
 	BoardValues m_globalBoard;
-	// (M287: what each player carries, by holder, as (holder, item NetId), and one player's items'
-	// boards while its motions run, with each one's NetId.)
-	std::vector<std::pair<uint32_t, uint32_t>> m_carriedItemsScratch;
+	// One driver's item boards and their NetIds, in the holder index's order.
 	std::vector<MotionInputs::ItemBoard> m_itemBoardsScratch;
 	std::vector<uint32_t> m_itemBoardsOf;
 	std::vector<EntityRef> m_entities; // sorted by netId
@@ -1193,8 +1191,6 @@ private:
 	std::vector<MovedCharacter> m_moved;
 	std::vector<uint32_t> m_movingApart; // (drivers moved on the host's threads)
 	ParallelFor m_parallelFor;
-	std::vector<std::pair<uint32_t, uint16_t>> m_heldScratch; // holder NetId, item kind
-	std::vector<std::pair<uint32_t, uint16_t>> m_carriedScratch; // the same, with what is put away
 	std::vector<std::pair<uint32_t, uint16_t>> m_usingScratch;	 // what each is using this tick ("using.<kind>")
 	std::vector<uint32_t> m_usingItems;							 // the same, by the copy
 
