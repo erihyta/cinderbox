@@ -1360,6 +1360,7 @@ const std::vector<Simulation::EntityRef>& Simulation::ItemsOf( uint32_t holder )
 {
 	if ( m_itemsByHolderStale )
 	{
+		const auto from = m_profileDetails ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
 		m_itemsByHolder.clear();
 		auto& holderOf = const_cast<std::unordered_map<flecs::entity_t, uint32_t>&>( m_holderOf );
 		holderOf.clear();
@@ -1372,6 +1373,12 @@ const std::vector<Simulation::EntityRef>& Simulation::ItemsOf( uint32_t holder )
 			}
 		}
 		m_itemsByHolderStale = false;
+		if ( m_profileDetails )
+		{
+			const auto elapsed = std::chrono::steady_clock::now() - from;
+			m_profile.holderRebuildNs += uint64_t( std::chrono::duration_cast<std::chrono::nanoseconds>( elapsed ).count() );
+			++m_profile.holderRebuilds;
+		}
 	}
 	static const std::vector<EntityRef> none;
 	auto found = m_itemsByHolder.find( holder );
@@ -3711,12 +3718,23 @@ void Simulation::Step( const InputFrame& given )
 	ApplyPhysicsEvents( frame, 0, 0 );
 	for ( size_t k = 0; k < frame.commands.size(); ++k )
 	{
+		const auto from = m_profileDetails ? std::chrono::steady_clock::now() : last;
 		if ( m_followsPhysics == false )
 		{
 			m_followerSkipped.push_back( FollowerDrops( frame.commands[k] ) ? 1 : 0 );
 		}
 		ApplyCommand( frame.commands[k] );
 		ApplyPhysicsEvents( frame, 0, uint16_t( std::min<size_t>( k + 1, 0xFFFF ) ) );
+		if ( m_profileDetails )
+		{
+			const size_t type = size_t( frame.commands[k].type );
+			if ( type < m_profile.byCommandNs.size() )
+			{
+				const auto elapsed = std::chrono::steady_clock::now() - from;
+				m_profile.byCommandNs[type] += uint64_t( std::chrono::duration_cast<std::chrono::nanoseconds>( elapsed ).count() );
+				++m_profile.byCommandCount[type];
+			}
+		}
 	}
 	spent( m_profile.commandsNs );
 	// The game's timers (M287), a second a second, before the characters' motions read them; and

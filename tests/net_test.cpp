@@ -8426,6 +8426,7 @@ void TestCrowdPlayback()
 			o.fakeFight = false;
 			o.stateThreads = workers;
 		} );
+		h.server.Sim().ProfileDetails( workers != 0 ); // The same hashes and plans with tracing on and off.
 		advance( h.server );
 		for ( uint32_t t = 0; t <= ticks; ++t )
 		{

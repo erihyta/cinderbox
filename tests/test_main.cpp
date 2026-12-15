@@ -4005,7 +4005,11 @@ void TestCommands()
 	command( CommandType::SetField, SlotTarget( 0 ) )->index = test::kScenarioFields;
 	command( CommandType::SetField, 123456 )->value = 1;
 	command( CommandType::SetField, SlotTarget( 9 ) )->value = 1;
+	sim.ProfileDetails( true );
 	step( 1 );
+	sim.ProfileDetails( false );
+	CHECK( sim.Profile().byCommandCount[size_t( CommandType::SetField )] == 6 );
+	CHECK( sim.Profile().byCommandNs[size_t( CommandType::SetField )] <= sim.Profile().commandsNs );
 	CHECK( sim.BoardValue( p0, 0 ) == 42 );
 	CHECK( sim.BoardValue( p1, 5 ) == -7 );
 	CHECK( sim.GlobalBoardValue( 2 ) == 99 );

@@ -14,6 +14,8 @@
 namespace cb
 {
 
+const char* CommandName( size_t type );
+
 struct CrowdBench
 {
 	uint32_t fakes = 0;	   // fake players

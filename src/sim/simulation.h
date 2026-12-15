@@ -24,6 +24,7 @@
 #include "flecs.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -176,6 +177,10 @@ public:
 	struct StepProfile
 	{
 		uint64_t steps = 0;
+		// Optional breakdown of commandsNs. Includes physics events applied after each command.
+		std::array<uint64_t, kLastCommandType + 1> byCommandNs{}, byCommandCount{};
+		// Across all callers of ItemsOf, including the server's mods.
+		uint64_t holderRebuilds = 0, holderRebuildNs = 0;
 		uint64_t commandsNs = 0;   // events and commands
 		uint64_t charactersNs = 0; // the characters' movement, motions and animation
 		uint64_t physicsNs = 0;	   // the physics step
@@ -200,6 +205,10 @@ public:
 		int bodies = 0, awakeBodies = 0, shapes = 0, contacts = 0, awakeContacts = 0, joints = 0, islands = 0;
 	};
 	PhysicsCounts CountPhysics() const;
+	void ProfileDetails( bool enabled )
+	{
+		m_profileDetails = enabled;
+	}
 	const StepProfile& Profile() const
 	{
 		return m_profile;
@@ -1093,7 +1102,8 @@ private:
 	SimConfig m_config;
 	LevelLayout m_map;
 	SimGlobals m_globals;
-	StepProfile m_profile;
+	bool m_profileDetails = false;
+	mutable StepProfile m_profile;
 	flecs::world m_world;
 	std::unique_ptr<PhysicsArena> m_arena;
 	std::unique_ptr<PhysicsTasks> m_tasks;

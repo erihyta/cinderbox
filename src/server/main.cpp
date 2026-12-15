@@ -14,6 +14,7 @@
 //   in their hands on whoever is within reach. --fake-seed: the same seed plays the same session.
 // --bench-inputs FILE: preload a crowd recording and reuse just its player inputs. The server
 //   still simulates, plans, encodes and handles the fake acknowledgements.
+// --bench-trace FILE: write a new CSV of individual ticks after input playback.
 // --bench SEC: the server runs as fast as it can on a clock of its own for SEC seconds of game,
 //   prints what the fake players would have been sent (per player and per second, by part) and the
 //   tick's parts, and stops.
@@ -72,6 +73,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <numeric>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -84,6 +86,82 @@
 
 namespace
 {
+
+// Take differences of the server's cumulative counters. Keep all file IO out of
+// playback. The warmup boundary supplies the first sample, before mod timing starts.
+struct TickTrace
+{
+	std::vector<std::vector<double>> samples;
+
+	static uint64_t Cycles()
+	{
+#if defined( _WIN32 )
+		ULONG64 cycles = 0;
+		return QueryThreadCycleTime( GetCurrentThread(), &cycles ) ? cycles : 0;
+#else
+		return 0;
+#endif
+	}
+
+	void Sample( cb::GameServer& server, double updateMs, uint64_t cycles )
+	{
+		const auto& s = server.GetStats();
+		const auto& b = server.Bench();
+		const auto& p = server.Sim().Profile();
+		std::vector<double> row = {
+			double( server.Tick() ), updateMs, double( cycles ),
+			s.tickMsTotal + s.sendMs - b.sampleMs, s.modsMs, s.stepMs, s.saveMs, b.stateWaitMs, b.stateFinishMs, s.sendMs - b.sampleMs,
+			double( p.commandsNs ) / 1e6, double( p.charactersNs ) / 1e6, double( p.physicsNs ) / 1e6, double( p.afterNs ) / 1e6,
+			double( p.slotsNs ) / 1e6, double( p.motionsNs ) / 1e6, double( p.moverNs ) / 1e6, double( p.animNs ) / 1e6,
+			b.saveStateMs, b.saveLayoutMs, b.savePuppetsMs, b.saveEventsMs, b.saveVersionsMs,
+			double( b.impacts ), double( std::accumulate( b.events.begin(), b.events.end(), uint64_t{} ) ),
+			double( std::accumulate( b.commands.begin(), b.commands.end(), uint64_t{} ) ),
+			double( p.holderRebuilds ), double( p.holderRebuildNs ) / 1e6
+		};
+		for ( size_t type = 1; type <= cb::kLastCommandType; ++type )
+		{
+			row.push_back( double( p.byCommandCount[type] ) );
+			row.push_back( double( p.byCommandNs[type] ) / 1e6 );
+		}
+		row.insert( row.end(), b.modMs.begin(), b.modMs.end() );
+		samples.push_back( std::move( row ) );
+	}
+
+	bool Write( const std::string& path, const cb::CrowdBench& bench ) const
+	{
+		std::FILE* file = std::fopen( path.c_str(), "wx" );
+		if ( !file )
+		{
+			return false;
+		}
+		std::fprintf( file, "tick,update_ms,thread_cycles,ms,mods,step,save,wait,finish,send,"
+							"commands,characters,physics,after,slots,motions,mover,animation,"
+							"state,layout,puppets,events,versions,impact_count,event_count,frame_command_count,"
+							"holder_rebuild_count,holder_rebuild_ms" );
+		for ( size_t type = 1; type <= cb::kLastCommandType; ++type )
+		{
+			std::fprintf( file, ",count_%s,cmd_%s", cb::CommandName( type ), cb::CommandName( type ) );
+		}
+		for ( const auto& name : bench.modNames )
+		{
+			std::fprintf( file, ",mod_%s", name.c_str() );
+		}
+		std::fputc( '\n', file );
+		for ( size_t i = 1; i < samples.size(); ++i )
+		{
+			const auto& now = samples[i];
+			const auto& prev = samples[i - 1];
+			std::fprintf( file, "%.0f,%.6f,%.0f", now[0], now[1], now[2] );
+			for ( size_t j = 3; j < now.size(); ++j )
+			{
+				std::fprintf( file, ",%.6f", now[j] - ( j < prev.size() ? prev[j] : 0.0 ) );
+			}
+			std::fputc( '\n', file );
+		}
+		const bool ok = std::ferror( file ) == 0;
+		return std::fclose( file ) == 0 && ok;
+	}
+};
 
 void Usage()
 {
@@ -384,7 +462,7 @@ bool FindMap( const std::string& name, const std::string& packagesDir, WorkshopP
 
 bool ParseArgs( int argc, char** argv, cb::ServerOptions& o, std::vector<std::string>& mods, bool& listMods,
 				std::string& packagesDir, std::string& character, std::string& workshopDir, std::string& mapName,
-				double& benchSeconds, std::string& benchInputs )
+				double& benchSeconds, std::string& benchInputs, std::string& benchTrace )
 {
 	for ( int i = 1; i < argc; ++i )
 	{
@@ -486,6 +564,11 @@ bool ParseArgs( int argc, char** argv, cb::ServerOptions& o, std::vector<std::st
 		if ( arg == "--bench-inputs" && i + 1 < argc )
 		{
 			benchInputs = argv[++i];
+			continue;
+		}
+		if ( arg == "--bench-trace" && i + 1 < argc )
+		{
+			benchTrace = argv[++i];
 			continue;
 		}
 		if ( arg == "--exit-when-empty" && i + 1 < argc )
@@ -690,8 +773,8 @@ int main( int argc, char** argv )
 	std::string mapName;
 	options.starterPackDirs.push_back( ( exeDir / "starter_packs" ).string() ); // (then the working folder's, the checkout's)
 	double benchSeconds = 0.0;
-	std::string benchInputs;
-	if ( !ParseArgs( argc, argv, options, modNames, listMods, packagesDir, characterName, workshopDir, mapName, benchSeconds, benchInputs ) )
+	std::string benchInputs, benchTrace;
+	if ( !ParseArgs( argc, argv, options, modNames, listMods, packagesDir, characterName, workshopDir, mapName, benchSeconds, benchInputs, benchTrace ) )
 	{
 		Usage();
 		return 1;
@@ -895,6 +978,11 @@ int main( int argc, char** argv )
 		std::shared_ptr<const cb::package::Package> item = packageOf( mod, ignored );
 		return item != nullptr && cb::LoadItemShape( *item, kind, shape, error, &properties );
 	};
+	if ( !benchTrace.empty() && ( benchInputs.empty() || std::filesystem::exists( benchTrace ) ) )
+	{
+		std::fprintf( stderr, "--bench-trace requires --bench-inputs and a new output file\n" );
+		return 1;
+	}
 	if ( !benchInputs.empty() )
 	{
 		if ( benchSeconds == 0.0 || options.fakePlayers == 0 || !options.recordPath.empty() || !options.recordViewPath.empty() )
@@ -930,6 +1018,11 @@ int main( int argc, char** argv )
 	double runTicks = 0.0, runTickMs = 0.0, runMods = 0.0, runStep = 0.0, runSave = 0.0, runSend = 0.0, runTickMax = 0.0;
 	cb::Simulation::StepProfile warm{}; // the step's profile as the bench's warm-up ended
 	std::vector<double> tickTimes;
+	TickTrace trace;
+	if ( !benchTrace.empty() )
+	{
+		server.Sim().ProfileDetails( true );
+	}
 	double lastMeasured = 0.0;
 	uint64_t lastWire = 0;
 	auto keepTiming = [&] {
@@ -967,7 +1060,15 @@ int main( int argc, char** argv )
 	for ( ;; )
 	{
 		double now = seconds();
+		const auto updateFrom = benchTrace.empty() ? Clock::time_point{} : Clock::now();
+		const uint64_t cyclesFrom = benchTrace.empty() ? 0 : TickTrace::Cycles();
 		server.Update( now );
+		if ( !benchTrace.empty() && server.Tick() > server.Bench().fromTick )
+		{
+			const uint64_t cycles = TickTrace::Cycles();
+			const double ms = std::chrono::duration<double, std::milli>( Clock::now() - updateFrom ).count();
+			trace.Sample( server, ms, cycles >= cyclesFrom ? cycles - cyclesFrom : 0 );
+		}
 		if ( now >= nextPackages )
 		{
 			nextPackages = now + 1.0;
@@ -1027,6 +1128,10 @@ int main( int argc, char** argv )
 			warm = server.Sim().Profile();
 			server.ResetTickTiming();
 			lastMeasured = -server.Bench().sampleMs;
+			if ( !benchTrace.empty() )
+			{
+				trace.Sample( server, 0.0, 0 );
+			}
 		}
 		if ( options.fakeInputs && server.Tick() > server.Bench().fromTick )
 		{
@@ -1100,6 +1205,11 @@ int main( int argc, char** argv )
 			if ( options.fakeInputs )
 			{
 				std::sort( tickTimes.begin(), tickTimes.end() );
+				if ( !benchTrace.empty() && !trace.Write( benchTrace, server.Bench() ) )
+				{
+					std::fprintf( stderr, "cannot write benchmark trace to %s\n", benchTrace.c_str() );
+					return 1;
+				}
 				const size_t n = tickTimes.size();
 				std::printf( "tick distribution   p50 %.3f ms, p95 %.3f ms, p99 %.3f ms\n", tickTimes[( n * 50 - 1 ) / 100],
 							 tickTimes[( n * 95 - 1 ) / 100], tickTimes[( n * 99 - 1 ) / 100] );

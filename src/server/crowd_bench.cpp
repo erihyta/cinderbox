@@ -18,6 +18,8 @@ constexpr size_t kReliableHeader = 6;
 constexpr size_t kFragmentHeader = 24;
 constexpr size_t kUdpIp = 28;
 
+} // namespace
+
 const char* CommandName( size_t type )
 {
 	static const char* const names[] = { "?",		 "SetField", "Event",		 "Spawn", "Destroy",	  "Impulse",   "Kill",	 "Respawn",
@@ -25,8 +27,6 @@ const char* CommandName( size_t type )
 										 "MoveItem", "SetMove",	 "Break",		 "SetCharacter", "SpawnBody", "Possess",	  "Drive",	   "Toss", "ApplyStatus", "Undo", "Use" };
 	return type < sizeof( names ) / sizeof( names[0] ) ? names[type] : "?";
 }
-
-} // namespace
 
 uint64_t WireBytes( const std::vector<std::pair<uint32_t, bool>>& messages, uint64_t& datagrams )
 {

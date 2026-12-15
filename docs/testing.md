@@ -73,9 +73,10 @@ duration and fixed roster. Keep game content and options consistent across runs.
 Each timed process loads the recording before starting the clock. Only slot inputs
 come from it. The server still computes the gameplay, physics and network updates,
 including simulated acknowledgements at 100 ms RTT. In this mode asynchronous updates
-finish at the next state boundary so an early worker completion cannot change the
-acknowledgement schedule. The ordinary server still sends completed work as soon as
-it can. A comparative run uses eight additional state workers, three physics workers,
+skip the early completion poll. With the default two-tick cadence, `SendStates`
+joins the previous job on the intervening tick, fixing the acknowledgement
+schedule. The ordinary server polls for completed work at the start of each
+update. A comparative run uses eight additional state workers, three physics workers,
 300 warmup ticks and 600 measured ticks. The input copy is timed. The bot brains,
 file loading and recording are outside the measurement.
 
@@ -88,6 +89,39 @@ plan hashes in client and state order, including warmup. It covers update IDs an
 bases, removals, input slots and event serials. It cannot prove packet byte equality.
 Use `ctest -R '^net_crowd_playback$'` to compare single-threaded and multi-worker
 playback under a small update budget.
+
+## Tracing the main thread
+
+Use the same recordings and `$bin` as [the selector comparison](#comparing-selectors).
+Choose a new output path each time. The server buffers the rows until playback ends.
+
+```powershell
+$n = 1023
+$trace = "build/selection/ticks-$n.csv"
+& "$bin/cb_server.exe" --character mannequin --fake-players $n --fake-rtt 100 --bench 15 `
+    --state-threads 8 --physics-threads 3 --bench-inputs "build/selection/inputs-$n.cbr" --bench-trace $trace
+Import-Csv $trace | Sort-Object { [double]$_.ms } -Descending | Select-Object -First 10 `
+    tick,ms,mods,step,save,send,wait,count_SpawnItem,cmd_SpawnItem,holder_rebuild_count,holder_rebuild_ms | Format-Table
+```
+
+* `tick` is the resulting state, 301 through 900 here. Row 301 used input 300.
+  `ms` matches the tick distribution, excluding the benchmark's state sampling.
+  `update_ms` measures all of `GameServer::Update`, including sampling and fake
+  acknowledgements. `thread_cycles` covers that entire call on Windows and is zero
+  elsewhere. All time columns use milliseconds. Elapsed time includes stalls.
+* In this workload, `mods`, `step`, `save` and `send` are separate portions of
+  `ms`. The remainder includes input handling, pose history and frame bookkeeping.
+  `wait` and `finish` are **inside** `send`. Planning and encoding overlap simulation.
+  The mod columns measure each mod's Tick call. The simulation step contains
+  `commands`, `characters`, `physics` and `after`. The character and save columns
+  break their parent times down further.
+* `count_*` and `cmd_*` measure commands applied by the simulation, including
+  any immediately resulting physics events in the duration. `frame_command_count`
+  counts what remains for the network frame after filtering. Holder index rebuilds
+  can occur in several phases. Their duration overlaps those phases.
+
+Verify the simulation hash and plan digest before comparing traces. Detailed timers
+add work, especially for command-heavy frames. Leave tracing off for speed comparisons.
 
 ## The Godot checks
 
