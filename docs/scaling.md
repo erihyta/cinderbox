@@ -6,6 +6,66 @@ How many players a server holds, what limits it, and every measurement behind th
 the netcode works; [docs/HISTORY.md](HISTORY.md) has each milestone in full. Moved here from the
 roadmap on 2026-11-17 (M261.6); the measurements are as they were taken, each with its milestone.
 
+## Inventory index
+
+**2026-12-15.** The server now keeps each holder's items in NetId order as
+items are added, transferred and removed. This eliminated all full inventory
+scans during the timed part of the three recorded crowds. The 1,023-player
+recording still missed all 600 deadlines in the instrumented run.
+
+| Players | Full rebuilds in 600 ticks | Ticks granting 12+ items | Mean time in SpawnItem on those ticks, ms | Ticks over 16.67 ms |
+|---:|---:|---:|---:|---:|
+| 16 | 610 → 0 | 0 | — | 0 → 0 |
+| 255 | 1,328 → 0 | 17 | 11.274 → 0.082 | 245 → 130 |
+| 1,023 | 1,080 → 0 | 4 | 78.311 → 0.050 | 600 → 600 |
+
+Each arrow compares the previous server (`3ba94d8c`) with the incremental
+index (`064860a4`, including two compiler warning fixes). Both ran the
+[same recordings](testing.md#tracing-the-main-thread) sequentially on the
+Windows Clang release build used for the main thread investigation. Each run
+warmed up for 300 ticks. At 1,023 players the four [starter gear batches](#why-respawning-can-be-expensive)
+were exactly 12 items each. The slowest of those batches took 123.97 ms before
+and 0.059 ms after. The timer covers applying the commands and their immediate
+physics events. It excludes the rest of the respawn and tick.
+
+**How the index stays correct.** [Simulation](../src/sim/simulation.cpp) keeps
+the previous holder and NetId for each indexed entity. A Flecs notification
+removes the old entry and inserts into the new holder's sorted list, including
+holder zero for loose items. Changing only a slot, socket or stack count leaves
+the list alone. Loading a snapshot or applying a network state defers one
+rebuild until the next lookup. The index is derived and never serialized.
+The `holder_index` test checks ordered transfers, removals, re-grants and
+snapshot recovery. The existing slot and carried-item checks compare answers
+against full scans in the test runners.
+
+**Whole ticks.** The first pass ran the previous build first with detailed
+timing enabled. The second reversed build order and player counts with tracing
+off. Both builds used eight state workers and three physics workers. Only one
+server ran at a time, with builds and tests outside the measurements.
+
+| Players | Traced mean, ms | Untraced mean, ms | Untraced p95, ms | Untraced p99, ms |
+|---:|---:|---:|---:|---:|
+| 16 | 0.74 → 0.68 | 0.66 → 0.65 | 0.92 → 0.85 | 1.00 → 0.91 |
+| 255 | 18.52 → 14.11 | 21.15 → 17.15 | 48.64 → 38.72 | 75.86 → 57.52 |
+| 1,023 | 72.61 → 61.81 | 68.83 → 63.00 | 136.86 → 127.00 | 195.01 → 198.23 |
+
+The direct cost of granting items fell in both large crowds. Whole ticks
+improved on average in each pair, but the 1,023-player p99 rose slightly
+without tracing. With one pair per mode and [large run-to-run variation](#server-main-thread),
+these numbers give limited evidence about capacity. Both large untraced
+means still exceeded the 60 Hz budget.
+
+All 12 runs matched the [selector comparison](#network-update-selection) on
+simulation hash, plan digest and non-timing traffic summary, with zero restarts.
+The traces also agreed tick by tick on command counts by type, impacts and
+event counts. Replay verification passed all 48 checksums. The separate
+owner-event concurrency fix in `cdbb358f` came after the paired measurements.
+It resolves whether to send events to their owner while saving the state,
+before workers start and the live simulation advances. A further traced run
+at each size matched the original simulation, plans, traffic and per-tick
+counts with zero timed rebuilds. All 33 focused tests and 3,062 reference
+hashes passed on that build.
+
 ## Server main thread
 
 **2026-12-15.** At 1,023 players, running the mods and stepping the simulation
@@ -57,18 +117,12 @@ rebuilt the holder index 24–26 times. At 255 players, 17 of the first pass's
 30 slowest ticks created at least 12 items each.
 
 [Inventory](../server_mods/inventory/inventory.cpp) hands out starter gear at
-the start of a life. In [the simulation](../src/sim/simulation.cpp), adding a new
-item invalidates the index. `GiveSlot` looks up a free slot, so `ItemsOf` rebuilds
-the index by visiting every entity. Assigning the holder invalidates it again.
-`SettleSlots` then needs the index immediately. A dozen ordinary grants can
-therefore trigger two dozen full scans. Other changes in the same tick can add
-more. The rebuild timer spans all callers and overlaps command time.
-
-The first change to test is maintaining the holder lists incrementally during
-grants, preserving entity order and the result of each intervening query. Check
-the index against a full scan, test stack merges and full inventories, then verify
-replay, join and plan equivalence. Compare the same respawn ticks and the whole
-run separately. Four spikes alone cannot explain 600 missed deadlines.
+the start of a life. Before the [inventory index change](#inventory-index),
+creating an item invalidated the index. `GiveSlot` looked up a free slot,
+so `ItemsOf` rebuilt the index by visiting every entity. Assigning the holder
+invalidated it again just before `SettleSlots` needed it. A dozen ordinary grants
+could therefore trigger two dozen full scans. Other changes in the same tick
+could add more. The rebuild timer spans all callers and overlaps command time.
 
 ## Network update selection
 
