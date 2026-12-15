@@ -2577,7 +2577,8 @@ void Simulation::MoveCharacters( const InputFrame& frame )
 			Kinds& k = driverKinds[d];
 			for ( const EntityRef& r : ItemsOf( netId ) )
 			{
-				const HeldItem& item = flecs::entity( m_world, r.entity ).get<HeldItem>();
+				const flecs::entity carried( m_world, r.entity );
+				const HeldItem& item = carried.get<HeldItem>();
 				if ( k.carriedCount < 32 )
 				{
 					k.carried[k.carriedCount++] = item.kind;

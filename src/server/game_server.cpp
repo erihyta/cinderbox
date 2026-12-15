@@ -2904,7 +2904,8 @@ void GameServer::PlanState( Plan& plan, Selection& work, Client& c, const StateF
 			// Positive IEEE floats sort by their unsigned bits. The low word
 			// breaks exact ties in favour of the earlier head, without rounding.
 			const uint64_t priority = std::bit_cast<uint32_t>( work.groupScore[g] );
-			work.due.push_back( ( priority << 32 ) | ~now.heads[g] );
+			const uint32_t tie = ~now.heads[g];
+			work.due.push_back( ( priority << 32 ) | tie );
 		}
 	}
 	std::make_heap( work.due.begin(), work.due.end() );
