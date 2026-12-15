@@ -20,6 +20,7 @@ machines. No game and no server are needed to author. The rules are the mod's C+
 | `-Update <mod>` | refreshes a project's extension and placeholder (close the project in Godot first) |
 | `-Extensions` | copies the SDK's parts (the built extension) into every mod's, character's and the SDK's project |
 | `-Starters` | rebuilds `sdk\starters`' animation packs |
+| `-Terrain <mod>` | puts [Terrain3D](../docs/maps.md#terrain) and its tools into a project (a map's terrain) |
 
 ## What is in the project
 
@@ -74,7 +75,8 @@ is a `CbMap`.
 
 `scenes/<mod>.tscn` alone: a small map that plays at once (**Test mod**), with a floor, a ramp, crates, a ball,
 a wall that breaks and a spawn. Select its root to read what each is
-([a map of your own](../docs/maps.md#a-map-of-your-own)). No C++: the mod is its package.
+([a map of your own](../docs/maps.md#a-map-of-your-own)). No C++: the mod is its package. The project has
+[Terrain3D](../docs/maps.md#terrain), to sculpt a ground with.
 
 ## The files that are not scenes
 

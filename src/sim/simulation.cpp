@@ -5697,7 +5697,7 @@ void Simulation::RespawnPlayer( flecs::entity e, const SimCommand& command )
 	}
 	if ( command.mode == 1 )
 	{
-		PlaceCharacter( e, OutOfTheGround( ToVec( command.a ) ), detmath::YawToRadians( command.index ) );
+		PlaceCharacter( e, ToVec( command.a ), detmath::YawToRadians( command.index ) ); // (where a mod puts it: the mod's)
 	}
 	else
 	{

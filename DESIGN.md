@@ -631,7 +631,7 @@ knows where items are.
 | `godot/` | the game: boot, game scripts, menu, workshop, prefabs, vfx, ui; `characters/` the shipped mannequin; `assets/sfx/` placeholder sounds; `addons/cinderbox_maps/` the bakers, generators and headless checks |
 | `sdk/` | the Godot project a mod's look is made from ([sdk/README.md](sdk/README.md)) |
 | `mods_src/` | client mod projects (`example_neon`) |
-| `tests/`, `scripts/`, `tools/` | the tests; the determinism and stress scripts; the PowerShell tools (SDK, pack, publish, test a mod, export, bake a map, playtest, crowd client) and `make_sfx.py` |
+| `tests/`, `scripts/`, `tools/` | the tests; the determinism and stress scripts; the PowerShell tools (SDK, pack, publish, test a mod, export, playtest, crowd client) and `make_sfx.py` |
 
 ## Known limits
 

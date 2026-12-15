@@ -344,6 +344,7 @@ Every milestone so far. [ROADMAP.md](../ROADMAP.md) is what comes next; [DESIGN.
 | M305.1: restyles cooked: a player's own mod is a cooked item (cook_mod.ps1), laid over what the game and the items ship; load_resource_pack, check_mod and the pack checks gone | done |
 | M305.2: the store check: cb_store (add, check), the reader and the store's limits on what enters a store; publish_mod.ps1 -Store; publish's default Godot path fixed | done |
 | M305.3: nodes flat in the world: a player's or a ragdoll's entity is a person out of the tree, its sockets places the pose puts; into the tree only while something rides along with it; the HUD lists' rows found growing (kept as is: a suggested change) | done |
+| M335: Terrain3D: a map's ground sculpted, painted and planted, walked on where it is drawn; `island` | done |
 | M334: our own maps are mods (`arena`, `test_ground`); a starter map in the SDK (`-New NAME -Map`); Fracture in every mod's project; the old way of loading a map gone | done |
 | M333: a map in a package: `CbMap`, baked when saved, `--map NAME`, drawn from its package with its own sky and fog; mods that are a package alone | done |
 | M332: levels of a real map's size: half a million triangles and 2 x 2 km of terrain; the map sent once, before the world; the bake refuses what does not fit, with why | done |
@@ -802,6 +803,27 @@ Also found, not in the repository: the local licensed mannequin's model (`charac
 - **Found by CI's fuzzer** on this push (M306's target): a clip whose track had a key before the one it follows made ozz's sampling take the reciprocal of a negative distance (an integer trick, undefined there); `ozz_check.h` refuses keys that go back in time, and a time point of -0.
 - **Checked**: the Godot checks (86; new `check_drawn_effects`; `persons`, `drawn_reactions`, `predictions`, `reactions` count drawn effects now); pictures of each shipped effect drawn beside the same built as nodes (the same); an unattended playtest with bots (no errors, 0 desyncs; the frag's blast no longer built).
 - **Left**: an emitter or a light is still a Godot object out of the tree holding its resource (as for other players' items since M303); a grapple's rope is a node while it is out; the crowd bench fires no events, so it does not show effects.
+
+**M335** (done; [step 6e's plan](step6e-plan.md)): **Terrain3D**.
+- **The plugin** (1.1.0, MIT) comes with the build: its library in the game, its tools in the SDK and in each
+  mod's project that turns them on (`sdk.ps1 -Terrain`, and `-New NAME -Map`).
+- **Its node, material, textures and plants** go through the generic bake. What it keeps elsewhere
+  (`terrain.h`): its regions, files in a folder the game never reads, are resources of the node in the
+  package, given to the plugin once it is in the tree; plants' scenes are scenes of their own in the package.
+- **What is solid** is baked from the same heights: as few height fields as it fits in, turned so their
+  triangles are the ones it draws, its holes, the ground run down at its edges. Kept on the simulation's grid,
+  what is drawn is what is walked on.
+- **Package version 6**: heights (a third of the bytes of plain floats), what is painted to the bit, scenes in
+  resources; at most a million values in a scene's lists. Protocol 127.
+- **Hardened**: properties a terrain must not be given (a folder, its own collision) are refused wherever they
+  come from; its lists hold only what they are for; damaged terrains among the damaged packages. The first
+  ones crashed it, in its size set before it had somewhere to keep it.
+- **Also**: a player whose spawn place is inside a hill stands on it (the plugin's demo terrain dropped
+  everyone through it).
+- **`island`** (new): the example, 500 m across.
+- **Checked**: `check_terrain` (the ground at every point and triangle of the plugin's; the package's terrain
+  in the tree), sculpting with the plugin's own brush in a mod project's editor and saving, its demo's 3 km²,
+  `island` played by two games, the exported game joining it; 0 desyncs.
 
 **M334** (done; [step 6e's plan](step6e-plan.md)): **our own maps are mods**.
 - **`arena` and `test_ground`** are mods like `night`, baked to the same bytes as before and fetched as any

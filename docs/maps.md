@@ -53,6 +53,7 @@ Maps like any other, to look at and copy from:
 | `arena` | a city block for 8 to 10 players, 140 m across, with [walls that break](#the-arenas-walls) |
 | `test_ground` | for trying movement, slopes, the camera and physics, with a pit of balls south-east of the spawn. The playtests' map |
 | `night` | a yard at night: a sky, fog, textures, lamps, a fire, one of the game's shaders |
+| `island` | an island of [terrain](#terrain) 500 m across in a sea: a beach, a hill with standing stones, a path, a well dug into it, grass and bushes, palms |
 
 ### How a map looks
 
@@ -62,7 +63,7 @@ it approves (orange icons):
 | | |
 |---|---|
 | Sky, fog, light | `WorldEnvironment` (its `Environment`, with a procedural, physical or panorama sky), `DirectionalLight3D`, `OmniLight3D`, `SpotLight3D`, `FogVolume`, `ReflectionProbe` |
-| Shapes | `MeshInstance3D`, `MultiMeshInstance3D` (many of one mesh), `GridMap`, the CSG shapes |
+| Shapes | `MeshInstance3D`, `MultiMeshInstance3D` (many of one mesh), `GridMap`, the CSG shapes, a [terrain](#terrain) |
 | The rest | [what a look is made of](looks.md#what-a-look-is-made-of): materials with pictures, [the game's shaders](looks.md#shaders), `GPUParticles3D`, `Decal`, `Label3D`, `AnimationPlayer`, sheets; and `Sprite3D` |
 
 - **Whose sky**: a map with a `WorldEnvironment` is lit by what is in it alone, as in your editor. One
@@ -71,6 +72,32 @@ it approves (orange icons):
   (volumetric fog and `FogVolume`, SSAO, SSR, SDFGI) shows in your editor and not in the game.
 - **Baked light** (`LightmapGI`) and sounds placed in the scene are not shown yet: publishing says so.
 - **The look is not the collision**: a `GridMap` or a CSG shape needs a static `CbBody` with shapes under it.
+
+### Terrain
+
+A map's ground can be sculpted and painted with [Terrain3D](https://terrain3d.readthedocs.io), the plugin
+Godot's terrain makers use (1.1.0, MIT). It comes with the game and the SDK; nobody installs it.
+
+| | |
+|---|---|
+| Have it in a mod's project | `tools\sdk.ps1 -Terrain mymod` (a project made with `-New mymod -Map` has it): its tools are in the editor |
+| Make one | add a `Terrain3D` node to the map, give it a data directory (`assets/terrain`), then its own tools: regions, sculpting, textures, holes, colour, plants, its sea (Ocean Mesh) |
+| Walk on it | **save the scene**: that bakes the ground players stand on, from the same heights the game draws. Nothing else to add |
+
+- **What is drawn is what is walked on**, to half a millimetre: the package keeps the heights on the
+  simulation's grid. At the terrain's outer edge, where the plugin runs the ground down to its level
+  (`world_background` and its `ground_level`), the ground does too.
+- **Its plants** (grass, bushes: Terrain3D's instancer) are drawn, and **are not solid**. Something one bumps
+  into is a scene of its own with a static `CbBody`, placed as any scene (`island`'s palms).
+- **The sea** is drawn only: one walks on the sea floor. Its shader is Terrain3D's own; a shader of your own
+  on the terrain (its material's `shader_override`) is not shown, and publishing says so.
+- **What it costs**: about 2 MB of package a square kilometre (heights, what is painted, colour) besides its
+  textures; 2 km x 2 km is the [largest ground](#how-big-a-level-may-be) one height field holds, and a larger
+  terrain is several. Its ground is finer near the camera by itself: drawing it costs the same however big.
+- **Spawning on a slope**: a player whose place by the `CbSpawn` is inside the hill (the places around it
+  are at its height) stands on the ground above it.
+- Not yet: its navigation painting (bots find their ways by the level's shapes), and streaming a terrain
+  larger than about 4 x 4 km.
 
 ### How a map reaches a player
 
@@ -263,7 +290,7 @@ load. A placed entity turns with roll too.
 | | At most |
 |---|---|
 | A triangle mesh | 524,288 triangles and 262,144 vertices: a bigger one is cut into several |
-| A height map | 2049 points a side: 2 x 2 km at a point a metre, 4 x 4 km at one every 2 m. Several may stand side by side |
+| A height map | 2049 points a side: 2 x 2 km at a point a metre, 4 x 4 km at one every 2 m. Several may stand side by side (a [terrain](#terrain) is cut so by itself) |
 | Bodies (pieces of the level, props, entities, each piece of a breakable) | 16,384 |
 | The whole baked map | 64 MB: about 3.5 million triangles, or 3 of the largest height maps |
 
