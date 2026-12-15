@@ -9451,12 +9451,17 @@ void TestOwnShots()
 // jabs the player in front of it: its own game predicts the jab, but the hit (brawl.jab.hit, B the
 // other) it shows when the server says it, once each, as the other's game does; nothing of it from
 // its own guess.
-void TestOwnHits()
+void CheckOwnHits( uint16_t port, int workers )
 {
 	std::vector<std::unique_ptr<mods::ServerMod>> mods;
 	mods.push_back( std::make_unique<FaceOffMod>( 1.6f ) );
 	const FaceOffMod* faceOff = static_cast<const FaceOffMod*>( mods.back().get() );
-	Harness h( 48234, {}, {}, { { "test.mods", "brawl" }, { "combat.max_health", "1000000" } }, UseHybridModel, std::move( mods ) );
+	Harness h( port, {}, {}, { { "test.mods", "brawl" }, { "combat.max_health", "1000000" } },
+			   [workers]( ServerOptions& o ) {
+				   UseHybridModel( o );
+				   o.stateThreads = workers;
+			   },
+			   std::move( mods ) );
 	h.AddBot();
 	h.AddBot();
 	Bot& fighter = h.bots[0];
@@ -9521,6 +9526,16 @@ void TestOwnHits()
 	CHECK( server >= 3 );
 	CHECK( heard >= server - 1 && heard <= server ); // (the last perhaps still on its way)
 	CHECK( shown == heard );
+}
+
+void TestOwnHits()
+{
+	CheckOwnHits( 48234, 0 );
+}
+
+void TestOwnHitsWorkers()
+{
+	CheckOwnHits( 48380, 2 );
 }
 
 // M297.6: what a life starts with is the server's: its starter pack (here a text of one kind, the
@@ -9885,6 +9900,7 @@ int main( int argc, char** argv )
 		{ "own_shots", TestOwnShots },
 		{ "physgun_takes", TestPhysgunTakes },
 		{ "own_hits", TestOwnHits },
+		{ "own_hits_workers", TestOwnHitsWorkers },
 		{ "starter_gear", TestStarterGear },
 		{ "hybrid_puppets", TestHybridPuppets },
 		{ "hybrid_own_fields", TestHybridOwnFields },

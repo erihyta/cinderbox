@@ -2383,6 +2383,13 @@ void GameServer::KeepEvents( KeptLayout& kept, uint32_t tick )
 		// Its newest; one since the state before is something it did (its update matters more).
 		if ( const net::StateSpan* s = kept.layout.Find( it->first ) )
 		{
+			// Workers may still be planning when the next step changes the ECS.
+			// Resolve targets here, after joining the previous state. A retained
+			// event's target may have left since the last state was saved.
+			for ( KeptEvent& e : list )
+			{
+				e.sendToOwner = e.command || m_sim->AboutAnotherCharacter( e.record );
+			}
 			const size_t i = size_t( s - kept.layout.entities.data() );
 			kept.newestEvent[i] = list.back().record.tick + 1;
 			if ( i < kept.changed.size() && list.back().record.tick + every >= tick )
@@ -2914,7 +2921,7 @@ void GameServer::PlanState( Plan& plan, Client& c, const StateFrame& newest, con
 		const uint32_t from = eventsFrom( h );
 		for ( const KeptEvent& e : found->second )
 		{
-			if ( e.record.tick >= from && e.record.tick < newest.tick && ( own == false || e.command || m_sim->AboutAnotherCharacter( e.record ) ) )
+			if ( e.record.tick >= from && e.record.tick < newest.tick && ( own == false || e.sendToOwner ) )
 			{
 				plan.events.push_back( { netId, e.record, e.serial } );
 			}
