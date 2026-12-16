@@ -3506,6 +3506,46 @@ bool TakeUntil( present::ViewSource& source, present::ViewFrame& frame, double s
 	return false;
 }
 
+// A joining client scans the live simulation's two Box3D slots while it rolls back.
+// Keep the scan and restore unordered so ThreadSanitizer can catch a write to inUse.
+void TestWorldRestore()
+{
+	SimConfig config;
+	config.slots = 1;
+	Simulation sim( config, LevelLayout{} );
+	InputFrame frame;
+	frame.events.push_back( { PlayerEventType::Join, 0 } );
+	sim.Step( frame );
+	Snapshot saved;
+	sim.Save( saved );
+	frame = {};
+	frame.tick = saved.tick;
+	sim.Step( frame );
+	const uint64_t expected = sim.ComputeHash();
+
+	std::latch start( 2 );
+	std::thread joining( [&] {
+		start.arrive_and_wait();
+		for ( int i = 0; i < 8; ++i )
+		{
+			Simulation other( config, LevelLayout{} );
+		}
+	} );
+	start.arrive_and_wait();
+	for ( int i = 0; i < 32; ++i )
+	{
+		sim.Load( saved );
+		CHECK( sim.ComputeHash() == saved.hash );
+		sim.Step( frame );
+		CHECK( sim.ComputeHash() == expected );
+	}
+	joining.join();
+	sim.Load( saved );
+	Snapshot restored;
+	sim.Save( restored );
+	CHECK( restored.physics == saved.physics );
+}
+
 // The viewer protocol (present/view.h): a viewer is handed the same frames by a live connection
 // and by the recording of that session, and tells neither apart.
 void TestViewSources()
@@ -10016,6 +10056,7 @@ int main( int argc, char** argv )
 		{ "item_poses", TestItemPoses },
 		{ "sprint_swing", TestSprintSwing },
 		{ "view_sources", TestViewSources },
+		{ "world_restore", TestWorldRestore },
 	};
 
 	// A name, or several with commas (in the table's order: to see what one leaves for the next).
