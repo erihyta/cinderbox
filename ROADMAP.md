@@ -2,7 +2,7 @@
 
 ## Current work
 
-**2026-12-15 · M335 is the last shipped milestone.** Maps and Terrain3D are in the game.
+**2026-12-16 · M335 is the last shipped milestone.** Maps and Terrain3D are in the game.
 The [step 6e plan](docs/step6e-plan.md) reserves M336 for bots on big maps. The scoreboard
 experiment runs alongside that roadmap and has no release number.
 
@@ -10,8 +10,8 @@ experiment runs alongside that roadmap and has no release number.
 |---|---|
 | Shipped game | [Design](DESIGN.md) describes the hybrid peer, C++ server mods, sheets and cooked packages. [History](docs/HISTORY.md) records completed work. |
 | Architecture | [Universal presentation client](docs/presentation-client-plan.md). The agreed destination is server Luau, data-only asset packs and a bounded shared runtime. Gameplay authors choose which results to replicate and which operations clients reproduce. |
-| First experiment | [Scoreboard and baseline](docs/scoreboard.md). Compare individual scores with a shared award counter on the current protocol. Keep the shipped implementation available for comparison. |
-| Server performance | After the [inventory index](docs/scaling.md#inventory-index) and [character motions](docs/scaling.md#character-motions), [inventory, frag and expire](docs/scaling.md#gameplay-mods) took 75–78% less time together at 1,023 players. Full-tick gains varied. Investigate network worker waits at 1,023 and slow simulation ticks at 255 before raising capacity estimates. |
+| First experiment | The [scoreboard prototype](docs/scoreboard.md) covers awards to everyone. [Next](docs/presentation-client-plan.md#first-experiment), measure how quickly observers see selective awards and recover after membership changes. |
+| Server performance | Pause broad tuning. [Network worker synchronization](docs/scaling.md#network-worker-synchronization) reduced time at the join by 21% at 1,023 players. Full-tick p95 rose in every large pair. Keep the candidate experimental and use `19df4a53` as the comparison baseline. |
 | Still open | How to represent general operations, migrate existing games and phase out handwritten sheets. Review these decisions before committing to the older Studio and Luau implementation details in steps 9 and 10. |
 
 The launch plan below retains earlier decisions and their rationale. Read references to sheets

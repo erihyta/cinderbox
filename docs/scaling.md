@@ -6,6 +6,131 @@ How many players a server holds, what limits it, and every measurement behind th
 the netcode works; [docs/HISTORY.md](HISTORY.md) has each milestone in full. Moved here from the
 roadmap on 2026-11-17 (M261.6); the measurements are as they were taken, each with its milestone.
 
+## Network worker synchronization
+
+**2026-12-16. Keep this change experimental.** At 1,023 players the main thread
+spent **21% less time at the join** under each scheduling configuration.
+Full-tick p95 and p99 rose in all four pairs. Mean tick improved in two
+pairs and worsened in two. Use `19df4a53` as the pre-change comparison
+point when resuming the [scoreboard experiment](presentation-client-plan.md#first-experiment).
+There is enough evidence to resume that work without another tuning pass.
+
+| Scheduling | Players | Pairs | Time at join | Mean tick | Tick p95 | Tick p99 | Peak MiB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Default | 16 | 2 | 0.000 → 0.000 | 0.765 → 0.745 | 1.04 → 0.99 | 1.17 → 1.09 | 119.00 → 119.00 |
+| Default | 255 | 4 | 0.015 → 0.013 | 11.450 → 12.128 | 21.65 → 24.37 | 28.34 → 33.43 | 330.00 → 316.00 |
+| Default | 1,023 | 2 | 3.810 → 2.995 | 62.090 → 66.670 | 97.72 → 114.26 | 124.89 → 138.10 | 1293.00 → 1307.00 |
+| P cores | 16 | 2 | 0.000 → 0.000 | 0.700 → 0.685 | 0.97 → 0.89 | 1.10 → 1.01 | 117.50 → 118.50 |
+| P cores | 255 | 4 | 0.013 → 0.000 | 8.195 → 8.468 | 12.38 → 13.38 | 16.96 → 19.63 | 323.00 → 325.00 |
+| P cores | 1,023 | 2 | 1.410 → 1.110 | 38.565 → 38.235 | 60.16 → 63.15 | 74.69 → 81.35 | 1305.00 → 1307.00 |
+
+Arrows give baseline → candidate. Timings are ms per tick, averaged over
+the runs, including the percentiles. The join includes any main-thread work
+on the batch. A zero can mean a time below the report's 0.01 ms resolution.
+The last column averages the sampled peak process working set in MiB.
+
+At 1,023 on the default schedule, sending saved 0.74 ms per tick. Simulation
+took 3.11 ms longer and mods took 2.11 ms longer on average. On performance
+cores, mean ticks improved by 0.33 ms while p95 increased by 2.99 ms. At
+255, the baseline join cost at most 0.02 ms per tick in any run. Default
+p95 improved in three pairs, but rose from 15.91 to 33.22 ms in the other
+one. Removing the whole join cost would barely affect that gap. These runs
+cannot isolate the cause of the changes in other phases.
+
+### What the server was waiting for
+
+In the [recorded-input trace](testing.md#tracing-the-main-thread), dispatch
+is the delay until the coordinator starts, work covers planning and encoding,
+and the window runs from submission until the main thread needs the state.
+Each trace covers **300 completed state jobs in 600 measured ticks**.
+Values are mean ms per job, including jobs with no delay.
+
+| Build | Players | Dispatch | Work | Window | Late jobs | Time past window | Time at join |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Reference | 255 | 0.163 | 3.499 | 5.036 | 2 | 0.006 | 0.011 |
+| Candidate | 255 | 0.103 | 7.724 | 11.602 | 2 | 0.007 | 0.007 |
+| Reference | 1,023 | 0.725 | 59.606 | 53.732 | 257 | 7.115 | 7.293 |
+| Candidate | 1,023 | 0.079 | 59.928 | 56.567 | 223 | 4.413 | 4.468 |
+
+In the 1,023-player reference trace, **97.6% of join time** occurred before
+the worker finished. Planning had ended by the time the main thread needed
+each of the 300 results. This points to the encoding phase, which includes
+grouping messages. The trace cannot establish whether earlier gameplay
+optimizations caused the stalls. The traces were taken at different times
+with different amounts of simulation work overlapping the jobs. Use the
+paired untraced runs above to judge performance.
+
+[GameServer](../src/server/game_server.cpp) keeps one coordinator alive
+across states and still permits only one outstanding batch. At the point
+where the main thread needs the result, it takes unclaimed work from the
+[pool](../src/server/worker_pool.cpp) using its own scratch slot. It waits
+for the complete result before sending in the original order. A nonblocking
+poll never takes work. The configured worker count, state cadence and
+acknowledgement rules stayed the same. At 1,023 the main thread completed
+5,581 tasks across 210 batches in the candidate trace.
+
+### Buffer lifetime
+
+An earlier candidate (`53e4ad46`) also kept each message's byte and size
+buffers between states. At 1,023 players the sampled peak working set rose
+by 84 and 111 MiB in the two default pairs and by 92 MiB in one performance-core
+pair. Its comparison was interrupted after 22 runs. We restored the previous
+buffer lifetime and ran the final comparison from scratch. The earlier runs
+are excluded from the tables. Both variants ran against the same reference
+at different times, so the memory comparison between them is indirect.
+
+### Reproducing the worker comparison
+
+Use the [comparison runner](testing.md#comparing-selectors). The baseline was
+`19df4a53` (server SHA-256 prefix `4a26c322b149`), the instrumented baseline
+was `f6769537` and the final candidate was `c4931ffa` (`2c428d3f2988`).
+The candidate collects job timestamps on recorded inputs. Only the diagnostic
+runs used `--bench-trace`. The untraced reference predates the new timers.
+
+Windows x64, i9-14900HX, Clang Release, eight state workers, three physics
+workers. The same mannequin sandbox recordings as the [gameplay comparison](#gameplay-mods)
+used simulated 100 ms RTT, 300 warmup and 600 measured ticks. The order was
+reference, candidate, candidate, reference at each size. Run all sizes under
+normal scheduling, repeat with `-ProcessorAffinity 0xFFFF` (the eight
+performance cores on this machine), then repeat 255 with that mask and
+again without it. Each process ran alone. Local builds and tests ran outside
+the measurements. CPU clocks, thermals and unrelated activity were
+uncontrolled. Scheduling conditions were measured at different times.
+Simulated clients and a fixed acknowledgement schedule cannot establish
+real network latency, packet byte equality or client rendering performance.
+
+All 32 untraced runs matched the previous gameplay build's simulation hash,
+update plan digest and non-timing traffic summary. No simulated client
+restarted. Both final traces matched the corresponding reference on every
+tick's command counts by type, motion counts, impacts, events and completed
+batches. All 21 focused tests passed locally. The worker and crowd playback
+tests each passed ten additional repetitions. All 3,062 reference tick hashes
+and 48 replay checksums matched.
+
+<details>
+<summary>Individual worker comparisons in ms per tick</summary>
+
+| Scheduling | Players | Pair | Time at join | Mean tick | Tick p95 | Tick p99 |
+|---|---:|---:|---:|---:|---:|---:|
+| Default | 16 | 1 | 0.00 → 0.00 | 0.78 → 0.72 | 1.07 → 0.95 | 1.18 → 1.06 |
+| Default | 16 | 2 | 0.00 → 0.00 | 0.75 → 0.77 | 1.02 → 1.03 | 1.15 → 1.13 |
+| Default | 255 | 1 | 0.02 → 0.01 | 11.07 → 10.73 | 16.83 → 14.96 | 19.92 → 17.81 |
+| Default | 255 | 2 | 0.02 → 0.01 | 10.21 → 10.01 | 16.72 → 15.02 | 22.45 → 19.54 |
+| Default | 255 | 3 | 0.01 → 0.01 | 9.76 → 13.72 | 15.91 → 33.22 | 22.58 → 43.74 |
+| Default | 255 | 4 | 0.01 → 0.02 | 14.76 → 14.05 | 37.16 → 34.28 | 48.42 → 52.63 |
+| Default | 1,023 | 1 | 3.74 → 3.16 | 55.92 → 66.31 | 91.92 → 108.84 | 119.75 → 135.52 |
+| Default | 1,023 | 2 | 3.88 → 2.83 | 68.26 → 67.03 | 103.52 → 119.67 | 130.02 → 140.67 |
+| P cores | 16 | 1 | 0.00 → 0.00 | 0.68 → 0.69 | 0.93 → 0.92 | 1.08 → 1.02 |
+| P cores | 16 | 2 | 0.00 → 0.00 | 0.72 → 0.68 | 1.01 → 0.87 | 1.13 → 1.01 |
+| P cores | 255 | 1 | 0.02 → 0.00 | 8.23 → 8.59 | 12.19 → 13.28 | 16.56 → 20.43 |
+| P cores | 255 | 2 | 0.01 → 0.00 | 8.09 → 8.03 | 11.66 → 11.57 | 15.67 → 17.40 |
+| P cores | 255 | 3 | 0.01 → 0.00 | 9.19 → 8.77 | 15.94 → 14.03 | 23.27 → 19.81 |
+| P cores | 255 | 4 | 0.01 → 0.00 | 7.27 → 8.48 | 9.75 → 14.64 | 12.33 → 20.88 |
+| P cores | 1,023 | 1 | 1.43 → 1.07 | 41.13 → 38.99 | 65.99 → 68.06 | 80.08 → 88.98 |
+| P cores | 1,023 | 2 | 1.39 → 1.15 | 36.00 → 37.48 | 54.34 → 58.23 | 69.31 → 73.72 |
+
+</details>
+
 ## Gameplay mods
 
 **2026-12-15.** Inventory, frag and expire together took less time in

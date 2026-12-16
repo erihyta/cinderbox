@@ -73,6 +73,21 @@ bytes, recipients, update rate and computation cost visible per operation.
 
 ## First experiment
 
+**Status, 2026-12-16.** The [scoreboard prototype](scoreboard.md) compares
+individual writes and a shared counter on the existing protocol. It covers
+fixed awards to everyone, late joins, replay and a slot reuse test. The
+[server benchmarks](scaling.md#network-worker-synchronization) give us a
+repeatable comparison workload. Further server tuning can proceed independently.
+
+**Next experiment.** Extend the isolated scoreboard with a selective award.
+For example, give ten points to everyone on a team at a confirmed tick and
+then move one recipient to another team before delivery. Run the same scenario
+with replicated totals and a shared operation. Record when each observer first
+sees the correct totals, which roster version it used, and the bytes and time
+needed to recover if that version was missed. Include a late observer and a
+duplicate award. This tests the membership and recovery rules below, which a
+session-wide counter alone cannot establish.
+
 **Proposed scope.** A headless test with a public score table, one integer operation and two
 execution modes. Start with a small C++ declaration in the test. Leave Luau integration, a general
 VM, UI rewrites and package changes for later. Keep the existing game playable.
