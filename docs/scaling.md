@@ -14,6 +14,67 @@ are separate from the full-server crowd measurements below. The
 [bounded replay comparison](recovery.md) measures recovery CPU, retained
 memory and both application and UDP traffic for a changing view.
 
+## Gameplay and motion reassessment
+
+**2026-12-16 · Keep gameplay for review and hold motions.** On the restored
+scheduler, gameplay reduced mean tick time in 28 of 32 large-crowd comparisons.
+Motions reduced their own time in 30 of 32, but improved the full tick in
+only 19. Both changes are still in `7eff8ee5`. These results guide selection
+for a later merge.
+
+Each row shows the median percentage change within matched runs, with the
+other optimization held fixed. Negative is faster. Wins count faster mean
+ticks. The gameplay phase sums inventory, frag and expire.
+
+| Change | Players | Schedule | Phase | Mean tick | Wins | Tick p95 | Tick p99 |
+|---|---:|---|---:|---:|---:|---:|---:|
+| Gameplay | 255 | Default | −78.3% | −6.8% | 7/8 | −1.6% | −3.0% |
+| Gameplay | 255 | P cores | −78.9% | −9.1% | 7/8 | −13.0% | −9.7% |
+| Gameplay | 1,023 | Default | −77.2% | −8.8% | 7/8 | −10.7% | −17.6% |
+| Gameplay | 1,023 | P cores | −77.7% | −6.4% | 7/8 | −4.1% | −8.9% |
+| Motions | 255 | Default | −20.2% | −3.1% | 5/8 | +1.2% | +6.6% |
+| Motions | 255 | P cores | −16.7% | −3.7% | 5/8 | −1.1% | −3.0% |
+| Motions | 1,023 | Default | −16.3% | −3.4% | 5/8 | −7.7% | −1.7% |
+| Motions | 1,023 | P cores | −17.8% | +0.6% | 4/8 | −2.0% | +4.0% |
+
+**Which combination to keep?** Gameplay alone beat the build with neither change
+on mean tick in 15 of 16 large-crowd pairs. Adding motions to gameplay won
+7 of 16. With default scheduling that addition raised paired median p99
+by 23.2% at 255 and 13.9% at 1,023. Those comparisons have just four pairs
+each. Even the unchanged 255-player default baseline ranged from 22.48 to
+57.38 ms p95. These results justify caution about the combination. They
+cannot establish the cause of the slower ticks or a player capacity.
+
+<details>
+<summary>Decision criteria and reproduction</summary>
+
+We set the criteria before timing. Each phase had to improve by at least
+5% and win six of eight comparisons in every large case. Mean tick had to
+fall by at least 3% with six wins in eight in at least three cases. A rise
+over 3% in mean tick or 5% in either tail in any case rules out a change.
+These are engineering thresholds. Each of four blocks contributes two contrasts sharing the
+same operating conditions. The 16-player runs were a sanity check.
+
+Build `cb_server` from `7eff8ee5` with both changes (D), then omit the
+production diffs of `8e96f923` for gameplay only (C), `a396e7ec` for
+motions only (B), or both for neither (A). Keep all other code identical.
+Use the [recorded workload](testing.md#comparing-selectors), 300 warmup
+and 600 measured ticks, eight state and three physics workers, 100 ms RTT,
+tracing off. Windows x64, i9-14900HX on AC, Clang 22.1.5 RelWithDebInfo.
+
+Run four rounds in size order 16, 255, 1,023. Use ABDC, BCAD, CDBA, DACB
+respectively for default scheduling and the reverse round order for mask
+`0xFFFF`. At each size run default first in odd rounds and P cores first
+in even rounds. Run one process at a time without local builds or tests.
+Keep every measured run. Clocks, thermals and unrelated activity varied.
+All 96 runs matched the archived `19df4a53` simulation hash, plan digest
+and non-timing traffic summary with zero restarts. The restored build passed
+31 focused tests and matched 3,062 reference tick hashes locally. This workload
+uses simulated clients with fixed acknowledgements. It cannot validate live
+network behavior or resolve the separate [rollback race](https://github.com/erihyta/cinderbox/actions/runs/49868264131/job/153671470486).
+
+</details>
+
 ## Network worker synchronization
 
 **2026-12-16. Restored the previous scheduling.** The server starts and joins
