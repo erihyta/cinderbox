@@ -4,7 +4,7 @@ namespace cb::rules
 {
 namespace
 {
-constexpr uint8_t original = 1, withForce = 2, withProgram = 3;
+constexpr uint8_t original = 1, withForce = 2, withProgram = 3, withGraph = 4;
 enum class Delivery : uint8_t { Absent, Results, Shared, Appearance };
 } // namespace
 
@@ -14,7 +14,7 @@ std::vector<uint8_t> Plan::Publish() const
 	std::vector<uint8_t> bytes;
 	bytes.reserve( force ? 19 : 11 );
 	ByteWriter w( bytes );
-	w.Write( program ? withProgram : force ? withForce : original );
+	w.Write( program ? ( program->copies ? withGraph : withProgram ) : force ? withForce : original );
 	w.Write( !award ? Delivery::Absent : *award == score_test::Kind::Award ? Delivery::Shared : Delivery::Results );
 	if ( award == score_test::Kind::Award )
 	{
@@ -50,7 +50,7 @@ std::optional<Definitions> Decode( const std::vector<uint8_t>& bytes )
 	ByteReader in( bytes.data(), bytes.size() );
 	Definitions result;
 	const uint8_t version = in.Read<uint8_t>();
-	if ( version < original || version > withProgram )
+	if ( version < original || version > withGraph )
 	{
 		return {};
 	}
@@ -85,7 +85,7 @@ std::optional<Definitions> Decode( const std::vector<uint8_t>& bytes )
 		default: return {};
 	}
 	bool hasForce = version == withForce;
-	if ( version == withProgram )
+	if ( version >= withProgram )
 	{
 		const auto flag = in.Read<uint8_t>();
 		if ( flag > 1 )
@@ -93,7 +93,7 @@ std::optional<Definitions> Decode( const std::vector<uint8_t>& bytes )
 			return {};
 		}
 		hasForce = flag == 1;
-		result.program = Program::Read( in );
+		result.program = Program::Read( in, version == withGraph );
 		if ( !result.program )
 		{
 			return {};

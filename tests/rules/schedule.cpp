@@ -31,8 +31,8 @@ int32_t Operand( const State& state, const Term& t )
 	return t.source == literal ? t.value : state.values[t.source];
 }
 
-// All jobs at one boundary read the same pre-state. A bad write cancels
-// the whole boundary, including writes already staged by earlier jobs.
+// Ordinary jobs share a pre-state. Graph stages see preceding stages, but
+// each stage still reads atomically. Callers use a disposable cursor.
 Result Apply( const Program& program, State& state, uint32_t tick, std::string_view event )
 {
 	State next = state;
@@ -69,6 +69,11 @@ Result Apply( const Program& program, State& state, uint32_t tick, std::string_v
 			}
 			next.values[t.field] = int32_t( value );
 		}
+		if ( program.copies )
+		{
+			state = next;
+			written = 0;
+		}
 	}
 	state = next;
 	return Result::Applied;
@@ -89,6 +94,11 @@ std::optional<uint8_t> Program::Find( std::string_view name ) const
 
 std::string Program::Finalize()
 {
+	if ( copies > 65535 || ( copies != 0 ) != ( interval != 0 ) )
+	{
+		return "invalid graph size or interval";
+	}
+	m_counters = copies ? UINT32_MAX : 0;
 	if ( fields.empty() || fields.size() > maxFields || jobs.empty() || jobs.size() > maxJobs )
 	{
 		return "a program requires 1-32 fields and 1-16 jobs";
@@ -96,6 +106,10 @@ std::string Program::Finalize()
 	for ( size_t i = 0; i < fields.size(); ++i )
 	{
 		const auto& f = fields[i];
+		if ( copies ? !ValidName( f.node ) : !f.node.empty() )
+		{
+			return "invalid node name";
+		}
 		if ( !ValidName( f.name ) || Find( f.name ) != i )
 		{
 			return "invalid or duplicate integer name '" + f.name + "'";
@@ -107,6 +121,10 @@ std::string Program::Finalize()
 	}
 	for ( const Job& job : jobs )
 	{
+		if ( copies && job.period != interval )
+		{
+			return "graph stages require one interval";
+		}
 		if ( job.period ? !job.event.empty() : !ValidName( job.event ) )
 		{
 			return "expected a positive period or a named event";
@@ -124,6 +142,16 @@ std::string Program::Finalize()
 					 t.op > Op::Subtract || ( t.op < Op::Set ) != ( list == &job.guards ) )
 				{
 					return "invalid operation or field reference";
+				}
+				// Only unread, add-only, nonnegative accumulators
+				// can differ between two otherwise identical cycles.
+				if ( t.source != literal )
+				{
+					m_counters &= ~( uint32_t( 1 ) << t.source );
+				}
+				if ( t.op != Op::Add || ( t.source == literal ? t.value : fields[t.source].low ) < 0 )
+				{
+					m_counters &= ~( uint32_t( 1 ) << t.field );
 				}
 				if ( list == &job.writes )
 				{
@@ -144,6 +172,10 @@ std::string Program::Finalize()
 	Write( writer );
 	m_identity = HashBytes( kHashSeed, bytes.data(), bytes.size() );
 	m_linear = -1;
+	if ( copies )
+	{
+		return {};
+	}
 	for ( size_t i = 0; i < jobs.size(); ++i )
 	{
 		const Job& job = jobs[i];
@@ -222,7 +254,73 @@ Result Program::Advance( State& state, uint32_t through ) const
 	return Result::Applied;
 }
 
-Result Program::Calculate( State& state, uint32_t through ) const
+// Brent's cycle search keeps a single previous boundary. All stages
+// share one period and cannot read time. A repeated control state thus
+// proves that each counter will gain exactly the same delta again.
+Result Program::CalculateGraph( State& state, uint32_t through, uint32_t* skipped ) const
+{
+	State cursor = state, anchor = state;
+	uint32_t remaining = through / interval - state.tick / interval;
+	uint32_t span = 1, distance = 0, work = 0, saved = 0;
+	while ( remaining )
+	{
+		if ( ++work > 4096 )
+		{
+			return Result::Budget;
+		}
+		const uint32_t due = ( cursor.tick / interval + 1 ) * interval;
+		const auto result = Apply( *this, cursor, due, {} );
+		if ( result != Result::Applied )
+		{
+			return result;
+		}
+		--remaining;
+		++distance;
+		bool same = true;
+		for ( size_t i = 0; i < fields.size(); ++i )
+		{
+			if ( !( m_counters & ( 1u << i ) ) && cursor.values[i] != anchor.values[i] )
+			{
+				same = false;
+				break;
+			}
+		}
+		if ( same && remaining >= distance )
+		{
+			const auto repeats = remaining / distance;
+			for ( size_t i = 0; i < fields.size(); ++i )
+			{
+				const int64_t delta = int64_t( cursor.values[i] ) - anchor.values[i];
+				const int64_t room = int64_t( fields[i].high ) - cursor.values[i];
+				if ( delta > room / repeats )
+				{
+					return Result::Range;
+				}
+				cursor.values[i] = int32_t( cursor.values[i] + delta * repeats );
+			}
+			const uint32_t jump = repeats * distance;
+			cursor.tick += jump * interval;
+			remaining -= jump;
+			saved += jump;
+			span = distance;
+		}
+		if ( distance == span )
+		{
+			anchor = cursor;
+			span *= 2;
+			distance = 0;
+		}
+	}
+	cursor.tick = through;
+	state = cursor;
+	if ( skipped )
+	{
+		*skipped = saved;
+	}
+	return Result::Applied;
+}
+
+Result Program::Calculate( State& state, uint32_t through, uint32_t* skipped ) const
 {
 	if ( !CanCalculate() )
 	{
@@ -231,6 +329,10 @@ Result Program::Calculate( State& state, uint32_t through ) const
 	if ( through < state.tick )
 	{
 		return Result::Old;
+	}
+	if ( copies )
+	{
+		return CalculateGraph( state, through, skipped );
 	}
 	const auto& job = jobs[size_t( m_linear )];
 	const auto& write = job.writes.front();
@@ -292,6 +394,11 @@ Result Program::Event( State& state, uint32_t tick, uint32_t sequence, std::stri
 
 void Program::Write( ByteWriter& out ) const
 {
+	if ( copies )
+	{
+		out.Write( copies );
+		out.Write( interval );
+	}
 	out.Write( uint8_t( fields.size() ) );
 	for ( const auto& f : fields )
 	{
@@ -299,6 +406,10 @@ void Program::Write( ByteWriter& out ) const
 		out.Write( f.initial );
 		out.Write( f.low );
 		out.Write( f.high );
+		if ( copies )
+		{
+			PutName( out, f.node );
+		}
 	}
 	out.Write( uint8_t( jobs.size() ) );
 	for ( const auto& job : jobs )
@@ -325,9 +436,18 @@ void Program::Write( ByteWriter& out ) const
 	}
 }
 
-std::optional<Program> Program::Read( ByteReader& in )
+std::optional<Program> Program::Read( ByteReader& in, bool graph )
 {
 	Program program;
+	if ( graph )
+	{
+		program.copies = in.Read<uint32_t>();
+		program.interval = in.Read<uint32_t>();
+		if ( !program.copies || !program.interval )
+		{
+			return {};
+		}
+	}
 	const auto count = in.Read<uint8_t>();
 	if ( !count || count > maxFields )
 	{
@@ -335,7 +455,8 @@ std::optional<Program> Program::Read( ByteReader& in )
 	}
 	for ( size_t i = 0; i < count; ++i )
 	{
-		program.fields.push_back( { GetName( in ), in.Read<int32_t>(), in.Read<int32_t>(), in.Read<int32_t>() } );
+		program.fields.push_back( { GetName( in ), in.Read<int32_t>(), in.Read<int32_t>(), in.Read<int32_t>(),
+									graph ? GetName( in ) : std::string{} } );
 	}
 	const auto jobs = in.Read<uint8_t>();
 	if ( !jobs || jobs > maxJobs )

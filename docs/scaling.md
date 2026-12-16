@@ -8,8 +8,9 @@ roadmap on 2026-11-17 (M261.6); the measurements are as they were taken, each wi
 
 The [10,000-machine factory](factory.md) measures an isolated presentation
 client experiment. The [live recovery comparison](factory-live.md) adds
-UDP traffic for one observer. Both are separate from the full-server
-crowd measurements below.
+UDP traffic for one observer. [Connected lines](chains.md) compare cycle
+skipping and scheduling when production stages share inputs. These tests
+are separate from the full-server crowd measurements below.
 
 ## Network worker synchronization
 

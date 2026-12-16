@@ -1,5 +1,8 @@
 # Live recovery for 10,000 machines
 
+The [connected production follow-up](chains.md) tests what happens when
+the error moves to a different machine before the repair arrives.
+
 **2026-12-16.** All 20 runs matched the [isolated reference](factory.md)
 at the end of the simulated hour. The scheduled server and calculating
 observer reached 27 million units, sequence 15,651 and state hash

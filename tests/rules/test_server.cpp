@@ -43,8 +43,59 @@ const std::string results = R"(rules.contact { field="condition", wear=1, visibi
 const std::string hidden = R"(rules.contact { field="condition", wear=1, visibility="private", delivery="appearance" }
 )";
 
+void CheckGraphs()
+{
+	const std::string graph = R"(rules.graph {copies=5,ticks=2}
+local x=rules.integer {node="left",name="x",initial=0,min=0,max=10}
+)";
+	Reject( graph + "rules.every {ticks=2,apply={rules.add(x,1)}}", "stage jobs" );
+	Reject( graph + "rules.integer {name='y',initial=0,min=0,max=10}", "node" );
+	Reject( "rules.graph {copies=65536,ticks=1}", "copies" );
+	Reject( "rules.stage {apply={}}", "stage jobs" );
+	const auto linked = Build( graph + R"(
+		local y=rules.integer {node="right",name="y",initial=0,min=0,max=10000}
+		rules.stage {apply={rules.add(x,1)}}
+		rules.stage {apply={rules.add(y,x),rules.set(x,0)}}
+	)" );
+	const auto wire = linked.Publish();
+	const auto decoded = Decode( wire );
+	Check( decoded && decoded->program == linked.program, "graph definition round trip" );
+	for ( size_t i = 0; i < wire.size(); ++i )
+	{
+		Check( !Decode( { wire.begin(), wire.begin() + i } ), "truncated graph" );
+	}
+	const auto& g = *linked.program;
+	auto gs = g.Initial();
+	uint32_t skipped = 0;
+	Check( g.Calculate( gs, 20000, &skipped ) == Result::Applied && skipped == 9999 &&
+		   gs.values[0] == 0 && gs.values[1] == 10000, "ordered stages and repeated cycle" );
+	gs = g.Initial();
+	Check( g.Calculate( gs, UINT32_MAX ) == Result::Range && gs == g.Initial(), "jump overflow" );
+	const auto read = Build( graph + R"(
+		rules.stage {when={rules.lt(x,4)},apply={rules.add(x,1)}}
+	)" );
+	Check( read.program->Calculate( gs, 200 ) == Result::Applied && gs.values[0] == 4, "guarded counter skipped" );
+	const auto rollback = Build( graph + R"(
+		rules.stage {apply={rules.add(x,1)}}
+		rules.stage {apply={rules.add(x,10)}}
+	)" );
+	gs = g.Initial();
+	Check( rollback.program->Advance( gs, 2 ) == Result::Range && gs == g.Initial(), "stage rollback" );
+	const auto ramp = Build( R"(
+		rules.graph {copies=1,ticks=1}
+		local x=rules.integer {node="a",name="x",initial=0,min=0,max=100000}
+		local y=rules.integer {node="b",name="y",initial=0,min=0,max=100000000}
+		rules.stage {apply={rules.add(x,1)}}
+		rules.stage {apply={rules.add(y,x)}}
+	)" );
+	gs = ramp.program->Initial();
+	Check( ramp.program->Calculate( gs, 4097 ) == Result::Budget && gs == ramp.program->Initial(), "unbounded graph search" );
+	Check( ramp.program->Calculate( gs, 4096 ) == Result::Applied && gs.values[1] == 8390656, "read counter treated as output" );
+}
+
 void CheckPrograms()
 {
+	CheckGraphs();
 	const std::string field = R"(local x = rules.integer {name="x", initial=0, min=-10, max=10}
 )";
 	const std::string job = R"(rules.every {ticks=1, apply={rules.add(x,1)}}

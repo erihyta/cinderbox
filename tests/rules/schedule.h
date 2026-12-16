@@ -17,6 +17,7 @@ struct Field
 {
 	std::string name;
 	int32_t initial, low, high;
+	std::string node;
 	bool operator==( const Field& ) const = default;
 };
 
@@ -50,6 +51,9 @@ enum class Result { Applied, Old, Gap, Invalid, Conflict, Range, Budget };
 // many instances. Only the values, confirmed tick and event count are durable.
 struct Program
 {
+	// A graph instance packs the fields of its connected nodes in one
+	// state. Its stages run in declaration order at the same interval.
+	uint32_t copies = 0, interval = 0;
 	std::vector<Field> fields;
 	std::vector<Job> jobs;
 	bool operator==( const Program& ) const = default;
@@ -57,17 +61,19 @@ struct Program
 	std::optional<uint8_t> Find( std::string_view name ) const;
 	State Initial() const;
 	Result Advance( State& state, uint32_t through ) const;
-	// Exact elapsed-time shortcut for a single guarded, positive increment.
-	// Unsupported programs keep using Advance.
-	bool CanCalculate() const { return m_linear >= 0; }
-	Result Calculate( State& state, uint32_t through ) const;
+	// Closed form for a single guarded increment, or exact cycle search
+	// for ordered graphs. Other programs keep using Advance.
+	bool CanCalculate() const { return m_linear >= 0 || copies != 0; }
+	Result Calculate( State& state, uint32_t through, uint32_t* skipped = nullptr ) const;
 	Result Event( State& state, uint32_t tick, uint32_t sequence, std::string_view name ) const;
 	void Write( ByteWriter& out ) const;
-	static std::optional<Program> Read( ByteReader& in );
+	static std::optional<Program> Read( ByteReader& in, bool graph = false );
 	std::vector<uint8_t> Snapshot( const State& state ) const;
 	std::optional<State> Restore( const std::vector<uint8_t>& bytes ) const;
 
 private:
+	Result CalculateGraph( State& state, uint32_t through, uint32_t* skipped ) const;
+	uint32_t m_counters = 0;
 	uint64_t m_identity = 0;
 	int m_linear = -1;
 };

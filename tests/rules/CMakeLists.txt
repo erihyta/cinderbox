@@ -25,7 +25,7 @@ cb_target_warnings(cb_rulec)
 
 set(schedule_examples farming countdown)
 set(generated_rules)
-foreach(module IN ITEMS server thruster factory ${schedule_examples})
+foreach(module IN ITEMS server thruster factory chains ${schedule_examples})
 	set(output "${CMAKE_CURRENT_BINARY_DIR}/${module}.cbrules")
 	add_custom_command(OUTPUT "${output}"
 		COMMAND cb_rulec "${CMAKE_CURRENT_SOURCE_DIR}/${module}.luau" "${output}"
@@ -53,6 +53,22 @@ endif()
 cb_target_warnings(cb_factory)
 add_dependencies(cb_factory cb_generate_rules)
 add_test(NAME rule_factory COMMAND cb_factory "${CMAKE_CURRENT_BINARY_DIR}/factory.cbrules")
+
+add_executable(cb_chains test_chains.cpp)
+target_link_libraries(cb_chains PRIVATE cb_rule_data)
+cb_target_warnings(cb_chains)
+add_dependencies(cb_chains cb_generate_rules)
+add_test(NAME rule_chains COMMAND cb_chains "${CMAKE_CURRENT_BINARY_DIR}/chains.cbrules")
+
+add_executable(cb_chains_live test_chains_live.cpp)
+target_link_libraries(cb_chains_live PRIVATE cb_rule_data)
+cb_target_warnings(cb_chains_live)
+add_dependencies(cb_chains_live cb_generate_rules)
+foreach(profile IN ITEMS clean loss)
+	add_test(NAME rule_chains_${profile} COMMAND cb_chains_live
+		"${CMAKE_CURRENT_BINARY_DIR}/chains.cbrules" ${profile} 42)
+	set_tests_properties(rule_chains_${profile} PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
+endforeach()
 
 add_executable(cb_factory_live test_factory_live.cpp)
 target_link_libraries(cb_factory_live PRIVATE cb_rule_data)

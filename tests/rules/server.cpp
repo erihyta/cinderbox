@@ -136,10 +136,30 @@ int32_t Signed( lua_State* vm, const char* name )
 	return int32_t( n );
 }
 
+int Graph( lua_State* vm )
+{
+	Fields( vm, "graph", { "copies", "ticks" } );
+	if ( Context( vm ).plan.program )
+	{
+		luaL_error( vm, "graph must precede all integers and jobs" );
+	}
+	auto& p = Schedule( vm );
+	p.copies = Number( vm, "copies", 65535 );
+	p.interval = Number( vm, "ticks", UINT32_MAX );
+	return 0;
+}
+
 int Integer( lua_State* vm )
 {
-	Fields( vm, "integer", { "name", "initial", "min", "max" } );
 	auto& program = Schedule( vm );
+	if ( program.copies )
+	{
+		Fields( vm, "integer", { "name", "initial", "min", "max", "node" } );
+	}
+	else
+	{
+		Fields( vm, "integer", { "name", "initial", "min", "max" } );
+	}
 	const auto name = String( vm, "name" );
 	if ( program.fields.size() >= maxFields || program.Find( name ) )
 	{
@@ -151,7 +171,8 @@ int Integer( lua_State* vm )
 		lua_pop( vm, 1 );
 		return value;
 	};
-	program.fields.push_back( { std::string( name ), number( "initial" ), number( "min" ), number( "max" ) } );
+	const auto node = program.copies ? String( vm, "node" ) : std::string_view{};
+	program.fields.push_back( { std::string( name ), number( "initial" ), number( "min" ), number( "max" ), std::string( node ) } );
 	lua_getfield( vm, 1, "name" );
 	return 1;
 }
@@ -230,11 +251,23 @@ void Terms( lua_State* vm, const char* name, std::vector<Term>& terms, bool opti
 	lua_pop( vm, 1 );
 }
 
-template <bool periodic>
+template <bool periodic, bool stage = false>
 int RegisterJob( lua_State* vm )
 {
-	Fields( vm, periodic ? "every" : "on", { periodic ? "ticks" : "event", "when", "apply" } );
-	auto& jobs = Schedule( vm ).jobs;
+	auto& program = Schedule( vm );
+	if ( stage != ( program.copies != 0 ) )
+	{
+		luaL_error( vm, "graph requires stage jobs exclusively" );
+	}
+	if constexpr ( stage )
+	{
+		Fields( vm, "stage", { "when", "apply" } );
+	}
+	else
+	{
+		Fields( vm, periodic ? "every" : "on", { periodic ? "ticks" : "event", "when", "apply" } );
+	}
+	auto& jobs = program.jobs;
 	if ( jobs.size() >= maxJobs )
 	{
 		luaL_error( vm, "schedule exceeds 16 jobs" );
@@ -242,7 +275,7 @@ int RegisterJob( lua_State* vm )
 	Job& job = jobs.emplace_back();
 	if constexpr ( periodic )
 	{
-		job.period = Number( vm, "ticks", UINT32_MAX );
+		job.period = stage ? program.interval : Number( vm, "ticks", UINT32_MAX );
 	}
 	else
 	{
@@ -390,6 +423,10 @@ std::optional<Plan> Compile( const std::string& source, std::string& error )
 	lua_setfield( vm, -2, "heldForce" );
 	lua_pushcfunction( vm, Integer, "integer" );
 	lua_setfield( vm, -2, "integer" );
+	lua_pushcfunction( vm, Graph, "graph" );
+	lua_setfield( vm, -2, "graph" );
+	lua_pushcfunction( vm, ( RegisterJob<true, true> ), "stage" );
+	lua_setfield( vm, -2, "stage" );
 	lua_pushcfunction( vm, RegisterJob<true>, "every" );
 	lua_setfield( vm, -2, "every" );
 	lua_pushcfunction( vm, RegisterJob<false>, "on" );

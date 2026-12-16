@@ -7,6 +7,10 @@ The [runner](../tests/rules/test_schedule.cpp) takes a compiled definition
 and a table of external inputs and expected values. It has no Luau runtime.
 The shipped game is unchanged.
 
+[Ordered graphs](chains.md) extend these operations to connected nodes.
+Their explicit stages can consume earlier writes within one boundary.
+The ordinary simultaneous jobs below retain their original semantics.
+
 ## Declaring a cycle
 
 The example assumes 60 ticks per second, three seeds, three initial units of
