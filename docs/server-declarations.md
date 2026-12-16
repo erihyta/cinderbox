@@ -57,6 +57,8 @@ key, axis and two-byte acceleration. [Scheduled programs](scheduled-rules.md)
 use version 3 with a presence flag for the optional force. The original
 score and condition examples retain version 1. [Ordered graphs](chains.md)
 use version 4, adding a copy count, common interval and node name per field.
+The [dynamic graph fixture](recovery.md) also uses `rules.on` jobs with
+period zero. A matching experimental reader is required for these jobs.
 
 | Configuration | Definition bytes per observer |
 |---|---:|
@@ -107,7 +109,7 @@ for native tests only on a fresh build.
 . ./tools/godot.ps1
 $g = Find-Godot
 cmake --preset clang-release -DCB_BUILD_RULES_EXPERIMENT=ON "-DCB_TEST_GODOT=$g"
-cmake --build --preset clang-release --target cb_rule_tests cb_rule_view cb_materials cb_thruster cb_schedule cb_factory cb_factory_live cb_chains cb_chains_live
+cmake --build --preset clang-release --target cb_rule_tests cb_rule_view cb_materials cb_thruster cb_schedule cb_factory cb_factory_live cb_chains cb_chains_live cb_recovery
 $build = Join-Path $env:LOCALAPPDATA "cinderbox-build/$(Split-Path -Leaf $PWD.Path)/clang-release"
 ctest --test-dir $build --output-on-failure -R '^rule_'
 ```

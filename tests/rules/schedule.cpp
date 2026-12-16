@@ -121,7 +121,7 @@ std::string Program::Finalize()
 	}
 	for ( const Job& job : jobs )
 	{
-		if ( copies && job.period != interval )
+		if ( copies && job.period && job.period != interval )
 		{
 			return "graph stages require one interval";
 		}

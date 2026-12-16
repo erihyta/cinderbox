@@ -255,9 +255,9 @@ template <bool periodic, bool stage = false>
 int RegisterJob( lua_State* vm )
 {
 	auto& program = Schedule( vm );
-	if ( stage != ( program.copies != 0 ) )
+	if ( periodic && stage != ( program.copies != 0 ) )
 	{
-		luaL_error( vm, "graph requires stage jobs exclusively" );
+		luaL_error( vm, "graph requires stage jobs for periodic work" );
 	}
 	if constexpr ( stage )
 	{

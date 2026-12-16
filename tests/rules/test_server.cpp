@@ -52,6 +52,19 @@ local x=rules.integer {node="left",name="x",initial=0,min=0,max=10}
 	Reject( graph + "rules.integer {name='y',initial=0,min=0,max=10}", "node" );
 	Reject( "rules.graph {copies=65536,ticks=1}", "copies" );
 	Reject( "rules.stage {apply={}}", "stage jobs" );
+	const auto events = Build( graph + R"(
+		rules.stage {when={rules.lt(x,10)},apply={rules.add(x,1)}}
+		rules.on {event="clear",apply={rules.set(x,0)}}
+	)" );
+	const auto published = Decode( events.Publish() );
+	Check( published && published->program == events.program, "graph event codec" );
+	const auto& timed = *published->program;
+	auto sample = timed.Initial();
+	Check( timed.Event( sample, 100, 1, "clear" ) == Result::Applied && sample.values[0] == 0,
+		   "external input must run after coincident stages" );
+	Check( timed.Event( sample, 101, 1, "clear" ) == Result::Old &&
+		   timed.Event( sample, 102, 3, "clear" ) == Result::Gap && sample.tick == 100, "graph sequence" );
+	Check( timed.Calculate( sample, 104 ) == Result::Applied && sample.values[0] == 2, "resume after input" );
 	const auto linked = Build( graph + R"(
 		local y=rules.integer {node="right",name="y",initial=0,min=0,max=10000}
 		rules.stage {apply={rules.add(x,1)}}

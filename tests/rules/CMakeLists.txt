@@ -25,7 +25,7 @@ cb_target_warnings(cb_rulec)
 
 set(schedule_examples farming countdown)
 set(generated_rules)
-foreach(module IN ITEMS server thruster factory chains ${schedule_examples})
+foreach(module IN ITEMS server thruster factory chains dynamic ${schedule_examples})
 	set(output "${CMAKE_CURRENT_BINARY_DIR}/${module}.cbrules")
 	add_custom_command(OUTPUT "${output}"
 		COMMAND cb_rulec "${CMAKE_CURRENT_SOURCE_DIR}/${module}.luau" "${output}"
@@ -59,6 +59,17 @@ target_link_libraries(cb_chains PRIVATE cb_rule_data)
 cb_target_warnings(cb_chains)
 add_dependencies(cb_chains cb_generate_rules)
 add_test(NAME rule_chains COMMAND cb_chains "${CMAKE_CURRENT_BINARY_DIR}/chains.cbrules")
+
+add_executable(cb_recovery test_recovery.cpp)
+target_link_libraries(cb_recovery PRIVATE cb_rule_data)
+if(WIN32)
+	target_link_libraries(cb_recovery PRIVATE psapi)
+endif()
+cb_target_warnings(cb_recovery)
+add_dependencies(cb_recovery cb_generate_rules)
+add_test(NAME rule_recovery COMMAND cb_recovery "${CMAKE_CURRENT_BINARY_DIR}/dynamic.cbrules" check 42)
+add_test(NAME rule_recovery_live COMMAND cb_recovery "${CMAKE_CURRENT_BINARY_DIR}/dynamic.cbrules" live 42)
+set_tests_properties(rule_recovery_live PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
 
 add_executable(cb_chains_live test_chains_live.cpp)
 target_link_libraries(cb_chains_live PRIVATE cb_rule_data)

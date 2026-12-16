@@ -184,8 +184,13 @@ In [connected production](chains.md) a fault moved between groups before
 the reply arrived. Repairing the originally reported group at the latest
 tick missed the damage. Correcting the reported checkpoint and replaying
 the affected simulation worked, as did replacing the whole connected block.
-These lines have a static layout. Test changing relevance, bounded history
-and external inputs before choosing the general recovery policy.
+
+The [bounded replay comparison](recovery.md) added server-confirmed
+inputs, transfer interruptions and a moving five-block view. A block
+replacement took the least recovery CPU. An eight-second history saved
+about 10% of all application bytes relative to block replacement in this
+fault-heavy workload. Keep replay optional, invalidate history on exit
+and measure entry traffic alongside repair traffic in multiplayer.
 
 ## Next experiments and migration
 
@@ -195,7 +200,7 @@ and external inputs before choosing the general recovery policy.
 | 2 | [Condition and material bindings](material-bindings.md) | The isolated test covers missed changes, re-entry, appearance-only updates and per-instance material selection in Godot. |
 | 3 | [Generate definitions from server Luau](server-declarations.md) | The test uses explicit calls, rejects invalid dependencies and resolves two data-only materials. No gameplay scripts run on the observer. |
 | 4 | [Compare the generated thruster with the sheet](thruster.md) | Free and welded cases matched locally across 240 ticks. CI compares traces from the three Clang platforms. The shipped implementation stays in place. |
-| 5 | [Farming](scheduled-rules.md) and a [10,000-machine factory](factory.md) | The independent factory passed 72 isolated and [20 live runs](factory-live.md). [Connected lines](chains.md) matched across 36 timing runs and 420 fault trials. |
+| 5 | [Farming](scheduled-rules.md) and a [10,000-machine factory](factory.md) | The independent factory passed 72 isolated and [20 live runs](factory-live.md). [Connected lines](chains.md) matched across 36 timing runs and 420 fault trials. [Bounded recovery](recovery.md) matched across 50 isolated and 30 live runs. |
 | 6 | Deathmatch and crowd validation | Play a real match. Compare the existing and proposed paths under the same load before selecting defaults or retiring old paths. |
 
 Use [the test tools](testing.md) and [scaling methodology](scaling.md). Compare a small party,

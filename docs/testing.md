@@ -22,6 +22,7 @@ All tools are in `<build dir>/bin`.
 | `cb_factory_live RULES clean\|loss SEED` | [Live factory recovery](factory-live.md). CTest `rule_factory_clean` and `rule_factory_loss` use real ENet hosts, the UDP relay and 10,000 machines. Reserve UDP ports 18720–18723. |
 | `cb_chains RULES [METHOD READ_TICKS]` | [Connected production](chains.md). Run `rule_chains` for single-step agreement or `tools/factory_bench.ps1 -Chains` for isolated comparisons. |
 | `cb_chains_live RULES clean\|loss SEED` | [Propagated faults](chains.md#authoritative-recovery). CTest `rule_chains_clean` and `rule_chains_loss` compare three repair policies over ENet. Reserve UDP ports 18724–18727. |
+| `cb_recovery RULES POLICY SEED [PROFILE]` | [Bounded replay](recovery.md). CTest `rule_recovery` compares five policies and `rule_recovery_live` tests impaired ENet delivery. Use `tools/recovery_bench.ps1` for isolated runs. Reserve UDP ports 18728–18731 for live runs. |
 | `cb_server --map NAME` | Runs a mod's map instead of the built-in sandbox |
 | `cb_server --record FILE` | Records the whole session (input frames plus checksums) |
 | `cb_server --bench SEC --fake-players N --bench-inputs FILE` | Runs a fixed crowd using a preloaded recording. See [comparing selectors](#comparing-selectors) and the [timings](scaling.md#network-update-selection). |

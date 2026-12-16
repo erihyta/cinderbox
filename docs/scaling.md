@@ -10,7 +10,9 @@ The [10,000-machine factory](factory.md) measures an isolated presentation
 client experiment. The [live recovery comparison](factory-live.md) adds
 UDP traffic for one observer. [Connected lines](chains.md) compare cycle
 skipping and scheduling when production stages share inputs. These tests
-are separate from the full-server crowd measurements below.
+are separate from the full-server crowd measurements below. The
+[bounded replay comparison](recovery.md) measures recovery CPU, retained
+memory and both application and UDP traffic for a changing view.
 
 ## Network worker synchronization
 

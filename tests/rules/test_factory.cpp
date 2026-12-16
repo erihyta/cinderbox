@@ -1,58 +1,23 @@
 // Test-only driver for a public, independent population. Production and
 // event effects come exclusively from the generated integer program.
 #include "factory.h"
+#include "measure.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
-#include <ctime>
 #include <fstream>
 #include <iterator>
 #include <string_view>
-
-#ifdef _WIN32
-#include <windows.h>
-#include <psapi.h>
-#else
-#include <sys/resource.h>
-#endif
 
 namespace
 {
 using namespace cb;
 using namespace cb::rules;
 using namespace cb::factory_test;
+using namespace cb::measure;
 using Clock = std::chrono::steady_clock;
-
-double CpuMs()
-{
-#ifdef _WIN32
-	FILETIME created, exited, kernel, user;
-	Check( GetProcessTimes( GetCurrentProcess(), &created, &exited, &kernel, &user ), "process times" );
-	auto ms = []( FILETIME t ) { return double( ( uint64_t( t.dwHighDateTime ) << 32 ) | t.dwLowDateTime ) / 10000.0; };
-	return ms( kernel ) + ms( user );
-#else
-	return double( std::clock() ) * 1000.0 / CLOCKS_PER_SEC;
-#endif
-}
-
-size_t PeakKiB()
-{
-#ifdef _WIN32
-	PROCESS_MEMORY_COUNTERS info{};
-	Check( GetProcessMemoryInfo( GetCurrentProcess(), &info, sizeof( info ) ), "process memory" );
-	return size_t( info.PeakWorkingSetSize / 1024 );
-#else
-	rusage usage{};
-	getrusage( RUSAGE_SELF, &usage );
-#ifdef __APPLE__
-	return size_t( usage.ru_maxrss ) / 1024;
-#else
-	return size_t( usage.ru_maxrss );
-#endif
-#endif
-}
 
 void Verify( const Program& p )
 {

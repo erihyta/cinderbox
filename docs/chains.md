@@ -1,5 +1,8 @@
 # Connected production and recovery
 
+See [bounded recovery](recovery.md) for the follow-up with server inputs,
+changes of relevance and measured history costs.
+
 **2026-12-16.** Use scheduling for frequently observed lines. Consider
 calculation when reads are sparse and the simulation can repeat. For
 propagating faults, correct the original checkpoint and replay if both
