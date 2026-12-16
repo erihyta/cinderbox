@@ -3262,8 +3262,7 @@ void GameServer::MakeStates( const StateFrame& newest, const KeptLayout& now, co
 	const auto encodeFrom = std::chrono::steady_clock::now();
 	m_madePlanMs = std::chrono::duration<double, std::milli>( encodeFrom - planFrom ).count();
 	// One message for the plans that say the same.
-	// Keep the buffers between batches. EncodeUpdates clears the bytes and sizes.
-	size_t unique = 0;
+	m_messages.clear();
 	std::unordered_map<uint64_t, std::vector<int>> byHash;
 	for ( size_t i : m_planned )
 	{
@@ -3276,16 +3275,11 @@ void GameServer::MakeStates( const StateFrame& newest, const KeptLayout& now, co
 		}
 		if ( plan.message < 0 )
 		{
-			plan.message = int( unique );
+			plan.message = int( m_messages.size() );
 			alike.push_back( plan.message );
-			if ( unique == m_messages.size() )
-			{
-				m_messages.emplace_back();
-			}
-			m_messages[unique++].plan = i;
+			m_messages.push_back( { i, false, {} } );
 		}
 	}
-	m_messages.resize( unique );
 	// (Parts shared between messages: a few clients' updates are much alike, a crowd's are not:
 	// at 255 and 1023 players the cache cost more than it saved, M258.)
 	m_updateCaches.resize( slots );
