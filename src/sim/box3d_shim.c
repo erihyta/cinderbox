@@ -29,9 +29,20 @@ size_t cbx_WorldStructSize( void )
 	return sizeof( b3World );
 }
 
-void* cbx_WorldStructPtr( b3WorldId worldId )
+const void* cbx_WorldStructPtr( b3WorldId worldId )
 {
 	return b3GetWorldFromId( worldId );
+}
+
+void cbx_RestoreWorldStruct( b3WorldId worldId, const uint8_t* image )
+{
+	// b3CreateWorld scans inUse in every occupied slot, including worlds owned by
+	// other threads. Even writing back the same value would race with that scan.
+	b3World* world = b3GetWorldFromId( worldId );
+	const size_t flag = offsetof( b3World, inUse );
+	const size_t after = flag + sizeof( world->inUse );
+	memcpy( world, image, flag );
+	memcpy( (uint8_t*)world + after, image + after, sizeof( b3World ) - after );
 }
 
 static void WriteU32( cbx_WriteFcn* write, void* context, uint32_t value )

@@ -4169,8 +4169,8 @@ void Simulation::Load( const Snapshot& snapshot )
 	size_t worldBytes = cbx_WorldStructSize();
 	size_t arenaBytes = snapshot.physics.size() - 2 * worldBytes;
 	m_arena->Restore( snapshot.physics.data(), arenaBytes );
-	std::memcpy( cbx_WorldStructPtr( m_physicsWorld ), snapshot.physics.data() + arenaBytes, worldBytes );
-	std::memcpy( cbx_WorldStructPtr( m_characterWorld ), snapshot.physics.data() + arenaBytes + worldBytes, worldBytes );
+	cbx_RestoreWorldStruct( m_physicsWorld, snapshot.physics.data() + arenaBytes );
+	cbx_RestoreWorldStruct( m_characterWorld, snapshot.physics.data() + arenaBytes + worldBytes );
 	m_past.assign( snapshot.past.begin(), snapshot.past.end() );
 }
 

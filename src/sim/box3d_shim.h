@@ -15,7 +15,9 @@ extern "C" {
 
 // The b3World struct lives in Box3D's static world table, outside of any allocator.
 size_t cbx_WorldStructSize( void );
-void* cbx_WorldStructPtr( b3WorldId worldId );
+const void* cbx_WorldStructPtr( b3WorldId worldId );
+// Restore a local image saved from this same live world, preserving its table reservation.
+void cbx_RestoreWorldStruct( b3WorldId worldId, const uint8_t* image );
 
 // Portable physics state (no pointers), built on Box3D's replay snapshot serializer. Used to send
 // the world to a joining client. Requires the same Box3D build settings and struct layout on both
