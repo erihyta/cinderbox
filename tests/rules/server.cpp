@@ -176,6 +176,35 @@ materials::Material Asset( lua_State* vm, const char* field )
 	luaL_error( vm, "unknown material '%s' in %s", name.data(), field );
 }
 
+int Force( lua_State* vm )
+{
+	Fields( vm, "heldForce", { "entity", "key", "axis", "acceleration" } );
+	auto& plan = State( vm ).plan;
+	if ( plan.force )
+	{
+		luaL_error( vm, "duplicate heldForce" );
+	}
+	if ( String( vm, "entity" ) != forceKind )
+	{
+		luaL_error( vm, "unknown heldForce entity" );
+	}
+	const auto key = String( vm, "key" ), axis = String( vm, "axis" );
+	if ( key.size() != 1 || key[0] < 'A' || key[0] > 'Z' )
+	{
+		luaL_error( vm, "heldForce key must be A-Z" );
+	}
+	if ( axis != "facing" && axis != "up" )
+	{
+		luaL_error( vm, "heldForce axis must be 'facing' or 'up'" );
+	}
+	HeldForce force;
+	force.key = uint8_t( key[0] );
+	force.axis = axis == "up" ? HeldForce::Axis::Up : HeldForce::Axis::Facing;
+	force.acceleration = uint16_t( Number( vm, "acceleration", 1000 ) );
+	plan.force = force;
+	return 0;
+}
+
 int Material( lua_State* vm )
 {
 	Fields( vm, "material", { "source", "below", "normal", "worn" } );
@@ -223,6 +252,8 @@ std::optional<Plan> Compile( const std::string& source, std::string& error )
 	lua_setfield( vm, -2, "contact" );
 	lua_pushcfunction( vm, Material, "material" );
 	lua_setfield( vm, -2, "material" );
+	lua_pushcfunction( vm, Force, "heldForce" );
+	lua_setfield( vm, -2, "heldForce" );
 	lua_setglobal( vm, "rules" );
 	luaL_sandbox( vm );
 
@@ -249,7 +280,7 @@ std::optional<Plan> Compile( const std::string& source, std::string& error )
 		error = "contact field '" + builder.field + "' requires a material binding";
 		return {};
 	}
-	if ( !builder.plan.award && !builder.plan.condition )
+	if ( !builder.plan.award && !builder.plan.condition && !builder.plan.force )
 	{
 		error = "no rules declared";
 		return {};

@@ -1,8 +1,8 @@
 # A universal presentation client
 
 **Direction agreed on 2026-12-15.** The [server Luau prototype](server-declarations.md)
-generates [scoreboard](scoreboard.md) and [material binding](material-bindings.md)
-definitions separately from the game.
+generates [scoreboard](scoreboard.md), [material binding](material-bindings.md)
+and [thruster](thruster.md) definitions separately from the game.
 The starting point is M335, commit `ae60d45e`. [DESIGN.md](../DESIGN.md) describes the running
 engine. [The roadmap](../ROADMAP.md) still has M336 assigned to bots on big maps.
 
@@ -149,8 +149,21 @@ The [isolated build host](server-declarations.md) runs a Luau module once.
 It publishes 11 bytes for the two shared examples. An observer without Luau
 reproduces the team changes and the entire material trace from recorded
 messages. The fixed award amount and public binding move into the definition.
-The next comparison needs continuous inputs and rollback. The current
-experiment covers confirmed operations with an immutable definition.
+The [thruster comparison](thruster.md) adds continuous inputs, a join during
+active thrust and rollback using the same immutable definition.
+
+## Alignment check, 2026-12-16
+
+| Original goal | Evidence and remaining work |
+|---|---|
+| Author gameplay on the server and keep client assets data-only | The build runs explicit Luau declarations. The native observer needs no Luau. The two material resources contain only data. Live server scripting and a general pack pipeline remain open. |
+| Share deterministic work while retaining server authority | Score and condition tests compare shared and replicated modes. The thruster uses shared physics. A server-confirmed key edge changes a durable firing flag. A late join needs only the snapshot and subsequent frames. |
+| One client can play new games | Each fixture still has specific C++ handlers and a fixed schema. The generated definitions come from files. Test a new behavior composed from reusable operations with the same client binary, then validate definitions and their identity at join and replay. |
+| Keep networking from limiting player count | A team award can replace many writes. A pair saves little, and the thruster already sends only transitions. The prototypes have yet to demonstrate full-server capacity under a common workload. |
+
+The next planned game example is farming. Use its smallest production cycle
+to test reusable declarations and scheduling before scaling to 10,000 machines.
+Avoid adding a fixed factory operation just to make that benchmark pass.
 
 ## Next experiments and migration
 
@@ -159,7 +172,7 @@ experiment covers confirmed operations with an immutable definition.
 | 1 | Score experiment above | Correct joins and replay in both modes, costs measured against the current build |
 | 2 | [Condition and material bindings](material-bindings.md) | The isolated test covers missed changes, re-entry, appearance-only updates and per-instance material selection in Godot. |
 | 3 | [Generate definitions from server Luau](server-declarations.md) | The test uses explicit calls, rejects invalid dependencies and resolves two data-only materials. No gameplay scripts run on the observer. |
-| 4 | Port the thruster and compare with the current implementation | Same input recording, tick-by-tick physics and gameplay checks on supported platforms. Preserve prediction and the existing game. |
+| 4 | [Compare the generated thruster with the sheet](thruster.md) | Free and welded cases matched locally across 240 ticks. CI compares traces from the three Clang platforms. The shipped implementation stays in place. |
 | 5 | Farming and a 10,000-machine factory | Compare per-tick, scheduled and calculated production. Include blocked machines, external events, late joins and a one-hour run. Measure work and memory on both ends. |
 | 6 | Deathmatch and crowd validation | Play a real match. Compare the existing and proposed paths under the same load before selecting defaults or retiring old paths. |
 

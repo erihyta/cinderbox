@@ -67,6 +67,16 @@ void CheckCompiler()
 	Reject( "while true do end", "budget" );
 	Reject( "local s='x' for i=1,24 do s=s..s end", "memory" );
 	Reject( std::string( maxSource + 1, ' ' ), "64 KiB" );
+	const std::string lift = R"(rules.heldForce { entity="props.thruster", key="K", axis="up", acceleration=40 }
+)";
+	Reject( lift + lift, "duplicate heldForce" );
+	Reject( R"(rules.heldForce {entity="missing"})", "unknown heldForce entity" );
+	Reject( R"(rules.heldForce {entity="props.thruster",key="YY",axis="up"})", "key" );
+	Reject( R"(rules.heldForce {entity="props.thruster",key="Y",axis="left"})", "axis" );
+	Reject( R"(rules.heldForce {entity="props.thruster",key="Y",axis="up",acceleration=1001})", "acceleration" );
+	const auto mixed = Decode( Build( lift + award + results + binding ).Publish() );
+	Check( mixed && mixed->award && mixed->binding && mixed->force && mixed->force->key == 'K' &&
+		   mixed->force->axis == HeldForce::Axis::Up && mixed->force->acceleration == 40, "mixed declaration" );
 
 	const Plan first = Build( award + binding + hidden );
 	const Plan other = Build( R"(

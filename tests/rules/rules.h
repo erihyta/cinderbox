@@ -2,10 +2,28 @@
 
 #include "../materials/material_stream.h"
 #include "../score_stream.h"
+#include "reflect.h"
 
 namespace cb::rules
 {
-// Fixed native operations for two experiments. A missing operation is disabled.
+// This fixture has one installed entity kind, one action and one boolean field.
+inline constexpr char forceKind[] = "props.thruster";
+struct HeldForce
+{
+	enum class Axis : uint8_t { Facing, Up };
+	uint32_t entity = Fnv32( forceKind );
+	uint8_t key = 0;
+	Axis axis = Axis::Facing;
+	uint16_t acceleration = 0;
+	bool Valid() const
+	{
+		return entity == Fnv32( forceKind ) && key >= 'A' && key <= 'Z' && axis <= Axis::Up &&
+			   acceleration > 0 && acceleration <= 1000;
+	}
+	bool operator==( const HeldForce& ) const = default;
+};
+
+// A missing operation is disabled.
 // Only the shared award exposes an amount. Only public conditions have a binding.
 struct Definitions
 {
@@ -13,6 +31,7 @@ struct Definitions
 	std::optional<materials::Mode> condition;
 	uint32_t points = 0;
 	std::optional<materials::Rule> binding;
+	std::optional<HeldForce> force;
 	bool operator==( const Definitions& ) const = default;
 };
 

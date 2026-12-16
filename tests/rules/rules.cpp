@@ -4,7 +4,7 @@ namespace cb::rules
 {
 namespace
 {
-constexpr uint8_t version = 1;
+constexpr uint8_t original = 1, withForce = 2;
 enum class Delivery : uint8_t { Absent, Results, Shared, Appearance };
 } // namespace
 
@@ -12,9 +12,9 @@ std::vector<uint8_t> Plan::Publish() const
 {
 	using namespace materials;
 	std::vector<uint8_t> bytes;
-	bytes.reserve( 11 );
+	bytes.reserve( force ? 19 : 11 );
 	ByteWriter w( bytes );
-	w.Write( version );
+	w.Write( force ? withForce : original );
 	w.Write( !award ? Delivery::Absent : *award == score_test::Kind::Award ? Delivery::Shared : Delivery::Results );
 	if ( award == score_test::Kind::Award )
 	{
@@ -29,6 +29,13 @@ std::vector<uint8_t> Plan::Publish() const
 		w.Write( binding.normal );
 		w.Write( binding.worn );
 	}
+	if ( force )
+	{
+		w.Write( force->entity );
+		w.Write( force->key );
+		w.Write( force->axis );
+		w.Write( force->acceleration );
+	}
 	return bytes;
 }
 
@@ -37,7 +44,8 @@ std::optional<Definitions> Decode( const std::vector<uint8_t>& bytes )
 	using namespace materials;
 	ByteReader in( bytes.data(), bytes.size() );
 	Definitions result;
-	if ( in.Read<uint8_t>() != version )
+	const uint8_t version = in.Read<uint8_t>();
+	if ( version != original && version != withForce )
 	{
 		return {};
 	}
@@ -71,7 +79,15 @@ std::optional<Definitions> Decode( const std::vector<uint8_t>& bytes )
 			break;
 		default: return {};
 	}
-	if ( !in.Ok() || !in.AtEnd() || ( !result.award && !result.condition ) )
+	if ( version == withForce )
+	{
+		result.force = HeldForce{ in.Read<uint32_t>(), in.Read<uint8_t>(), in.Read<HeldForce::Axis>(), in.Read<uint16_t>() };
+		if ( !result.force->Valid() )
+		{
+			return {};
+		}
+	}
+	if ( !in.Ok() || !in.AtEnd() || ( !result.award && !result.condition && !result.force ) )
 	{
 		return {};
 	}

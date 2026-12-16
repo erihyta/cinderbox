@@ -12,6 +12,7 @@ struct Plan
 	uint32_t points = 0;
 	std::optional<materials::Mode> condition;
 	materials::Rule binding;
+	std::optional<HeldForce> force;
 
 	// Only the projection is published. The server keeps the original plan.
 	std::vector<uint8_t> Publish() const;

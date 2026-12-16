@@ -25,6 +25,23 @@ for f in "$art"/det-*/hashes-*.txt; do
 	echo "$(basename "$f") identical"
 done
 
+echo "== generated thruster traces"
+first=""
+for name in windows-clang linux-clang macos-arm64-clang; do
+	f="$art/det-$name/thruster-$name.bin"
+	if [[ ! -s "$f" ]]; then
+		echo "missing trace for $name"
+		failed=1
+	elif [[ -z "$first" ]]; then
+		first="$f"
+	elif ! cmp -s "$first" "$f"; then
+		echo "$(basename "$f") DIFFERS from $(basename "$first")"
+		failed=1
+	else
+		echo "$(basename "$f") identical to $(basename "$first")"
+	fi
+done
+
 # Snapshots hold only simulation state, so every build writes the same bytes.
 echo "== portable snapshots"
 first=""

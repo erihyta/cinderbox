@@ -27,7 +27,19 @@ set(public_rules "${CMAKE_CURRENT_BINARY_DIR}/server.cbrules")
 add_custom_command(OUTPUT "${public_rules}"
 	COMMAND cb_rulec "${CMAKE_CURRENT_SOURCE_DIR}/server.luau" "${public_rules}"
 	DEPENDS cb_rulec server.luau VERBATIM)
-add_custom_target(cb_generate_rules ALL DEPENDS "${public_rules}")
+set(thruster_rules "${CMAKE_CURRENT_BINARY_DIR}/thruster.cbrules")
+add_custom_command(OUTPUT "${thruster_rules}"
+	COMMAND cb_rulec "${CMAKE_CURRENT_SOURCE_DIR}/thruster.luau" "${thruster_rules}"
+	DEPENDS cb_rulec thruster.luau VERBATIM)
+add_custom_target(cb_generate_rules ALL DEPENDS "${public_rules}" "${thruster_rules}")
+
+add_executable(cb_thruster test_thruster.cpp)
+target_link_libraries(cb_thruster PRIVATE cb_rule_data cb_sim cb_sheet_bake)
+cb_target_warnings(cb_thruster)
+add_dependencies(cb_thruster cb_generate_rules)
+add_test(NAME rule_thruster COMMAND cb_thruster
+	"${PROJECT_SOURCE_DIR}/server_mods/props/client/rules/thruster.cbsheet" "${thruster_rules}"
+	"${CMAKE_CURRENT_BINARY_DIR}/thruster-trace.bin")
 
 add_library(cb_rule_stream STATIC ../selective_scores.cpp)
 target_link_libraries(cb_rule_stream PUBLIC cb_rule_data)

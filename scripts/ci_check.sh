@@ -54,6 +54,9 @@ fi
 
 "$exe" --dump "$out/hashes-$name.txt"
 "$exe" --save-portable "$out/portable-$name.bin"
+if [[ "$rules" == ON ]]; then
+	cp "$build/tests/rules/thruster-trace.bin" "$out/thruster-$name.bin" || failed=1
+fi
 cp "$exe" "$out/"
 
 if [[ $failed -ne 0 ]]; then
