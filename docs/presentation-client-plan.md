@@ -1,14 +1,14 @@
 # A universal presentation client
 
-**Direction agreed on 2026-12-15.** The first [scoreboard experiment](scoreboard.md) is underway.
-The rest of the sequence is proposed.
+**Direction agreed on 2026-12-15.** The [scoreboard](scoreboard.md) and
+[material binding](material-bindings.md) experiments run separately from the game.
 The starting point is M335, commit `ae60d45e`. [DESIGN.md](../DESIGN.md) describes the running
 engine. [The roadmap](../ROADMAP.md) still has M336 assigned to bots on big maps.
 
 **Start with one question.** Can the same game award ten points to every eligible player by
 sending either the new scores or one shared operation, with identical results through a join,
 packet loss and replay? The first test uses a cumulative count of fixed awards on the existing
-hybrid model. The general operation with explicit roster versions below remains an open experiment.
+hybrid model. A separate [team award test](scoreboard.md#selective-awards) uses explicit roster versions.
 
 ## What we decided
 
@@ -134,12 +134,20 @@ constant in size for a stable roster, apart from encoding widths. Report total s
 roster costs and CPU separately. One logical broadcast still has many recipients. If total costs
 rise or the implementation duplicates state management, explain why before expanding it.
 
+## Condition and material bindings
+
+The [two-prop experiment](material-bindings.md) matched all three views after
+re-entry, correction and replay. For a pair, a shared contact saved only two
+bytes over sending both values. A private observer needed just two material
+changes in 100 contacts. When a shared input is hidden, send the permitted
+result for the visible prop. Test this fallback in the generated declarations.
+
 ## Next experiments and migration
 
 | Order proposed | Deliverable | Evidence needed to proceed |
 |---|---|---|
 | 1 | Score experiment above | Correct joins and replay in both modes, costs measured against the current build |
-| 2 | Sword condition and material binding | An observer leaves relevance, misses changes, returns and sees the correct material. A private variant reveals only the allowed appearance. |
+| 2 | [Condition and material bindings](material-bindings.md) | The isolated test covers missed changes, re-entry, appearance-only updates and per-instance material selection in Godot. |
 | 3 | Generate the same definitions from server Luau and use a data-only asset pack | No handwritten sheets for these examples. No client script. Invalid dependencies fail with useful diagnostics. |
 | 4 | Port the thruster and compare with the current implementation | Same input recording, tick-by-tick physics and gameplay checks on supported platforms. Preserve prediction and the existing game. |
 | 5 | Farming and a 10,000-machine factory | Compare per-tick, scheduled and calculated production. Include blocked machines, external events, late joins and a one-hour run. Measure work and memory on both ends. |

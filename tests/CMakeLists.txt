@@ -8,6 +8,19 @@ add_test(NAME selective_score_sizes COMMAND cb_scoreboard --selective-bench)
 add_test(NAME score_recovery COMMAND cb_scoreboard --recovery)
 add_test(NAME score_recovery_sizes COMMAND cb_scoreboard --recovery-bench)
 
+add_executable(cb_materials materials/material_stream.cpp materials/test_materials.cpp)
+target_link_libraries(cb_materials PRIVATE cb_net)
+cb_target_warnings(cb_materials)
+set(material_trace "${CMAKE_CURRENT_BINARY_DIR}/materials.csv")
+add_test(NAME net_material_bindings COMMAND cb_materials --trace "${material_trace}")
+set_tests_properties(net_material_bindings PROPERTIES FIXTURES_SETUP material_trace)
+set(CB_TEST_GODOT "" CACHE FILEPATH "Optional Godot executable for headless material binding checks")
+if(CB_TEST_GODOT)
+	add_test(NAME godot_material_bindings COMMAND "${CB_TEST_GODOT}" --headless
+		--path "${CMAKE_CURRENT_SOURCE_DIR}/materials/view" --script res://check.gd -- "${material_trace}")
+	set_tests_properties(godot_material_bindings PROPERTIES FIXTURES_REQUIRED material_trace TIMEOUT 60)
+endif()
+
 # Every test is registered from its runner's own table (`const Test tests[] = { ... };` in
 # test_main.cpp and net_test.cpp), so a test added there runs in ctest and CI with nothing else to
 # edit (four once sat in the table unregistered: M263). Each line of a table must be

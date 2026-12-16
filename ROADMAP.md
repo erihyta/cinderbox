@@ -3,14 +3,15 @@
 ## Current work
 
 **2026-12-16 · M335 is the last shipped milestone.** Maps and Terrain3D are in the game.
-The [step 6e plan](docs/step6e-plan.md) reserves M336 for bots on big maps. The scoreboard
-experiment runs alongside that roadmap and has no release number.
+The [step 6e plan](docs/step6e-plan.md) reserves M336 for bots on big maps. Presentation
+client experiments run alongside that roadmap and have no release number.
 
 | Track | Status |
 |---|---|
 | Shipped game | [Design](DESIGN.md) describes the hybrid peer, C++ server mods, sheets and cooked packages. [History](docs/HISTORY.md) records completed work. |
 | Architecture | [Universal presentation client](docs/presentation-client-plan.md). The agreed destination is server Luau, data-only asset packs and a bounded shared runtime. Gameplay authors choose which results to replicate and which operations clients reproduce. |
-| First experiment | The [selective scoreboard](docs/scoreboard.md#selective-awards) and [recovery comparison](docs/scoreboard.md#incremental-recovery) cover roster changes, duplicates and bounded repair on an isolated ENet stream. [Next](docs/presentation-client-plan.md#next-experiments-and-migration), test condition-driven material bindings, relevance changes and private state. |
+| Experiments | The [selective scoreboard](docs/scoreboard.md#selective-awards) and [recovery comparison](docs/scoreboard.md#incremental-recovery) cover roster changes, duplicates and bounded repair. [Material bindings](docs/material-bindings.md) agree across replicated, shared and private views through relevance changes and replay. |
+| Next experiment | [Generate the declarations from server Luau](docs/presentation-client-plan.md#next-experiments-and-migration) with data-only assets. Check invalid dependencies and reproduce the existing results without client gameplay scripts. |
 | Server performance | Pause broad tuning. [Network worker synchronization](docs/scaling.md#network-worker-synchronization) reduced time at the join by 21% at 1,023 players. Full-tick p95 rose in every large pair. Keep the candidate experimental and use `19df4a53` as the comparison baseline. |
 | Still open | How to represent general operations, migrate existing games and phase out handwritten sheets. Review these decisions before committing to the older Studio and Luau implementation details in steps 9 and 10. |
 
