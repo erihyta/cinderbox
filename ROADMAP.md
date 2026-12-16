@@ -17,7 +17,7 @@ client experiments run alongside that roadmap and have no release number.
 | Connected production | [Luau production lines](docs/chains.md) matched across 36 isolated runs. Scheduling won with frequent reads. A corrected checkpoint plus replay recovered propagated faults with the smallest successful patch. |
 | Bounded recovery | With [changing relevance and external inputs](docs/recovery.md), connected-block replacement used the least recovery CPU and no retained history. Eight-second replay saved 42% of repair bytes and about 10% of total application traffic versus block replacement. |
 | Next experiment | [Deathmatch and crowd validation](docs/presentation-client-plan.md#next-experiments-and-migration). Measure traffic on entry separately from repairs. Keep the existing path for comparison. |
-| Server performance | Pause broad tuning. [Network worker synchronization](docs/scaling.md#network-worker-synchronization) reduced time at the join by 21% at 1,023 players. Full-tick p95 rose in every large pair. Keep the candidate experimental and use `19df4a53` as the comparison baseline. |
+| Server stabilization | The server again starts and joins a coordinator per state batch. Both thread fixes remain in place. The [worker comparison](docs/scaling.md#network-worker-synchronization) records why. Review gameplay and motion changes before merging. |
 | Still open | How to represent general operations, migrate existing games and phase out handwritten sheets. Review these decisions before committing to the older Studio and Luau implementation details in steps 9 and 10. |
 
 The launch plan below retains earlier decisions and their rationale. Read references to sheets

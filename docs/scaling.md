@@ -16,12 +16,15 @@ memory and both application and UDP traffic for a changing view.
 
 ## Network worker synchronization
 
-**2026-12-16. Keep this change experimental.** At 1,023 players the main thread
-spent **21% less time at the join** under each scheduling configuration.
-Full-tick p95 and p99 rose in all four pairs. Mean tick improved in two
-pairs and worsened in two. Use `19df4a53` as the pre-change comparison
-point when resuming the [scoreboard experiment](presentation-client-plan.md#first-experiment).
-There is enough evidence to resume that work without another tuning pass.
+**2026-12-16. Restored the previous scheduling.** The server starts and joins
+a coordinator for each state batch. The main thread waits for the result.
+It resolves event recipients before dispatch, and a resized worker pool
+waits for a fresh job. Recorded-input timing remains available.
+
+At 1,023 players the experimental scheduler (`c4931ffa`) reduced time at the
+join by **21%** under each scheduling configuration. Full-tick p95 and p99
+rose in all four pairs against `19df4a53`. Mean tick improved in two pairs
+and worsened in two. The tables below describe that historical comparison.
 
 | Scheduling | Players | Pairs | Time at join | Mean tick | Tick p95 | Tick p99 | Peak MiB |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -68,12 +71,11 @@ optimizations caused the stalls. The traces were taken at different times
 with different amounts of simulation work overlapping the jobs. Use the
 paired untraced runs above to judge performance.
 
-[GameServer](../src/server/game_server.cpp) keeps one coordinator alive
-across states and still permits only one outstanding batch. At the point
-where the main thread needs the result, it takes unclaimed work from the
-[pool](../src/server/worker_pool.cpp) using its own scratch slot. It waits
-for the complete result before sending in the original order. A nonblocking
-poll never takes work. The configured worker count, state cadence and
+The candidate kept one coordinator alive across states and permitted only
+one outstanding batch. When the main thread needed the result, it took
+unclaimed work from the pool using its own scratch slot. It waited for the
+complete result before sending in the original order. A nonblocking poll
+never took work. The configured worker count, state cadence and
 acknowledgement rules stayed the same. At 1,023 the main thread completed
 5,581 tasks across 210 batches in the candidate trace.
 

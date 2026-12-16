@@ -33,42 +33,16 @@ void WorkerPool::Start( int threads )
 	}
 }
 
-size_t WorkerPool::Take( int worker )
+void WorkerPool::Take( int worker )
 {
-	size_t taken = 0;
 	for ( ;; )
 	{
 		const size_t item = m_next.fetch_add( 1, std::memory_order_relaxed );
 		if ( item >= m_count )
 		{
-			return taken;
+			return;
 		}
 		( *m_job )( item, worker );
-		++taken;
-	}
-}
-
-size_t WorkerPool::Help()
-{
-	{
-		std::lock_guard<std::mutex> lock( m_mutex );
-		if ( !m_job || m_next.load( std::memory_order_relaxed ) >= m_count )
-		{
-			return 0;
-		}
-		++m_busy; // Keep Run's callback alive until this helper has also returned from Take.
-	}
-	const size_t taken = Take( Threads() + 1 );
-	Done();
-	return taken;
-}
-
-void WorkerPool::Done()
-{
-	std::lock_guard<std::mutex> lock( m_mutex );
-	if ( --m_busy == 0 )
-	{
-		m_done.notify_one();
 	}
 }
 
@@ -112,7 +86,11 @@ void WorkerPool::Work( int worker )
 			seen = m_generation;
 		}
 		Take( worker );
-		Done();
+		{
+			std::lock_guard<std::mutex> lock( m_mutex );
+			m_busy -= 1;
+		}
+		m_done.notify_one();
 	}
 }
 

@@ -33,12 +33,6 @@ GameServer::GameServer() = default;
 GameServer::~GameServer()
 {
 	FinishStates( true );
-	if ( m_coordinator.joinable() )
-	{
-		m_stateJob.store( StateJob::Stop );
-		m_stateJob.notify_one();
-		m_coordinator.join();
-	}
 	m_mods.clear(); // before the world their state lives in
 	if ( m_modWorld )
 	{
@@ -3128,8 +3122,7 @@ void GameServer::SendStates()
 		m_stateWorkers.Start( m_options.stateThreads );
 		// Whose slot each character is (by NetId), and where each client's own one is: read here,
 		// so the threads read no simulation.
-		auto& players = m_statePlayers;
-		players.clear();
+		std::vector<std::pair<uint32_t, PlayerSlot>> players;
 		for ( int slot = 0; slot < kMaxPlayers; ++slot )
 		{
 			if ( const uint32_t id = m_sim->PlayerNetId( PlayerSlot( slot ) ); id != 0 )
@@ -3169,46 +3162,29 @@ void GameServer::SendStates()
 		// they are made. Until then what they read is not changed: what the clients acknowledge,
 		// and the events at characters, wait (m_heldAcks, m_heldEvents); a new client, a state to
 		// keep, a snapshot to send, wait for them.
+		m_made = false;
 		m_makingStates = true;
 		if ( m_options.fakeInputs )
 		{
 			m_stateQueued = std::chrono::steady_clock::now();
 		}
-		if ( !m_coordinator.joinable() )
-		{
-			m_coordinator = std::thread( &GameServer::CoordinateStates, this );
-		}
-		m_stateJob.store( StateJob::Make );
-		m_stateJob.notify_one();
+		m_making = std::thread( [this, players = std::move( players ), &newest, layout]() {
+			if ( m_options.fakeInputs )
+			{
+				m_stateStarted = std::chrono::steady_clock::now();
+			}
+			MakeStates( newest, *layout, players );
+			if ( m_options.fakeInputs )
+			{
+				m_stateReady = std::chrono::steady_clock::now();
+			}
+			m_made = true;
+		} );
 		m_stats.stateMsTotal += std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - start ).count();
 		return;
 	}
 	SendWholeStates( newest );
 	m_stats.stateMsTotal += std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - start ).count();
-}
-
-void GameServer::CoordinateStates()
-{
-	for ( ;; )
-	{
-		m_stateJob.wait( StateJob::Idle );
-		if ( m_stateJob.load() == StateJob::Stop )
-		{
-			return;
-		}
-		if ( m_options.fakeInputs )
-		{
-			m_stateStarted = std::chrono::steady_clock::now();
-		}
-		// Both rings advance together, only after FinishStates has consumed this job.
-		MakeStates( m_states.back(), m_layouts.back(), m_statePlayers );
-		if ( m_options.fakeInputs )
-		{
-			m_stateReady = std::chrono::steady_clock::now();
-		}
-		m_stateJob.store( StateJob::Idle );
-		m_stateJob.notify_one();
-	}
 }
 
 // Each client's plan and the messages, on the state threads (SendStates): reads the kept states,
@@ -3252,9 +3228,7 @@ void GameServer::MakeStates( const StateFrame& newest, const KeptLayout& now, co
 			visible.keptAge[age] = 1;
 		}
 	}
-	// One private slot each for the coordinator and the main thread if it helps.
-	const size_t slots = size_t( m_stateWorkers.Threads() ) + 2;
-	m_selections.resize( slots );
+	m_selections.resize( size_t( m_stateWorkers.Threads() ) + 1 );
 	m_stateWorkers.Run( m_planned.size(), [&]( size_t n, int worker ) {
 		const size_t i = m_planned[n];
 		PlanState( m_plans[i], m_selections[size_t( worker )], m_clients[i], newest, now, visible, players );
@@ -3282,7 +3256,7 @@ void GameServer::MakeStates( const StateFrame& newest, const KeptLayout& now, co
 	}
 	// (Parts shared between messages: a few clients' updates are much alike, a crowd's are not:
 	// at 255 and 1023 players the cache cost more than it saved, M258.)
-	m_updateCaches.resize( slots );
+	m_updateCaches.resize( size_t( m_stateWorkers.Threads() ) + 1 );
 	const bool cached = m_messages.size() <= kCachedMessages;
 	m_stateWorkers.Run( m_messages.size(), [&]( size_t m, int worker ) {
 		Message& message = m_messages[m];
@@ -3307,18 +3281,12 @@ void GameServer::MakeStates( const StateFrame& newest, const KeptLayout& now, co
 
 void GameServer::FinishStates( bool wait )
 {
-	if ( !m_makingStates || ( !wait && m_stateJob.load() == StateJob::Make ) )
+	if ( m_makingStates == false || ( wait == false && m_made == false ) )
 	{
 		return;
 	}
 	const auto waitFrom = std::chrono::steady_clock::now();
-	if ( m_stateJob.load() == StateJob::Make )
-	{
-		// The main thread needs the result now. Take unclaimed work from the
-		// active batch, then wait for the coordinator to finish the whole job.
-		m_bench.stateHelped += m_stateWorkers.Help();
-		m_stateJob.wait( StateJob::Make );
-	}
+	m_making.join();
 	m_makingStates = false;
 	auto start = std::chrono::steady_clock::now();
 	m_bench.stateWaitMs += BenchCounts() ? std::chrono::duration<double, std::milli>( start - waitFrom ).count() : 0.0;

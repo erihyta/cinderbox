@@ -32,7 +32,10 @@
 #include "simulation.h"
 #include "box3d/box3d.h"
 #include "util.h"
+#include "worker_pool.h"
 
+#include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -8400,6 +8403,41 @@ public:
 	bool done = false;
 };
 
+// A replacement worker starts with no jobs seen. It must wait for the new
+// batch, even when the previous pool finished a job just before the resize.
+void TestWorkerRestart()
+{
+	WorkerPool pool;
+	for ( int threads : { 2, 1, 3, 0, 2 } )
+	{
+		pool.Start( threads );
+		CHECK( pool.Threads() == threads );
+		for ( int batch = 0; batch < 2; ++batch )
+		{
+			std::latch ready( threads + 1 );
+			std::array<std::atomic<int>, 64> visits{};
+			std::array<int, 4> counts{};
+			pool.Run( visits.size(), [&]( size_t i, int worker ) {
+				// Hold each participant's first item until all workers and the caller are in Run.
+				if ( i <= size_t( threads ) )
+				{
+					ready.arrive_and_wait();
+				}
+				++visits[i];
+				++counts[size_t( worker )];
+			} );
+			for ( int i = 0; i <= threads; ++i )
+			{
+				CHECK( counts[size_t( i )] > 0 );
+			}
+			for ( const auto& count : visits )
+			{
+				CHECK( count == 1 );
+			}
+		}
+	}
+}
+
 // States by distance (M250): eight players 30 to 250 m apart on a wide floor, six on a lossy link;
 // then with a budget much smaller than the entities there are. Each client's view of the others, against the server's at the same tick: the near ones
 // within a few states' walk (every character in every state: exactly), and refreshed all along;
@@ -8453,41 +8491,6 @@ void TestCrowdBench()
 				 kMostWholeRecordsPerState, (unsigned long long)b.knownMost, (unsigned long long)b.entitiesMost );
 	CHECK( wholePerState <= kMostWholeRecordsPerState );
 	CHECK( b.knownMost <= b.entitiesMost + 64 );
-}
-
-// Park the coordinator and its workers so the waiting thread has a known amount to do.
-void TestWorkerHelp()
-{
-	WorkerPool pool;
-	CHECK( pool.Help() == 0 );
-	for ( int threads : { 2, 1, 3 } )
-	{
-		pool.Start( threads );
-		std::latch started( threads + 1 ), release( 1 );
-		std::array<std::atomic<int>, 64> visits{};
-		std::array<int, 5> counts{};
-		std::thread coordinator( [&] {
-			pool.Run( visits.size(), [&]( size_t i, int worker ) {
-				if ( i < size_t( threads + 1 ) )
-				{
-					started.count_down();
-					release.wait();
-				}
-				++visits[i];
-				++counts[size_t( worker )];
-			} );
-		} );
-		started.wait();
-		const size_t helped = pool.Help();
-		release.count_down();
-		coordinator.join();
-		CHECK( helped == visits.size() - size_t( threads + 1 ) );
-		CHECK( counts[size_t( threads + 1 )] == int( helped ) && pool.Help() == 0 );
-		for ( const auto& count : visits )
-		{
-			CHECK( count == 1 );
-		}
-	}
 }
 
 // Feed exactly the same inputs through the real server with and without state
@@ -9725,12 +9728,17 @@ void TestOwnShots()
 // jabs the player in front of it: its own game predicts the jab, but the hit (brawl.jab.hit, B the
 // other) it shows when the server says it, once each, as the other's game does; nothing of it from
 // its own guess.
-void TestOwnHits()
+void CheckOwnHits( uint16_t port, int workers )
 {
 	std::vector<std::unique_ptr<mods::ServerMod>> mods;
 	mods.push_back( std::make_unique<FaceOffMod>( 1.6f ) );
 	const FaceOffMod* faceOff = static_cast<const FaceOffMod*>( mods.back().get() );
-	Harness h( 48234, {}, {}, { { "test.mods", "brawl" }, { "combat.max_health", "1000000" } }, UseHybridModel, std::move( mods ) );
+	Harness h( port, {}, {}, { { "test.mods", "brawl" }, { "combat.max_health", "1000000" } },
+			   [workers]( ServerOptions& o ) {
+				   UseHybridModel( o );
+				   o.stateThreads = workers;
+			   },
+			   std::move( mods ) );
 	h.AddBot();
 	h.AddBot();
 	Bot& fighter = h.bots[0];
@@ -9795,6 +9803,16 @@ void TestOwnHits()
 	CHECK( server >= 3 );
 	CHECK( heard >= server - 1 && heard <= server ); // (the last perhaps still on its way)
 	CHECK( shown == heard );
+}
+
+void TestOwnHits()
+{
+	CheckOwnHits( 48234, 0 );
+}
+
+void TestOwnHitsWorkers()
+{
+	CheckOwnHits( 48380, 2 );
 }
 
 // M297.6: what a life starts with is the server's: its starter pack (here a text of one kind, the
@@ -10152,8 +10170,8 @@ int main( int argc, char** argv )
 		{ "hybrid_lossy", TestHybridLossy },
 		{ "hybrid_far", TestHybridFar },
 		{ "crowd_bench", TestCrowdBench },
+		{ "worker_restart", TestWorkerRestart },
 		{ "crowd_playback", TestCrowdPlayback },
-		{ "worker_help", TestWorkerHelp },
 		{ "lag_compensation", TestLagCompensation },
 		{ "brawl_lag_compensation", TestBrawlLagCompensation },
 		{ "seen_back_capped", TestSeenBackCapped },
@@ -10161,6 +10179,7 @@ int main( int argc, char** argv )
 		{ "own_shots", TestOwnShots },
 		{ "physgun_takes", TestPhysgunTakes },
 		{ "own_hits", TestOwnHits },
+		{ "own_hits_workers", TestOwnHitsWorkers },
 		{ "starter_gear", TestStarterGear },
 		{ "hybrid_puppets", TestHybridPuppets },
 		{ "hybrid_own_fields", TestHybridOwnFields },

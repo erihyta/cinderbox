@@ -141,9 +141,9 @@ Import-Csv $trace | Sort-Object { [double]$_.ms } -Descending | Select-Object -F
   startup, `work_ms` covers state preparation including `plan_ms` and
   `encode_ms`, and `window_ms` runs from submission until the main thread
   needs the result. `late_ms` is the positive part of dispatch plus work minus
-  that window. The difference between `wait` and `late_ms` includes notification,
-  scheduling and timer overhead. `wait` includes time spent helping the workers.
-  `helped_count` counts tasks the main thread claimed at that boundary. These
+  that window. The difference between `wait` and `late_ms` includes thread
+  shutdown, scheduling and timer overhead. Only the historical worker
+  experiment (`c4931ffa`) reported `helped_count` for main-thread tasks. These
   intervals overlap. Divide by completed jobs for per-batch means or by all
   measured ticks for comparison with the untraced server report.
 * `count_*` and `cmd_*` measure commands applied by the simulation, including
