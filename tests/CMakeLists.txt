@@ -1,10 +1,12 @@
 # Standalone experiment. No gameplay mod, client or protocol changes.
-add_executable(cb_scoreboard scoreboard.cpp selective_scores.cpp)
+add_executable(cb_scoreboard scoreboard.cpp selective_scores.cpp score_recovery.cpp)
 target_link_libraries(cb_scoreboard PRIVATE cb_server_core cb_client_core)
 cb_target_warnings(cb_scoreboard)
 add_test(NAME scoreboard COMMAND cb_scoreboard)
 add_test(NAME selective_scores COMMAND cb_scoreboard --selective)
 add_test(NAME selective_score_sizes COMMAND cb_scoreboard --selective-bench)
+add_test(NAME score_recovery COMMAND cb_scoreboard --recovery)
+add_test(NAME score_recovery_sizes COMMAND cb_scoreboard --recovery-bench)
 
 # Every test is registered from its runner's own table (`const Test tests[] = { ... };` in
 # test_main.cpp and net_test.cpp), so a test added there runs in ctest and CI with nothing else to

@@ -1,9 +1,8 @@
 // Isolated public scoreboard experiment. The game protocol and the original
 // session-wide counter are unchanged. See docs/scoreboard.md.
-#include "bytes.h"
+#include "score_stream.h"
 #include "netsim.h"
 #include "transport.h"
-#include "types.h"
 
 #include <algorithm>
 #include <array>
@@ -15,11 +14,9 @@
 #include <utility>
 #include <vector>
 
-namespace
+namespace cb::score_test
 {
-using namespace cb;
 using Clock = std::chrono::steady_clock;
-using Packet = std::vector<uint8_t>;
 
 void Require( bool ok, const char* why )
 {
@@ -30,60 +27,10 @@ void Require( bool ok, const char* why )
 	}
 }
 
-enum class Kind : uint8_t { Baseline, Move, Totals, Award, Repair };
-enum class Outcome { Applied, Old, Gap, Invalid };
-constexpr uint8_t red = 1, blue = 2;
-const Packet repair{ uint8_t( Kind::Repair ) };
-
 const char* Name( Kind mode )
 {
 	return mode == Kind::Totals ? "results" : "shared";
 }
-
-struct Row
-{
-	uint32_t id; // participant identity, independent of slot or body
-	uint8_t team;
-	uint32_t points;
-	bool operator==( const Row& ) const = default;
-};
-
-struct Board
-{
-	uint32_t tick = 0, through = 0, version = 0;
-	std::vector<Row> rows; // ascending identity
-	bool operator==( const Board& ) const = default;
-
-	Row* Find( uint32_t id )
-	{
-		auto it = std::lower_bound( rows.begin(), rows.end(), id, []( const Row& row, uint32_t key ) { return row.id < key; } );
-		return it != rows.end() && it->id == id ? &*it : nullptr;
-	}
-
-	// Same bounded operation at the authority and the shared observer.
-	bool Grant( uint8_t team, uint32_t amount )
-	{
-		if ( ( team != red && team != blue ) || !amount )
-		{
-			return false;
-		}
-		for ( const Row& r : rows )
-		{
-			if ( r.team == team && amount > UINT32_MAX - r.points )
-			{
-				return false;
-			}
-		}
-		for ( Row& r : rows )
-		{
-			if ( r.team == team )
-			{
-				r.points += amount;
-			}
-		}
-		return true;
-	}
-};
 
 // A player changes teams between the two awards. These hand-written expected
 // states are independent of both the server computation and the wire format.
@@ -105,7 +52,7 @@ Packet Snapshot( const Board& board )
 {
 	Packet bytes;
 	Require( board.rows.size() <= kMaxPlayers, "baseline exceeds player limit" );
-	bytes.reserve( 15 + 9 * board.rows.size() );
+	bytes.reserve( SnapshotBytes( board ) );
 	ByteWriter w( bytes );
 	Header( w, Kind::Baseline, board );
 	w.Write( uint16_t( board.rows.size() ) );
@@ -166,7 +113,7 @@ Packet Award( Board& board, Kind mode, uint32_t tick, uint8_t team, uint32_t amo
 
 // Check all dependencies before changing any score. A newer roster alone
 // cannot reconstruct who belonged to a team when an old award was issued.
-Outcome Receive( Board& board, Kind mode, const Packet& bytes )
+Outcome Receive( Board& board, Kind mode, std::span<const uint8_t> bytes )
 {
 	ByteReader in( bytes.data(), bytes.size() );
 	const auto kind = in.Read<Kind>();
@@ -529,10 +476,11 @@ void Bench( int n, int recipients, Kind mode )
 	std::printf( "%d,%s,%d,%zu,%zu,%zu,%.3f,%.3f\n", n, Name( mode ), recipients, baseline.size(), size, size * size_t( n ),
 				 issueMs * 1000 / samples, applyMs * 1000 / samples );
 }
-} // namespace
+} // namespace cb::score_test
 
 int SelectiveScores( bool benchmark )
 {
+	using namespace cb::score_test;
 	if ( benchmark )
 	{
 		std::puts( "players,mode,recipients,baseline_bytes,award_bytes,all_observers_bytes,issue_us,apply_us" );

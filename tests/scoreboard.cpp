@@ -358,9 +358,14 @@ void Live( Mode mode, uint16_t port )
 } // namespace
 
 int SelectiveScores( bool benchmark );
+int ScoreRecovery( bool benchmark );
 
 int main( int argc, char** argv )
 {
+	if ( argc == 2 && ( std::string( argv[1] ) == "--recovery" || std::string( argv[1] ) == "--recovery-bench" ) )
+	{
+		return ScoreRecovery( std::string( argv[1] ) == "--recovery-bench" );
+	}
 	if ( argc == 2 && ( std::string( argv[1] ) == "--selective" || std::string( argv[1] ) == "--selective-bench" ) )
 	{
 		return SelectiveScores( std::string( argv[1] ) == "--selective-bench" );
@@ -378,7 +383,8 @@ int main( int argc, char** argv )
 	const std::string n = argc >= 3 ? argv[2] : "";
 	const auto parsed = std::from_chars( n.data(), n.data() + n.size(), players );
 	Check( ( argc == 3 || uncapped ) && std::string( argv[1] ) == "--bench" && parsed.ec == std::errc{} && parsed.ptr == n.data() + n.size() &&
-		   players > 0 && players <= kMaxPlayers, "usage: cb_scoreboard [--bench 1..1023 [--uncapped] | --selective | --selective-bench]" );
+		   players > 0 && players <= kMaxPlayers,
+		   "usage: cb_scoreboard [--bench 1..1023 [--uncapped] | --selective | --selective-bench | --recovery | --recovery-bench]" );
 	std::puts( "players,budget,mode,awards,writes,state_bytes,frame_bytes,wire_bytes,others_per_state,mean_ms,p50_ms,p95_ms" );
 	Bench( players, Mode::Idle, "idle", uncapped );
 	Bench( players, Mode::Results, "results", uncapped );
