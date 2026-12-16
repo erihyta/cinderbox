@@ -26,6 +26,7 @@ void WorkerPool::Start( int threads )
 	}
 	m_threads.clear();
 	m_stop = false;
+	m_generation = 0; // New workers must wait for their first Run, even after a resize.
 	for ( int i = 0; i < threads; ++i )
 	{
 		m_threads.emplace_back( [this, i] { Work( i ); } );

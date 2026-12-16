@@ -32,7 +32,10 @@
 #include "simulation.h"
 #include "box3d/box3d.h"
 #include "util.h"
+#include "worker_pool.h"
 
+#include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -42,6 +45,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <latch>
 #include <limits>
 #include <map>
 #include <set>
@@ -8252,6 +8256,41 @@ public:
 	bool done = false;
 };
 
+// A replacement worker starts with no jobs seen. It must wait for the new
+// batch, even when the previous pool finished a job just before the resize.
+void TestWorkerRestart()
+{
+	WorkerPool pool;
+	for ( int threads : { 2, 1, 3, 0, 2 } )
+	{
+		pool.Start( threads );
+		CHECK( pool.Threads() == threads );
+		for ( int batch = 0; batch < 2; ++batch )
+		{
+			std::latch ready( threads + 1 );
+			std::array<std::atomic<int>, 64> visits{};
+			std::array<int, 4> counts{};
+			pool.Run( visits.size(), [&]( size_t i, int worker ) {
+				// Hold each participant's first item until all workers and the caller are in Run.
+				if ( i <= size_t( threads ) )
+				{
+					ready.arrive_and_wait();
+				}
+				++visits[i];
+				++counts[size_t( worker )];
+			} );
+			for ( int i = 0; i <= threads; ++i )
+			{
+				CHECK( counts[size_t( i )] > 0 );
+			}
+			for ( const auto& count : visits )
+			{
+				CHECK( count == 1 );
+			}
+		}
+	}
+}
+
 // States by distance (M250): eight players 30 to 250 m apart on a wide floor, six on a lossy link;
 // then with a budget much smaller than the entities there are. Each client's view of the others, against the server's at the same tick: the near ones
 // within a few states' walk (every character in every state: exactly), and refreshed all along;
@@ -9893,6 +9932,7 @@ int main( int argc, char** argv )
 		{ "hybrid_lossy", TestHybridLossy },
 		{ "hybrid_far", TestHybridFar },
 		{ "crowd_bench", TestCrowdBench },
+		{ "worker_restart", TestWorkerRestart },
 		{ "lag_compensation", TestLagCompensation },
 		{ "brawl_lag_compensation", TestBrawlLagCompensation },
 		{ "seen_back_capped", TestSeenBackCapped },
