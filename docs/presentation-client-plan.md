@@ -86,10 +86,14 @@ roster change, a late join and duplicate delivery. A missing change cost
 one round trip and a full baseline. The shared operation saved five bytes
 for one recipient and 4,093 bytes for 512 recipients per public observer.
 
-**Proposed follow-up.** Compare a bounded history of missed changes with
-full baseline repair under roster churn. Measure observer delay, bytes and
-memory. The isolated test has yet to establish how score updates interact
-with character relevance, packet budgets and the game's replay format.
+**Recovery.** The [bounded history experiment](scoreboard.md#incremental-recovery)
+repaired one team change and one shared award with 64 bytes versus 9,223
+for a full repair at 1,023 rows. Both required one round trip. The server
+can share a short history across observers of the same public stream and
+choose the smaller complete reply. Keep a baseline path for late joins,
+missing history and bad state. A long replay can use more observer CPU.
+The experiment has yet to establish how this interacts with character
+relevance, packet budgets or the game's replay format.
 
 **Proposed scope.** A headless test with a public score table, one integer operation and two
 execution modes. Start with a small C++ declaration in the test. Leave Luau integration, a general

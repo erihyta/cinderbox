@@ -1,5 +1,113 @@
 # Scoreboard experiments and M335 server baseline
 
+## Incremental recovery
+
+**2026-12-16 · [Recovery experiment](../tests/score_recovery.cpp), `af1ff278`.**
+With 1,023 public rows, an observer that missed a team move and needed the
+following shared award recovered with **64 application bytes** for the
+request and reply combined. A full repair took **9,223 bytes**. Both took
+about 62 ms on this link. The main benefit was bandwidth.
+
+**Recommendation.** Keep a short history for public shared operations.
+Send a complete baseline when a client joins, reports bad state, falls behind
+the retained window, or would receive more bytes by replaying changes. For
+replicated totals, measure the distribution of changed rows before paying
+for a history. The cutoff depends on the workload.
+
+### What the experiment does
+
+The [selective scoreboard](#selective-awards) uses participant identities
+and an ordered stream of team moves and awards. Each of 40 rounds moves a
+participant to the other team, then gives red ten points on that same tick.
+The observer starts from an earlier confirmed table. The gap counts all
+changes it still needs, including the last award that exposed the gap.
+For example, a gap of two means one move was withheld and the observer
+could not safely apply the award that followed. The reply includes both.
+
+The control requests a baseline with one byte. The alternative sends nine
+bytes containing the request type, last applied award sequence and roster
+version. Both counters matter because moves and awards advance independently.
+The server has one circular history of 32 messages per public stream. It
+finds the exact starting position, checks that history reaches the current
+state and compares encoded reply sizes. A history reply contains a 15-byte
+header and a two-byte length before each original message. A baseline costs
+15 bytes plus nine per row. The server chooses the smaller reply and uses
+the baseline on ties. Falling back after a history request costs eight extra
+request bytes.
+
+The observer applies a batch to a temporary table and commits only after
+checking its final tick and both counters. Tests exercise gaps 1–34,
+duplicate and stale replies, truncated data, a wrong target sequence, a
+roster move arriving during recovery, and an unknown starting position.
+An overlapping reply leaves the confirmed table unchanged. The test then
+requests the remaining changes from the newer position. The counters
+assume a single session and cannot detect corrupt totals at a matching
+position. Such a client needs a separate integrity check and a forced baseline.
+
+### Network measurements
+
+One real ENet observer, 1,023 scoreboard rows, reliable ordered delivery
+through the UDP simulator with 25 ms latency each way, up to 5 ms jitter
+and seed 42. Median of ten sequential runs. Each pair is full repair →
+bounded history. Bytes include both directions. UDP payload counts include
+ENet framing and acknowledgements sent during the measurement window.
+Time runs from gap detection to the verified table. Connection setup, the
+triggering award and subsequent teardown are outside that window.
+
+| Mode | Gap | Reply chosen | Application B | UDP payload B | Recovery ms |
+|---|---:|---|---:|---:|---:|
+| Shared | 2 | History | 9,223 → 64 | 9,501 → 104 | 62.30 → 62.21 |
+| Shared | 6 | History | 9,223 → 144 | 9,501 → 184 | 63.08 → 62.58 |
+| Shared | 34 | Expired, baseline | 9,223 → 9,231 | 9,501 → 9,509 | 63.24 → 62.60 |
+| Totals | 2 | History | 9,223 → 4,157 | 9,501 → 4,327 | 61.45 → 61.25 |
+| Totals | 6 | Smaller baseline | 9,223 → 9,231 | 9,501 → 9,509 | 61.18 → 61.93 |
+| Totals | 34 | Expired, baseline | 9,223 → 9,231 | 9,501 → 9,509 | 61.29 → 61.27 |
+
+The network test intentionally skips application messages before the
+trigger. It does not use random packet loss or a bandwidth cap. This
+isolates a missing dependency from transport retransmissions. It cannot
+predict recovery time under congestion or simultaneous repair requests.
+
+### CPU and retained memory
+
+The size benchmark runs separately from the sockets. Windows x64, i9-14900HX,
+Clang Release, 20 warmups and 200 measured repairs per case. The table gives
+medians of ten run means in microseconds at 1,023 rows. Respond includes
+building a reply from scratch. Apply includes validating it and installing
+the result. The baseline is serialized on demand. Caching a serialized
+baseline could reduce server work for simultaneous repairs.
+
+| Mode | Gap | Full respond → chosen | Full apply → chosen |
+|---|---:|---:|---:|
+| Shared | 2 | 13.46 → 0.09 | 4.86 → 0.64 |
+| Shared | 6 | 13.33 → 0.12 | 4.74 → 1.64 |
+| Shared | 32 | 13.52 → 0.43 | 5.09 → 8.15 |
+| Totals | 2 | 13.33 → 0.16 | 4.66 → 1.48 |
+| Totals | 4 | 13.44 → 0.21 | 4.73 → 2.64 |
+| Totals | 6 | 13.47 → 13.51 | 4.70 → 4.67 |
+
+The byte-based decision can cost the client more CPU. At the 32-message
+limit the shared reply used 655 bytes but required 16 team-wide additions.
+The totals history was already larger than a baseline at six messages
+(12,406 versus 9,222 reply bytes).
+
+| Public rows | Baseline B | Shared history B | Totals history B |
+|---:|---:|---:|---:|
+| 16 | 159 | 1,640 | 2,616 |
+| 255 | 2,310 | 1,640 | 17,912 |
+| 1,023 | 9,222 | 1,640 | 67,064 |
+
+History storage is the ring object plus the capacities of retained packet
+buffers on this build. It excludes allocator overhead, the authoritative
+board, transient work and test fixtures. The 32 shared messages contain
+576 payload bytes at every size. The totals history holds 66,000 payload
+bytes at 1,023 rows. A full-only implementation needs no history.
+
+After [building the test executable](#reproduce), run
+`cb_scoreboard --recovery` for the loopback CSV and
+`cb_scoreboard --recovery-bench` for the size, CPU and memory CSV.
+CTest registers them as `score_recovery` and `score_recovery_sizes`.
+
 ## Selective awards
 
 **2026-12-16 · [Headless prototype](../tests/selective_scores.cpp), `89b157ff`.**
@@ -97,9 +205,9 @@ At 1,023 observers and 512 recipients, multiplying the encoded length by
 the observer count gives 4,205,553 versus 18,414 application bytes. This
 projection excludes transport, compression, repairs and roster churn. A
 team change costs 18 bytes per observer in either mode. A full 1,023-row
-repair response costs 9,222 bytes per affected observer. The next comparison
-should measure partial catch-up against a full baseline under repeated
-changes before selecting a recovery strategy for the game.
+repair response costs 9,222 bytes per affected observer. The
+[recovery comparison](#incremental-recovery) measures partial catch-up
+against that full baseline under repeated changes.
 
 After building `cb_scoreboard` as [below](#reproduce), run
 `cb_scoreboard --selective` for the observer CSV and

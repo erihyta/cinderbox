@@ -11,6 +11,8 @@ All tools are in `<build dir>/bin`.
 | `cb_scoreboard` | [Headless scoreboard](scoreboard.md). Tests score totals, slot reuse, a snapshot, a late join, a reconnect, packet loss, duplication and replay. CTest name `scoreboard`. |
 | `cb_scoreboard --selective` | [Team awards](scoreboard.md#selective-awards) over an isolated ENet stream. Prints score age and repair measurements for four observers. CTest name `selective_scores`. |
 | `cb_scoreboard --selective-bench` | Compares award payloads and processing costs for one recipient and half the public roster at 16, 255 and 1,023 players. CTest name `selective_score_sizes`. |
+| `cb_scoreboard --recovery` | [Incremental recovery](scoreboard.md#incremental-recovery) over ENet. Checks ordering, fallback and invalid batches, then measures one observer with 1,023 rows. CTest name `score_recovery`. |
+| `cb_scoreboard --recovery-bench` | Compares repair bytes, processing time and retained history storage at 16, 255 and 1,023 rows. CTest name `score_recovery_sizes`. |
 | `cb_scoreboard --bench N [--uncapped]` | Isolated no-award, per-player and shared comparisons for N fake players. The optional flag removes the byte limit and raises the entity budget. |
 | `cb_server --map NAME` | Runs a mod's map instead of the built-in sandbox |
 | `cb_server --record FILE` | Records the whole session (input frames plus checksums) |
