@@ -71,6 +71,9 @@ inline size_t SnapshotBytes( const Board& board )
 }
 Packet Snapshot( const Board& board );
 Packet Move( Board& board, uint32_t tick, uint32_t id, uint8_t team );
-Packet Award( Board& board, Kind mode, uint32_t tick, uint8_t team, uint32_t amount );
-Outcome Receive( Board& board, Kind mode, std::span<const uint8_t> bytes );
+// The original stream carries a positive amount inline. A session with a
+// fixed declaration can send just the team and supply that amount on decode.
+enum class AmountSource { Inline, Declaration };
+Packet Award( Board& board, Kind mode, uint32_t tick, uint8_t team, uint32_t amount, AmountSource source = AmountSource::Inline );
+Outcome Receive( Board& board, Kind mode, std::span<const uint8_t> bytes, uint32_t declaredPoints = 0 );
 } // namespace cb::score_test

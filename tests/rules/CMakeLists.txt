@@ -1,0 +1,60 @@
+# Keep the declaration compiler out of the shipped server, client and ordinary test builds.
+include(FetchContent)
+set(LUAU_BUILD_CLI OFF CACHE BOOL "" FORCE)
+set(LUAU_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(LUAU_BUILD_WEB OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(luau
+	GIT_REPOSITORY https://github.com/luau-lang/luau.git
+	GIT_TAG d87dca357ec377579c12e68651356f7d08fbedfb # 0.750
+	SOURCE_SUBDIR skip_default_targets
+)
+FetchContent_MakeAvailable(luau)
+add_subdirectory("${luau_SOURCE_DIR}" "${luau_BINARY_DIR}" EXCLUDE_FROM_ALL)
+
+add_library(cb_rule_data STATIC rules.cpp ../materials/material_stream.cpp)
+target_link_libraries(cb_rule_data PUBLIC cb_net)
+cb_target_warnings(cb_rule_data)
+
+add_library(cb_rule_host STATIC server.cpp)
+target_link_libraries(cb_rule_host PUBLIC cb_rule_data PRIVATE Luau.Compiler Luau.VM)
+cb_target_warnings(cb_rule_host)
+
+add_executable(cb_rulec main.cpp)
+target_link_libraries(cb_rulec PRIVATE cb_rule_host)
+cb_target_warnings(cb_rulec)
+
+set(public_rules "${CMAKE_CURRENT_BINARY_DIR}/server.cbrules")
+add_custom_command(OUTPUT "${public_rules}"
+	COMMAND cb_rulec "${CMAKE_CURRENT_SOURCE_DIR}/server.luau" "${public_rules}"
+	DEPENDS cb_rulec server.luau VERBATIM)
+add_custom_target(cb_generate_rules ALL DEPENDS "${public_rules}")
+
+add_library(cb_rule_stream STATIC ../selective_scores.cpp)
+target_link_libraries(cb_rule_stream PUBLIC cb_rule_data)
+cb_target_warnings(cb_rule_stream)
+
+add_executable(cb_rule_tests test_server.cpp)
+target_link_libraries(cb_rule_tests PRIVATE cb_rule_host cb_rule_stream)
+cb_target_warnings(cb_rule_tests)
+add_dependencies(cb_rule_tests cb_generate_rules)
+
+set(recording "${CMAKE_CURRENT_BINARY_DIR}/messages.bin")
+add_test(NAME rule_declarations COMMAND cb_rule_tests "${CMAKE_CURRENT_SOURCE_DIR}/server.luau" "${recording}")
+set_tests_properties(rule_declarations PROPERTIES FIXTURES_SETUP rule_recording TIMEOUT 20)
+
+# The observer runs in a separate process. No source module or Luau dependency.
+add_executable(cb_rule_view test_view.cpp)
+target_link_libraries(cb_rule_view PRIVATE cb_rule_stream)
+cb_target_warnings(cb_rule_view)
+add_dependencies(cb_rule_view cb_generate_rules)
+set(generated_trace "${CMAKE_CURRENT_BINARY_DIR}/materials.csv")
+add_test(NAME rule_observer COMMAND cb_rule_view "${public_rules}" "${recording}" "${generated_trace}")
+set_tests_properties(rule_observer PROPERTIES FIXTURES_REQUIRED rule_recording FIXTURES_SETUP generated_trace)
+add_test(NAME rule_trace COMMAND "${CMAKE_COMMAND}" -E compare_files "${material_trace}" "${generated_trace}")
+set_tests_properties(rule_trace PROPERTIES FIXTURES_REQUIRED "material_trace;generated_trace")
+if(CB_TEST_GODOT)
+	add_test(NAME rule_godot COMMAND "${CB_TEST_GODOT}" --headless
+		--path "${CMAKE_CURRENT_SOURCE_DIR}/../materials/view" --script res://check.gd -- "${generated_trace}")
+	set_tests_properties(rule_godot PROPERTIES FIXTURES_REQUIRED generated_trace TIMEOUT 60)
+	set_tests_properties(rule_godot PROPERTIES RESOURCE_LOCK material_view)
+endif()

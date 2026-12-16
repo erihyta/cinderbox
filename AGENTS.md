@@ -6,7 +6,7 @@ and the latest commit before editing. The repository root is the directory conta
 | Question | First place to look |
 |---|---|
 | What actually runs? | [DESIGN.md](DESIGN.md), then the implementation and tests. [README.md](README.md) covers building and playing. |
-| Where is the architecture heading? | [Universal presentation client](docs/presentation-client-plan.md). The [scoreboard](docs/scoreboard.md) and [material binding](docs/material-bindings.md) experiments are isolated from the game. |
+| Where is the architecture heading? | [Universal presentation client](docs/presentation-client-plan.md). The [server Luau experiment](docs/server-declarations.md) generates rules for the isolated [scoreboard](docs/scoreboard.md) and [material bindings](docs/material-bindings.md). |
 | What has shipped? | [HISTORY.md](docs/HISTORY.md) by milestone and [versions.md](docs/versions.md) for formats. Search by milestone number. |
 | What should I measure? | [Testing](docs/testing.md) and [scaling](docs/scaling.md). Match the workload, build and player count before comparing numbers. |
 

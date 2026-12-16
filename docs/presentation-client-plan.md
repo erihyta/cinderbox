@@ -1,7 +1,8 @@
 # A universal presentation client
 
-**Direction agreed on 2026-12-15.** The [scoreboard](scoreboard.md) and
-[material binding](material-bindings.md) experiments run separately from the game.
+**Direction agreed on 2026-12-15.** The [server Luau prototype](server-declarations.md)
+generates [scoreboard](scoreboard.md) and [material binding](material-bindings.md)
+definitions separately from the game.
 The starting point is M335, commit `ae60d45e`. [DESIGN.md](../DESIGN.md) describes the running
 engine. [The roadmap](../ROADMAP.md) still has M336 assigned to bots on big maps.
 
@@ -140,7 +141,16 @@ The [two-prop experiment](material-bindings.md) matched all three views after
 re-entry, correction and replay. For a pair, a shared contact saved only two
 bytes over sending both values. A private observer needed just two material
 changes in 100 contacts. When a shared input is hidden, send the permitted
-result for the visible prop. Test this fallback in the generated declarations.
+result for the visible prop. The generated declarations also cover this fallback.
+
+## Server declarations
+
+The [isolated build host](server-declarations.md) runs a Luau module once.
+It publishes 11 bytes for the two shared examples. An observer without Luau
+reproduces the team changes and the entire material trace from recorded
+messages. The fixed award amount and public binding move into the definition.
+The next comparison needs continuous inputs and rollback. The current
+experiment covers confirmed operations with an immutable definition.
 
 ## Next experiments and migration
 
@@ -148,7 +158,7 @@ result for the visible prop. Test this fallback in the generated declarations.
 |---|---|---|
 | 1 | Score experiment above | Correct joins and replay in both modes, costs measured against the current build |
 | 2 | [Condition and material bindings](material-bindings.md) | The isolated test covers missed changes, re-entry, appearance-only updates and per-instance material selection in Godot. |
-| 3 | Generate the same definitions from server Luau and use a data-only asset pack | No handwritten sheets for these examples. No client script. Invalid dependencies fail with useful diagnostics. |
+| 3 | [Generate definitions from server Luau](server-declarations.md) | The test uses explicit calls, rejects invalid dependencies and resolves two data-only materials. No gameplay scripts run on the observer. |
 | 4 | Port the thruster and compare with the current implementation | Same input recording, tick-by-tick physics and gameplay checks on supported platforms. Preserve prediction and the existing game. |
 | 5 | Farming and a 10,000-machine factory | Compare per-tick, scheduled and calculated production. Include blocked machines, external events, late joins and a one-hour run. Measure work and memory on both ends. |
 | 6 | Deathmatch and crowd validation | Play a real match. Compare the existing and proposed paths under the same load before selecting defaults or retiring old paths. |

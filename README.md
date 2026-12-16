@@ -8,8 +8,9 @@ ozz-animation, with a Godot 4.8 client.
 
 The [universal presentation client plan](docs/presentation-client-plan.md) aims to let one
 client play different games using server-defined behavior and asset packs. The
-[scoreboard](docs/scoreboard.md) and [material binding](docs/material-bindings.md)
-prototypes run separately. The game still uses the systems below.
+[scoreboard](docs/scoreboard.md), [material binding](docs/material-bindings.md) and
+[server Luau declaration](docs/server-declarations.md) prototypes run separately.
+The game still uses the systems below.
 
 | Part | How |
 |---|---|

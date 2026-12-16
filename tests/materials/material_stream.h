@@ -36,13 +36,15 @@ struct World
 	Conditions items;
 };
 
+enum class RuleSource { Inline, Declaration };
+
 // Replace the visible set on entry, exit, a permission change or repair.
 // The caller supplies only IDs visible to this observer. After a contact
 // the authoritative world already contains the resulting values.
 class Publisher
 {
 public:
-	Packet Baseline( const World& world, Mode mode, const std::set<Id>& visible );
+	Packet Baseline( const World& world, Mode mode, const std::set<Id>& visible, RuleSource source = RuleSource::Inline );
 	Packet AfterContact( const World& world, Id first, Id second );
 
 private:
@@ -59,7 +61,7 @@ struct View
 	Conditions known;
 	Looks looks;
 
-	Status Receive( const Packet& packet );
+	Status Receive( const Packet& packet, const std::optional<Rule>& declared = {} );
 	bool operator==( const View& ) const = default;
 };
 } // namespace cb::materials

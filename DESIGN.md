@@ -585,6 +585,7 @@ knows where items are.
 |---|---|---|
 | Headless scoreboard experiment | [tests/scoreboard.cpp](tests/scoreboard.cpp) (`cb_scoreboard`) | Two score delivery modes over loopback, snapshot and replay checks, optional crowd comparison |
 | Material binding experiment | [tests/materials](tests/materials) (`cb_materials`) | Shared condition updates, replicated values, private appearance, relevance changes and optional headless Godot checks |
+| [Server declarations](docs/server-declarations.md) | [tests/rules](tests/rules) (`cb_rulec`, `cb_rule_tests`, `cb_rule_view`) | Optional Luau build host, generated definitions and native observer replay |
 | Unit and scenario tests | `tests/test_main.cpp` (`cb_tests`) | map format, commands, movement, motions, events, state machines, poses, hitboxes, items, the frame codec, snapshots, rollback, the hybrid without a network |
 | Network tests | `tests/net_test.cpp` (`cb_net_tests`) | sessions over loopback and a lossy link, both models, mods end to end, sources, the crowd bench |
 | Headless Godot checks | `godot/addons/cinderbox_maps/check_*.gd` (28) | reactions, predictions, the scene guard, the pack validator, the track player, the pose winning over Godot animation, retargeting, movement, motion bakes, the menu |

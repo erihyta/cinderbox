@@ -18,7 +18,12 @@ set(CB_TEST_GODOT "" CACHE FILEPATH "Optional Godot executable for headless mate
 if(CB_TEST_GODOT)
 	add_test(NAME godot_material_bindings COMMAND "${CB_TEST_GODOT}" --headless
 		--path "${CMAKE_CURRENT_SOURCE_DIR}/materials/view" --script res://check.gd -- "${material_trace}")
-	set_tests_properties(godot_material_bindings PROPERTIES FIXTURES_REQUIRED material_trace TIMEOUT 60)
+	set_tests_properties(godot_material_bindings PROPERTIES FIXTURES_REQUIRED material_trace TIMEOUT 60 RESOURCE_LOCK material_view)
+endif()
+
+option(CB_BUILD_RULES_EXPERIMENT "Build isolated server Luau declaration tools and tests" OFF)
+if(CB_BUILD_RULES_EXPERIMENT)
+	add_subdirectory(rules)
 endif()
 
 # Every test is registered from its runner's own table (`const Test tests[] = { ... };` in

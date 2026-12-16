@@ -20,7 +20,10 @@ cmake --version | head -1
 ninja --version
 
 # (Our own code warning-free on every compiler: a warning is an error here, M272.)
-cmake --preset "$preset" -B "$build" -DCB_BUILD_GODOT=OFF -DCB_WARNINGS_AS_ERRORS=ON
+# Exercise the optional Luau declaration fixture on Clang across all three OSes.
+rules=OFF
+if [[ "$preset" == *clang-release ]]; then rules=ON; fi
+cmake --preset "$preset" -B "$build" -DCB_BUILD_GODOT=OFF -DCB_WARNINGS_AS_ERRORS=ON -DCB_BUILD_RULES_EXPERIMENT="$rules"
 grep -E "CMAKE_(C|CXX)_COMPILER(_ID|_VERSION)?:" "$build/CMakeCache.txt" || true
 cmake --build "$build"
 

@@ -15,6 +15,7 @@ All tools are in `<build dir>/bin`.
 | `cb_scoreboard --recovery-bench` | Compares repair bytes, processing time and retained history storage at 16, 255 and 1,023 rows. CTest name `score_recovery_sizes`. |
 | `cb_scoreboard --bench N [--uncapped]` | Isolated no-award, per-player and shared comparisons for N fake players. The optional flag removes the byte limit and raises the entity budget. |
 | `cb_materials [--trace FILE]` | [Condition and material bindings](material-bindings.md). CTest runs `net_material_bindings` and, with `CB_TEST_GODOT` set to the engine executable, `godot_material_bindings` on the resulting trace. |
+| `cb_rulec INPUT.luau OUTPUT.cbrules` | [Generate client definitions](server-declarations.md) with `CB_BUILD_RULES_EXPERIMENT=ON`. CTest `-R '^rule_'` runs the declaration checks, native observer, trace comparison and optional Godot check. |
 | `cb_server --map NAME` | Runs a mod's map instead of the built-in sandbox |
 | `cb_server --record FILE` | Records the whole session (input frames plus checksums) |
 | `cb_server --bench SEC --fake-players N --bench-inputs FILE` | Runs a fixed crowd using a preloaded recording. See [comparing selectors](#comparing-selectors) and the [timings](scaling.md#network-update-selection). |

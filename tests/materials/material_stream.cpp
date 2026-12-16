@@ -40,7 +40,7 @@ bool Rule::Contact( Conditions& items, Id first, Id second ) const
 	return true;
 }
 
-Packet Publisher::Baseline( const World& world, Mode mode, const std::set<Id>& visible )
+Packet Publisher::Baseline( const World& world, Mode mode, const std::set<Id>& visible, RuleSource source )
 {
 	if ( !world.rule.Valid() || visible.size() > UINT16_MAX || m_revision == UINT32_MAX || mode > Mode::Appearance )
 	{
@@ -62,7 +62,7 @@ Packet Publisher::Baseline( const World& world, Mode mode, const std::set<Id>& v
 	ByteWriter out( packet );
 	Header( out, Tag::Baseline, ++m_revision );
 	out.Write( mode );
-	if ( mode != Mode::Appearance )
+	if ( mode != Mode::Appearance && source == RuleSource::Inline )
 	{
 		out.Write( world.rule.below );
 		out.Write( world.rule.wear );
@@ -124,7 +124,7 @@ Packet Publisher::AfterContact( const World& world, Id first, Id second )
 	return packet;
 }
 
-Status View::Receive( const Packet& packet )
+Status View::Receive( const Packet& packet, const std::optional<Rule>& declared )
 {
 	ByteReader in( packet.data(), packet.size() );
 	const auto tag = in.Read<Tag>();
@@ -143,13 +143,13 @@ Status View::Receive( const Packet& packet )
 		View next;
 		next.revision = incoming;
 		next.mode = in.Read<Mode>();
-		if ( next.mode > Mode::Appearance )
+		if ( next.mode > Mode::Appearance || ( next.mode == Mode::Appearance && declared ) )
 		{
 			return Status::Invalid;
 		}
 		if ( next.mode != Mode::Appearance )
 		{
-			next.rule = Rule{ in.Read<uint8_t>(), in.Read<uint8_t>(), in.Read<Material>(), in.Read<Material>() };
+			next.rule = declared ? *declared : Rule{ in.Read<uint8_t>(), in.Read<uint8_t>(), in.Read<Material>(), in.Read<Material>() };
 			if ( !next.rule->Valid() )
 			{
 				return Status::Invalid;

@@ -80,7 +80,7 @@ Packet Move( Board& board, uint32_t tick, uint32_t id, uint8_t team )
 	return bytes;
 }
 
-Packet Award( Board& board, Kind mode, uint32_t tick, uint8_t team, uint32_t amount )
+Packet Award( Board& board, Kind mode, uint32_t tick, uint8_t team, uint32_t amount, AmountSource source )
 {
 	Require( tick >= board.tick && board.through < UINT32_MAX && board.Grant( team, amount ), "invalid award" );
 	board.tick = tick;
@@ -94,7 +94,10 @@ Packet Award( Board& board, Kind mode, uint32_t tick, uint8_t team, uint32_t amo
 	if ( mode == Kind::Award )
 	{
 		w.Write( team );
-		w.Write( amount );
+		if ( source == AmountSource::Inline )
+		{
+			w.Write( amount );
+		}
 	}
 	else
 	{
@@ -113,7 +116,7 @@ Packet Award( Board& board, Kind mode, uint32_t tick, uint8_t team, uint32_t amo
 
 // Check all dependencies before changing any score. A newer roster alone
 // cannot reconstruct who belonged to a team when an old award was issued.
-Outcome Receive( Board& board, Kind mode, std::span<const uint8_t> bytes )
+Outcome Receive( Board& board, Kind mode, std::span<const uint8_t> bytes, uint32_t declaredPoints )
 {
 	ByteReader in( bytes.data(), bytes.size() );
 	const auto kind = in.Read<Kind>();
@@ -176,7 +179,7 @@ Outcome Receive( Board& board, Kind mode, std::span<const uint8_t> bytes )
 	else if ( kind == Kind::Award )
 	{
 		const uint8_t team = in.Read<uint8_t>();
-		const uint32_t amount = in.Read<uint32_t>();
+		const uint32_t amount = declaredPoints ? declaredPoints : in.Read<uint32_t>();
 		if ( !in.Ok() || !in.AtEnd() || !board.Grant( team, amount ) )
 		{
 			return Outcome::Invalid;
