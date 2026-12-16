@@ -122,6 +122,27 @@ rules.every {ticks=1,apply={rules.set("x",0)}})", "bounds" );
 	const auto last = Build( field + R"(rules.every {ticks=4294967295,apply={rules.add(x,1)}})" ).program.value();
 	state = last.Initial();
 	Check( last.Advance( state, UINT32_MAX ) == Result::Applied && state.values[0] == 1, "last tick" );
+	Check( !parallel.CanCalculate() && !conflict.CanCalculate() && !bounded.CanCalculate(), "unsafe shortcut" );
+	const auto stride = Build( field + R"(
+		rules.every {ticks=2,when={rules.lt(x,7)},apply={rules.add(x,3)}}
+	)" ).program.value();
+	for ( int n = -10; n <= 10; ++n )
+	{
+		for ( uint32_t t = 0; t <= 20; ++t )
+		{
+			auto slow = stride.Initial();
+			slow.values[0] = n;
+			auto fast = slow;
+			Check( stride.Advance( slow, t ) == Result::Applied && stride.Calculate( fast, t ) == Result::Applied &&
+				   slow == fast, "elapsed stride or guard" );
+		}
+	}
+	state = program.Initial();
+	Check( program.Calculate( state, UINT32_MAX ) == Result::Range && state == program.Initial(), "elapsed range failure" );
+	const auto changing = Build( field + R"(
+		rules.every {ticks=1,when={rules.ge(x,0)},apply={rules.add(x,1)}}
+	)" ).program.value();
+	Check( !changing.CanCalculate() && changing.Calculate( state, 1 ) == Result::Invalid, "unsupported guard" );
 }
 
 void CheckCompiler()

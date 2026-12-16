@@ -106,13 +106,13 @@ for native tests only on a fresh build.
 . ./tools/godot.ps1
 $g = Find-Godot
 cmake --preset clang-release -DCB_BUILD_RULES_EXPERIMENT=ON "-DCB_TEST_GODOT=$g"
-cmake --build --preset clang-release --target cb_rule_tests cb_rule_view cb_materials cb_thruster cb_schedule
+cmake --build --preset clang-release --target cb_rule_tests cb_rule_view cb_materials cb_thruster cb_schedule cb_factory
 $build = Join-Path $env:LOCALAPPDATA "cinderbox-build/$(Split-Path -Leaf $PWD.Path)/clang-release"
 ctest --test-dir $build --output-on-failure -R '^rule_'
 ```
 
 Building `cb_generate_rules` alone generates
-the four modules' `.cbrules` files in `<build>/tests/rules` whenever the modules or compiler change.
+the modules' `.cbrules` files in `<build>/tests/rules` whenever the modules or compiler change.
 For a different source use `cb_rulec INPUT.luau OUTPUT.cbrules`. The fixed
 regression fixtures expect the checked-in module's exact values. The Clang
 determinism CI jobs opt into the native checks on Windows, Linux and macOS.

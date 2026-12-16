@@ -25,7 +25,7 @@ cb_target_warnings(cb_rulec)
 
 set(schedule_examples farming countdown)
 set(generated_rules)
-foreach(module IN ITEMS server thruster ${schedule_examples})
+foreach(module IN ITEMS server thruster factory ${schedule_examples})
 	set(output "${CMAKE_CURRENT_BINARY_DIR}/${module}.cbrules")
 	add_custom_command(OUTPUT "${output}"
 		COMMAND cb_rulec "${CMAKE_CURRENT_SOURCE_DIR}/${module}.luau" "${output}"
@@ -44,6 +44,15 @@ foreach(module IN LISTS schedule_examples)
 	add_test(NAME rule_${module} COMMAND cb_schedule
 		"${CMAKE_CURRENT_BINARY_DIR}/${module}.cbrules" "${CMAKE_CURRENT_SOURCE_DIR}/${module}.txt")
 endforeach()
+
+add_executable(cb_factory test_factory.cpp)
+target_link_libraries(cb_factory PRIVATE cb_rule_data)
+if(WIN32)
+	target_link_libraries(cb_factory PRIVATE psapi)
+endif()
+cb_target_warnings(cb_factory)
+add_dependencies(cb_factory cb_generate_rules)
+add_test(NAME rule_factory COMMAND cb_factory "${CMAKE_CURRENT_BINARY_DIR}/factory.cbrules")
 
 add_executable(cb_thruster test_thruster.cpp)
 target_link_libraries(cb_thruster PRIVATE cb_rule_data cb_sim cb_sheet_bake)

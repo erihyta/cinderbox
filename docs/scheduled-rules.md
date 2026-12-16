@@ -75,8 +75,9 @@ first harvest at tick 240 and the final total to three. The same executable
 passed the revised expectations.
 
 The last collection is at tick 1,000. Most of the simulated hour tests an
-idle plot with no seeds. These sizes describe serialized data only. This test
-does not measure network traffic, player capacity or 10,000 active machines.
+idle plot with no seeds. These sizes describe serialized data only. See the
+[10,000-machine comparison](factory.md) for sustained work, execution strategies
+and payload measurements.
 
 ## Reproduce
 

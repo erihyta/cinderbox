@@ -57,6 +57,10 @@ struct Program
 	std::optional<uint8_t> Find( std::string_view name ) const;
 	State Initial() const;
 	Result Advance( State& state, uint32_t through ) const;
+	// Exact elapsed-time shortcut for a single guarded, positive increment.
+	// Unsupported programs keep using Advance.
+	bool CanCalculate() const { return m_linear >= 0; }
+	Result Calculate( State& state, uint32_t through ) const;
 	Result Event( State& state, uint32_t tick, uint32_t sequence, std::string_view name ) const;
 	void Write( ByteWriter& out ) const;
 	static std::optional<Program> Read( ByteReader& in );
@@ -65,5 +69,6 @@ struct Program
 
 private:
 	uint64_t m_identity = 0;
+	int m_linear = -1;
 };
 } // namespace cb::rules

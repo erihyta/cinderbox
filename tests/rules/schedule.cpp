@@ -143,6 +143,34 @@ std::string Program::Finalize()
 	ByteWriter writer( bytes );
 	Write( writer );
 	m_identity = HashBytes( kHashSeed, bytes.data(), bytes.size() );
+	m_linear = -1;
+	for ( size_t i = 0; i < jobs.size(); ++i )
+	{
+		const Job& job = jobs[i];
+		if ( !job.period )
+		{
+			continue;
+		}
+		if ( m_linear >= 0 || job.writes.size() != 1 )
+		{
+			m_linear = -1;
+			break;
+		}
+		const Term& write = job.writes.front();
+		if ( write.op != Op::Add || write.source != literal || write.value <= 0 )
+		{
+			break;
+		}
+		// Only a strict upper bound may read the changing field. Other
+		// predicates must stay constant between confirmed events.
+		if ( std::any_of( job.guards.begin(), job.guards.end(), [&]( const Term& t ) {
+				 return t.source == write.field || ( t.field == write.field && t.op != Op::Less );
+			 } ) )
+		{
+			break;
+		}
+		m_linear = int( i );
+	}
 	return {};
 }
 
@@ -191,6 +219,44 @@ Result Program::Advance( State& state, uint32_t through ) const
 	}
 	cursor.tick = through;
 	state = cursor;
+	return Result::Applied;
+}
+
+Result Program::Calculate( State& state, uint32_t through ) const
+{
+	if ( !CanCalculate() )
+	{
+		return Result::Invalid;
+	}
+	if ( through < state.tick )
+	{
+		return Result::Old;
+	}
+	const auto& job = jobs[size_t( m_linear )];
+	const auto& write = job.writes.front();
+	const int64_t start = state.values[write.field];
+	int64_t count = through / job.period - state.tick / job.period;
+	for ( const Term& guard : job.guards )
+	{
+		const int64_t left = state.values[guard.field], right = Operand( state, guard );
+		if ( guard.field == write.field )
+		{
+			// The guard reads the value before each increment, including
+			// the last one when the stride doesn't divide the remaining room.
+			count = std::min( count, left >= right ? int64_t( 0 ) : 1 + ( right - left - 1 ) / write.value );
+		}
+		else if ( !( guard.op == Op::Equal ? left == right : guard.op == Op::Less ? left < right : left >= right ) )
+		{
+			count = 0;
+		}
+	}
+	const int64_t value = start + count * write.value;
+	if ( value > fields[write.field].high )
+	{
+		return Result::Range;
+	}
+	state.values[write.field] = int32_t( value );
+	state.tick = through;
 	return Result::Applied;
 }
 

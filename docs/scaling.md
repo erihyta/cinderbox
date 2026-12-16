@@ -6,6 +6,10 @@ How many players a server holds, what limits it, and every measurement behind th
 the netcode works; [docs/HISTORY.md](HISTORY.md) has each milestone in full. Moved here from the
 roadmap on 2026-11-17 (M261.6); the measurements are as they were taken, each with its milestone.
 
+The [10,000-machine factory](factory.md) measures an isolated presentation
+client experiment. Its timing and payload results are separate from the
+full-server crowd measurements below.
+
 ## Network worker synchronization
 
 **2026-12-16. Keep this change experimental.** At 1,023 players the main thread

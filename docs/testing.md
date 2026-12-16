@@ -18,6 +18,7 @@ All tools are in `<build dir>/bin`.
 | `cb_rulec INPUT.luau OUTPUT.cbrules` | [Generate client definitions](server-declarations.md) with `CB_BUILD_RULES_EXPERIMENT=ON`. CTest `-R '^rule_'` runs the declaration checks, native observer, trace comparison and optional Godot check. |
 | `cb_thruster SHEET RULES [TRACE]` | [Thruster comparison](thruster.md). CTest `rule_thruster` checks the free and welded fixtures, portable join, hybrid prediction and inputs-model rollback. |
 | `cb_schedule RULES CHECKPOINTS` | [Scheduled integer rules](scheduled-rules.md). CTest `rule_farming` and `rule_countdown` run the same binary against separate Luau-generated programs, including replay from every checkpoint. |
+| `cb_factory RULES [STRATEGY ROLE READ_TICKS]` | [Factory comparison](factory.md). CTest `rule_factory` checks three strategies against single-step execution. Use `tools/factory_bench.ps1` for the isolated full-size runs. |
 | `cb_server --map NAME` | Runs a mod's map instead of the built-in sandbox |
 | `cb_server --record FILE` | Records the whole session (input frames plus checksums) |
 | `cb_server --bench SEC --fake-players N --bench-inputs FILE` | Runs a fixed crowd using a preloaded recording. See [comparing selectors](#comparing-selectors) and the [timings](scaling.md#network-update-selection). |

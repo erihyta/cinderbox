@@ -167,9 +167,14 @@ active thrust and rollback using the same immutable definition.
 The [first production cycle](scheduled-rules.md) uses only integer fields,
 conditions, arithmetic, periodic work and confirmed events. Both one-step
 and scheduled execution matched at all 22 farm checkpoints. The same binary
-ran a countdown with a different field layout. Most of the simulated hour
-had no seeds left. The scale comparison still needs sustained work and a
-calculated alternative for intervals without interactions.
+ran a countdown with a different field layout.
+
+The [10,000-machine comparison](factory.md) kept production active for a
+simulated hour. Calculation took the least total time for independent
+guarded increments. Scheduling had the lowest server p99 when all machines
+were read once per second. Keep calculation conditional on the dependency
+checks. The largest traffic cost here was a late join. Test snapshots
+and relevance over a real connection before selecting defaults.
 
 ## Next experiments and migration
 
@@ -179,7 +184,7 @@ calculated alternative for intervals without interactions.
 | 2 | [Condition and material bindings](material-bindings.md) | The isolated test covers missed changes, re-entry, appearance-only updates and per-instance material selection in Godot. |
 | 3 | [Generate definitions from server Luau](server-declarations.md) | The test uses explicit calls, rejects invalid dependencies and resolves two data-only materials. No gameplay scripts run on the observer. |
 | 4 | [Compare the generated thruster with the sheet](thruster.md) | Free and welded cases matched locally across 240 ticks. CI compares traces from the three Clang platforms. The shipped implementation stays in place. |
-| 5 | [Farming](scheduled-rules.md) and a 10,000-machine factory | One plot covers blocked output, external events and late joins. Next compare per-tick, scheduled and calculated production with active and blocked machines for an hour. Measure work and memory on both ends. |
+| 5 | [Farming](scheduled-rules.md) and a [10,000-machine factory](factory.md) | Polling, scheduled and calculated runs agreed on output and recovery across 72 isolated server and observer runs. Interacting production chains and live delivery remain open. |
 | 6 | Deathmatch and crowd validation | Play a real match. Compare the existing and proposed paths under the same load before selecting defaults or retiring old paths. |
 
 Use [the test tools](testing.md) and [scaling methodology](scaling.md). Compare a small party,
