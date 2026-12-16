@@ -11,7 +11,7 @@ FetchContent_Declare(luau
 FetchContent_MakeAvailable(luau)
 add_subdirectory("${luau_SOURCE_DIR}" "${luau_BINARY_DIR}" EXCLUDE_FROM_ALL)
 
-add_library(cb_rule_data STATIC rules.cpp ../materials/material_stream.cpp)
+add_library(cb_rule_data STATIC rules.cpp schedule.cpp ../materials/material_stream.cpp)
 target_link_libraries(cb_rule_data PUBLIC cb_net)
 cb_target_warnings(cb_rule_data)
 
@@ -23,15 +23,27 @@ add_executable(cb_rulec main.cpp)
 target_link_libraries(cb_rulec PRIVATE cb_rule_host)
 cb_target_warnings(cb_rulec)
 
+set(schedule_examples farming countdown)
+set(generated_rules)
+foreach(module IN ITEMS server thruster ${schedule_examples})
+	set(output "${CMAKE_CURRENT_BINARY_DIR}/${module}.cbrules")
+	add_custom_command(OUTPUT "${output}"
+		COMMAND cb_rulec "${CMAKE_CURRENT_SOURCE_DIR}/${module}.luau" "${output}"
+		DEPENDS cb_rulec "${module}.luau" VERBATIM)
+	list(APPEND generated_rules "${output}")
+endforeach()
+add_custom_target(cb_generate_rules ALL DEPENDS ${generated_rules})
 set(public_rules "${CMAKE_CURRENT_BINARY_DIR}/server.cbrules")
-add_custom_command(OUTPUT "${public_rules}"
-	COMMAND cb_rulec "${CMAKE_CURRENT_SOURCE_DIR}/server.luau" "${public_rules}"
-	DEPENDS cb_rulec server.luau VERBATIM)
 set(thruster_rules "${CMAKE_CURRENT_BINARY_DIR}/thruster.cbrules")
-add_custom_command(OUTPUT "${thruster_rules}"
-	COMMAND cb_rulec "${CMAKE_CURRENT_SOURCE_DIR}/thruster.luau" "${thruster_rules}"
-	DEPENDS cb_rulec thruster.luau VERBATIM)
-add_custom_target(cb_generate_rules ALL DEPENDS "${public_rules}" "${thruster_rules}")
+
+add_executable(cb_schedule test_schedule.cpp)
+target_link_libraries(cb_schedule PRIVATE cb_rule_data)
+cb_target_warnings(cb_schedule)
+add_dependencies(cb_schedule cb_generate_rules)
+foreach(module IN LISTS schedule_examples)
+	add_test(NAME rule_${module} COMMAND cb_schedule
+		"${CMAKE_CURRENT_BINARY_DIR}/${module}.cbrules" "${CMAKE_CURRENT_SOURCE_DIR}/${module}.txt")
+endforeach()
 
 add_executable(cb_thruster test_thruster.cpp)
 target_link_libraries(cb_thruster PRIVATE cb_rule_data cb_sim cb_sheet_bake)

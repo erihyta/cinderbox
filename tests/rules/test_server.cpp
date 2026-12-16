@@ -43,6 +43,87 @@ const std::string results = R"(rules.contact { field="condition", wear=1, visibi
 const std::string hidden = R"(rules.contact { field="condition", wear=1, visibility="private", delivery="appearance" }
 )";
 
+void CheckPrograms()
+{
+	const std::string field = R"(local x = rules.integer {name="x", initial=0, min=-10, max=10}
+)";
+	const std::string job = R"(rules.every {ticks=1, apply={rules.add(x,1)}}
+)";
+	Reject( field, "1-16 jobs" );
+	Reject( field + field, "duplicate integer" );
+	Reject( R"(rules.integer {name="x",initial=1.5,min=0,max=1})", "signed 32-bit" );
+	Reject( R"(rules.integer {name="x",initial=5,min=0,max=1}
+rules.every {ticks=1,apply={rules.set("x",0)}})", "bounds" );
+	Reject( field + R"(rules.every {ticks=0,apply={rules.set(x,0)}})", "ticks" );
+	Reject( field + R"(rules.every {ticks=2,apply={rules.set(x,"absent")}})", "unknown integer" );
+	Reject( field + R"(rules.every {ticks=2,apply={rules.eq(x,1)}})", "invalid operation" );
+	Reject( field + R"(rules.every {ticks=2,apply={rules.set(x,1),rules.sub(x,1)}})", "duplicate write" );
+	Reject( field + R"(rules.every {ticks=2,apply={[2]=rules.set(x,1)}})", "missing operation" );
+	Reject( field + R"(rules.every {ticks=2,apply={[9]=rules.set(x,1)}})", "indices" );
+	Reject( field + "for i=1,17 do " + job + " end", "16 jobs" );
+	Reject( field + R"(rules.on {event="go",apply={}})", "1-8 changes" );
+
+	const auto plan = Build( field + job + R"(
+		rules.on {event="reset",apply={rules.set(x,0)}}
+	)" );
+	const auto bytes = plan.Publish();
+	const auto defs = Decode( bytes );
+	Check( defs && defs->program && defs->program == plan.program, "server and observer program differ" );
+	for ( size_t i = 0; i < bytes.size(); ++i )
+	{
+		Check( !Decode( std::vector<uint8_t>( bytes.begin(), bytes.begin() + i ) ), "truncated program" );
+	}
+	auto bad = bytes;
+	bad.push_back( 0 );
+	Check( !Decode( bad ), "trailing program data" );
+	for ( size_t index : { 3u, 4u, 5u } )
+	{
+		bad = bytes;
+		bad[index] = 255;
+		Check( !Decode( bad ), "invalid flag, count or name length" );
+	}
+	const Program& program = *defs->program;
+	auto state = program.Initial();
+	const auto before = state;
+	Check( program.Advance( state, 11 ) == Result::Range && state == before, "range failure was not atomic" );
+	Check( program.Event( state, 2, 1, "unknown" ) == Result::Invalid && state == before, "unknown event" );
+	Check( program.Event( state, 10, 1, "reset" ) == Result::Applied && state.values[0] == 0, "event ordering" );
+	Check( program.Advance( state, 9 ) == Result::Old && state.tick == 10, "rewind" );
+	const auto confirmed = state;
+	Check( program.Event( state, 9, 2, "reset" ) == Result::Gap && state == confirmed, "late unseen event" );
+	auto snapshot = program.Snapshot( state );
+	Check( !Build( field + job ).program->Restore( snapshot ), "snapshot from another program" );
+	Check( plan.program->Restore( snapshot ) == state, "host and observer snapshot identity" );
+	snapshot.back() = 127;
+	Check( !program.Restore( snapshot ), "snapshot range" );
+	snapshot.pop_back();
+	Check( !program.Restore( snapshot ), "short snapshot" );
+
+	const auto conflict = Build( field + job + job ).program.value();
+	state = conflict.Initial();
+	Check( conflict.Advance( state, 1 ) == Result::Conflict && state == before, "conflicting jobs" );
+	const auto bounded = Build( field + R"(rules.every {ticks=1,apply={rules.set(x,1)}})" ).program.value();
+	Check( bounded.Advance( state, 4097 ) == Result::Budget && state == before, "unbounded catch-up" );
+	Check( bounded.Advance( state, 4096 ) == Result::Applied && state.tick == 4096, "budget boundary" );
+	const auto overflow = Build( field + R"(
+		local y = rules.integer {name="y", initial=2147483647, min=-2147483648, max=2147483647}
+		rules.every {ticks=1, apply={rules.add(x,1),rules.add(y,1)}}
+	)" ).program.value();
+	state = overflow.Initial();
+	Check( overflow.Advance( state, 1 ) == Result::Range && state == overflow.Initial(), "integer overflow" );
+	const auto parallel = Build( field + R"(
+		local y = rules.integer {name="y", initial=-1, min=-10, max=10}
+		rules.every {ticks=2, apply={rules.add(x,1)}}
+		rules.every {ticks=3, apply={rules.set(y,x)}}
+	)" ).program.value();
+	state = parallel.Initial();
+	Check( parallel.Advance( state, 6 ) == Result::Applied && state.values[0] == 3 && state.values[1] == 2,
+		   "simultaneous jobs must read the same inputs" );
+	const auto last = Build( field + R"(rules.every {ticks=4294967295,apply={rules.add(x,1)}})" ).program.value();
+	state = last.Initial();
+	Check( last.Advance( state, UINT32_MAX ) == Result::Applied && state.values[0] == 1, "last tick" );
+}
+
 void CheckCompiler()
 {
 	Reject( "", "no rules" );
@@ -158,6 +239,7 @@ int main( int argc, char** argv )
 {
 	Check( argc == 3, "usage: cb_rule_tests SOURCE RECORDING" );
 	CheckCompiler();
+	CheckPrograms();
 	std::ifstream source( argv[1], std::ios::binary );
 	const std::string module{ std::istreambuf_iterator<char>( source ), {} };
 	const auto shared = Build( module );

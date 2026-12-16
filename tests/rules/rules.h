@@ -3,6 +3,7 @@
 #include "../materials/material_stream.h"
 #include "../score_stream.h"
 #include "reflect.h"
+#include "schedule.h"
 
 namespace cb::rules
 {
@@ -32,6 +33,7 @@ struct Definitions
 	uint32_t points = 0;
 	std::optional<materials::Rule> binding;
 	std::optional<HeldForce> force;
+	std::optional<Program> program;
 	bool operator==( const Definitions& ) const = default;
 };
 

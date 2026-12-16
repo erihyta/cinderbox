@@ -5,6 +5,8 @@ declares a team award, a contact that changes condition, and a material binding.
 The build runs Luau once to produce a small binary definition. A separate native
 observer consumes that data and the recorded messages without a Luau runtime.
 The separate [thruster comparison](thruster.md) exercises continuous force.
+The [scheduled examples](scheduled-rules.md) compose integer state, conditions,
+arithmetic and events in Luau.
 The shipped game still uses C++ server mods, sheets and cooked packages.
 
 ## Authoring
@@ -16,9 +18,10 @@ rules.material { source = "condition", below = 30, normal = "steel", worn = "rus
 ```
 
 The checked-in example computes the ten points with a typed Luau helper.
-Only values passed to explicit library calls enter the server plan. The author
-can use either example alone or both together. Each call is allowed once.
-Declarations resolve by name after the module finishes, so order is immaterial.
+Only values passed to explicit library calls enter the server plan. For the
+two examples above the author can use either example alone or both together.
+Each of those calls is allowed once. Their dependencies resolve by name after
+the module finishes. Scheduled fields are declared before use.
 
 | Choice | What travels to the observer |
 |---|---|
@@ -50,7 +53,9 @@ for its amount. A public condition adds four bytes for threshold, wear and
 two material handles. These fields have a fixed order. The decoder rejects
 unknown versions, unsupported delivery modes, invalid values or extra bytes.
 Modules with `rules.heldForce` use version 2 and append an entity kind hash,
-key, axis and two-byte acceleration. Modules without it retain version 1.
+key, axis and two-byte acceleration. [Scheduled programs](scheduled-rules.md)
+use version 3 with a presence flag for the optional force. The original
+score and condition examples retain version 1.
 
 | Configuration | Definition bytes per observer |
 |---|---:|
@@ -101,13 +106,13 @@ for native tests only on a fresh build.
 . ./tools/godot.ps1
 $g = Find-Godot
 cmake --preset clang-release -DCB_BUILD_RULES_EXPERIMENT=ON "-DCB_TEST_GODOT=$g"
-cmake --build --preset clang-release --target cb_rule_tests cb_rule_view cb_materials cb_thruster
+cmake --build --preset clang-release --target cb_rule_tests cb_rule_view cb_materials cb_thruster cb_schedule
 $build = Join-Path $env:LOCALAPPDATA "cinderbox-build/$(Split-Path -Leaf $PWD.Path)/clang-release"
 ctest --test-dir $build --output-on-failure -R '^rule_'
 ```
 
 Building `cb_generate_rules` alone generates
-`server.cbrules` and `thruster.cbrules` in `<build>/tests/rules` whenever the modules or compiler change.
+the four modules' `.cbrules` files in `<build>/tests/rules` whenever the modules or compiler change.
 For a different source use `cb_rulec INPUT.luau OUTPUT.cbrules`. The fixed
 regression fixtures expect the checked-in module's exact values. The Clang
 determinism CI jobs opt into the native checks on Windows, Linux and macOS.

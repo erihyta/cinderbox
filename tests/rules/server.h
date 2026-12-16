@@ -13,6 +13,7 @@ struct Plan
 	std::optional<materials::Mode> condition;
 	materials::Rule binding;
 	std::optional<HeldForce> force;
+	std::optional<Program> program;
 
 	// Only the projection is published. The server keeps the original plan.
 	std::vector<uint8_t> Publish() const;

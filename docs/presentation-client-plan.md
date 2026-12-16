@@ -1,8 +1,9 @@
 # A universal presentation client
 
 **Direction agreed on 2026-12-15.** The [server Luau prototype](server-declarations.md)
-generates [scoreboard](scoreboard.md), [material binding](material-bindings.md)
-and [thruster](thruster.md) definitions separately from the game.
+generates [scoreboard](scoreboard.md), [material binding](material-bindings.md),
+[thruster](thruster.md) and [scheduled integer](scheduled-rules.md) definitions
+separately from the game.
 The starting point is M335, commit `ae60d45e`. [DESIGN.md](../DESIGN.md) describes the running
 engine. [The roadmap](../ROADMAP.md) still has M336 assigned to bots on big maps.
 
@@ -158,12 +159,17 @@ active thrust and rollback using the same immutable definition.
 |---|---|
 | Author gameplay on the server and keep client assets data-only | The build runs explicit Luau declarations. The native observer needs no Luau. The two material resources contain only data. Live server scripting and a general pack pipeline remain open. |
 | Share deterministic work while retaining server authority | Score and condition tests compare shared and replicated modes. The thruster uses shared physics. A server-confirmed key edge changes a durable firing flag. A late join needs only the snapshot and subsequent frames. |
-| One client can play new games | Each fixture still has specific C++ handlers and a fixed schema. The generated definitions come from files. Test a new behavior composed from reusable operations with the same client binary, then validate definitions and their identity at join and replay. |
+| One client can play new games | Farming and a countdown share one native runner with different Luau-defined schemas. The original examples still have specific C++ handlers. Scheduled snapshots check program identity. Live delivery on join remains open. |
 | Keep networking from limiting player count | A team award can replace many writes. A pair saves little, and the thruster already sends only transitions. The prototypes have yet to demonstrate full-server capacity under a common workload. |
 
-The next planned game example is farming. Use its smallest production cycle
-to test reusable declarations and scheduling before scaling to 10,000 machines.
-Avoid adding a fixed factory operation just to make that benchmark pass.
+## Scheduled production
+
+The [first production cycle](scheduled-rules.md) uses only integer fields,
+conditions, arithmetic, periodic work and confirmed events. Both one-step
+and scheduled execution matched at all 22 farm checkpoints. The same binary
+ran a countdown with a different field layout. Most of the simulated hour
+had no seeds left. The scale comparison still needs sustained work and a
+calculated alternative for intervals without interactions.
 
 ## Next experiments and migration
 
@@ -173,7 +179,7 @@ Avoid adding a fixed factory operation just to make that benchmark pass.
 | 2 | [Condition and material bindings](material-bindings.md) | The isolated test covers missed changes, re-entry, appearance-only updates and per-instance material selection in Godot. |
 | 3 | [Generate definitions from server Luau](server-declarations.md) | The test uses explicit calls, rejects invalid dependencies and resolves two data-only materials. No gameplay scripts run on the observer. |
 | 4 | [Compare the generated thruster with the sheet](thruster.md) | Free and welded cases matched locally across 240 ticks. CI compares traces from the three Clang platforms. The shipped implementation stays in place. |
-| 5 | Farming and a 10,000-machine factory | Compare per-tick, scheduled and calculated production. Include blocked machines, external events, late joins and a one-hour run. Measure work and memory on both ends. |
+| 5 | [Farming](scheduled-rules.md) and a 10,000-machine factory | One plot covers blocked output, external events and late joins. Next compare per-tick, scheduled and calculated production with active and blocked machines for an hour. Measure work and memory on both ends. |
 | 6 | Deathmatch and crowd validation | Play a real match. Compare the existing and proposed paths under the same load before selecting defaults or retiring old paths. |
 
 Use [the test tools](testing.md) and [scaling methodology](scaling.md). Compare a small party,

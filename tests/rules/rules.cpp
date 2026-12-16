@@ -4,7 +4,7 @@ namespace cb::rules
 {
 namespace
 {
-constexpr uint8_t original = 1, withForce = 2;
+constexpr uint8_t original = 1, withForce = 2, withProgram = 3;
 enum class Delivery : uint8_t { Absent, Results, Shared, Appearance };
 } // namespace
 
@@ -14,7 +14,7 @@ std::vector<uint8_t> Plan::Publish() const
 	std::vector<uint8_t> bytes;
 	bytes.reserve( force ? 19 : 11 );
 	ByteWriter w( bytes );
-	w.Write( force ? withForce : original );
+	w.Write( program ? withProgram : force ? withForce : original );
 	w.Write( !award ? Delivery::Absent : *award == score_test::Kind::Award ? Delivery::Shared : Delivery::Results );
 	if ( award == score_test::Kind::Award )
 	{
@@ -28,6 +28,11 @@ std::vector<uint8_t> Plan::Publish() const
 		w.Write( binding.wear );
 		w.Write( binding.normal );
 		w.Write( binding.worn );
+	}
+	if ( program )
+	{
+		w.Write( uint8_t( force.has_value() ) );
+		program->Write( w );
 	}
 	if ( force )
 	{
@@ -45,7 +50,7 @@ std::optional<Definitions> Decode( const std::vector<uint8_t>& bytes )
 	ByteReader in( bytes.data(), bytes.size() );
 	Definitions result;
 	const uint8_t version = in.Read<uint8_t>();
-	if ( version != original && version != withForce )
+	if ( version < original || version > withProgram )
 	{
 		return {};
 	}
@@ -79,7 +84,22 @@ std::optional<Definitions> Decode( const std::vector<uint8_t>& bytes )
 			break;
 		default: return {};
 	}
-	if ( version == withForce )
+	bool hasForce = version == withForce;
+	if ( version == withProgram )
+	{
+		const auto flag = in.Read<uint8_t>();
+		if ( flag > 1 )
+		{
+			return {};
+		}
+		hasForce = flag == 1;
+		result.program = Program::Read( in );
+		if ( !result.program )
+		{
+			return {};
+		}
+	}
+	if ( hasForce )
 	{
 		result.force = HeldForce{ in.Read<uint32_t>(), in.Read<uint8_t>(), in.Read<HeldForce::Axis>(), in.Read<uint16_t>() };
 		if ( !result.force->Valid() )
@@ -87,7 +107,7 @@ std::optional<Definitions> Decode( const std::vector<uint8_t>& bytes )
 			return {};
 		}
 	}
-	if ( !in.Ok() || !in.AtEnd() || ( !result.award && !result.condition && !result.force ) )
+	if ( !in.Ok() || !in.AtEnd() || ( !result.award && !result.condition && !result.force && !result.program ) )
 	{
 		return {};
 	}

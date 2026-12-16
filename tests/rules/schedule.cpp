@@ -1,0 +1,352 @@
+#include "schedule.h"
+#include "util.h"
+
+#include <algorithm>
+
+namespace cb::rules
+{
+namespace
+{
+bool ValidName( std::string_view name )
+{
+	return !name.empty() && name.size() <= 32 && name.find_first_not_of(
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_" ) == std::string_view::npos;
+}
+
+void PutName( ByteWriter& out, const std::string& name )
+{
+	out.Write( uint8_t( name.size() ) );
+	out.WriteBytes( name.data(), name.size() );
+}
+
+std::string GetName( ByteReader& in )
+{
+	const size_t size = in.Read<uint8_t>();
+	const uint8_t* data = in.Take( size );
+	return data ? std::string( reinterpret_cast<const char*>( data ), size ) : std::string{};
+}
+
+int32_t Operand( const State& state, const Term& t )
+{
+	return t.source == literal ? t.value : state.values[t.source];
+}
+
+// All jobs at one boundary read the same pre-state. A bad write cancels
+// the whole boundary, including writes already staged by earlier jobs.
+Result Apply( const Program& program, State& state, uint32_t tick, std::string_view event )
+{
+	State next = state;
+	next.tick = tick;
+	uint32_t written = 0;
+	for ( const Job& job : program.jobs )
+	{
+		if ( event.empty() ? ( !job.period || tick % job.period ) : job.event != event )
+		{
+			continue;
+		}
+		const auto holds = [&]( const Term& t ) {
+			const int32_t a = state.values[t.field], b = Operand( state, t );
+			return t.op == Op::Equal ? a == b : t.op == Op::Less ? a < b : a >= b;
+		};
+		if ( !std::all_of( job.guards.begin(), job.guards.end(), holds ) )
+		{
+			continue;
+		}
+		for ( const Term& t : job.writes )
+		{
+			const uint32_t bit = uint32_t( 1 ) << t.field;
+			if ( written & bit )
+			{
+				return Result::Conflict;
+			}
+			written |= bit;
+			const int64_t a = state.values[t.field], b = Operand( state, t );
+			const int64_t value = t.op == Op::Set ? b : t.op == Op::Add ? a + b : a - b;
+			const auto& field = program.fields[t.field];
+			if ( value < field.low || value > field.high )
+			{
+				return Result::Range;
+			}
+			next.values[t.field] = int32_t( value );
+		}
+	}
+	state = next;
+	return Result::Applied;
+}
+} // namespace
+
+std::optional<uint8_t> Program::Find( std::string_view name ) const
+{
+	for ( size_t i = 0; i < fields.size(); ++i )
+	{
+		if ( fields[i].name == name )
+		{
+			return uint8_t( i );
+		}
+	}
+	return {};
+}
+
+std::string Program::Finalize()
+{
+	if ( fields.empty() || fields.size() > maxFields || jobs.empty() || jobs.size() > maxJobs )
+	{
+		return "a program requires 1-32 fields and 1-16 jobs";
+	}
+	for ( size_t i = 0; i < fields.size(); ++i )
+	{
+		const auto& f = fields[i];
+		if ( !ValidName( f.name ) || Find( f.name ) != i )
+		{
+			return "invalid or duplicate integer name '" + f.name + "'";
+		}
+		if ( f.initial < f.low || f.initial > f.high )
+		{
+			return "invalid initial value or bounds for '" + f.name + "'";
+		}
+	}
+	for ( const Job& job : jobs )
+	{
+		if ( job.period ? !job.event.empty() : !ValidName( job.event ) )
+		{
+			return "expected a positive period or a named event";
+		}
+		if ( job.guards.size() > maxTerms || job.writes.empty() || job.writes.size() > maxTerms )
+		{
+			return "expected at most 8 guards and 1-8 changes";
+		}
+		uint32_t written = 0;
+		for ( const auto* list : { &job.guards, &job.writes } )
+		{
+			for ( const auto& t : *list )
+			{
+				if ( t.field >= fields.size() || ( t.source != literal && t.source >= fields.size() ) ||
+					 t.op > Op::Subtract || ( t.op < Op::Set ) != ( list == &job.guards ) )
+				{
+					return "invalid operation or field reference";
+				}
+				if ( list == &job.writes )
+				{
+					const uint32_t bit = uint32_t( 1 ) << t.field;
+					if ( written & bit )
+					{
+						return "duplicate write to '" + fields[t.field].name + "'";
+					}
+					written |= bit;
+				}
+			}
+		}
+	}
+	// Fingerprint the canonical definition once. A snapshot with the same
+	// field count but a different schedule cannot seed a compatible replay.
+	std::vector<uint8_t> bytes;
+	ByteWriter writer( bytes );
+	Write( writer );
+	m_identity = HashBytes( kHashSeed, bytes.data(), bytes.size() );
+	return {};
+}
+
+State Program::Initial() const
+{
+	State state;
+	for ( size_t i = 0; i < fields.size(); ++i )
+	{
+		state.values[i] = fields[i].initial;
+	}
+	return state;
+}
+
+Result Program::Advance( State& state, uint32_t through ) const
+{
+	if ( through < state.tick )
+	{
+		return Result::Old;
+	}
+	State cursor = state;
+	size_t remaining = 4096;
+	while ( cursor.tick < through )
+	{
+		uint64_t due = uint64_t( through ) + 1;
+		for ( const auto& job : jobs )
+		{
+			if ( job.period )
+			{
+				due = std::min( due, uint64_t( cursor.tick ) + job.period - cursor.tick % job.period );
+			}
+		}
+		if ( due > through )
+		{
+			break;
+		}
+		if ( !remaining )
+		{
+			return Result::Budget;
+		}
+		--remaining;
+		const Result result = Apply( *this, cursor, uint32_t( due ), {} );
+		if ( result != Result::Applied )
+		{
+			return result;
+		}
+	}
+	cursor.tick = through;
+	state = cursor;
+	return Result::Applied;
+}
+
+Result Program::Event( State& state, uint32_t tick, uint32_t sequence, std::string_view name ) const
+{
+	if ( !sequence || name.empty() || std::none_of( jobs.begin(), jobs.end(), [&]( const Job& j ) { return j.event == name; } ) )
+	{
+		return Result::Invalid;
+	}
+	if ( sequence <= state.sequence )
+	{
+		return Result::Old;
+	}
+	// A previously unseen event from an earlier tick needs repair. It
+	// cannot be dismissed as a duplicate or applied to the current values.
+	if ( sequence != state.sequence + 1 || tick < state.tick )
+	{
+		return Result::Gap;
+	}
+	State next = state;
+	Result result = Advance( next, tick );
+	if ( result == Result::Applied )
+	{
+		result = Apply( *this, next, tick, name );
+		if ( result == Result::Applied )
+		{
+			next.sequence = sequence;
+			state = next;
+		}
+	}
+	return result;
+}
+
+void Program::Write( ByteWriter& out ) const
+{
+	out.Write( uint8_t( fields.size() ) );
+	for ( const auto& f : fields )
+	{
+		PutName( out, f.name );
+		out.Write( f.initial );
+		out.Write( f.low );
+		out.Write( f.high );
+	}
+	out.Write( uint8_t( jobs.size() ) );
+	for ( const auto& job : jobs )
+	{
+		out.Write( job.period );
+		if ( !job.period )
+		{
+			PutName( out, job.event );
+		}
+		for ( const auto* list : { &job.guards, &job.writes } )
+		{
+			out.Write( uint8_t( list->size() ) );
+			for ( const auto& t : *list )
+			{
+				out.Write( t.op );
+				out.Write( t.field );
+				out.Write( t.source );
+				if ( t.source == literal )
+				{
+					out.Write( t.value );
+				}
+			}
+		}
+	}
+}
+
+std::optional<Program> Program::Read( ByteReader& in )
+{
+	Program program;
+	const auto count = in.Read<uint8_t>();
+	if ( !count || count > maxFields )
+	{
+		return {};
+	}
+	for ( size_t i = 0; i < count; ++i )
+	{
+		program.fields.push_back( { GetName( in ), in.Read<int32_t>(), in.Read<int32_t>(), in.Read<int32_t>() } );
+	}
+	const auto jobs = in.Read<uint8_t>();
+	if ( !jobs || jobs > maxJobs )
+	{
+		return {};
+	}
+	for ( size_t i = 0; i < jobs; ++i )
+	{
+		Job& job = program.jobs.emplace_back();
+		job.period = in.Read<uint32_t>();
+		if ( !job.period )
+		{
+			job.event = GetName( in );
+		}
+		for ( auto* list : { &job.guards, &job.writes } )
+		{
+			const auto terms = in.Read<uint8_t>();
+			if ( terms > maxTerms )
+			{
+				return {};
+			}
+			for ( size_t k = 0; k < terms; ++k )
+			{
+				Term t{ in.Read<Op>(), in.Read<uint8_t>(), in.Read<uint8_t>() };
+				if ( t.source == literal )
+				{
+					t.value = in.Read<int32_t>();
+				}
+				list->push_back( t );
+			}
+		}
+	}
+	if ( !in.Ok() || !program.Finalize().empty() )
+	{
+		return {};
+	}
+	return program;
+}
+
+std::vector<uint8_t> Program::Snapshot( const State& state ) const
+{
+	std::vector<uint8_t> bytes;
+	bytes.reserve( 16 + fields.size() * 4 );
+	ByteWriter out( bytes );
+	out.Write( m_identity );
+	out.Write( state.tick );
+	out.Write( state.sequence );
+	for ( size_t i = 0; i < fields.size(); ++i )
+	{
+		out.Write( state.values[i] );
+	}
+	return bytes;
+}
+
+std::optional<State> Program::Restore( const std::vector<uint8_t>& bytes ) const
+{
+	ByteReader in( bytes.data(), bytes.size() );
+	if ( in.Read<uint64_t>() != m_identity )
+	{
+		return {};
+	}
+	State state;
+	state.tick = in.Read<uint32_t>();
+	state.sequence = in.Read<uint32_t>();
+	for ( size_t i = 0; i < fields.size(); ++i )
+	{
+		const auto value = in.Read<int32_t>();
+		if ( value < fields[i].low || value > fields[i].high )
+		{
+			return {};
+		}
+		state.values[i] = value;
+	}
+	if ( !in.Ok() || !in.AtEnd() )
+	{
+		return {};
+	}
+	return state;
+}
+} // namespace cb::rules
