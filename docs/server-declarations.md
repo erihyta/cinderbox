@@ -90,9 +90,9 @@ byte for byte, including partial visibility, re-entry and correction. The
 optional Godot check applies those selections to two instances sharing a mesh.
 Two different private plans produced identical definition bytes.
 
-These tests use a file to stand in for delivery at join. They assume a single
-unchanging definition per stream. A live protocol will need to associate
-messages and replays with the right definition before supporting replacements.
+The score and material tests use a file to stand in for delivery at join.
+The [live factory](factory-live.md) sends its definition over ENet and
+identifies it in each checkpoint. Replacing a definition mid-session is open.
 The server module runs at declaration time. There are no per-tick Luau
 callbacks or automatic inference from arbitrary gameplay code.
 
@@ -106,7 +106,7 @@ for native tests only on a fresh build.
 . ./tools/godot.ps1
 $g = Find-Godot
 cmake --preset clang-release -DCB_BUILD_RULES_EXPERIMENT=ON "-DCB_TEST_GODOT=$g"
-cmake --build --preset clang-release --target cb_rule_tests cb_rule_view cb_materials cb_thruster cb_schedule cb_factory
+cmake --build --preset clang-release --target cb_rule_tests cb_rule_view cb_materials cb_thruster cb_schedule cb_factory cb_factory_live
 $build = Join-Path $env:LOCALAPPDATA "cinderbox-build/$(Split-Path -Leaf $PWD.Path)/clang-release"
 ctest --test-dir $build --output-on-failure -R '^rule_'
 ```

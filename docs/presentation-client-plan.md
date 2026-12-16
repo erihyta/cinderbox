@@ -159,7 +159,7 @@ active thrust and rollback using the same immutable definition.
 |---|---|
 | Author gameplay on the server and keep client assets data-only | The build runs explicit Luau declarations. The native observer needs no Luau. The two material resources contain only data. Live server scripting and a general pack pipeline remain open. |
 | Share deterministic work while retaining server authority | Score and condition tests compare shared and replicated modes. The thruster uses shared physics. A server-confirmed key edge changes a durable firing flag. A late join needs only the snapshot and subsequent frames. |
-| One client can play new games | Farming and a countdown share one native runner with different Luau-defined schemas. The original examples still have specific C++ handlers. Scheduled snapshots check program identity. Live delivery on join remains open. |
+| One client can play new games | Farming and a countdown share one native runner with different Luau-defined schemas. The original examples still have specific C++ handlers. The [factory observer](factory-live.md) receives the definition at join and checks snapshot identity. General game integration remains open. |
 | Keep networking from limiting player count | A team award can replace many writes. A pair saves little, and the thruster already sends only transitions. The prototypes have yet to demonstrate full-server capacity under a common workload. |
 
 ## Scheduled production
@@ -173,8 +173,13 @@ The [10,000-machine comparison](factory.md) kept production active for a
 simulated hour. Calculation took the least total time for independent
 guarded increments. Scheduling had the lowest server p99 when all machines
 were read once per second. Keep calculation conditional on the dependency
-checks. The largest traffic cost here was a late join. Test snapshots
-and relevance over a real connection before selecting defaults.
+checks. The largest traffic cost here was a late join.
+
+The [live factory experiment](factory-live.md) sent the definition and
+snapshot over ENet. A short reconnect replayed retained events. A divergent
+group could be repaired independently. Expired history or an incomplete
+repair required a full baseline. Test cross-group dependencies and relevance
+changes before relying on this shortcut in a general runtime.
 
 ## Next experiments and migration
 
@@ -184,7 +189,7 @@ and relevance over a real connection before selecting defaults.
 | 2 | [Condition and material bindings](material-bindings.md) | The isolated test covers missed changes, re-entry, appearance-only updates and per-instance material selection in Godot. |
 | 3 | [Generate definitions from server Luau](server-declarations.md) | The test uses explicit calls, rejects invalid dependencies and resolves two data-only materials. No gameplay scripts run on the observer. |
 | 4 | [Compare the generated thruster with the sheet](thruster.md) | Free and welded cases matched locally across 240 ticks. CI compares traces from the three Clang platforms. The shipped implementation stays in place. |
-| 5 | [Farming](scheduled-rules.md) and a [10,000-machine factory](factory.md) | Polling, scheduled and calculated runs agreed on output and recovery across 72 isolated server and observer runs. Interacting production chains and live delivery remain open. |
+| 5 | [Farming](scheduled-rules.md) and a [10,000-machine factory](factory.md) | All three strategies agreed in 72 isolated runs. A scheduled server and calculating observer matched through [20 live runs](factory-live.md). Interacting production chains remain open. |
 | 6 | Deathmatch and crowd validation | Play a real match. Compare the existing and proposed paths under the same load before selecting defaults or retiring old paths. |
 
 Use [the test tools](testing.md) and [scaling methodology](scaling.md). Compare a small party,

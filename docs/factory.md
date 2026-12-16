@@ -1,5 +1,7 @@
 # 10,000-machine production comparison
 
+For live delivery, packet loss and correction see the [ENet follow-up](factory-live.md).
+
 **Recommendation.** Calculate production on demand for independent counters
 whose rules permit it. Schedule work when individual completions matter, or
 when a large, synchronized read makes the worst ticks more important than

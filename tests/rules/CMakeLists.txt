@@ -54,6 +54,16 @@ cb_target_warnings(cb_factory)
 add_dependencies(cb_factory cb_generate_rules)
 add_test(NAME rule_factory COMMAND cb_factory "${CMAKE_CURRENT_BINARY_DIR}/factory.cbrules")
 
+add_executable(cb_factory_live test_factory_live.cpp)
+target_link_libraries(cb_factory_live PRIVATE cb_rule_data)
+cb_target_warnings(cb_factory_live)
+add_dependencies(cb_factory_live cb_generate_rules)
+foreach(profile IN ITEMS clean loss)
+	add_test(NAME rule_factory_${profile} COMMAND cb_factory_live
+		"${CMAKE_CURRENT_BINARY_DIR}/factory.cbrules" ${profile} 42)
+	set_tests_properties(rule_factory_${profile} PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
+endforeach()
+
 add_executable(cb_thruster test_thruster.cpp)
 target_link_libraries(cb_thruster PRIVATE cb_rule_data cb_sim cb_sheet_bake)
 cb_target_warnings(cb_thruster)

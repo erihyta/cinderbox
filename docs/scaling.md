@@ -7,8 +7,9 @@ the netcode works; [docs/HISTORY.md](HISTORY.md) has each milestone in full. Mov
 roadmap on 2026-11-17 (M261.6); the measurements are as they were taken, each with its milestone.
 
 The [10,000-machine factory](factory.md) measures an isolated presentation
-client experiment. Its timing and payload results are separate from the
-full-server crowd measurements below.
+client experiment. The [live recovery comparison](factory-live.md) adds
+UDP traffic for one observer. Both are separate from the full-server
+crowd measurements below.
 
 ## Network worker synchronization
 
