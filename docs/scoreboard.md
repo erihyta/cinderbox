@@ -1,4 +1,112 @@
-# Scoreboard experiment and M335 server baseline
+# Scoreboard experiments and M335 server baseline
+
+## Selective awards
+
+**2026-12-16 · [Headless prototype](../tests/selective_scores.cpp), `89b157ff`.**
+When 512 of 1,023 players earned points, one public observer needed **18 bytes**
+for the team operation or **4,111 bytes** for the changed totals. When one
+player earned points, the difference shrank to five bytes. The team operation
+depends on a public roster that both sides agree on. For individual changes,
+replicating the result can also save work on the observer.
+
+This is an experimental binary format inside `cb_scoreboard`. It uses the
+engine's byte readers, ENet transport and network simulator. It runs separately
+from game state updates, character relevance and movement budgets. The original
+[counter experiment](#awards-to-everyone) still exercises the hybrid game paths.
+There is no change to the shipped protocol or client.
+
+### Team switch during delivery
+
+Each row has a stable participant ID, team and unsigned integer total. The
+server runs the same checked addition in both modes. Results carry the
+changed IDs and their absolute totals. Shared awards carry a team and amount.
+Both include a confirmed tick, award sequence and roster version.
+
+| Tick | Confirmed change | Roster | ID 7 | ID 42 | ID 81 |
+|---:|---|---:|---:|---:|---:|
+| 99 | 7 and 42 on red, 81 on blue | 1 | 3 | 8 | 5 |
+| 100 | Red earns 10 | 1 | 13 | 18 | 5 |
+| 101 | 42 moves to blue before observers process award 1 | 2 | 13 | 18 | 5 |
+| 101 | Blue earns 10 | 2 | 13 | 28 | 15 |
+| 102 | After late join and duplicate awards, red earns 10 | 2 | 23 | 28 | 15 |
+
+These ticks identify scripted boundaries. The sender queues the first two
+awards and intervening change before polling observers. It deliberately
+withholds the move from one observer above the reliable ordered transport.
+That observer keeps its confirmed totals, detects the gap on award 2, and
+requests a fresh roster and scores through sequence 2. Both modes require
+the correct roster so the displayed team and scores agree. A fourth observer
+joins after recovery. All four ignore delayed copies of awards 1 and 2 and
+apply award 3 exactly once.
+
+The test checks hand-written expected states and replays each received
+message stream in memory. Separate checks reorder a team change and an
+award, skip a sequence, inject a bad total, reload a baseline, and verify
+that malformed updates, old baselines and overflowing additions cannot
+partially change the table. The selective test uses a fixed set of scoring
+identities. Its late observer does not add a participant.
+
+### Observer measurements
+
+Windows x64, i9-14900HX, Clang Release. Medians of ten sequential runs per
+mode in ms, from issuing award 2 until the observer first holds the right
+table. The relay adds 25 ms each way and up to 5 ms jitter with seed 42.
+
+| Observer | Results | Shared |
+|---|---:|---:|
+| Direct loopback | 0.06 | 0.05 |
+| Delayed loopback | 29.66 | 29.33 |
+| Delayed, missed move | 88.92 | 90.46 |
+| Late join, including time before connecting | 94.07 | 96.20 |
+
+The missed move cost **43 application bytes** for a one-byte request and
+a 42-byte baseline. Median time **from detecting the gap** to receiving
+the baseline was 60.62 ms for results and 61.51 ms for shared. Normal
+delivery resumed on award 3. Timings include polling and scheduling.
+
+Across the full four-observer scenario, the server sent 772 application
+bytes for results and 570 for shared. The server transport counted **1,328
+versus 1,126 UDP payload bytes**, including ENet overhead, connections,
+baselines, the two deliberately repeated awards and the repair response.
+These counts exclude IP and UDP headers, client traffic and teardown.
+They were identical across all ten runs of each mode.
+
+### Cost by group size
+
+Each run warms up for 100 awards and measures 1,000 more. The table gives
+application bytes per observer for a single award with membership already
+known. Time columns are medians of ten run means in microseconds. Each pair
+is results → shared. Issue includes computing and serializing once. Apply
+includes decoding and updating one observer. Validation runs outside timing.
+
+| Players | Awarded | Baseline B | Award B | Issue µs | Apply µs |
+|---:|---:|---:|---:|---:|---:|
+| 16 | 1 | 159 | 23 → 18 | 0.069 → 0.057 | 0.048 → 0.021 |
+| 16 | 8 | 159 | 79 → 18 | 0.133 → 0.055 | 0.064 → 0.021 |
+| 255 | 1 | 2,310 | 23 → 18 | 0.265 → 0.154 | 0.044 → 0.121 |
+| 255 | 128 | 2,310 | 1,039 → 18 | 1.349 → 0.168 | 0.411 → 0.133 |
+| 1,023 | 1 | 9,222 | 23 → 18 | 0.860 → 0.426 | 0.043 → 0.384 |
+| 1,023 | 512 | 9,222 | 4,111 → 18 | 5.113 → 0.480 | 1.315 → 0.448 |
+
+The single recipient is the first sorted row, a favorable case for the
+results decoder. Shared evaluation scans the roster. The larger group uses
+alternating rows. These small timings are sensitive to hardware and load.
+All observers see the public table regardless of who earns points.
+
+At 1,023 observers and 512 recipients, multiplying the encoded length by
+the observer count gives 4,205,553 versus 18,414 application bytes. This
+projection excludes transport, compression, repairs and roster churn. A
+team change costs 18 bytes per observer in either mode. A full 1,023-row
+repair response costs 9,222 bytes per affected observer. The next comparison
+should measure partial catch-up against a full baseline under repeated
+changes before selecting a recovery strategy for the game.
+
+After building `cb_scoreboard` as [below](#reproduce), run
+`cb_scoreboard --selective` for the observer CSV and
+`cb_scoreboard --selective-bench` for the size and CPU comparison. CTest
+registers these as `selective_scores` and `selective_score_sizes`.
+
+## Awards to everyone
 
 Measured 2026-12-15 on Windows x64, Core i9-14900HX, Clang 22.1.5,
 `clang-release` (RelWithDebInfo). The production reference is `ae60d45e`.
@@ -91,10 +199,10 @@ observer saw each individual score.
   is 6,138 individual writes versus six global writes. Fake clients do not render or verify totals.
 
 **Limits.** This covers a fixed award for all current participants with one body per session.
-The offset belongs to that body. Possession, selective awards, changing eligibility, general
-operations with roster versions and automatic repair remain open. The next experiment should
-measure per-observer score age and try an award whose recipients cannot be represented by a
-single session-wide counter.
+The offset belongs to that body. Possession, changing eligibility and general
+operations with automatic repair remain open on the hybrid game path. The
+[selective experiment](#selective-awards) tests membership changes and repair
+in a separate stream.
 
 ## Reproduce
 

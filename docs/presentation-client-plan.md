@@ -79,14 +79,17 @@ fixed awards to everyone, late joins, replay and a slot reuse test. The
 [server benchmarks](scaling.md#network-worker-synchronization) give us a
 repeatable comparison workload. Further server tuning can proceed independently.
 
-**Next experiment.** Extend the isolated scoreboard with a selective award.
-For example, give ten points to everyone on a team at a confirmed tick and
-then move one recipient to another team before delivery. Run the same scenario
-with replicated totals and a shared operation. Record when each observer first
-sees the correct totals, which roster version it used, and the bytes and time
-needed to recover if that version was missed. Include a late observer and a
-duplicate award. This tests the membership and recovery rules below, which a
-session-wide counter alone cannot establish.
+**Selective awards.** The [second prototype](scoreboard.md#selective-awards)
+compares public totals with a team operation on an isolated ENet stream.
+Both modes produced the expected scores across a team switch, a missed
+roster change, a late join and duplicate delivery. A missing change cost
+one round trip and a full baseline. The shared operation saved five bytes
+for one recipient and 4,093 bytes for 512 recipients per public observer.
+
+**Proposed follow-up.** Compare a bounded history of missed changes with
+full baseline repair under roster churn. Measure observer delay, bytes and
+memory. The isolated test has yet to establish how score updates interact
+with character relevance, packet budgets and the game's replay format.
 
 **Proposed scope.** A headless test with a public score table, one integer operation and two
 execution modes. Start with a small C++ declaration in the test. Leave Luau integration, a general

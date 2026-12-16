@@ -10,7 +10,7 @@ experiment runs alongside that roadmap and has no release number.
 |---|---|
 | Shipped game | [Design](DESIGN.md) describes the hybrid peer, C++ server mods, sheets and cooked packages. [History](docs/HISTORY.md) records completed work. |
 | Architecture | [Universal presentation client](docs/presentation-client-plan.md). The agreed destination is server Luau, data-only asset packs and a bounded shared runtime. Gameplay authors choose which results to replicate and which operations clients reproduce. |
-| First experiment | The [scoreboard prototype](docs/scoreboard.md) covers awards to everyone. [Next](docs/presentation-client-plan.md#first-experiment), measure how quickly observers see selective awards and recover after membership changes. |
+| First experiment | The [selective scoreboard](docs/scoreboard.md#selective-awards) verifies team changes, late joins, duplicates and roster repair over an isolated ENet stream. An award to 512 of 1,023 players took 18 bytes per observer versus 4,111 for totals. [Next](docs/presentation-client-plan.md#first-experiment), compare catching up a missed change with replacing the full table. |
 | Server performance | Pause broad tuning. [Network worker synchronization](docs/scaling.md#network-worker-synchronization) reduced time at the join by 21% at 1,023 players. Full-tick p95 rose in every large pair. Keep the candidate experimental and use `19df4a53` as the comparison baseline. |
 | Still open | How to represent general operations, migrate existing games and phase out handwritten sheets. Review these decisions before committing to the older Studio and Luau implementation details in steps 9 and 10. |
 
