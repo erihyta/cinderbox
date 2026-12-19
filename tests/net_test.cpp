@@ -196,6 +196,9 @@ struct Harness
 	GameServer server;
 	std::vector<Bot> bots;
 	Clock::time_point start = Clock::now();
+	// Opt in for tests of tick ordering that need a particular update cadence.
+	double stepSeconds = 0.0;
+	double elapsed = 0.0;
 	uint16_t port = 0;
 	uint16_t clientPort = 0; // port bots connect to (the proxy's, when there is one)
 	std::unique_ptr<net::NetSimProxy> proxy;
@@ -279,6 +282,10 @@ struct Harness
 
 	double Now() const
 	{
+		if ( stepSeconds > 0.0 )
+		{
+			return elapsed;
+		}
 		return std::chrono::duration<double>( Clock::now() - start ).count();
 	}
 
@@ -354,6 +361,11 @@ struct Harness
 			if ( onStep )
 			{
 				onStep( now );
+			}
+			if ( stepSeconds > 0.0 )
+			{
+				elapsed += stepSeconds;
+				continue;
 			}
 			std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
 			Stall();
@@ -9691,6 +9703,11 @@ void TestPhysgunTakes()
 void TestOwnShots()
 {
 	Harness h( 48226, {}, {}, {}, UseHybridModel );
+	// Keep the real loopback connection, but give slow builds the same number
+	// of updates. Stop firing early enough for the last hit to arrive.
+	constexpr double step = 1.0 / 120.0;
+	h.stepSeconds = step;
+	bool batched = false;
 	const ModSchema& schema = h.server.Schema();
 	const int useEvent = schema.FindEvent( "item.use" );
 	const int hitEvent = schema.FindEvent( "item.hit" );
@@ -9702,7 +9719,7 @@ void TestOwnShots()
 	h.AddBot().script = [&]( uint32_t tick ) {
 		PlayerInput in;
 		in.cameraYaw = 16384;
-		const bool down = tick > 200 && tick % 30 < 2;
+		const bool down = tick >= 210 && tick < 480 && tick % 30 < 2;
 		if ( down && !held )
 		{
 			pressTick = tick;
@@ -9758,6 +9775,10 @@ void TestOwnShots()
 		// Only count a press once its tick actually ran (prediction can stall).
 		const uint32_t next = hybrid->PredictedTick();
 		const bool fired = pressTick < next && next - pressTick <= w.GetStats().ticksLastFrame;
+		// Simulate a long frame just as a press is due. The cursor should
+		// advance past the shot by more than one tick in that same update.
+		batched = batched || ( fired && next > pressTick + 1 );
+		h.stepSeconds = !batched && next >= 210 && next % 30 == 0 ? 5 * step : step;
 		int shots = 0;
 		while ( shownSeen < frame.heardCount )
 		{
@@ -9786,11 +9807,10 @@ void TestOwnShots()
 	std::printf( "    the shooter's shots and hits: on the server %d and %d; heard from the server %d and %d; shown in its own game %d and %d; "
 				 "first shot tick on server %u, predicted %u\n",
 				 server.use, server.hit, heard.use, heard.hit, shown.use, shown.hit, firstServer, firstPredicted );
-	CHECK( server.use >= 8 && server.hit >= 8 );
+	CHECK( batched );
+	CHECK( server.use == 9 && server.hit == 9 );
 	CHECK( heard.use == 0 && heard.hit == server.hit ); // (its own shot is not the server's to say to it)
-	// Each shot once (none twice when a state makes its character the server's again and its inputs
-	// run again), the last one perhaps before the server has run its tick: the game runs ahead.
-	CHECK( shown.use >= server.use && shown.use <= server.use + 1 && shown.hit == server.hit );
+	CHECK( shown.use == server.use && shown.hit == server.hit );
 	CHECK( firstPredicted != 0 && firstPredicted <= firstServer );
 }
 
