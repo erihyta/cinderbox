@@ -302,9 +302,14 @@ real store.
 **Sanitizers** (M270): `.github/workflows/sanitizers.yml`, Linux, Clang, on the same pushes: every
 test built with AddressSanitizer and UndefinedBehaviorSanitizer (leaks found too; undefined
 behaviour stops the test), and the network tests built with ThreadSanitizer. `-DCB_SANITIZE=address,undefined`
-or `thread` builds any preset so (Clang or GCC, Linux or macOS). Both run with `CB_NO_TIMING_CHECKS=1`;
-the TSan job fails on a race reported, not on a session that ran too slowly under it (a few do). Left
-out on purpose: ENet's undefined-behaviour checks (it takes a field's offset through a null
+or `thread` builds any preset so (Clang or GCC, Linux or macOS). The TSan job fails on races,
+failed assertions and timeouts. Both sanitizer jobs set `CB_NO_TIMING_CHECKS=1`. This disables
+real-time thresholds and limits each update in the network test harness to one tick of session
+time. Otherwise a slow update can force repeated catch-up before the next network poll, leaving
+too few inputs or samples to exercise the test. ENet still measures real round trips and timeouts.
+Explicit stalls still count in full. Use a normal optimized run for timing measurements.
+
+Left out on purpose: ENet's undefined-behaviour checks (it takes a field's offset through a null
 pointer), and ozz's and Box3D's copies of nothing from no buffer; flecs is built without its
 allocation counters (plain globals that its worlds on several threads raced on).
 

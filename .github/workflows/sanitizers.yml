@@ -46,16 +46,8 @@ jobs:
           TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
         run: |
           if [[ "${{ matrix.name }}" == tsan-net ]]; then
-            # Under TSan the network sessions run 5 to 15 times slower: a few of their checks of how
-            # far a client got in so many seconds fail there with no race. This job is for races:
-            # it fails on a report of one (TSan stops the test with it), not on a slow session.
-            ctest --test-dir build/san --output-on-failure --timeout 1800 -R '^net_' > ctest.txt 2>&1 || true
-            # Keep the failed assertions and session statistics, even for early tests.
-            cat ctest.txt
-            if grep -q "WARNING: ThreadSanitizer" ctest.txt; then
-              grep -A 40 "WARNING: ThreadSanitizer" ctest.txt | head -n 400
-              exit 1
-            fi
+            # TSan stops the test on a race. Fail on ordinary assertions and timeouts too.
+            ctest --test-dir build/san --output-on-failure --no-tests=error --timeout 1800 -R '^net_'
           else
             ctest --test-dir build/san --output-on-failure --timeout 1800
           fi
