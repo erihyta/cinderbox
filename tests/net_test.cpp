@@ -195,7 +195,7 @@ struct Harness
 {
 	GameServer server;
 	std::vector<Bot> bots;
-	Clock::time_point start = Clock::now();
+	Clock::time_point start;
 	// Opt in for tests of tick ordering that need a particular update cadence.
 	double stepSeconds = 0.0;
 	double elapsed = 0.0;
@@ -267,6 +267,7 @@ struct Harness
 			std::fflush( stdout );
 			std::exit( 1 );
 		}
+		start = Clock::now();
 	}
 
 	// Route bots added from now on through a degraded link.
@@ -319,8 +320,11 @@ struct Harness
 
 	void RunUntil( double until, const std::function<void( double )>& onStep = {} )
 	{
+		const double rate = server.Sim().Config().tickRate;
+		const auto tick = std::chrono::duration_cast<Clock::duration>( std::chrono::duration<double>( 1.0 / rate ) );
 		while ( Now() < until )
 		{
+			const auto began = Clock::now();
 			double now = Now();
 			server.Update( now );
 			if ( proxy )
@@ -368,6 +372,18 @@ struct Harness
 				continue;
 			}
 			std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
+			// A slow update can force both sides to catch up many ticks before
+			// polling again. Limit its cost to one tick of session time on slow
+			// builds. Never advance faster than ENet's real timeout and RTT clock.
+			// Explicit stalls below still count in full.
+			if ( kTimingChecks == false )
+			{
+				const auto spent = Clock::now() - began;
+				if ( spent > tick )
+				{
+					start += spent - tick;
+				}
+			}
 			Stall();
 		}
 	}
@@ -618,6 +634,10 @@ void TestReconnect()
 	h.AddBot();
 	h.AddBot();
 	h.RunUntil( 2.0 );
+	for ( Bot& b : h.bots )
+	{
+		CHECK( b.client->State() == ClientState::Playing && b.client->Session() != nullptr );
+	}
 
 	PlayerSlot slot0 = h.bots[0].client->Slot();
 	PlayerSlot slot1 = h.bots[1].client->Slot();
