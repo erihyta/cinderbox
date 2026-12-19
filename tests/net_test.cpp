@@ -8257,6 +8257,53 @@ void UseHybridModel( ServerOptions& options )
 	options.netModel = net::NetModel::Hybrid;
 }
 
+// LiveSource consumes latched presses and mouse deltas when sampled. Once
+// prediction fills its window, the next input must wait for a runnable tick.
+void CheckStalledInput( uint16_t port, net::NetModel model )
+{
+	Harness h( port, {}, {}, {}, [model]( ServerOptions& o ) { o.netModel = model; } );
+	h.stepSeconds = 1.0 / 120.0;
+	h.AddNetSim( uint16_t( port + 1 ), {} );
+	Bot& bot = h.AddBot();
+	GameClient& client = *bot.client;
+	bool pending = false;
+	uint32_t samples = 0;
+	bot.script = [&]( uint32_t ) {
+		PlayerInput in;
+		++samples;
+		if ( pending )
+		{
+			in.wheel = 1;
+			pending = false;
+		}
+		return in;
+	};
+	h.RunUntil( 1.0 );
+	CHECK( client.State() == ClientState::Playing );
+	net::NetSimConfig blackout;
+	blackout.lossPercent = 100.0f;
+	h.proxy->SetConfig( blackout );
+	h.RunUntil( 1.6 );
+	CHECK( client.GetStats().stalledSeconds > 0.0 );
+	const uint32_t frozen = client.CurrentTick();
+	samples = 0;
+	pending = true;
+	h.RunUntil( 1.7 );
+	std::printf( "    frozen at tick %u, %u input samples during the stall\n", frozen, samples );
+	CHECK( client.CurrentTick() == frozen && samples == 0 && pending );
+	h.proxy->SetConfig( {} );
+	uint32_t advanced = 0;
+	h.RunUntil( 2.5, [&]( double ) { advanced += client.GetStats().ticksLastFrame; } );
+	CHECK( client.State() == ClientState::Playing && client.CurrentTick() > frozen );
+	CHECK( samples == advanced && !pending && client.GetStats().desyncs == 0 );
+}
+
+void TestStalledInput()
+{
+	CheckStalledInput( 48240, net::NetModel::Inputs );
+	CheckStalledInput( 48242, net::NetModel::Hybrid );
+}
+
 // Where a bot's own body is, by tick: the server's (from its tick observer), and the bot's first
 // prediction of it. How often the prediction was within 5 cm of where the server then had it.
 struct OwnTrack
@@ -10299,6 +10346,7 @@ int main( int argc, char** argv )
 		{ "lossy_session", TestLossySession },
 		{ "mods_session", TestModsSession },
 		{ "stall_recovery", TestStallRecovery },
+		{ "stalled_input", TestStalledInput },
 		{ "names", TestNames },
 		{ "items_replaced", TestItemsReplaced },
 		{ "deathmatch", TestDeathmatch },

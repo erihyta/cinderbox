@@ -905,13 +905,17 @@ void GameClient::Advance( double now, const InputSampler& sampleInput )
 	while ( m_accumulator >= dt && ticks < kMaxTicksPerFrame )
 	{
 		uint32_t tick = CurrentTick();
-		PlayerInput input = sampleInput( tick );
+		// Sampling consumes latched presses and mouse deltas. Both sessions
+		// reconciled above. A full window ignores the input but still needs
+		// the advance call to record the stall.
+		const bool ready = m_session ? m_session->CanAdvance() : !m_hybrid || m_hybrid->CanPredict();
+		PlayerInput input = ready ? sampleInput( tick ) : PlayerInput{};
 		if ( m_hybrid != nullptr && m_hybrid->PlacedTick() != UINT32_MAX && tick > m_hybrid->PlacedTick() )
 		{
 			// What the others were as we saw them (the server's hit tests take them so: M250).
 			input.seenBack = uint8_t( std::min<uint32_t>( tick - m_hybrid->PlacedTick(), 255 ) );
 		}
-		if ( m_options.tamperInput )
+		if ( ready && m_options.tamperInput )
 		{
 			m_options.tamperInput( input );
 		}
