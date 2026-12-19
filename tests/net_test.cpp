@@ -9457,10 +9457,20 @@ void TestOwnShots()
 	const int useEvent = schema.FindEvent( "item.use" );
 	const int hitEvent = schema.FindEvent( "item.hit" );
 	CHECK( useEvent >= 0 && hitEvent >= 0 );
-	h.AddBot().script = [=]( uint32_t tick ) {
+	// The pistol fires on the rising edge. The harness joins the input thread
+	// before we inspect the frame, and presses are 30 ticks apart.
+	uint32_t pressTick = UINT32_MAX;
+	bool held = false;
+	h.AddBot().script = [&]( uint32_t tick ) {
 		PlayerInput in;
 		in.cameraYaw = 16384;
-		in.actions = kKeySlot1 | ( tick > 200 && tick % 30 < 2 ? kKeyUse : 0 );
+		const bool down = tick > 200 && tick % 30 < 2;
+		if ( down && !held )
+		{
+			pressTick = tick;
+		}
+		held = down;
+		in.actions = kKeySlot1 | ( down ? kKeyUse : 0 );
 		return in;
 	};
 	h.RunUntil( 1.0 );
@@ -9472,7 +9482,7 @@ void TestOwnShots()
 	};
 	Count server, heard, shown;
 	uint32_t serverSeen = h.server.Sim().Globals().modEventCount, heardSeen = 0;
-	uint32_t firstServer = 0, firstShown = 0; // (the first shot: the server's tick, and the tick the shooter's game predicted when it showed it)
+	uint32_t firstServer = 0, firstPredicted = 0, shownSeen = 0;
 	present::Mirror mirror( anim::AnimSet::CreateProcedural() );
 	auto tally = [&]( Count& c, int type, uint32_t a ) {
 		c.use += type == useEvent && a == shooter ? 1 : 0;
@@ -9505,25 +9515,45 @@ void TestOwnShots()
 		// (As LiveSource fills it: what the game shows.)
 		frame.heardCount = hybrid->ShownCount();
 		frame.heard.assign( hybrid->ShownEvents(), hybrid->ShownEvents() + HybridSession::kHeardHistory );
+
+		// PredictedTick is the next input. One update can predict several ticks.
+		// Only count a press once its tick actually ran (prediction can stall).
+		const uint32_t next = hybrid->PredictedTick();
+		const bool fired = pressTick < next && next - pressTick <= w.GetStats().ticksLastFrame;
+		int shots = 0;
+		while ( shownSeen < frame.heardCount )
+		{
+			const ModEventRecord& e = frame.heard[shownSeen++ % HybridSession::kHeardHistory];
+			if ( e.netIdA == shooter && int( e.type ) == useEvent )
+			{
+				CHECK( e.tick == pressTick );
+				firstPredicted = firstPredicted == 0 ? e.tick : firstPredicted;
+				++shots;
+			}
+		}
+
+		// The mirror must deliver each predicted shot in this update, exactly once.
+		const int before = shown.use;
 		mirror.Update( frame, 0.5f, 1.0f / 60.0f );
 		for ( const present::Event& e : mirror.Events() )
 		{
 			if ( e.type == present::EventType::Mod )
 			{
 				tally( shown, int( e.modType ), e.netId );
-				firstShown = firstShown == 0 && int( e.modType ) == useEvent && e.netId == shooter ? hybrid->PredictedTick() : firstShown;
 			}
 		}
+		CHECK( shots == int( fired ) );
+		CHECK( shown.use - before == shots );
 	} );
 	std::printf( "    the shooter's shots and hits: on the server %d and %d; heard from the server %d and %d; shown in its own game %d and %d; "
-				 "the first shot the server's at tick %u, shown while its game predicted tick %u\n",
-				 server.use, server.hit, heard.use, heard.hit, shown.use, shown.hit, firstServer, firstShown );
+				 "first shot tick on server %u, predicted %u\n",
+				 server.use, server.hit, heard.use, heard.hit, shown.use, shown.hit, firstServer, firstPredicted );
 	CHECK( server.use >= 8 && server.hit >= 8 );
 	CHECK( heard.use == 0 && heard.hit == server.hit ); // (its own shot is not the server's to say to it)
 	// Each shot once (none twice when a state makes its character the server's again and its inputs
 	// run again), the last one perhaps before the server has run its tick: the game runs ahead.
 	CHECK( shown.use >= server.use && shown.use <= server.use + 1 && shown.hit == server.hit );
-	CHECK( firstShown != 0 && firstShown <= firstServer + 1 );
+	CHECK( firstPredicted != 0 && firstPredicted <= firstServer );
 }
 
 // M297.5: what a player's own motion says about another character is the server's word. A fighter
