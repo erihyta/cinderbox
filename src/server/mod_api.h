@@ -868,6 +868,8 @@ public:
 	int FindTemplate( const std::string& name ) const;
 	// Everything the player in `slot` carries, in use and stowed, in NetId order.
 	std::vector<CarriedItem> CarriedItems( PlayerSlot slot ) const;
+	// Same list shared by all readers this tick. Keep a copy if it must outlive the Context.
+	const std::vector<CarriedItem>& CarriedItemsView( PlayerSlot slot ) const;
 	// Plays `pack`'s layer named `layer` ("FullBody") instead of the player's own, from its start; the
 	// layer's name is the character's (its AnimationTree's). Does nothing when the character has no
 	// such layer. The pose follows it everywhere, the server's hit tests too.
@@ -1008,6 +1010,8 @@ public:
 	std::vector<ItemHit> Hits( ItemKindHandle kind ) const;
 	// Every item, held or lying, in NetId order (ItemHolder says which).
 	std::vector<uint32_t> Items() const;
+	// (item, holder) in the same order, including loose items (holder 0).
+	std::vector<std::pair<uint32_t, uint32_t>> ItemHolders() const;
 	// Items lying in the world within `radius` of `point` (their bodies' centres), nearest first
 	// (ties by NetId).
 	std::vector<WorldItem> ItemsNear( b3Vec3 point, float radius ) const;
@@ -1038,6 +1042,7 @@ private:
 
 	// Mods see one fixed world per Context. Build even an empty list only once, on first use.
 	mutable std::optional<std::vector<WorldPrompt>> m_prompts;
+	mutable std::vector<std::optional<std::vector<CarriedItem>>> m_carried;
 	Simulation& m_sim;
 	const ModSchema& m_schema;
 	InputFrame& m_frame;

@@ -1550,15 +1550,31 @@ int Context::FindTemplate( const std::string& name ) const
 
 std::vector<CarriedItem> Context::CarriedItems( PlayerSlot slot ) const
 {
-	std::vector<CarriedItem> out;
-	uint32_t holder = m_sim.PlayerNetId( slot );
+	return CarriedItemsView( slot );
+}
+
+const std::vector<CarriedItem>& Context::CarriedItemsView( PlayerSlot slot ) const
+{
+	const uint32_t holder = m_sim.PlayerNetId( slot );
 	if ( holder == 0 )
 	{
-		return out;
+		static const std::vector<CarriedItem> none;
+		return none;
 	}
-	for ( uint32_t netId : m_sim.CarriedItemsOf( holder ) )
+	if ( m_carried.empty() )
 	{
-		const Simulation::EntityRef r = { netId, m_sim.FindEntity( netId ).id() };
+		m_carried.resize( kMaxPlayers ); // Never relocate a view already handed to a mod.
+	}
+	auto& cached = m_carried[slot];
+	if ( cached )
+	{
+		return *cached;
+	}
+	auto& out = cached.emplace();
+	const auto& refs = m_sim.CarriedItemRefs( holder );
+	out.reserve( refs.size() );
+	for ( const Simulation::EntityRef& r : refs )
+	{
 		const cb::HeldItem* item = flecs::entity( m_sim.World(), r.entity ).try_get<cb::HeldItem>();
 		if ( item != nullptr && item->holder == holder )
 		{
@@ -1928,6 +1944,20 @@ std::vector<uint32_t> Context::Items() const
 		if ( flecs::entity( m_sim.World(), r.entity ).has<cb::HeldItem>() )
 		{
 			out.push_back( r.netId );
+		}
+	}
+	return out;
+}
+
+std::vector<std::pair<uint32_t, uint32_t>> Context::ItemHolders() const
+{
+	std::vector<std::pair<uint32_t, uint32_t>> out;
+	out.reserve( m_sim.Entities().size() );
+	for ( const Simulation::EntityRef& r : m_sim.Entities() )
+	{
+		if ( const auto* item = flecs::entity( m_sim.World(), r.entity ).try_get<cb::HeldItem>() )
+		{
+			out.emplace_back( r.netId, item->holder );
 		}
 	}
 	return out;

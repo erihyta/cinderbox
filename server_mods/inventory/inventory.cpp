@@ -114,13 +114,12 @@ public:
 			}
 			Bag& bag = found->second;
 			uint32_t target = SlotTarget( slot );
-			std::vector<CarriedItem> carried = ctx.CarriedItems( slot );
 
 			if ( c->dead != 0 )
 			{
 				if ( bag.dead == false )
 				{
-					Die( ctx, slot, bag, carried );
+					Die( ctx, slot, bag, ctx.CarriedItemsView( slot ) );
 				}
 				continue;
 			}
@@ -144,6 +143,7 @@ public:
 			}
 
 			// Which of what is carried this life started with: taken back when it ends.
+			const auto& carried = ctx.CarriedItemsView( slot );
 			auto carries = [&carried]( uint32_t netId ) {
 				return std::any_of( carried.begin(), carried.end(), [netId]( const CarriedItem& it ) { return it.netId == netId; } );
 			};
@@ -151,6 +151,10 @@ public:
 								bag.starting.end() );
 			for ( const CarriedItem& it : carried )
 			{
+				if ( bag.expected.empty() )
+				{
+					break;
+				}
 				auto expected = std::find( bag.expected.begin(), bag.expected.end(), it.kind.index );
 				if ( expected != bag.expected.end() && std::find( bag.starting.begin(), bag.starting.end(), it.netId ) == bag.starting.end() )
 				{
