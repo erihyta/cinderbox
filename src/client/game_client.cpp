@@ -200,6 +200,7 @@ void GameClient::HandleEvent( const NetEvent& ev, double now )
 					MsgMap msg;
 					if ( m_state == ClientState::AwaitingWelcome && Decode( r, msg ) )
 					{
+						m_stats.mapBytesReceived += ev.data.size();
 						HandleMap( msg, ev.peer );
 					}
 					break;
