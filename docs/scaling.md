@@ -6,9 +6,46 @@ How many players a server holds, what limits it, and every measurement behind th
 the netcode works; [docs/HISTORY.md](HISTORY.md) has each milestone in full. Moved here from the
 roadmap on 2026-11-17 (M261.6); the measurements are as they were taken, each with its milestone.
 
-## Where it stands (M261)
+## Pickup cache on the integration branch
 
-| | Today |
+**2026-12-22.** The cache passed the [recorded crowd criteria](testing.md#recorded-crowd-benchmarks).
+Compared with `8da99994` (main `39dc267c` plus the benchmark harness), `45bcf623`
+changed only pickup prompt queries in production. All 32 large-crowd pairs
+spent less time in pickup and improved mean tick, p95 and p99. All 16 small
+session pairs also improved mean tick.
+
+| Players | Schedule | Pickup ms | Mean tick ms | Mean change | p95 change | p99 change |
+|---:|---|---:|---:|---:|---:|---:|
+| 16 | Default | 0.110 → 0.010 | 0.820 → 0.735 | −10.4% | −9.4% | −6.8% |
+| 16 | P cores | 0.110 → 0.010 | 0.820 → 0.740 | −9.2% | −3.1% | −1.8% |
+| 255 | Default | 56.535 → 0.235 | 82.455 → 23.865 | −69.2% | −70.0% | −64.7% |
+| 255 | P cores | 31.045 → 0.170 | 41.705 → 14.105 | −66.5% | −64.0% | −62.1% |
+| 1,023 | Default | 743.265 → 0.665 | 831.340 → 88.965 | −89.6% | −85.2% | −84.5% |
+| 1,023 | P cores | 387.015 → 0.445 | 428.695 → 43.390 | −89.9% | −87.9% | −84.2% |
+
+Arrows show medians of eight run averages per build. Percentages are medians
+of the eight within-pair changes, so dividing the displayed times can give a
+different answer. [All 96 runs](pickup-runs.csv) include the timed phases in
+ms, sampled peak working set in MiB, final simulation hash and plan digest.
+Windows x64, i9-14900HX, Clang 22.1.5 RelWithDebInfo, inherited scheduling
+or mask `0xFFFF`. One server ran at a time. All input hashes and non-timing
+summaries matched the archived selector reference, with zero restarts.
+
+The first query in a mod context gathers transformed prompts. All players
+then search that list, breaking distance ties by NetId. The next context
+sees moved, spawned and removed prompts. Dense maps still pay for scanning
+the actual prompts per player. The 256-prompt test checks ordering and query
+independence. The crowd measurements cover the built-in sandbox.
+
+Absolute times varied considerably. The slowest default 1,023-player reference
+averaged 2,064.31 ms. We retained all runs. Mean tick improvements ranged
+from 85.6% to 92.9% in those eight pairs. At 255 on P cores the cached median
+mean was under 16.67 ms, but the median p95 was 30.23 ms. These runs do
+not establish sustained 60 Hz at either large size.
+
+## Historical results through M261
+
+| | At M261 |
 |---|---|
 | Players a server takes | 1023 (`kMaxPlayers`; a slot is two bytes since M252) |
 | Players fighting in one crowd at 60 Hz | **255**: the server's thread 15 to 17.5 ms a tick of its 16.7 (M258); each player 0.51 Mbit/s down (M257), 34 kbit/s up (M261) |
