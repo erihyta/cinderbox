@@ -30,6 +30,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -1010,7 +1011,7 @@ public:
 	// Items lying in the world within `radius` of `point` (their bodies' centres), nearest first
 	// (ties by NetId).
 	std::vector<WorldItem> ItemsNear( b3Vec3 point, float radius ) const;
-	// The entities with a prompt (a CbPrompt: a button, a door) within `radius` of a point, nearest first.
+	// The entities with a prompt within `radius` of a point, nearest first (ties by NetId).
 	std::vector<WorldPrompt> PromptsNear( b3Vec3 point, float radius ) const;
 	// A player (its target) uses an entity with a prompt: on every machine, its sheet's `starts on used`.
 	void Use( uint32_t target, uint32_t entity );
@@ -1035,6 +1036,8 @@ public:
 private:
 	void Add( const SimCommand& command );
 
+	// Mods see one fixed world per Context. Build even an empty list only once, on first use.
+	mutable std::optional<std::vector<WorldPrompt>> m_prompts;
 	Simulation& m_sim;
 	const ModSchema& m_schema;
 	InputFrame& m_frame;

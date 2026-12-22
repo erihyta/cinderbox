@@ -495,6 +495,105 @@ size_t CountPlayers( Simulation& sim )
 	return n;
 }
 
+// Two players ask about the same prompts from different places. Commands issued by one
+// player take effect only after all queries for the tick have been answered.
+void TestPickupPrompts()
+{
+	LevelLayout map{};
+	EntityTemplate button;
+	button.name = "button";
+	button.components.push_back( { Fnv32( "Prompt" ), {} } );
+	EntityTemplate seat;
+	seat.name = "seat";
+	AuthoredComponent prompt;
+	prompt.id = Fnv32( "Prompt" );
+	prompt.fields.push_back( { Fnv32( "distance" ), { MapQuantize( 4.0f, kMapPositionScale ) } } );
+	prompt.fields.push_back( { Fnv32( "hold" ), { MapQuantize( 0.5f, kMapPositionScale ) } } );
+	prompt.fields.push_back( { Fnv32( "look" ), { 0 } } );
+	prompt.fields.push_back( { Fnv32( "offset" ), { MapQuantize( 1.0f, kMapPositionScale ), 0, 0 } } );
+	seat.components.push_back( prompt );
+	map.templates = { button, seat, EntityTemplate{} };
+	map.instances.push_back( { 0, { -2, 5, 0 }, 0, 0 } );
+	map.instances.push_back( { 0, { 2, 5, 0 }, 0, 0 } );
+	map.instances.push_back( { 1, { 0, 5, 8 }, 0, 1.5707963f } );
+	map.instances.push_back( { 2, { 0, 5, 0 }, 0, 0 } ); // closer, no prompt
+	Simulation sim( SimConfig{}, map );
+	CHECK( sim.Entities().size() == 4 );
+	if ( sim.Entities().size() != 4 )
+	{
+		return;
+	}
+	const uint32_t left = sim.Entities()[0].netId, right = sim.Entities()[1].netId;
+	flecs::entity chair = sim.FindEntity( sim.Entities()[2].netId );
+	Shape shape = chair.get<Shape>();
+	shape.scale = 2;
+	chair.set<Shape>( shape );
+	// Move the left button to another table. Equal distances still break by NetId.
+	sim.FindEntity( left ).add<StaticGeometry>();
+
+	ModSchema schema;
+	flecs::world world;
+	std::array<PlayerInput, kMaxPlayers> previous{};
+	uint64_t rng = 1;
+	InputFrame frame;
+	mods::Context ctx( sim, schema, frame, previous, world, rng );
+	CHECK( ctx.PromptsNear( { 0, 5, 0 }, 1.99f ).empty() );
+	const auto tied = ctx.PromptsNear( { 0, 5, 0 }, 2 );
+	CHECK( tied.size() == 2 && tied[0].netId == left && tied[1].netId == right && tied[0].distance == 2 &&
+		   tied[0].reach == 2.5f && tied[0].look && tied[0].hold == 0 );
+	// The local +X offset rotates to -Z and doubles with the seat's scale.
+	const auto offset = ctx.PromptsNear( { 0, 5, 6 }, 0.001f );
+	CHECK( offset.size() == 1 && offset[0].netId == chair.get<NetId>().value && offset[0].reach == 4 &&
+		   !offset[0].look && offset[0].hold == 0.5f );
+	ctx.Destroy( left );
+	ctx.SpawnKind( 0, { 10, 5, 0 }, 0, {}, 0, 0 );
+	const auto other = ctx.PromptsNear( { 1, 5, 0 }, 3 );
+	CHECK( other.size() == 2 && other[0].netId == right && other[0].distance == 1 && other[1].netId == left );
+	sim.Step( frame );
+
+	InputFrame next;
+	next.tick = sim.Tick();
+	mods::Context after( sim, schema, next, previous, world, rng );
+	CHECK( after.PromptsNear( { -2, 5, 0 }, 1 ).empty() );
+	const auto spawned = after.PromptsNear( { 10, 5, 0 }, 1 );
+	CHECK( spawned.size() == 1 && spawned[0].netId > right );
+	const auto moved = after.PromptsNear( { 0, 5, 6 }, 1 );
+	CHECK( moved.size() == 1 && moved[0].position.y < 5 );
+}
+
+// Many overlapping queries over a row of prompts. Each player's centre and
+// distance ordering must be independent of earlier queries in the same tick.
+void TestDensePrompts()
+{
+	LevelLayout map{};
+	EntityTemplate button;
+	button.name = "button";
+	button.components.push_back( { Fnv32( "Prompt" ), {} } );
+	map.templates.push_back( button );
+	for ( int i = 0; i < 256; ++i )
+	{
+		map.instances.push_back( { 0, { float( i ), 5, 0 }, 0, 0 } );
+	}
+	Simulation sim( SimConfig{}, map );
+	ModSchema schema;
+	flecs::world world;
+	std::array<PlayerInput, kMaxPlayers> previous{};
+	uint64_t rng = 1;
+	InputFrame frame;
+	mods::Context ctx( sim, schema, frame, previous, world, rng );
+	for ( int centre = 4; centre < 252; ++centre )
+	{
+		const auto nearby = ctx.PromptsNear( { float( centre ), 5, 0 }, 4 );
+		CHECK( nearby.size() == 9 );
+		for ( size_t i = 0; i < nearby.size(); ++i )
+		{
+			const int distance = int( ( i + 1 ) / 2 );
+			const int x = centre + ( i % 2 ? -distance : distance );
+			CHECK( nearby[i].position.x == float( x ) && nearby[i].distance == float( distance ) );
+		}
+	}
+}
+
 // A client must play the server's map, not its own idea of a level. The server sends the baked
 // bytes on join; if that were skipped, entities created later (players spawning) would differ.
 void TestMapSync()
@@ -10303,6 +10402,8 @@ int main( int argc, char** argv )
 		{ "melee_pitch", TestMeleePitch },
 		{ "aim_views", TestAimViews },
 		{ "pickup", TestPickup },
+		{ "pickup_prompts", TestPickupPrompts },
+		{ "dense_prompts", TestDensePrompts },
 		{ "inventory", TestInventory },
 		{ "item_layers", TestItemLayers },
 		{ "item_poses", TestItemPoses },
