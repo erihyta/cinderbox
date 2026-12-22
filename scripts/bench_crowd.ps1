@@ -1,5 +1,5 @@
 #requires -Version 7
-# From the repo root. Both executables need --bench-inputs and identical game assets.
+# From the repo root. All executables need --bench-inputs and identical game assets.
 # Each pair runs back to back. Reverse the next pair to balance warmup and drift.
 param(
     [Parameter(Mandatory)][string]$Reference,
@@ -10,17 +10,32 @@ param(
     [long[]]$AffinityMasks = @(0),
     [string]$Packages,
     [string]$ExpectedRun,
-    [switch]$CheckIsolation
+    [switch]$CheckIsolation,
+    # Optional four-build design. Reference and Candidate are A and B.
+    [string]$IndexOnly,
+    [string]$Both
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows -and ($AffinityMasks.Count -gt 1 -or $AffinityMasks[0])) { throw 'ProcessorAffinity requires Windows' }
 if ($CheckIsolation -and $IsWindows) { Add-Type -AssemblyName System.Windows.Forms }
 $servers = @{ reference = (Resolve-Path -LiteralPath $Reference).Path; candidate = (Resolve-Path -LiteralPath $Candidate).Path }
+if ($IndexOnly -or $Both) {
+    if (!$IndexOnly -or !$Both -or $Pairs % 4) { throw 'Provide -IndexOnly and -Both with a multiple of four pairs (blocks)' }
+    $servers.index = (Resolve-Path -LiteralPath $IndexOnly).Path
+    $servers.both = (Resolve-Path -LiteralPath $Both).Path
+    # Each build occupies each position once and follows every other build once.
+    $orders = @(
+        @('reference','candidate','both','index'),
+        @('candidate','index','reference','both'),
+        @('index','both','candidate','reference'),
+        @('both','reference','index','candidate')
+    )
+}
 $work = (New-Item -ItemType Directory -Path $Inputs -Force).FullName
 $run = (New-Item -ItemType Directory -Path (Join-Path $work (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))).FullName
 Write-Host "Logs and results in $run"
 "affinity masks $AffinityMasks (0 inherits)" | Add-Content "$run/builds.txt"
-foreach ($name in 'reference', 'candidate') {
+foreach ($name in $servers.Keys) {
     "$name $((Get-FileHash -LiteralPath $servers[$name]).Hash)" | Add-Content "$run/builds.txt"
 }
 
@@ -102,6 +117,11 @@ foreach ($n in $Players) {
         if (($pair - 1) % 4 -in 1,2) { [array]::Reverse($masks) }
         foreach ($mask in $masks) {
             $order = if ($pair % 2) { 'reference','candidate' } else { 'candidate','reference' }
+            if ($IndexOnly) {
+                $block = ($pair - 1) % 4
+                if ($mask) { $block = 3 - $block }
+                $order = $orders[$block]
+            }
             $schedule = if ($mask) { '0x{0:X}' -f $mask } else { 'default' }
             foreach ($name in $order) {
                 $log = "$run/$n-$pair-$schedule-$name.log"
@@ -134,7 +154,20 @@ foreach ($n in $Players) {
                 $modReport = [regex]::Match($report, '(?m)^  mods: (.*) ms').Groups[1].Value
                 foreach ($mod in 'pickup', 'inventory', 'frag', 'expire') {
                     $value = [regex]::Match($modReport, "\b$mod ([0-9.]+)").Groups[1].Value
+                    if ($IndexOnly -and !$value) { throw "Missing $mod timing in $log" }
                     $row | Add-Member -NotePropertyName $mod -NotePropertyValue $value
+                }
+                if ($IndexOnly) {
+                    if ($report -notmatch '(?m)^holder index\s+(\d+) rebuilds, rebuild ([0-9.]+) ms/tick, observers ([0-9.]+) ms/tick') {
+                        throw "Missing holder timings in $log"
+                    }
+                    $row | Add-Member -NotePropertyMembers @{
+                        rebuilds = $Matches[1]
+                        rebuildMs = $Matches[2]
+                        observerMs = $Matches[3]
+                        simulation = [regex]::Match($summary,'simulation ([a-f0-9]+)').Groups[1].Value
+                        planDigest = [regex]::Match($summary,'plan digest ([a-f0-9]+)').Groups[1].Value
+                    }
                 }
                 $row | Export-Csv "$run/results.csv" -Append -UseQuotes AsNeeded
                 Write-Host "Tick $($row.tick) ms, p95 $($row.p95) ms, p99 $($row.p99) ms, pickup $($row.pickup) ms"

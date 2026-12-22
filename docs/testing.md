@@ -84,6 +84,34 @@ Require at least 5% less pickup time and six wins in each large case. Require
 at least 3% less mean tick time and six wins in at least three large cases.
 Reject any large case with mean tick up over 3% or p95 or p99 up over 5%.
 
+### Gameplay and inventory index experiment
+
+Use the accepted pickup cache and identical holder timers in all four builds.
+Run `bench_crowd.ps1` with the same settings as above, changing `-Pairs` to 4
+and supplying two additional executables. Use `-ExpectedRun` with the pickup
+comparison to verify all inputs, simulation hashes, plan digests and traffic.
+
+| Build | Argument | Gameplay views | Incremental index |
+|---|---|---|---|
+| A | `-Reference` | Off | Off |
+| B | `-Candidate` | On | Off |
+| C | `-IndexOnly` | Off | On |
+| D | `-Both` | On | On |
+
+Each size runs four blocks per schedule. Default uses ABDC, BCAD, CDBA, DACB.
+The pinned schedule reverses the block order. Run default first in blocks
+one and four. Keep the 16-player sanity check and score the same four large
+cases with the thresholds above. Check gameplay using A→B and C→D, index
+using A→C and B→D. Use both contrasts from every block, so the eight paired
+changes share four sets of conditions. Also report each contrast separately
+and A→D to identify interactions.
+
+Gameplay time sums inventory, frag and expire. Index maintenance time sums
+full holder rebuilds and HeldItem observer callbacks, including incremental
+updates. Count rebuilds separately. These timings can overlap with gameplay
+and are already included in the tick. Check the index after snapshot and
+network state loads. No tracing, discarded timings or early stopping for speed.
+
 ## The Godot checks
 
 Each runs headless and exits 0 when everything held.
