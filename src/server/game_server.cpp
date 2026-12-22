@@ -619,6 +619,19 @@ bool GameServer::Start( const ServerOptions& options )
 	std::random_device rd;
 	m_tokenState = ( uint64_t( rd() ) << 32 ) ^ rd() ^ uint64_t( std::chrono::steady_clock::now().time_since_epoch().count() );
 	AddFakePlayers();
+	if ( options.fakeInputs )
+	{
+		const auto& replay = *options.fakeInputs;
+		const auto& frames = replay.Frames();
+		if ( !m_bench.fakes || m_bench.fakes != options.fakePlayers || frames.empty() || replay.Truncated() ||
+			 replay.Fingerprint() != BuildFingerprint() || replay.Config() != m_options.config || replay.MapBytes() != m_mapBytes ||
+			 frames.front().events != m_pendingEvents ||
+			 std::any_of( frames.begin() + 1, frames.end(), []( const InputFrame& f ) { return !f.events.empty(); } ) )
+		{
+			Log( "benchmark inputs need a matching build, config, map and fixed crowd joining on tick zero" );
+			return false;
+		}
+	}
 
 	if ( options.recordHashes )
 	{
@@ -798,7 +811,12 @@ void GameServer::Update( double now )
 	m_transport.Poll( m_events );
 	// A state's updates made meanwhile go now (M258). A client's coming or going, or anything but an
 	// input, changes what they read: they are finished first.
-	FinishStates( false );
+	// In a recorded crowd benchmark, finish at the next state boundary even if
+	// workers finish early. Otherwise wall-clock scheduling changes the fake acks.
+	if ( !m_options.fakeInputs )
+	{
+		FinishStates( false );
+	}
 	for ( const NetEvent& ev : m_events )
 	{
 		ByteReader peek( ev.data.data(), ev.data.size() );
@@ -1416,6 +1434,12 @@ void GameServer::RunTick( double now )
 		}
 		if ( c.fake )
 		{
+			if ( m_options.fakeInputs )
+			{
+				c.lastInput = m_options.fakeInputs->Frames().at( tick ).inputs[c.slot];
+				frame.inputs[c.slot] = c.lastInput;
+				continue;
+			}
 			const auto from = std::chrono::steady_clock::now();
 			c.lastInput = FakeInput( c );
 			frame.inputs[c.slot] = c.lastInput;
@@ -3206,6 +3230,11 @@ void GameServer::FinishStates( bool wait )
 		m_bench.planChooseMs += BenchCounts() ? plan.chooseMs : 0.0;
 		m_bench.planNextMs += BenchCounts() ? plan.nextMs : 0.0;
 		m_bench.planRestMs += BenchCounts() ? plan.restMs : 0.0;
+		if ( m_options.fakeInputs )
+		{
+			m_bench.planDigest = ( m_bench.planDigest ^ newest.tick ^ i ) * 0x100000001b3ull;
+			m_bench.planDigest = ( m_bench.planDigest ^ plan.hash ) * 0x100000001b3ull;
+		}
 	}
 	// What came while it was made.
 	for ( const auto& [client, tick] : m_heldAcks )

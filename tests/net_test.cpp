@@ -8502,6 +8502,76 @@ void TestCrowdBench()
 	CHECK( b.knownMost <= b.entitiesMost + 64 );
 }
 
+// Feed exactly the same inputs through the real server with and without state
+// workers. A small budget forces choices and a long run recycles the state ring.
+void TestCrowdPlayback()
+{
+	const auto path = std::filesystem::temp_directory_path() / "cb_crowd_playback.cbr";
+	constexpr uint32_t ticks = 240;
+	auto configure = []( ServerOptions& o ) {
+		o.netModel = net::NetModel::Hybrid;
+		o.fakePlayers = 12;
+		o.fakeWarmupSeconds = 1.0f;
+		o.fakeSeed = 7;
+		o.fakeRadius = 10.0f;
+		o.fakeFight = true;
+		o.stateBudget = 2;
+		o.stateEvery = 3;
+	};
+	auto advance = []( GameServer& server ) {
+		double now = 0.0;
+		for ( uint32_t t = 0; t < ticks; ++t )
+		{
+			server.Update( now );
+			now += 1.0 / 60.0;
+		}
+		CHECK( server.Tick() == ticks );
+	};
+	std::vector<uint64_t> hashes( ticks + 1 );
+	{
+		Harness h( 47961, path.string(), {}, {}, configure );
+		advance( h.server );
+		for ( uint32_t t = 0; t <= ticks; ++t )
+		{
+			CHECK( h.server.GetRecordedHash( t, hashes[t] ) );
+		}
+	}
+	auto inputs = std::make_shared<net::ReplayReader>();
+	std::string error;
+	const bool loaded = inputs->Open( path.string(), error );
+	std::filesystem::remove( path );
+	CHECK( loaded && inputs->Frames().size() == ticks );
+	if ( !loaded || inputs->Frames().size() != ticks )
+	{
+		return;
+	}
+	uint64_t digest = 0, wire = 0;
+	for ( int workers : { 0, 3 } )
+	{
+		Harness h( uint16_t( 47962 + workers ), {}, {}, {}, [&]( ServerOptions& o ) {
+			configure( o );
+			o.fakeInputs = inputs;
+			o.fakeSeed = 99; // A brain run by mistake would give different inputs.
+			o.fakeFight = false;
+			o.stateThreads = workers;
+		} );
+		advance( h.server );
+		for ( uint32_t t = 0; t <= ticks; ++t )
+		{
+			uint64_t actual = 0;
+			CHECK( h.server.GetRecordedHash( t, actual ) && actual == hashes[t] );
+		}
+		const CrowdBench& bench = h.server.Bench();
+		CHECK( bench.fakeInputMs == 0.0 && bench.planDigest != 0 && bench.wire > 0 );
+		if ( workers == 0 )
+		{
+			digest = bench.planDigest;
+			wire = bench.wire;
+		}
+		CHECK( bench.planDigest == digest && bench.wire == wire );
+	}
+}
+
 void TestHybridFar()
 {
 	LevelLayout wide;
@@ -10152,6 +10222,7 @@ int main( int argc, char** argv )
 		{ "hybrid_lossy", TestHybridLossy },
 		{ "hybrid_far", TestHybridFar },
 		{ "crowd_bench", TestCrowdBench },
+		{ "crowd_playback", TestCrowdPlayback },
 		{ "worker_restart", TestWorkerRestart },
 		{ "lag_compensation", TestLagCompensation },
 		{ "brawl_lag_compensation", TestBrawlLagCompensation },

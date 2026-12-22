@@ -150,6 +150,8 @@ struct ServerOptions
 	// names) and acknowledges it a round trip later. Nothing goes on the network; what would have is
 	// counted (Bench()). The same seed plays the same session.
 	uint32_t fakePlayers = 0;
+	// Bench only. The first slots take their inputs from this recording instead of running brains.
+	std::shared_ptr<const net::ReplayReader> fakeInputs;
 	uint64_t fakeSeed = 1;
 	float fakeRadius = 0.0f;		 // metres from the map's spawn centre they walk back within (0: anywhere)
 	uint32_t fakeRoundTripMs = 100;
