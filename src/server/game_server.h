@@ -497,6 +497,7 @@ private:
 		ModEventRecord record;
 		bool command = false; // (a mod's: its own game hears it from the server too)
 		uint32_t serial = 0;  // (net::CharacterEvent::serial)
+		bool sendToOwner = false; // resolved by KeepEvents for the state being planned
 	};
 	uint32_t m_eventSerial = 0;
 	// A state sent that the client will not have (a later one acknowledged first, or too old): its

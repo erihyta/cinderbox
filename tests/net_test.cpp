@@ -32,7 +32,10 @@
 #include "simulation.h"
 #include "box3d/box3d.h"
 #include "util.h"
+#include "worker_pool.h"
 
+#include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -42,6 +45,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <latch>
 #include <limits>
 #include <map>
 #include <set>
@@ -191,7 +195,11 @@ struct Harness
 {
 	GameServer server;
 	std::vector<Bot> bots;
-	Clock::time_point start = Clock::now();
+	Clock::time_point start;
+	// Opt in for tests of tick ordering that need a particular update cadence.
+	double stepSeconds = 0.0;
+	double elapsed = 0.0;
+	static constexpr double kReconnectGrace = 10.0;
 	uint16_t port = 0;
 	uint16_t clientPort = 0; // port bots connect to (the proxy's, when there is one)
 	std::unique_ptr<net::NetSimProxy> proxy;
@@ -232,7 +240,7 @@ struct Harness
 		options.recordHashes = true;
 		options.verbose = false;
 		options.config.physicsArenaMB = 64;
-		options.reconnectGraceSeconds = 10.0;
+		options.reconnectGraceSeconds = kReconnectGrace;
 		options.recordPath = recordPath;
 		options.modOptions = modOptions;
 		// (Tests run every mod; chests stand only where a test asks for them.)
@@ -260,6 +268,7 @@ struct Harness
 			std::fflush( stdout );
 			std::exit( 1 );
 		}
+		start = Clock::now();
 	}
 
 	// Route bots added from now on through a degraded link.
@@ -275,6 +284,10 @@ struct Harness
 
 	double Now() const
 	{
+		if ( stepSeconds > 0.0 )
+		{
+			return elapsed;
+		}
 		return std::chrono::duration<double>( Clock::now() - start ).count();
 	}
 
@@ -308,13 +321,18 @@ struct Harness
 
 	void RunUntil( double until, const std::function<void( double )>& onStep = {} )
 	{
+		const double rate = server.Sim().Config().tickRate;
+		const auto tick = std::chrono::duration_cast<Clock::duration>( std::chrono::duration<double>( 1.0 / rate ) );
 		while ( Now() < until )
 		{
+			const auto began = Clock::now();
 			double now = Now();
 			server.Update( now );
 			if ( proxy )
 			{
-				proxy->Update( now );
+				// Keep link delays on ENet's real RTT and retry clock even
+				// when instrumentation slows the session clock below.
+				proxy->Update( std::chrono::duration<double>( Clock::now().time_since_epoch() ).count() );
 			}
 			// Each client on a thread of its own for this step, as each is on a machine of its own in
 			// a real session: a client resimulates its whole rollback window for every frame, and
@@ -351,9 +369,51 @@ struct Harness
 			{
 				onStep( now );
 			}
+			if ( stepSeconds > 0.0 )
+			{
+				elapsed += stepSeconds;
+				continue;
+			}
 			std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
+			// A slow update can force both sides to catch up many ticks before
+			// polling again. Limit its cost to one tick of session time on slow
+			// builds. Never advance faster than ENet's real timeout and RTT clock.
+			// Explicit stalls below still count in full.
+			if ( kTimingChecks == false )
+			{
+				const auto spent = Clock::now() - began;
+				if ( spent > tick )
+				{
+					start += spent - tick;
+				}
+			}
 			Stall();
 		}
+	}
+
+	bool WaitFor( double seconds, const std::function<bool()>& ready )
+	{
+		const double end = Now() + seconds;
+		while ( !ready() && Now() < end )
+		{
+			RunUntil( std::min( Now() + 0.05, end ) );
+		}
+		return ready();
+	}
+
+	// ENet tests for timeout when a reliable packet is due for another retry.
+	// The server's grace period starts when ENet reports the disconnect.
+	bool WaitForDeparture()
+	{
+		const int before = server.ConnectedClients();
+		// A retry interval doubles each time. Allow a retry past the six
+		// second threshold and a second for the initial idle ping.
+		if ( !WaitFor( 13.0, [&] { return server.ConnectedClients() < before; } ) )
+		{
+			return false;
+		}
+		RunUntil( Now() + kReconnectGrace + 0.5 );
+		return server.ConnectedClients() == before - 1;
 	}
 
 	// A machine that stalls (CB_TEST_STALL_MS=150): the whole session, server and clients, frozen that
@@ -602,6 +662,10 @@ void TestReconnect()
 	h.AddBot();
 	h.AddBot();
 	h.RunUntil( 2.0 );
+	for ( Bot& b : h.bots )
+	{
+		CHECK( b.client->State() == ClientState::Playing && b.client->Session() != nullptr );
+	}
 
 	PlayerSlot slot0 = h.bots[0].client->Slot();
 	PlayerSlot slot1 = h.bots[1].client->Slot();
@@ -620,9 +684,13 @@ void TestReconnect()
 
 	// Server drops the other one silently; the client has to time out first.
 	h.server.DropClientHard( slot1, h.Now() );
-	h.RunUntil( 10.0 );
+	// The slot must still be reclaimed within the server's original grace.
+	// Give both clients a full comparison interval after the slot is reclaimed.
+	const bool reconnected = h.WaitFor( Harness::kReconnectGrace, [&] { return h.server.GetStats().reconnects == 2; } );
+	h.RunUntil( h.Now() + 1.5 );
 	h.Report();
 
+	CHECK( reconnected );
 	CHECK( CountPlayers( h.server.Sim() ) == 2 );
 	CHECK( h.server.GetStats().reconnects == 2 );
 	CHECK( h.bots[0].client->Slot() == slot0 );
@@ -650,7 +718,7 @@ void TestGraceExpiry()
 	Bot gone = std::move( h.bots[1] );
 	h.bots.pop_back();
 	gone.client.reset();
-	h.RunUntil( 15.0 );
+	CHECK( h.WaitForDeparture() );
 	h.Report();
 	CHECK( CountPlayers( h.server.Sim() ) == 1 );
 	CHECK( h.bots[0].client->GetStats().desyncs == 0 );
@@ -929,8 +997,11 @@ void TestNames()
 	// A player leaving is gone from everyone's roster.
 	h.bots[1].client->DropConnectionHard();
 	h.bots.erase( h.bots.begin() + 1 );
-	h.RunUntil( h.Now() + 18.0 ); // up to 6 s to notice the drop, then the 10 s reconnect grace
-	CHECK( h.bots[0].client->Names()[1].empty() );
+	CHECK( h.WaitForDeparture() );
+	for ( Bot& b : h.bots )
+	{
+		CHECK( b.client->Names()[1].empty() );
+	}
 }
 
 // A look published again while the server runs: the item players need changes for everyone
@@ -3502,6 +3573,46 @@ bool TakeUntil( present::ViewSource& source, present::ViewFrame& frame, double s
 	return false;
 }
 
+// A joining client scans the live simulation's two Box3D slots while it rolls back.
+// Keep the scan and restore unordered so ThreadSanitizer can catch a write to inUse.
+void TestWorldRestore()
+{
+	SimConfig config;
+	config.slots = 1;
+	Simulation sim( config, LevelLayout{} );
+	InputFrame frame;
+	frame.events.push_back( { PlayerEventType::Join, 0 } );
+	sim.Step( frame );
+	Snapshot saved;
+	sim.Save( saved );
+	frame = {};
+	frame.tick = saved.tick;
+	sim.Step( frame );
+	const uint64_t expected = sim.ComputeHash();
+
+	std::latch start( 2 );
+	std::thread joining( [&] {
+		start.arrive_and_wait();
+		for ( int i = 0; i < 8; ++i )
+		{
+			Simulation other( config, LevelLayout{} );
+		}
+	} );
+	start.arrive_and_wait();
+	for ( int i = 0; i < 32; ++i )
+	{
+		sim.Load( saved );
+		CHECK( sim.ComputeHash() == saved.hash );
+		sim.Step( frame );
+		CHECK( sim.ComputeHash() == expected );
+	}
+	joining.join();
+	sim.Load( saved );
+	Snapshot restored;
+	sim.Save( restored );
+	CHECK( restored.physics == saved.physics );
+}
+
 // The viewer protocol (present/view.h): a viewer is handed the same frames by a live connection
 // and by the recording of that session, and tells neither apart.
 void TestViewSources()
@@ -3941,17 +4052,19 @@ void TestPackagedMap()
 										 { "with another file in its place", { ( folder / "tampered" ).string() }, true } };
 		for ( const Joins& one : all )
 		{
-			const uint64_t sent = h.server.GetStats().bytesSent;
 			h.AddBot( 8, {}, [&]( ClientOptions& options ) { options.packagedMap = FindMapsIn( one.folders ); } );
 			const double from = h.Now();
 			while ( h.bots.back().client->State() != ClientState::Playing && h.Now() - from < 30.0 )
 			{
 				h.RunUntil( h.Now() + 0.02 );
 			}
-			const double kb = double( h.server.GetStats().bytesSent - sent ) / 1024.0;
-			std::printf( "    %s: joined in %.2f s, %.0f KB sent meanwhile (the level is %.0f)\n", one.what, h.Now() - from, kb, levelKb );
-			CHECK( h.bots.back().client->State() == ClientState::Playing && h.bots.back().client->Map().name == "yard.big" );
-			// (Against what the level is, deflated: what else goes meanwhile depends on how long a join takes.)
+			const GameClient& client = *h.bots.back().client;
+			// Measure this client's map transfer separately from its welcome,
+			// transport retries and traffic for players already in the world.
+			const double kb = double( client.GetStats().mapBytesReceived ) / 1024.0;
+			std::printf( "    %s: joined in %.2f s, %.2f KB of map messages (the level is %.0f)\n", one.what, h.Now() - from, kb, levelKb );
+			CHECK( client.State() == ClientState::Playing && client.Map().name == "yard.big" );
+			CHECK( kb > 0.0 );
 			CHECK( one.whole ? kb > 0.9 * levelKb : kb < 0.5 * levelKb );
 		}
 		h.RunUntil( h.Now() + 3.0 );
@@ -8034,6 +8147,53 @@ void UseHybridModel( ServerOptions& options )
 	options.netModel = net::NetModel::Hybrid;
 }
 
+// LiveSource consumes latched presses and mouse deltas when sampled. Once
+// prediction fills its window, the next input must wait for a runnable tick.
+void CheckStalledInput( uint16_t port, net::NetModel model )
+{
+	Harness h( port, {}, {}, {}, [model]( ServerOptions& o ) { o.netModel = model; } );
+	h.stepSeconds = 1.0 / 120.0;
+	h.AddNetSim( uint16_t( port + 1 ), {} );
+	Bot& bot = h.AddBot();
+	GameClient& client = *bot.client;
+	bool pending = false;
+	uint32_t samples = 0;
+	bot.script = [&]( uint32_t ) {
+		PlayerInput in;
+		++samples;
+		if ( pending )
+		{
+			in.wheel = 1;
+			pending = false;
+		}
+		return in;
+	};
+	h.RunUntil( 1.0 );
+	CHECK( client.State() == ClientState::Playing );
+	net::NetSimConfig blackout;
+	blackout.lossPercent = 100.0f;
+	h.proxy->SetConfig( blackout );
+	h.RunUntil( 1.6 );
+	CHECK( client.GetStats().stalledSeconds > 0.0 );
+	const uint32_t frozen = client.CurrentTick();
+	samples = 0;
+	pending = true;
+	h.RunUntil( 1.7 );
+	std::printf( "    frozen at tick %u, %u input samples during the stall\n", frozen, samples );
+	CHECK( client.CurrentTick() == frozen && samples == 0 && pending );
+	h.proxy->SetConfig( {} );
+	uint32_t advanced = 0;
+	h.RunUntil( 2.5, [&]( double ) { advanced += client.GetStats().ticksLastFrame; } );
+	CHECK( client.State() == ClientState::Playing && client.CurrentTick() > frozen );
+	CHECK( samples == advanced && !pending && client.GetStats().desyncs == 0 );
+}
+
+void TestStalledInput()
+{
+	CheckStalledInput( 48240, net::NetModel::Inputs );
+	CheckStalledInput( 48242, net::NetModel::Hybrid );
+}
+
 // Where a bot's own body is, by tick: the server's (from its tick observer), and the bot's first
 // prediction of it. How often the prediction was within 5 cm of where the server then had it.
 struct OwnTrack
@@ -8252,6 +8412,41 @@ public:
 	bool done = false;
 };
 
+// A replacement worker starts with no jobs seen. It must wait for the new
+// batch, even when the previous pool finished a job just before the resize.
+void TestWorkerRestart()
+{
+	WorkerPool pool;
+	for ( int threads : { 2, 1, 3, 0, 2 } )
+	{
+		pool.Start( threads );
+		CHECK( pool.Threads() == threads );
+		for ( int batch = 0; batch < 2; ++batch )
+		{
+			std::latch ready( threads + 1 );
+			std::array<std::atomic<int>, 64> visits{};
+			std::array<int, 4> counts{};
+			pool.Run( visits.size(), [&]( size_t i, int worker ) {
+				// Hold each participant's first item until all workers and the caller are in Run.
+				if ( i <= size_t( threads ) )
+				{
+					ready.arrive_and_wait();
+				}
+				++visits[i];
+				++counts[size_t( worker )];
+			} );
+			for ( int i = 0; i <= threads; ++i )
+			{
+				CHECK( counts[size_t( i )] > 0 );
+			}
+			for ( const auto& count : visits )
+			{
+				CHECK( count == 1 );
+			}
+		}
+	}
+}
+
 // States by distance (M250): eight players 30 to 250 m apart on a wide floor, six on a lossy link;
 // then with a budget much smaller than the entities there are. Each client's view of the others, against the server's at the same tick: the near ones
 // within a few states' walk (every character in every state: exactly), and refreshed all along;
@@ -8322,6 +8517,7 @@ void TestHybridFar()
 
 	struct Run
 	{
+		bool placed = false;
 		double bytesPerState = 0.0;
 		float farError = 0.0f; // metres, the worst (the nearest is 30 m away)
 		double errorSum = 0.0;
@@ -8351,14 +8547,37 @@ void TestHybridFar()
 		{
 			h.AddBot();
 		}
-		h.RunUntil( 4.0 );
-		// (Once they are spread out, and a second for the far ones to come round.)
-		while ( spread->done == false && h.Now() < 12.0 )
+		// Do not mix the initial teleport with position error while walking.
+		// The spawn row ends at x=5.25. The nearest remote destination is
+		// x=30. Require both observers to see the initial spread by 12 s.
+		Run out;
+		out.placed = h.WaitFor( 12.0, [&] {
+			if ( !spread->done )
+			{
+				return false;
+			}
+			for ( int observer : { 0, 2 } )
+			{
+				GameClient& c = *h.bots[observer].client;
+				Simulation* sim = c.Sim();
+				for ( PlayerSlot slot = 1; slot < SpreadOutMod::kPlayers; ++slot )
+				{
+					const Transform* t = sim ? sim->EntityTransform( sim->PlayerNetId( slot ) ) : nullptr;
+					if ( !t || t->position.x < SpreadOutMod::kAlong[slot] * 0.5f )
+					{
+						return false;
+					}
+				}
+			}
+			return true;
+		} );
+		if ( !out.placed )
 		{
-			h.RunUntil( h.Now() + 0.1 );
+			std::printf( "    initial spread did not reach both observers on port %u\n", port );
+			return out;
 		}
-		h.RunUntil( h.Now() + 1.0 );
-		// Where the server had each of the four, by tick.
+		h.RunUntil( std::max( 4.0, h.Now() ) + 1.0 );
+		// Where the server had each player, by tick.
 		std::map<uint32_t, std::array<b3Vec3, SpreadOutMod::kPlayers>> had;
 		h.server.SetTickObserver( [&] {
 			Simulation& s = h.server.Sim();
@@ -8369,7 +8588,6 @@ void TestHybridFar()
 				at[slot] = t != nullptr ? t->position : b3Vec3{};
 			}
 		} );
-		Run out;
 		const uint64_t sentBefore = h.server.GetStats().statesSent, bytesBefore = h.server.GetStats().stateBytes;
 		const uint64_t carriedBefore = h.server.GetStats().updatesCarried;
 		std::array<std::array<b3Vec3, SpreadOutMod::kPlayers>, 2> seen{};
@@ -8418,6 +8636,7 @@ void TestHybridFar()
 	// A budget of 6 a state, of the 56 entities (7 a player, a group sent whole: one group a state):
 	// they come round in turn.
 	const Run few = run( 48130, true, 6 );
+	CHECK( byDistance.placed && all.placed && few.placed );
 	const double fewError = few.errorSum / double( std::max( few.compared, 1u ) );
 	std::printf( "    with 6 a state: %.0f bytes a state, off by %.2f m on average, %.2f at most; %llu updates carried\n", few.bytesPerState, fewError,
 				 few.farError, (unsigned long long)few.carried );
@@ -8426,6 +8645,7 @@ void TestHybridFar()
 				 "(%.2f with every character), %u compared, %u moved\n",
 				 byDistance.bytesPerState, all.bytesPerState, meanError, byDistance.farError, all.farError, byDistance.compared, byDistance.refreshes );
 	CHECK( byDistance.desyncs == 0 && all.desyncs == 0 );
+	CHECK( all.compared > 1000 );
 	CHECK( byDistance.corrupt == 0 && all.corrupt == 0 && few.corrupt == 0 );
 	CHECK( byDistance.compared > 1000 && byDistance.refreshes > 200 );
 	// (A far one is refreshed as much less often as it is further, M257, but at least every 12th
@@ -9206,7 +9426,8 @@ void TestRemoteCues()
 	h.AddBot().script = [=]( uint32_t tick ) {
 		PlayerInput in;
 		in.cameraYaw = 16384;
-		in.actions = kKeySlot1 | ( tick > 200 && tick % 30 < 2 ? kKeyUse : 0 );
+		// Nine shots, leaving half a second to deliver the last one.
+		in.actions = kKeySlot1 | ( tick >= 210 && tick < 480 && tick % 30 < 2 ? kKeyUse : 0 );
 		return in;
 	};
 	h.RunUntil( 1.0 );
@@ -9270,7 +9491,7 @@ void TestRemoteCues()
 	std::printf( "    the shooter's shots and hits: on the server %d and %d; the other's game heard %d and %d, and shown through the codec %d and %d\n",
 				 server.use, server.hit, heard.use, heard.hit, shown.use, shown.hit );
 	CHECK( codecOk );
-	CHECK( server.use >= 8 && server.hit >= 8 );
+	CHECK( server.use == 9 && server.hit == 9 );
 	CHECK( heard.use == server.use && heard.hit == server.hit );
 	CHECK( shown.use == server.use && shown.hit == server.hit );
 	for ( Bot& b : h.bots )
@@ -9374,14 +9595,29 @@ void TestPhysgunTakes()
 void TestOwnShots()
 {
 	Harness h( 48226, {}, {}, {}, UseHybridModel );
+	// Keep the real loopback connection, but give slow builds the same number
+	// of updates. Stop firing early enough for the last hit to arrive.
+	constexpr double step = 1.0 / 120.0;
+	h.stepSeconds = step;
+	bool batched = false;
 	const ModSchema& schema = h.server.Schema();
 	const int useEvent = schema.FindEvent( "item.use" );
 	const int hitEvent = schema.FindEvent( "item.hit" );
 	CHECK( useEvent >= 0 && hitEvent >= 0 );
-	h.AddBot().script = [=]( uint32_t tick ) {
+	// The pistol fires on the rising edge. The harness joins the input thread
+	// before we inspect the frame, and presses are 30 ticks apart.
+	uint32_t pressTick = UINT32_MAX;
+	bool held = false;
+	h.AddBot().script = [&]( uint32_t tick ) {
 		PlayerInput in;
 		in.cameraYaw = 16384;
-		in.actions = kKeySlot1 | ( tick > 200 && tick % 30 < 2 ? kKeyUse : 0 );
+		const bool down = tick >= 210 && tick < 480 && tick % 30 < 2;
+		if ( down && !held )
+		{
+			pressTick = tick;
+		}
+		held = down;
+		in.actions = kKeySlot1 | ( down ? kKeyUse : 0 );
 		return in;
 	};
 	h.RunUntil( 1.0 );
@@ -9393,7 +9629,7 @@ void TestOwnShots()
 	};
 	Count server, heard, shown;
 	uint32_t serverSeen = h.server.Sim().Globals().modEventCount, heardSeen = 0;
-	uint32_t firstServer = 0, firstShown = 0; // (the first shot: the server's tick, and the tick the shooter's game predicted when it showed it)
+	uint32_t firstServer = 0, firstPredicted = 0, shownSeen = 0;
 	present::Mirror mirror( anim::AnimSet::CreateProcedural() );
 	auto tally = [&]( Count& c, int type, uint32_t a ) {
 		c.use += type == useEvent && a == shooter ? 1 : 0;
@@ -9426,37 +9662,65 @@ void TestOwnShots()
 		// (As LiveSource fills it: what the game shows.)
 		frame.heardCount = hybrid->ShownCount();
 		frame.heard.assign( hybrid->ShownEvents(), hybrid->ShownEvents() + HybridSession::kHeardHistory );
+
+		// PredictedTick is the next input. One update can predict several ticks.
+		// Only count a press once its tick actually ran (prediction can stall).
+		const uint32_t next = hybrid->PredictedTick();
+		const bool fired = pressTick < next && next - pressTick <= w.GetStats().ticksLastFrame;
+		// Simulate a long frame just as a press is due. The cursor should
+		// advance past the shot by more than one tick in that same update.
+		batched = batched || ( fired && next > pressTick + 1 );
+		h.stepSeconds = !batched && next >= 210 && next % 30 == 0 ? 5 * step : step;
+		int shots = 0;
+		while ( shownSeen < frame.heardCount )
+		{
+			const ModEventRecord& e = frame.heard[shownSeen++ % HybridSession::kHeardHistory];
+			if ( e.netIdA == shooter && int( e.type ) == useEvent )
+			{
+				CHECK( e.tick == pressTick );
+				firstPredicted = firstPredicted == 0 ? e.tick : firstPredicted;
+				++shots;
+			}
+		}
+
+		// The mirror must deliver each predicted shot in this update, exactly once.
+		const int before = shown.use;
 		mirror.Update( frame, 0.5f, 1.0f / 60.0f );
 		for ( const present::Event& e : mirror.Events() )
 		{
 			if ( e.type == present::EventType::Mod )
 			{
 				tally( shown, int( e.modType ), e.netId );
-				firstShown = firstShown == 0 && int( e.modType ) == useEvent && e.netId == shooter ? hybrid->PredictedTick() : firstShown;
 			}
 		}
+		CHECK( shots == int( fired ) );
+		CHECK( shown.use - before == shots );
 	} );
 	std::printf( "    the shooter's shots and hits: on the server %d and %d; heard from the server %d and %d; shown in its own game %d and %d; "
-				 "the first shot the server's at tick %u, shown while its game predicted tick %u\n",
-				 server.use, server.hit, heard.use, heard.hit, shown.use, shown.hit, firstServer, firstShown );
-	CHECK( server.use >= 8 && server.hit >= 8 );
+				 "first shot tick on server %u, predicted %u\n",
+				 server.use, server.hit, heard.use, heard.hit, shown.use, shown.hit, firstServer, firstPredicted );
+	CHECK( batched );
+	CHECK( server.use == 9 && server.hit == 9 );
 	CHECK( heard.use == 0 && heard.hit == server.hit ); // (its own shot is not the server's to say to it)
-	// Each shot once (none twice when a state makes its character the server's again and its inputs
-	// run again), the last one perhaps before the server has run its tick: the game runs ahead.
-	CHECK( shown.use >= server.use && shown.use <= server.use + 1 && shown.hit == server.hit );
-	CHECK( firstShown != 0 && firstShown <= firstServer + 1 );
+	CHECK( shown.use == server.use && shown.hit == server.hit );
+	CHECK( firstPredicted != 0 && firstPredicted <= firstServer );
 }
 
 // M297.5: what a player's own motion says about another character is the server's word. A fighter
 // jabs the player in front of it: its own game predicts the jab, but the hit (brawl.jab.hit, B the
 // other) it shows when the server says it, once each, as the other's game does; nothing of it from
 // its own guess.
-void TestOwnHits()
+void CheckOwnHits( uint16_t port, int workers )
 {
 	std::vector<std::unique_ptr<mods::ServerMod>> mods;
 	mods.push_back( std::make_unique<FaceOffMod>( 1.6f ) );
 	const FaceOffMod* faceOff = static_cast<const FaceOffMod*>( mods.back().get() );
-	Harness h( 48234, {}, {}, { { "test.mods", "brawl" }, { "combat.max_health", "1000000" } }, UseHybridModel, std::move( mods ) );
+	Harness h( port, {}, {}, { { "test.mods", "brawl" }, { "combat.max_health", "1000000" } },
+			   [workers]( ServerOptions& o ) {
+				   UseHybridModel( o );
+				   o.stateThreads = workers;
+			   },
+			   std::move( mods ) );
 	h.AddBot();
 	h.AddBot();
 	Bot& fighter = h.bots[0];
@@ -9521,6 +9785,16 @@ void TestOwnHits()
 	CHECK( server >= 3 );
 	CHECK( heard >= server - 1 && heard <= server ); // (the last perhaps still on its way)
 	CHECK( shown == heard );
+}
+
+void TestOwnHits()
+{
+	CheckOwnHits( 48234, 0 );
+}
+
+void TestOwnHitsWorkers()
+{
+	CheckOwnHits( 48380, 2 );
 }
 
 // M297.6: what a life starts with is the server's: its starter pack (here a text of one kind, the
@@ -9878,6 +10152,7 @@ int main( int argc, char** argv )
 		{ "hybrid_lossy", TestHybridLossy },
 		{ "hybrid_far", TestHybridFar },
 		{ "crowd_bench", TestCrowdBench },
+		{ "worker_restart", TestWorkerRestart },
 		{ "lag_compensation", TestLagCompensation },
 		{ "brawl_lag_compensation", TestBrawlLagCompensation },
 		{ "seen_back_capped", TestSeenBackCapped },
@@ -9885,6 +10160,7 @@ int main( int argc, char** argv )
 		{ "own_shots", TestOwnShots },
 		{ "physgun_takes", TestPhysgunTakes },
 		{ "own_hits", TestOwnHits },
+		{ "own_hits_workers", TestOwnHitsWorkers },
 		{ "starter_gear", TestStarterGear },
 		{ "hybrid_puppets", TestHybridPuppets },
 		{ "hybrid_own_fields", TestHybridOwnFields },
@@ -9894,6 +10170,7 @@ int main( int argc, char** argv )
 		{ "lossy_session", TestLossySession },
 		{ "mods_session", TestModsSession },
 		{ "stall_recovery", TestStallRecovery },
+		{ "stalled_input", TestStalledInput },
 		{ "names", TestNames },
 		{ "items_replaced", TestItemsReplaced },
 		{ "deathmatch", TestDeathmatch },
@@ -9960,6 +10237,7 @@ int main( int argc, char** argv )
 		{ "item_poses", TestItemPoses },
 		{ "sprint_swing", TestSprintSwing },
 		{ "view_sources", TestViewSources },
+		{ "world_restore", TestWorldRestore },
 	};
 
 	// A name, or several with commas (in the table's order: to see what one leaves for the next).
