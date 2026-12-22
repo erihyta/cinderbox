@@ -96,6 +96,7 @@ public:
 		double simMsMax = 0.0;
 		uint64_t bytesSent = 0;
 		uint64_t bytesReceived = 0;
+		uint64_t mapBytesReceived = 0; // encoded map messages, including patches and full-map fallbacks
 		// The uplink (M261): how many packets each input goes in now, the loss it is sized by, and
 		// the input packets sent.
 		uint32_t inputRepeats = 0;

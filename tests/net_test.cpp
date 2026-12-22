@@ -330,7 +330,9 @@ struct Harness
 			server.Update( now );
 			if ( proxy )
 			{
-				proxy->Update( now );
+				// Keep link delays on ENet's real RTT and retry clock even
+				// when instrumentation slows the session clock below.
+				proxy->Update( std::chrono::duration<double>( Clock::now().time_since_epoch() ).count() );
 			}
 			// Each client on a thread of its own for this step, as each is on a machine of its own in
 			// a real session: a client resimulates its whole rollback window for every frame, and
@@ -4050,17 +4052,19 @@ void TestPackagedMap()
 										 { "with another file in its place", { ( folder / "tampered" ).string() }, true } };
 		for ( const Joins& one : all )
 		{
-			const uint64_t sent = h.server.GetStats().bytesSent;
 			h.AddBot( 8, {}, [&]( ClientOptions& options ) { options.packagedMap = FindMapsIn( one.folders ); } );
 			const double from = h.Now();
 			while ( h.bots.back().client->State() != ClientState::Playing && h.Now() - from < 30.0 )
 			{
 				h.RunUntil( h.Now() + 0.02 );
 			}
-			const double kb = double( h.server.GetStats().bytesSent - sent ) / 1024.0;
-			std::printf( "    %s: joined in %.2f s, %.0f KB sent meanwhile (the level is %.0f)\n", one.what, h.Now() - from, kb, levelKb );
-			CHECK( h.bots.back().client->State() == ClientState::Playing && h.bots.back().client->Map().name == "yard.big" );
-			// (Against what the level is, deflated: what else goes meanwhile depends on how long a join takes.)
+			const GameClient& client = *h.bots.back().client;
+			// Measure this client's map transfer separately from its welcome,
+			// transport retries and traffic for players already in the world.
+			const double kb = double( client.GetStats().mapBytesReceived ) / 1024.0;
+			std::printf( "    %s: joined in %.2f s, %.2f KB of map messages (the level is %.0f)\n", one.what, h.Now() - from, kb, levelKb );
+			CHECK( client.State() == ClientState::Playing && client.Map().name == "yard.big" );
+			CHECK( kb > 0.0 );
 			CHECK( one.whole ? kb > 0.9 * levelKb : kb < 0.5 * levelKb );
 		}
 		h.RunUntil( h.Now() + 3.0 );
