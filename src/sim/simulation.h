@@ -176,6 +176,10 @@ public:
 	struct StepProfile
 	{
 		uint64_t steps = 0;
+		// Recorded crowd benchmarks only. These overlap commands, mods and simulation.
+		mutable uint64_t holderRebuilds = 0;
+		mutable uint64_t holderRebuildNs = 0;
+		uint64_t holderObserverNs = 0;
 		uint64_t commandsNs = 0;   // events and commands
 		uint64_t charactersNs = 0; // the characters' movement, motions and animation
 		uint64_t physicsNs = 0;	   // the physics step
@@ -203,6 +207,10 @@ public:
 	const StepProfile& Profile() const
 	{
 		return m_profile;
+	}
+	void ProfileHolderIndex( bool enabled )
+	{
+		m_profileHolderIndex = enabled;
 	}
 
 	// The tick that the next Step() will simulate.
@@ -1094,6 +1102,7 @@ private:
 	LevelLayout m_map;
 	SimGlobals m_globals;
 	StepProfile m_profile;
+	bool m_profileHolderIndex = false;
 	flecs::world m_world;
 	std::unique_ptr<PhysicsArena> m_arena;
 	std::unique_ptr<PhysicsTasks> m_tasks;

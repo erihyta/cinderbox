@@ -1337,6 +1337,30 @@ uint8_t Simulation::SelectedSlot( uint32_t player ) const
 	return slots != nullptr ? slots->selected : kNoSlot;
 }
 
+namespace
+{
+// Measure the same boundaries for lazy and incremental holder indexing.
+struct HolderTimer
+{
+	using Clock = std::chrono::steady_clock;
+	uint64_t* total;
+	Clock::time_point start;
+
+	HolderTimer( bool enabled, uint64_t& ns )
+		: total( enabled ? &ns : nullptr )
+		, start( enabled ? Clock::now() : Clock::time_point{} )
+	{
+	}
+	~HolderTimer()
+	{
+		if ( total )
+		{
+			*total += uint64_t( std::chrono::duration_cast<std::chrono::nanoseconds>( Clock::now() - start ).count() );
+		}
+	}
+};
+}
+
 void Simulation::RegisterIndexes()
 {
 	// Bodies: a shape made or gone changes which shape is whose.
@@ -1346,20 +1370,25 @@ void Simulation::RegisterIndexes()
 		[this]( flecs::entity, const RagdollBodies& ) { m_shapeLookupStale = true; } );
 	// Items: only a change of holder matters (a slot or a socket is read fresh at each use).
 	m_world.observer<const HeldItem>( "HolderChanged" ).event( flecs::OnSet ).each( [this]( flecs::entity e, const HeldItem& item ) {
+		HolderTimer timer( m_profileHolderIndex, m_profile.holderObserverNs );
 		auto known = m_holderOf.find( e.id() );
 		if ( known == m_holderOf.end() || known->second != item.holder )
 		{
 			m_itemsByHolderStale = true;
 		}
 	} );
-	m_world.observer<const HeldItem>( "HolderGone" ).event( flecs::OnRemove ).each(
-		[this]( flecs::entity, const HeldItem& ) { m_itemsByHolderStale = true; } );
+	m_world.observer<const HeldItem>( "HolderGone" ).event( flecs::OnRemove ).each( [this]( flecs::entity, const HeldItem& ) {
+		HolderTimer timer( m_profileHolderIndex, m_profile.holderObserverNs );
+		m_itemsByHolderStale = true;
+	} );
 }
 
 const std::vector<Simulation::EntityRef>& Simulation::ItemsOf( uint32_t holder ) const
 {
 	if ( m_itemsByHolderStale )
 	{
+		HolderTimer timer( m_profileHolderIndex, m_profile.holderRebuildNs );
+		m_profile.holderRebuilds += m_profileHolderIndex ? 1 : 0;
 		m_itemsByHolder.clear();
 		auto& holderOf = const_cast<std::unordered_map<flecs::entity_t, uint32_t>&>( m_holderOf );
 		holderOf.clear();

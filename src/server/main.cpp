@@ -921,6 +921,7 @@ int main( int argc, char** argv )
 		return 1;
 	}
 
+	server.Sim().ProfileHolderIndex( options.fakeInputs != nullptr );
 	// --bench SEC advances one tick per update on a simulation clock.
 	double benchNow = 0.0;
 	using Clock = std::chrono::steady_clock;
@@ -1100,6 +1101,10 @@ int main( int argc, char** argv )
 			if ( options.fakeInputs )
 			{
 				std::sort( tickTimes.begin(), tickTimes.end() );
+				std::printf( "holder index   %llu rebuilds, rebuild %.6f ms/tick, observers %.6f ms/tick\n",
+							 (unsigned long long)( sp.holderRebuilds - warm.holderRebuilds ),
+							 double( sp.holderRebuildNs - warm.holderRebuildNs ) * 1e-6 * per,
+							 double( sp.holderObserverNs - warm.holderObserverNs ) * 1e-6 * per );
 				const size_t n = tickTimes.size();
 				std::printf( "tick distribution   p50 %.3f ms, p95 %.3f ms, p99 %.3f ms\n", tickTimes[( n * 50 - 1 ) / 100],
 							 tickTimes[( n * 95 - 1 ) / 100], tickTimes[( n * 99 - 1 ) / 100] );
