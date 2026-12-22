@@ -47,6 +47,43 @@ All tools are in `<build dir>/bin`.
 | `scripts/stress_test.sh --bots N --full M --latency MS --jitter MS --loss % --rollback T [--reconcile-every N] [--spin 1] [--physics-threads N] [--server-physics-threads N]` | Starts a server, the simulator and the bots, and prints a summary. For each full bot: where a second went (steps, snapshots saved and loaded, hashes: how many and what one costs) what a step is made of (commands, characters, physics, the rest), what the physics step is made of (pairs, collide, solve, ...) and what the physics world holds (bodies, how many awake, contacts). `--spin 1`: the full bots' threads never sleep, as a game that draws does not; without it a processor saving power runs them at a third of its speed and every time is too high. Times still differ two to three times between runs on a laptop (heat): compare runs made one after another |
 
 
+## Recorded crowd benchmarks
+
+Use two release builds with the same assets and the same recorded-input support.
+Run from the repository root with PowerShell 7. On the i9-14900HX used here,
+mask `0xFFFF` selects the eight performance cores. Use `0` alone to inherit
+normal scheduling, and check the topology before using a mask on another host.
+
+```powershell
+./scripts/bench_crowd.ps1 -Reference "$bin/cb_server_reference.exe" -Candidate "$bin/cb_server.exe" -Packages "$bin/packages" -AffinityMasks 0,0xFFFF -Pairs 8 -CheckIsolation
+```
+
+The runner records missing `inputs-N.cbr` files under `build/selection` before
+timing. Use a new `-Inputs` directory when changing the workload. Pass
+`-ExpectedRun` with an earlier run directory to require its input hashes and
+default-schedule reference summaries. Logs, binary and input hashes, and the CSV
+are saved in a timestamped subdirectory. The isolation check looks for competing
+builds and test servers at startup and checks AC power on Windows.
+
+`--bench-inputs FILE` preloads only the crowd's inputs for use during `--bench`.
+The server validates the build fingerprint, map, config, duration and fixed roster.
+It still runs mods, simulation, state preparation and encoding. Playback defers
+early worker completion to a fixed boundary so scheduling cannot change fake
+acknowledgements. Ordinary play keeps its usual completion poll.
+
+The standard workload runs 16, 255 and 1,023 fighting mannequin players, seed 42,
+100 ms RTT, a 15 m radius (25 m at 1,023), eight state workers and three physics
+workers. Warm up for 300 ticks and score 600. Run one process at a time, alternating
+build order and balancing schedule order. Reject restarts, bot computation or
+differences in final simulation hash, ordered plan digest or traffic summary.
+
+For pickup, compare eight matched pairs per schedule and size. Score the two
+large sizes separately on both schedules. The 16-player run checks small sessions.
+Take the median of the within-pair percentage changes, without dropping outliers.
+Require at least 5% less pickup time and six wins in each large case. Require
+at least 3% less mean tick time and six wins in at least three large cases.
+Reject any large case with mean tick up over 3% or p95 or p99 up over 5%.
+
 ## The Godot checks
 
 Each runs headless and exits 0 when everything held.
