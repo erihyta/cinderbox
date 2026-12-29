@@ -6,6 +6,7 @@ people outside the project ([the goal](#the-goal)); the plan names no version nu
 | Read with | For |
 |---|---|
 | [DESIGN.md](DESIGN.md) | how it works today |
+| [Presentation-client plan](docs/presentation-client-plan.md) | agreed architecture, experimental evidence and proposed Deathmatch integration |
 | [docs/HISTORY.md](docs/HISTORY.md) | every milestone done, newest last |
 | [docs/scaling.md](docs/scaling.md) | how many players a server holds, and every measurement behind it |
 | [docs/hytale-comparison.md](docs/hytale-comparison.md) | what Cinderbox could take from Hytale's mods and plugins ([what was taken](#from-the-hytale-comparison)) |
@@ -673,6 +674,10 @@ hitboxes follow):
 
 ### 9. Cinderbox Studio
 
+The [presentation-client plan](docs/presentation-client-plan.md) updates the authoring target.
+Godot should support server Luau alongside assets and export them separately. Client asset packs
+contain data only. The existing sheet tools remain useful while we compare the two paths.
+
 Godot's editor is the studio; the extension makes it the mod tool. (An editor of our own was raised
 again on 2026-11-17: open, [step 0](#0-decisions).)
 
@@ -700,15 +705,17 @@ the larger gain, and real mods are what settle its API.
 
 ### 10. Server rules in Luau
 
-**Decided**: Luau, what Roblox developers write: made to be sandboxed (no files, no OS, an
-instruction limit), and fast. Rules run on the server only, so they need no determinism.
+**Decided** — Luau runs only on the server. Explicit library declarations generate bounded
+definitions for shared deterministic behavior. The [presentation-client plan](docs/presentation-client-plan.md)
+describes which results the server can send instead and how to keep private inputs on the server.
+The server host must sandbox scripts, deny direct filesystem and OS access and limit execution.
 
 - The same verbs as today's C++ (`Declare`, `Start`, `Tick`, the `Context`'s reads and commands),
   from a script in the mod's item: a server runs items from different authors without a build; a
   script reloads on save; a script's error stops its mod, not the server.
 - **C++ stays** for engine mechanisms and mods too heavy for a script.
-- **What is predicted stays in sheets**: a Lua VM's memory cannot be copied cheaply for rollback; a
-  sheet's state is 28 bytes a motion.
+- **Prediction** requires explicit support for rollback in the shared engine. Existing sheets
+  remain the reference. The target is generated definitions with compact, restorable state.
 - The shipped mods move over in the order the slice needs them; rules travel through a store only
   once the sandbox holds.
 - **`GameServer` is split** when this step starts (connections, the schema, the mod host, states,

@@ -15,6 +15,7 @@ ozz-animation, with a Godot 4 client (rendering, VFX, UI and mods).
 | Authoring | maps, characters, their animation trees, items and motions are made in the Godot editor and baked for the server |
 
 [docs/HISTORY.md](docs/HISTORY.md) lists every milestone done, the newest last. [ROADMAP.md](ROADMAP.md) is the road to launch, rewritten after M261.
+The [presentation-client plan](docs/presentation-client-plan.md) separates the running game above from the proposed migration to server declarations and data-only asset packs.
 
 ## The manual
 
