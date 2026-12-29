@@ -36,34 +36,33 @@ estimated wire byte counts match for idle, individual and grouped updates, inclu
 zero and nonzero penalties. [Integer table tests](../tests/test_main.cpp) exercise
 rejected writes, slot reuse, both signed limits and reset.
 
-**A departure exposed a mismatch.** A kill emitted in one tick can reach Deathmatch
-on the tick the scorer leaves. Deathmatch clears the slot before scoring and can
-still see the departing body. Removing the shadow key immediately rejected a valid
-last change. The shadow now clears the outgoing row, applies the pending changes,
-compares it once and retires it. A vacant legacy array entry can retain that last
-value until reuse. It has no public row. The regression checks that the team keeps
-its point and the next player starts at zero after an empty tick.
+### Participant identity on departure
 
-**Confirmed control defect.** When the bot is replaced in the same tick as
-the pending award, the replacement receives **one point** with the shadow
-both off and on. With delayed replacement it receives zero. The team keeps
-one point in both cases. Deathmatch resolves the previous body's kill to a slot
-and queues a write to that slot after clearing it for the join. The shadow
-receives the same decision. This case checks parity only. It does not certify
-the game's choice of recipient.
+At `c9c67743` both paths credited a replacement with the previous player's pending
+kill on immediate slot reuse. A pending fall could transfer its penalty in the same
+way. Even without a replacement, an award in a vacant slot could trigger the
+individual kill limit.
 
-Preserve that observation for comparison. Before publishing operations to clients,
-fix attribution at the server decision boundary in a separate change. Preserve the
-team credit, prevent credit to the new participant and require zero on immediate
-reuse in the test. A fresh table key cannot recover an identity from a slot already
-assigned to the wrong recipient.
+Deathmatch reads the previous tick's events while the outgoing body is still
+visible. A command addressed to its slot applies after this tick's leaves and
+joins. The server now credits an individual only when that participant continues
+in the slot. It applies the team change independently using the original body's
+team. The shadow retires the outgoing key on leave and checks that unoccupied
+slots stay at zero. Possession alone keeps the same key.
+
+`net_deathmatch_shadow` checks the expected totals independently with the shadow
+off and on, then compares the results. For immediate and delayed slot reuse, a
+pending kill leaves the replacement at zero and its predecessor's team at one.
+A pending fall leaves the replacement at zero and the team at minus one. With
+an individual kill limit of one, the replacement's own next kill wins the round.
 
 All 15 selected release tests passed. Both new tests passed ten repeats each and
 another run with timing checks disabled. These are Windows headless checks.
 
 ## Paired measurements
 
-[All 24 final runs](deathmatch-shadow.csv) use one release executable. The reference
+[All 24 runs](deathmatch-shadow.csv) used the release executable at `afd2ee5b`,
+before the participant identity fix. These runs use a fixed roster. The reference
 runs with the option off and the candidate with it on. Each size and schedule has
 two pairs, in opposite orders. Values below are averages of the two run means or
 two p99s. The callback includes both shadow execution and verification. Verification

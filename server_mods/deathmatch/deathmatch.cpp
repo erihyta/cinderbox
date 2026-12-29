@@ -92,11 +92,7 @@ struct ScoreShadow
 		if ( leaving )
 		{
 			++leaves;
-			// The mod clears the slot before consuming the previous tick's
-			// kills. Keep a departing player's key until those changes have
-			// been compared. A simultaneous replacement needs a fresh key now.
-			const auto key = players.Current( slot );
-			if ( !( joining ? players.Remove( key ) : players.Set( key, 0 ) ) )
+			if ( !players.Remove( players.Current( slot ) ) )
 			{
 				Failure( "leave", slot );
 			}
@@ -111,20 +107,21 @@ struct ScoreShadow
 		}
 	}
 
-	void Change( int slot, int team, int32_t points )
+	void ChangePlayer( PlayerSlot slot, int32_t points )
 	{
 		++awards;
 		if ( !players.Add( players.Current( slot ), points ) )
 		{
 			Failure( "change player", slot );
 		}
-		if ( team >= 1 && team <= kMostTeams )
+	}
+
+	void ChangeTeam( int team, int32_t points )
+	{
+		++teamChanges;
+		if ( !teams.Add( teams.Current( team - 1 ), points ) )
 		{
-			++teamChanges;
-			if ( !teams.Add( teams.Current( team - 1 ), points ) )
-			{
-				Failure( "change team", team - 1 );
-			}
+			Failure( "change team", team - 1 );
 		}
 	}
 
@@ -143,20 +140,14 @@ struct ScoreShadow
 			const auto value = players.Read( key );
 			const auto slot = PlayerSlot( i );
 			// InWorld describes the old roster until this frame steps.
-			const bool joining = ctx.Joining( slot );
-			if ( value.has_value() != ( joining || ctx.InWorld( slot ) ) )
+			const bool present = ctx.Joining( slot ) || ( ctx.InWorld( slot ) && !ctx.Leaving( slot ) );
+			if ( value.has_value() != present )
 			{
 				Failure( "membership", i );
 			}
-			// An empty slot can retain the last award in the legacy array.
-			// Compare the outgoing row once, never expose a score for an empty slot.
-			if ( value && *value != scores[i] )
+			if ( value.value_or( 0 ) != scores[i] )
 			{
 				Failure( "player total", i );
-			}
-			if ( value && !joining && ctx.Leaving( slot ) && !players.Remove( key ) )
-			{
-				Failure( "retire", i );
 			}
 		}
 		for ( int i = 0; i < kMostTeams; ++i )
@@ -304,23 +295,29 @@ private:
 			const int32_t victimTeam = victim >= 0 ? ctx.Get( e.netIdB, m_team ) : 0;
 			if ( killer >= 0 && killer != victim && ( killerTeam == 0 || killerTeam != victimTeam ) )
 			{
-				Add( ctx, killer, killerTeam, 1 );
+				Add( ctx, PlayerSlot( killer ), killerTeam, 1 );
 			}
 			else if ( e.netIdA == 0 && victim >= 0 )
 			{
-				Add( ctx, victim, victimTeam, -m_fallPenalty );
+				Add( ctx, PlayerSlot( victim ), victimTeam, -m_fallPenalty );
 			}
 		}
 	}
 
-	void Add( Context& ctx, int slot, int32_t team, int32_t points )
+	void Add( Context& ctx, PlayerSlot slot, int32_t team, int32_t points )
 	{
-		if ( m_shadow )
+		// SlotOf resolved last tick's body. SlotTarget will resolve after this
+		// tick's leaves and joins. Only a continuing participant gets the delta.
+		if ( !ctx.Leaving( slot ) && !ctx.Joining( slot ) )
 		{
-			m_shadow->Change( slot, team, points );
+			if ( m_shadow )
+			{
+				m_shadow->ChangePlayer( slot, points );
+			}
+			m_scores[slot] += points;
+			ctx.Set( SlotTarget( slot ), m_score, m_scores[slot] );
 		}
-		m_scores[slot] += points;
-		ctx.Set( SlotTarget( PlayerSlot( slot ) ), m_score, m_scores[slot] );
+		// The event still counts for the team of the original body.
 		AddTeam( ctx, team, points );
 	}
 
@@ -329,6 +326,10 @@ private:
 		if ( team < 1 || team > kMostTeams )
 		{
 			return;
+		}
+		if ( m_shadow )
+		{
+			m_shadow->ChangeTeam( team, points );
 		}
 		m_teamScores[team - 1] += points;
 		ctx.Set( 0, m_teamScore[team - 1], m_teamScores[team - 1] );

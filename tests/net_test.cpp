@@ -3352,9 +3352,9 @@ void TestDeathmatchTraffic()
 	CheckDeathmatchTraffic( false, results, 48352 );
 }
 
-// Combat's confirmed event arrives one tick later. Its author can leave on
-// that tick. The team keeps the credit and a later occupant starts at zero.
-void CheckDeathmatchDeparture( bool shadow, bool immediate, MatchScores& result )
+// Combat's confirmed event arrives one tick later. Its scorer can leave on
+// that tick. Only the team keeps the delta, even on immediate slot reuse.
+void CheckDeathmatchDeparture( bool shadow, bool immediate, bool fall, MatchScores& result )
 {
 	GameServer server;
 	auto driver = std::make_unique<ScoreInputs>();
@@ -3367,6 +3367,7 @@ void CheckDeathmatchDeparture( bool shadow, bool immediate, MatchScores& result 
 	o.verbose = false;
 	o.netModel = net::NetModel::Hybrid;
 	o.config.physicsArenaMB = 64;
+	o.modOptions["deathmatch.kills"] = "1"; // A stale individual award would end the round.
 	if ( shadow )
 	{
 		o.modOptions["deathmatch.score_shadow"] = "1";
@@ -3379,7 +3380,8 @@ void CheckDeathmatchDeparture( bool shadow, bool immediate, MatchScores& result 
 		now += 1.0 / 60.0;
 	};
 	step();
-	input.victims = { 1 };
+	input.fall = fall;
+	input.victims = { PlayerSlot( fall ? 0 : 1 ) };
 	step();
 	const auto old = server.Sim().PlayerNetId( 0 );
 	server.RemoveBot( 0 );
@@ -3393,10 +3395,17 @@ void CheckDeathmatchDeparture( bool shadow, bool immediate, MatchScores& result 
 	step();
 	CHECK( input.seen == 1 && server.Sim().PlayerNetId( 0 ) != 0 && server.Sim().PlayerNetId( 0 ) != old );
 	result = ReadMatchScores( server.Sim(), server.Schema() );
-	CHECK( result.team1 == 1 && result.team2 == 0 );
-	if ( !immediate )
+	const MatchScores expected{ 0, 0, fall ? -1 : 1, 0 };
+	CHECK( result == expected );
+	if ( !fall )
 	{
-		CHECK( result.player0 == 0 );
+		// A fresh kill belongs to the new occupant and can win the round.
+		const auto replacement = server.Sim().PlayerNetId( 0 );
+		input.victims = { 1 };
+		step();
+		step();
+		const MatchScores won{ 1, 0, 2, 0, 1, 1, 1, 2, replacement };
+		CHECK( input.seen == 2 && ReadMatchScores( server.Sim(), server.Schema() ) == won );
 	}
 }
 
@@ -3405,12 +3414,15 @@ void TestDeathmatchShadow()
 	CheckDeathmatchScores( true );
 	for ( bool immediate : { false, true } )
 	{
-		MatchScores before{}, after{};
-		CheckDeathmatchDeparture( false, immediate, before );
-		CheckDeathmatchDeparture( true, immediate, after );
-		CHECK( before == after );
-		std::printf( "    %s slot reuse on a pending kill: replacement score %d, team score %d\n",
-					 immediate ? "same-tick" : "delayed", after.player0, after.team1 );
+		for ( bool fall : { false, true } )
+		{
+			MatchScores before{}, after{};
+			CheckDeathmatchDeparture( false, immediate, fall, before );
+			CheckDeathmatchDeparture( true, immediate, fall, after );
+			CHECK( before == after );
+			std::printf( "    %s slot reuse on a pending %s: replacement score %d, team score %d\n",
+						 immediate ? "same-tick" : "delayed", fall ? "fall" : "kill", after.player0, after.team1 );
+		}
 	}
 	std::vector<ScoreTraffic> control, shadow;
 	CheckDeathmatchTraffic( false, control, 48354 );
