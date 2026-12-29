@@ -75,6 +75,7 @@ void GameClient::Log( const char* fmt, ... ) const
 bool GameClient::Start( const ClientOptions& options, double now )
 {
 	m_results = {};
+	m_resultRepair = {};
 	m_options = options;
 	m_inputHistory.assign( 256, SentInput{} ); // (more than a packet carries: kMaxInputsPerPacket)
 	m_knownInputs.assign( kKnownInputHistory, KnownInputs{} );
@@ -212,6 +213,16 @@ void GameClient::HandleEvent( const NetEvent& ev, double now )
 					if ( Decode( r, msg ) )
 					{
 						HandleWelcome( msg, now );
+					}
+					break;
+				}
+				case MsgType::ResultBaseline:
+				{
+					MsgResultBaseline msg;
+					if ( m_state == ClientState::Playing && m_resultRepair.Checkpoint() && Decode( r, msg ) &&
+						 m_resultRepair.Receive( msg, AckTick(), m_schema, m_results ) )
+					{
+						++m_stats.resultRepairs;
 					}
 					break;
 				}
@@ -367,7 +378,36 @@ bool GameClient::ApplyResults( InputFrame& frame )
 		m_state = ClientState::Rejected;
 		return false;
 	}
+	// Both network models call here exactly once per accepted frame, before
+	// advancing their acknowledgement. A predicted tick is never a check.
+	const uint32_t tick = frame.tick + 1;
+	if ( m_resultRepair.Checkpoint() && m_resultRepair.Advance( tick, frame.results, m_results ) )
+	{
+		++m_stats.resultRepairs;
+	}
+	if ( frame.resultDigest )
+	{
+		++m_stats.resultChecks;
+		if ( m_results.Digest( tick ) == frame.resultDigest )
+		{
+			// A normal overwrite might already have healed the discrepancy.
+			m_resultRepair = {};
+		}
+		else
+		{
+			++m_stats.resultMismatches;
+			const uint32_t asked = m_resultRepair.Checkpoint();
+			if ( !asked || tick - asked >= 3 * m_config.tickRate )
+			{
+				m_resultRepair.Begin( tick );
+				Encode( MsgResultRequest{ tick }, m_buffer );
+				m_transport.Send( m_transport.ServerPeer(), ChannelReliable, m_buffer, true );
+				++m_stats.resultRequests;
+			}
+		}
+	}
 	// These values are confirmed output. They cannot invalidate predicted inputs.
+	frame.resultDigest = 0;
 	frame.results.clear();
 	return true;
 }
@@ -465,6 +505,7 @@ void GameClient::HandleWelcome( MsgWelcome& msg, double now )
 		m_session->Reset( snapshot, msg.baseInputs );
 	}
 	m_results = std::move( baseline );
+	m_resultRepair = {};
 	m_model = msg.model;
 	m_stateEvery = msg.stateEvery;
 	m_stateFrames.clear();

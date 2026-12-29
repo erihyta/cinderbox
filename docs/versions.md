@@ -12,6 +12,7 @@ Earlier versions were not written down: the protocol's 1 to 3, the replay's 1, t
 
 | Version | What changed |
 |---|---|
+| 129 | Live integer result digest in confirmed frames (flag 32) and reliable ResultRequest and ResultBaseline for targeted repair |
 | 128 | Optional public integer baseline in Welcome and absolute changes in confirmed frames (flag 16) |
 | 127 | The packages servers name may hold terrain (package version 6, M335): a game of 126 reads none of them. A player whose place by the map's spawn is in the ground stands on it |
 | 126 | A mod's map is named by its package: `Map` says which, and carries only what the server's level has besides; `HaveMap` of 0 asks for the whole. A map's name may be MOD.MAP (M333). Packages of maps are version 5 |

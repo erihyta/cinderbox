@@ -47,6 +47,7 @@ void GameServer::AddMod( std::unique_ptr<mods::ServerMod> mod )
 bool GameServer::Start( const ServerOptions& options )
 {
 	m_results = {};
+	m_verifyResults = false;
 	m_options = options;
 	m_options.stateEvery = std::clamp<uint32_t>( m_options.stateEvery, 1, 30 );
 
@@ -1023,6 +1024,14 @@ void GameServer::HandleEvent( const NetEvent& ev, double now )
 					HandleText( *c, msg );
 				}
 			}
+			else if ( *type == MsgType::ResultRequest && c != nullptr && c->welcomed && !c->needsSnapshot )
+			{
+				MsgResultRequest msg;
+				if ( Decode( r, msg ) )
+				{
+					SendResultBaseline( *c, msg.checkpoint, now );
+				}
+			}
 			else if ( *type == MsgType::ResyncRequest && c != nullptr && c->welcomed )
 			{
 				MsgResyncRequest msg;
@@ -1274,6 +1283,29 @@ uint64_t GameServer::SeenCappedOf( PlayerSlot slot ) const
 		}
 	}
 	return 0;
+}
+
+void GameServer::SendResultBaseline( Client& client, uint32_t checkpoint, double now )
+{
+	// Only answer for a checkpoint sent on this welcome. A client cannot
+	// choose the values, request another player's view or force a world reset.
+	if ( checkpoint <= client.framesFrom || checkpoint > client.sentThrough ||
+		 checkpoint <= client.lastResultCheckpoint || now - client.lastResultRepairAt < 1.0 )
+	{
+		return;
+	}
+	const InputFrame* frame = HistoryFrame( checkpoint - 1 );
+	if ( !frame || !frame->resultDigest )
+	{
+		return;
+	}
+	client.lastResultCheckpoint = checkpoint;
+	client.lastResultRepairAt = now;
+	const uint32_t tick = m_sim->Tick();
+	Encode( MsgResultBaseline{ checkpoint, tick, m_results.Digest( tick ), m_results.Rows() }, m_buffer );
+	m_transport.Send( client.peer, ChannelReliable, m_buffer, true );
+	++m_stats.resultBaselinesSent;
+	m_stats.resultBaselineBytes += m_buffer.size();
 }
 
 void GameServer::SendSnapshots()
@@ -1540,6 +1572,13 @@ void GameServer::RunTick( double now )
 	CommitResults( frame );
 	m_replay.AddFrame( frame );
 	RecordView( frame );
+	// Live only. One shared digest per simulated second even with no writes.
+	// Keep checking after the last row leaves so a stale nonempty view heals.
+	m_verifyResults |= !frame.results.empty();
+	if ( m_verifyResults && m_sim->Tick() % m_options.config.tickRate == 0 )
+	{
+		frame.resultDigest = m_results.Digest( m_sim->Tick() );
+	}
 	if ( m_options.netModel == NetModel::Hybrid )
 	{
 		// What its clients' physics is given for the tick: the physics events and pushers' places

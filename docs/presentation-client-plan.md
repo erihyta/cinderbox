@@ -13,8 +13,9 @@ measured runs. The [slot reuse regression](deathmatch-shadow.md#participant-iden
 checks that a replacement starts at zero while the original team keeps its credit.
 [Replicated results](deathmatch-results.md) now run behind `deathmatch.score_results=1`.
 The default remains the control. The new path passes the scripted match, loss, reconnect
-and replay checks. Shared operations, independent value repair, a rendered match and
-the three-way crowd comparison remain open.
+and replay checks. [Independent verification and repair](deathmatch-results.md#independent-value-verification-and-repair)
+also correct deliberately wrong totals during quiet play. Shared operations, a rendered
+match and the three-way crowd comparison remain open.
 
 ## What we agreed
 

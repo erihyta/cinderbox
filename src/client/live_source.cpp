@@ -183,6 +183,9 @@ void LiveSource::Fill( GameClient& client, uint64_t fingerprint )
 	f.stats.push_back( { "stalled_seconds", s.stalledSeconds } );
 	f.stats.push_back( { "checksums_verified", int64_t( s.checksumsVerified ) } );
 	f.stats.push_back( { "desyncs", int64_t( s.desyncs ) } );
+	f.stats.push_back( { "result_checks", int64_t( s.resultChecks ) } );
+	f.stats.push_back( { "result_mismatches", int64_t( s.resultMismatches ) } );
+	f.stats.push_back( { "result_repairs", int64_t( s.resultRepairs ) } );
 	f.stats.push_back( { "welcomes", int64_t( s.welcomes ) } );
 	f.stats.push_back( { "connect_failures", int64_t( s.connectFailures ) } );
 	f.stats.push_back( { "client_work_ms", s.simMsLastFrame } );

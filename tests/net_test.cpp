@@ -3284,6 +3284,8 @@ void CheckDeathmatchScores( bool shadow, bool results = false, bool inputs = fal
 		for ( Bot& b : h.bots )
 		{
 			CHECK( b.client->GetStats().desyncs == 0 && ( inputs || b.client->Hybrid()->GetStats().rejected == 0 ) );
+			CHECK( b.client->GetStats().resultMismatches == 0 && b.client->GetStats().resultRequests == 0 );
+			CHECK( results || b.client->GetStats().resultChecks == 0 );
 		}
 	}
 
@@ -3308,6 +3310,7 @@ void CheckDeathmatchScores( bool shadow, bool results = false, bool inputs = fal
 		player.SeekTo( frame.tick + 1 );
 		const auto scores = PresentedScores( sim, replay.Schema(), player.Results() );
 		CHECK( results || frame.results.empty() );
+		CHECK( !frame.resultDigest ); // checkpoints are live-only
 		for ( const auto& cmd : frame.commands )
 		{
 			if ( cmd.type == CommandType::SetField &&
@@ -3489,6 +3492,87 @@ void CheckDeathmatchDeparture( bool shadow, bool immediate, bool fall, MatchScor
 	}
 }
 
+void CheckDeathmatchRepair( net::NetModel model, uint16_t port )
+{
+	auto driver = std::make_unique<ScoreInputs>();
+	ScoreInputs& input = *driver;
+	std::vector<std::unique_ptr<mods::ServerMod>> extra;
+	extra.push_back( std::move( driver ) );
+	Harness h( port, {}, {}, { { "test.mods", "teams" }, { "deathmatch.score_results", "1" } },
+			   [model]( ServerOptions& o ) { o.netModel = model; }, std::move( extra ) );
+	h.stepSeconds = 1.0 / 120.0;
+	for ( int i = 0; i < 2; ++i )
+	{
+		h.AddBot().script = []( uint32_t ) { return PlayerInput{}; };
+		CHECK( h.WaitFor( 4.0, [&] { return h.bots.back().client->State() == ClientState::Playing; } ) );
+	}
+	const MatchScores expected{ 1, 0, 1, 0 };
+	auto correct = [&]( GameClient& client ) {
+		return client.Sim() && client.Results().Rows() == h.server.Results().Rows() &&
+			   PresentedScores( *client.Sim(), client.Schema(), client.Results() ) == expected;
+	};
+	input.victims = { 1 };
+	CHECK( h.WaitFor( 4.0, [&] {
+		for ( auto& bot : h.bots )
+		{
+			if ( !correct( *bot.client ) || !bot.client->GetStats().resultChecks )
+			{
+				return false;
+			}
+		}
+		return true;
+	} ) );
+
+	const auto authoritative = h.server.Results().Rows();
+	const auto snapshots = h.server.GetStats().snapshotsSent;
+	bool changed = false;
+	h.server.SetTickObserver( [&] { changed |= h.server.Results().Rows() != authoritative; } );
+	for ( size_t i = 0; i < 2; ++i )
+	{
+		GameClient& client = *h.bots[i].client;
+		GameClient& other = *h.bots[1 - i].client;
+		const auto before = client.GetStats();
+		const auto otherRequests = other.GetStats().resultRequests;
+		const auto reset = client.ResetGeneration();
+		const uint32_t start = h.server.Tick();
+
+		// Mutate only a stored value in this test's non-const client. Keep
+		// the real sequence, membership, generation, body and simulation.
+		const bool team = i == 1;
+		const auto field = client.Schema().FindField( team ? "deathmatch.team_score_1" : "deathmatch.score" )->slot;
+		const auto* row = client.Results().Find( IntegerResult{ team ? kNoPlayer : PlayerSlot( 0 ), field }.Id() );
+		CHECK( row && row->value == 1 );
+		auto wrong = *row;
+		wrong.value = team ? -99 : 777;
+		CHECK( const_cast<IntegerResults&>( client.Results() ).Apply( { wrong }, client.Schema() ) );
+		auto visible = expected;
+		( team ? visible.team1 : visible.player0 ) = wrong.value;
+		CHECK( PresentedScores( *client.Sim(), client.Schema(), client.Results() ) == visible );
+		CHECK( correct( other ) && client.GetStats().resultRequests == 0 );
+
+		CHECK( h.WaitFor( 2.5, [&] { return correct( client ) && client.GetStats().resultRepairs == 1; } ) );
+		const uint32_t elapsed = h.server.Tick() - start;
+		const auto repairedAt = client.GetStats().resultChecks;
+		CHECK( repairedAt > before.resultChecks && client.GetStats().resultMismatches == 1 && client.GetStats().resultRequests == 1 );
+		CHECK( h.WaitFor( 2.0, [&] { return client.GetStats().resultChecks > repairedAt; } ) );
+		CHECK( correct( client ) && correct( other ) && client.GetStats().resultMismatches == 1 );
+		CHECK( client.GetStats().resultRepairs == 1 && other.GetStats().resultRequests == otherRequests );
+		CHECK( client.ResetGeneration() == reset && client.GetStats().welcomes == 1 && client.GetStats().desyncs == 0 );
+		CHECK( !changed && input.seen == 1 && h.server.GetStats().resultBaselinesSent == i + 1 );
+		CHECK( h.server.GetStats().snapshotsSent == snapshots && h.server.GetStats().resyncRequests == 0 );
+		std::printf( "    %s %s score %d repaired to 1 in %u server ticks, next digest matched, no score change or world reset\n",
+					 net::ToString( model ), team ? "team" : "player", wrong.value, elapsed );
+	}
+	h.server.SetTickObserver( {} );
+	CHECK( h.server.GetStats().resultBaselineBytes == 2 * ( 17 + 2 + 2 * 16 + 4 * 8 ) );
+}
+
+void TestDeathmatchRepair()
+{
+	CheckDeathmatchRepair( net::NetModel::Hybrid, 48360 );
+	CheckDeathmatchRepair( net::NetModel::Inputs, 48361 );
+}
+
 void TestDeathmatchRecovery()
 {
 	auto driver = std::make_unique<ScoreInputs>();
@@ -3647,6 +3731,79 @@ void TestDeathmatch()
 	}
 }
 
+void TestResultRepair()
+{
+	using namespace net;
+	ModSchema schema;
+	schema.fields = { { "public", BoardType::Int, BoardScope::Entity, 0, true },
+					  { "team", BoardType::Int, BoardScope::Global, 0 } };
+	const IntegerResult player{ 0, 0, 1, 40, 3 }, team{ kNoPlayer, 0, 0, 0, -2 };
+	IntegerResults server, client;
+	CHECK( server.Apply( { player, team }, schema ) );
+	CHECK( client.Apply( { { 0, 0, 1, 40, 9 }, team }, schema ) );
+	const MsgResultBaseline repair{ 60, 65, server.Digest( 65 ), server.Rows() };
+	CHECK( client.Digest( 65 ) != repair.digest && server.Digest( 64 ) != repair.digest );
+
+	std::vector<uint8_t> bytes;
+	Encode( repair, bytes );
+	MsgResultBaseline got;
+	auto read = [&] {
+		ByteReader r( bytes.data(), bytes.size() );
+		return ReadType( r ) == MsgType::ResultBaseline && Decode( r, got );
+	};
+	CHECK( read() && got.rows == repair.rows && got.tick == 65 && got.checkpoint == 60 && got.digest == repair.digest );
+	bytes.pop_back();
+	CHECK( !read() );
+
+	ResultRepair pending;
+	pending.Begin( 60 );
+	const auto before = client.Rows();
+	auto corrupt = repair;
+	corrupt.rows.front().value = 54;
+	CHECK( !pending.Receive( corrupt, 65, schema, client ) && client.Rows() == before );
+	auto stale = repair;
+	stale.checkpoint = 59;
+	CHECK( !pending.Receive( stale, 65, schema, client ) && client.Rows() == before );
+	// A reliable reply can get ahead of a frame hole.
+	CHECK( !pending.Receive( repair, 62, schema, client ) && client.Rows() == before );
+	CHECK( !pending.Advance( 64, {}, client ) && client.Rows() == before );
+	CHECK( pending.Advance( 65, {}, client ) && client.Rows() == server.Rows() );
+
+	// A delayed reply must keep the newer team award and replacement.
+	pending.Begin( 60 );
+	client = {};
+	CHECK( client.Apply( before, schema ) );
+	const IntegerResult award{ kNoPlayer, 0, 0, 0, 6 }, leave{ 0, 0, 1, 0, 0 }, replacement{ 0, 0, 2, 51, 0 };
+	auto advance = [&]( uint32_t tick, IntegerResult row ) {
+		return client.Apply( { row }, schema ) && !pending.Advance( tick, { row }, client );
+	};
+	CHECK( advance( 65, team ) && advance( 66, award ) );
+	CHECK( pending.Receive( repair, 66, schema, client ) );
+	CHECK( client.Rows() == std::vector<IntegerResult>( { player, award } ) );
+	CHECK( server.Apply( { award }, schema ) );
+	const MsgResultBaseline later{ 120, 121, server.Digest( 121 ), server.Rows() };
+	pending.Begin( 120 );
+	CHECK( !pending.Receive( repair, 120, schema, client ) && pending.Checkpoint() == 120 );
+	CHECK( advance( 122, leave ) && advance( 123, replacement ) );
+	CHECK( pending.Receive( later, 123, schema, client ) );
+	CHECK( client.Rows() == std::vector<IntegerResult>( { replacement, award } ) );
+	CHECK( !pending.Receive( later, 123, schema, client ) );
+
+	// Bound the temporary journal. After overflow an old response cannot
+	// erase newer changes. The next checkpoint can start a clean repair.
+	pending.Begin( 60 );
+	for ( uint32_t i = 0; i <= 2 * kMaxIntegerResults; ++i )
+	{
+		CHECK( !pending.Advance( 61 + i, { award }, client ) );
+	}
+	CHECK( !pending.Checkpoint() && !pending.Receive( repair, 5000, schema, client ) );
+	CHECK( client.Rows().front() == replacement );
+	const IntegerResults empty;
+	pending.Begin( 5040 );
+	CHECK( pending.Receive( { 5040, 5040, empty.Digest( 5040 ), {} }, 5040, schema, client ) );
+	CHECK( client.Rows().empty() );
+}
+
 void TestIntegerResults()
 {
 	using namespace net;
@@ -3689,6 +3846,14 @@ void TestIntegerResults()
 	frame.results.clear();
 	enc.Encode( frame, bytes );
 	CHECK( readFrame() && decoded.results.empty() && bytes.size() == baseSize );
+	frame.resultDigest = table.Digest( 60 );
+	enc.Encode( frame, bytes );
+	CHECK( readFrame() && decoded.resultDigest == frame.resultDigest && bytes.size() == baseSize + 8 );
+	bytes.pop_back();
+	CHECK( !readFrame() );
+	frame.resultDigest = 0;
+	enc.Encode( frame, bytes );
+	CHECK( readFrame() && !decoded.resultDigest );
 
 	MsgWelcome welcome, got;
 	auto read = [&] {
@@ -11030,6 +11195,7 @@ int main( int argc, char** argv )
 	const Test tests[] = {
 		{ "protocol", TestProtocol },
 		{ "integer_results", TestIntegerResults },
+		{ "result_repair", TestResultRepair },
 		{ "map_sync", TestMapSync },
 		{ "loopback_session", TestLoopbackSession },
 		{ "late_join", TestLateJoin },
@@ -11068,6 +11234,7 @@ int main( int argc, char** argv )
 		{ "deathmatch_shadow", TestDeathmatchShadow },
 		{ "deathmatch_results", TestDeathmatchResults },
 		{ "deathmatch_recovery", TestDeathmatchRecovery },
+		{ "deathmatch_repair", TestDeathmatchRepair },
 		{ "character_package", TestCharacterPackage },
 		{ "item_shapes", TestItemShapes },
 		{ "item_parts", TestItemParts },

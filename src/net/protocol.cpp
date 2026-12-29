@@ -235,7 +235,7 @@ bool ReadInputs( ByteReader& r, InputArray& inputs )
 std::optional<MsgType> ReadType( ByteReader& r )
 {
 	uint8_t t = r.Read<uint8_t>();
-	if ( r.Ok() == false || t < uint8_t( MsgType::Hello ) || t > uint8_t( MsgType::HaveMap ) )
+	if ( r.Ok() == false || t < uint8_t( MsgType::Hello ) || t > uint8_t( MsgType::ResultBaseline ) )
 	{
 		return std::nullopt;
 	}
@@ -770,6 +770,42 @@ bool Decode( ByteReader& r, MsgChecksum& m )
 	m.tick = r.Read<uint32_t>();
 	m.hash = r.Read<uint64_t>();
 	return r.Ok();
+}
+
+void Encode( const MsgResultRequest& m, std::vector<uint8_t>& out )
+{
+	Begin( out, MsgType::ResultRequest );
+	ByteWriter w( out );
+	w.Write( m.checkpoint );
+}
+
+bool Decode( ByteReader& r, MsgResultRequest& m )
+{
+	m.checkpoint = r.Read<uint32_t>();
+	return r.Ok() && r.AtEnd() && m.checkpoint != 0;
+}
+
+void Encode( const MsgResultBaseline& m, std::vector<uint8_t>& out )
+{
+	Begin( out, MsgType::ResultBaseline );
+	ByteWriter w( out );
+	w.Write( m.checkpoint );
+	w.Write( m.tick );
+	w.Write( m.digest );
+	if ( !m.rows.empty() )
+	{
+		WriteResults( w, m.rows );
+	}
+}
+
+bool Decode( ByteReader& r, MsgResultBaseline& m )
+{
+	m.checkpoint = r.Read<uint32_t>();
+	m.tick = r.Read<uint32_t>();
+	m.digest = r.Read<uint64_t>();
+	m.rows.clear();
+	return r.Ok() && m.checkpoint != 0 && m.tick >= m.checkpoint && m.digest != 0 &&
+		   ( r.AtEnd() || ( ReadResults( r, m.rows, true ) && r.AtEnd() ) );
 }
 
 void Encode( const MsgResyncRequest& m, std::vector<uint8_t>& out )
@@ -1341,7 +1377,7 @@ void PredictPlace( const PusherPlace& was, const PusherPlace* before, int64_t ou
 // physics checksum), eventCount varint, events (type u8, slot u16)*, commandCount u16, commands (type
 // u8, field mask u8, the fields present)*; with inputs, changedMask u64, then the changed fields
 // of each player whose bit is set, in slot order; with physics events, u16 count and each; with
-// pushers, theirs; with a checksum, u64. Bit 16 appends changed integer results.
+// pushers, theirs; with a checksum, u64. Bit 16 appends changed integer results, bit 32 their checkpoint (u64).
 enum FrameFlags : uint8_t
 {
 	FrameInputs = 1,
@@ -1349,6 +1385,7 @@ enum FrameFlags : uint8_t
 	FramePushers = 4,
 	FrameChecksum = 8,
 	FrameResults = 16,
+	FrameResultDigest = 32,
 };
 
 void FrameCodec::Reset( const InputArray& base, const std::vector<PusherPlace>* pushers, const std::vector<PusherPlace>* before )
@@ -1384,7 +1421,8 @@ void FrameCodec::EncodeBody( const InputFrame& frame, ByteWriter& w, bool withIn
 	const size_t physics = std::min<size_t>( frame.physics.size(), kMaxFramePhysics );
 	const size_t pushers = std::min<size_t>( frame.pushers.size(), kMaxFramePushers );
 	w.Write( uint8_t( ( withInputs ? FrameInputs : 0 ) | ( physics > 0 ? FramePhysics : 0 ) | ( pushers > 0 ? FramePushers : 0 ) |
-					  ( frame.results.empty() ? 0 : FrameResults ) | ( checksum != 0 ? FrameChecksum : 0 ) ) );
+					  ( frame.results.empty() ? 0 : FrameResults ) | ( checksum != 0 ? FrameChecksum : 0 ) |
+					  ( frame.resultDigest ? FrameResultDigest : 0 ) ) );
 	WriteVarint( w, uint32_t( frame.events.size() ) ); // (a byte until M252's review: 256 joining at once broke the frame)
 	for ( const PlayerEvent& e : frame.events )
 	{
@@ -1490,13 +1528,17 @@ void FrameCodec::EncodeBody( const InputFrame& frame, ByteWriter& w, bool withIn
 	{
 		WriteResults( w, frame.results );
 	}
+	if ( frame.resultDigest )
+	{
+		w.Write( frame.resultDigest );
+	}
 }
 
 bool FrameCodec::DecodeBody( ByteReader& r, InputFrame& frame, uint64_t* checksum )
 {
 	frame.tick = r.Read<uint32_t>();
 	const uint8_t flags = r.Read<uint8_t>();
-	if ( flags > ( FrameInputs | FramePhysics | FramePushers | FrameChecksum | FrameResults ) )
+	if ( flags > ( FrameInputs | FramePhysics | FramePushers | FrameChecksum | FrameResults | FrameResultDigest ) )
 	{
 		return false;
 	}
@@ -1643,6 +1685,11 @@ bool FrameCodec::DecodeBody( ByteReader& r, InputFrame& frame, uint64_t* checksu
 	const uint64_t sum = ( flags & FrameChecksum ) ? r.Read<uint64_t>() : 0;
 	frame.results.clear();
 	if ( ( flags & FrameResults ) && !ReadResults( r, frame.results, false ) )
+	{
+		return false;
+	}
+	frame.resultDigest = ( flags & FrameResultDigest ) ? r.Read<uint64_t>() : 0;
+	if ( ( flags & FrameResultDigest ) && !frame.resultDigest )
 	{
 		return false;
 	}

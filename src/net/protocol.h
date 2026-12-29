@@ -3,7 +3,7 @@
 // Wire protocol between server and clients.
 //
 // Channel 0 (reliable, ordered): Hello, Welcome, Reject, Checksum, ResyncRequest, PlayerNames, PrivateFields, Packages, Text, Rows,
-// InfoRequest, Info.
+// InfoRequest, Info, ResultRequest, ResultBaseline.
 // Channel 1 (unreliable), both directions:
 //   client -> server: Input, repeating the last few ticks and acknowledging received frames;
 //   server -> client: FrameBatch, every frame from the client's acknowledgement to the newest.
@@ -23,7 +23,7 @@
 namespace cb::net
 {
 
-inline constexpr uint32_t kProtocolVersion = 128; // each version's change: docs/versions.md (add a row when raising it)
+inline constexpr uint32_t kProtocolVersion = 129; // each version's change: docs/versions.md (add a row when raising it)
 inline constexpr uint16_t kDefaultPort = 7777;
 
 enum Channel : uint8_t
@@ -54,6 +54,8 @@ enum class MsgType : uint8_t
 	Rows = 17,		// S -> C (M292): a list's rows a mod published (a shop's offers)
 	Map = 18,		// S -> C: the level, before anything of the world
 	HaveMap = 19,	// C -> S: it has the level: now the world (a Welcome)
+	ResultRequest = 20,  // C -> S: failed public result checkpoint
+	ResultBaseline = 21, // S -> C: current public results for that request
 };
 
 // How a server keeps its clients' worlds (ROADMAP step 3), its choice for everyone. Inputs: every
@@ -222,6 +224,19 @@ struct MsgChecksum
 	uint64_t hash = 0;
 };
 
+struct MsgResultRequest
+{
+	uint32_t checkpoint = 0;
+};
+
+struct MsgResultBaseline
+{
+	uint32_t checkpoint = 0; // identifies the outstanding request
+	uint32_t tick = 0;       // includes every change through frame tick - 1
+	uint64_t digest = 0;
+	std::vector<IntegerResult> rows;
+};
+
 struct MsgResyncRequest
 {
 	uint32_t tick = 0;
@@ -262,6 +277,8 @@ void Encode( const MsgHaveMap& m, std::vector<uint8_t>& out );
 void Encode( const MsgWelcome& m, std::vector<uint8_t>& out );
 void Encode( const MsgReject& m, std::vector<uint8_t>& out );
 void Encode( const MsgChecksum& m, std::vector<uint8_t>& out );
+void Encode( const MsgResultRequest& m, std::vector<uint8_t>& out );
+void Encode( const MsgResultBaseline& m, std::vector<uint8_t>& out );
 void Encode( const MsgResyncRequest& m, std::vector<uint8_t>& out );
 void Encode( const MsgInput& m, std::vector<uint8_t>& out );
 void Encode( const MsgInputLoss& m, std::vector<uint8_t>& out );
@@ -279,6 +296,8 @@ bool Decode( ByteReader& r, MsgHaveMap& m );
 bool Decode( ByteReader& r, MsgWelcome& m );
 bool Decode( ByteReader& r, MsgReject& m );
 bool Decode( ByteReader& r, MsgChecksum& m );
+bool Decode( ByteReader& r, MsgResultRequest& m );
+bool Decode( ByteReader& r, MsgResultBaseline& m );
 bool Decode( ByteReader& r, MsgResyncRequest& m );
 bool Decode( ByteReader& r, MsgInput& m );
 bool Decode( ByteReader& r, MsgInputLoss& m );

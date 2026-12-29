@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mod_schema.h"
+#include "util.h"
 
 #include <algorithm>
 
@@ -13,6 +14,28 @@ class IntegerResults
 {
 public:
 	const std::vector<IntegerResult>& Rows() const { return m_rows; }
+
+	// Hash the actual ordered values, including their bindings, at the same
+	// confirmed boundary on both peers. Explicit little-endian words avoid
+	// native padding. Zero is reserved for frames without a checkpoint.
+	uint64_t Digest( uint32_t tick ) const
+	{
+		uint64_t hash = kHashSeed;
+		auto word = [&]( uint32_t n ) {
+			const uint8_t bytes[] = { uint8_t( n ), uint8_t( n >> 8 ), uint8_t( n >> 16 ), uint8_t( n >> 24 ) };
+			hash = HashBytes( hash, bytes, sizeof( bytes ) );
+		};
+		word( tick );
+		word( uint32_t( m_rows.size() ) );
+		for ( const auto& row : m_rows )
+		{
+			word( row.Id() );
+			word( row.generation );
+			word( row.body );
+			word( uint32_t( row.value ) );
+		}
+		return hash ? hash : 1;
+	}
 
 	const IntegerResult* Find( uint32_t id ) const
 	{

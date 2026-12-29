@@ -683,6 +683,7 @@ struct InputFrame
 
 	// Confirmed presentation output only. Never fed into simulation decisions.
 	std::vector<IntegerResult> results;
+	uint64_t resultDigest = 0; // live checkpoint after this frame, independent of the physics checksum
 
 	bool operator==( const InputFrame& ) const = default;
 };

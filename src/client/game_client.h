@@ -6,7 +6,7 @@
 // characters' states (HybridSession).
 // The Godot peer and headless bots both use it.
 
-#include "integer_results.h"
+#include "result_repair.h"
 #include "protocol.h"
 #include "map.h"
 #include "mod_schema.h"
@@ -88,6 +88,10 @@ public:
 		uint64_t disconnects = 0;
 		uint64_t checksumsVerified = 0;
 		uint64_t desyncs = 0;
+		uint64_t resultChecks = 0;
+		uint64_t resultMismatches = 0;
+		uint64_t resultRequests = 0;
+		uint64_t resultRepairs = 0;
 		uint32_t rttMs = 0;
 		uint32_t ticksLastFrame = 0;
 		bool rolledBackLastFrame = false;
@@ -346,6 +350,7 @@ private:
 	uint64_t m_mapHash = 0;		   // the level it has (MsgMap), 0: none yet
 	uint64_t m_sessionMapHash = 0; // the one its session was made for
 	IntegerResults m_results;
+	ResultRepair m_resultRepair;
 	ModSchema m_schema;
 	uint64_t m_schemaGeneration = 0;
 	std::array<std::string, kMaxPlayers> m_names;

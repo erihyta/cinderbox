@@ -227,6 +227,8 @@ public:
 		uint64_t framesResent = 0;	 // frames sent again from the oldest unacknowledged one, after a wait
 		uint64_t ackTooOld = 0;		 // clients that fell out of the frame history and got a snapshot
 		uint64_t resyncRequests = 0;
+		uint64_t resultBaselinesSent = 0;
+		uint64_t resultBaselineBytes = 0;
 		uint64_t joins = 0;
 		uint64_t reconnects = 0;
 		uint64_t infoRequests = 0; // asked what the server is (a menu, before joining)
@@ -309,6 +311,8 @@ private:
 		uint64_t token = 0;
 		double disconnectedAt = 0.0;
 		double lastResyncAt = -1e9;
+		double lastResultRepairAt = -1e9;
+		uint32_t lastResultCheckpoint = 0;
 		bool needsSnapshot = false; // send Welcome/Resync before the next tick
 		bool sentWholeMap = false;	// it has not got the map's package: the level itself was sent
 		bool hasMap = false;		// the game said it has the level: its player joins, the world can be sent
@@ -431,6 +435,7 @@ private:
 	void RunMods( InputFrame& frame );
 	void SendSnapshots();
 	void CommitResults( InputFrame& frame );
+	void SendResultBaseline( Client& client, uint32_t checkpoint, double now );
 	void SendFrames( double now );
 	uint32_t m_framesSentAt = 0; // the tick frames last went out (the hybrid's go with its states)
 	// The hybrid: the newest characters' state to everyone, each against the one it has. By
@@ -677,6 +682,7 @@ private:
 
 	std::vector<std::unique_ptr<mods::ServerMod>> m_mods;
 	IntegerResults m_results;
+	bool m_verifyResults = false;
 	ModSchema m_schema;
 	std::vector<uint8_t> m_schemaBytes;
 	// The mods' own state lives here; the simulation never sees it.
