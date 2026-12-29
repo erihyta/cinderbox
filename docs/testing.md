@@ -47,6 +47,29 @@ All tools are in `<build dir>/bin`.
 | `scripts/stress_test.sh --bots N --full M --latency MS --jitter MS --loss % --rollback T [--reconcile-every N] [--spin 1] [--physics-threads N] [--server-physics-threads N]` | Starts a server, the simulator and the bots, and prints a summary. For each full bot: where a second went (steps, snapshots saved and loaded, hashes: how many and what one costs) what a step is made of (commands, characters, physics, the rest), what the physics step is made of (pairs, collide, solve, ...) and what the physics world holds (bodies, how many awake, contacts). `--spin 1`: the full bots' threads never sleep, as a game that draws does not; without it a processor saving power runs them at a third of its speed and every time is too high. Times still differ two to three times between runs on a laptop (heat): compare runs made one after another |
 
 
+## Lossy session
+
+`cb_net_tests lossy_session` runs four real UDP clients through a relay with
+30–40 ms delay each way, 3% loss and 1% duplication. After four seconds of
+warmup, the next six seconds must include all four players on every server
+tick. Optimized builds require fewer than 2% late inputs. The test also
+checks rollback, confirmed state, packet loss, RTT and replay checksums.
+
+In the timed test each bot runs its own update loop. Waiting for every
+client's rollback before polling the server and relay again introduced
+extra delay that depended on the slowest bot. The server thread owns the
+relay and reads the clients only after joining their threads. Builds with
+timing checks disabled retain the harness's shared paced clock.
+
+On Windows Clang release, six matched pairs per CPU mask ran serially,
+alternating build order. The [individual runs](lossy-session.csv) compare
+the original harness at `34b2d3e6` with independent clients. On the test
+i9-14900HX, the masks were inherited (4294967295), performance cores
+(65535), four efficiency cores (983040) and eight efficiency cores
+(16711680). The original exceeded the limit in three of 24 runs, all on
+efficiency cores. The revised test passed 24/24. The worst late-input
+rate fell from 4.44% to 0.91%. These figures measure the test setup.
+
 ## Recorded crowd benchmarks
 
 Use two release builds with the same assets and the same recorded-input support.

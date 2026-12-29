@@ -921,10 +921,41 @@ void TestLossySession()
 		{
 			h.AddBot();
 		}
+		// In the real-time test a client's rollback must not hold up the server,
+		// the UDP relay or the other clients. Each bot owns its update loop until
+		// we join it. Slow builds keep RunUntil's shared, paced session clock.
+		std::vector<Bot> clients;
+		std::vector<std::thread> workers;
+		std::atomic<bool> running = true;
+		if ( kTimingChecks )
+		{
+			clients.swap( h.bots ); // RunUntil now services only the server and relay.
+			for ( Bot& bot : clients )
+			{
+				workers.emplace_back( [&bot, &running, start = h.start] {
+					while ( running.load() )
+					{
+						const double now = std::chrono::duration<double>( Clock::now() - start ).count();
+						bot.client->Update( now, [&bot]( uint32_t tick ) { return bot.Sample( tick ); } );
+						std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
+					}
+				} );
+			}
+		}
 		h.RunUntil( 4.0 );
-		uint64_t lateBefore = h.server.GetStats().lateInputs;
-		uint64_t expectedBefore = h.server.GetStats().inputTicks;
+		const uint32_t tickBefore = h.server.Tick();
+		const uint64_t lateBefore = h.server.GetStats().lateInputs;
+		const uint64_t expectedBefore = h.server.GetStats().inputTicks;
 		h.RunUntil( 10.0 );
+		if ( kTimingChecks )
+		{
+			running = false;
+			for ( auto& worker : workers )
+			{
+				worker.join();
+			}
+			clients.swap( h.bots );
+		}
 		h.Report();
 
 		// Once settled, lost packets must not make inputs late (no head-of-line blocking, and the
@@ -944,6 +975,7 @@ void TestLossySession()
 						 (unsigned long long)b.client->GetStats().batchesIgnored, (unsigned long long)b.client->GetStats().batchesReceived );
 		}
 		std::printf( "; frames sent again %llu\n", (unsigned long long)h.server.GetStats().framesResent );
+		CHECK( expected > 0 && expected == 4 * uint64_t( h.server.Tick() - tickBefore ) );
 		CHECK( kTimingChecks == false || late * 50 < expected ); // under 2%
 
 		auto ps = h.proxy->GetStats();
