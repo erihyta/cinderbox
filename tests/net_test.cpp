@@ -4044,6 +4044,36 @@ void TestIntegerOperations()
 	CHECK( !group.Apply( {}, schema, { { Op::AddPlayers, 1, kNoPlayer, 0, 1 } } ) );
 	CHECK( !group.Apply( {}, schema, { { Op::AddPlayers, 0, kNoPlayer, 0, INT32_MAX } } ) );
 	CHECK( group.Rows() == beforeGroup );
+
+	// A v66 replay may carry the personal change but cannot contain a group award.
+	const auto path = std::filesystem::temp_directory_path() / "cb_net_test_group.cbr";
+	std::vector<uint8_t> mapBytes, schemaBytes;
+	SerializeMap( GetLevelLayout(), mapBytes );
+	EncodeSchema( schema, schemaBytes );
+	ReplayWriter writer;
+	CHECK( writer.Open( path.string(), 0, {}, mapBytes, schemaBytes ) );
+	InputFrame first, second;
+	first.results = baseline;
+	first.operations = { personal };
+	second.tick = 1;
+	second.operations = { all };
+	writer.AddFrame( first );
+	writer.AddFrame( second );
+	writer.Close();
+	ReplayReader reader;
+	std::string error;
+	CHECK( reader.Open( path.string(), error ) && !reader.Truncated() );
+	CHECK( reader.Frames().size() == 2 && reader.Frames()[1] == second );
+	{
+		std::fstream file( path, std::ios::binary | std::ios::in | std::ios::out );
+		const uint32_t previousVersion = 66;
+		file.seekp( sizeof( uint32_t ) );
+		file.write( reinterpret_cast<const char*>( &previousVersion ), sizeof( previousVersion ) );
+		CHECK( file.good() );
+	}
+	CHECK( reader.Open( path.string(), error ) && reader.Truncated() && reader.Frames().size() == 1 );
+	std::filesystem::remove( path );
+
 	for ( const auto& invalid : std::vector<Op>{ { Op::Add, 0, 0, 1, 3 }, { Op::Add, 0, 9, 1, 1 },
 											   { Op::Add, 0, 0, 2, INT32_MAX }, { Op::ResetPlayers, 1 },
 											   { Op::ResetGlobal, 0, 0, 2 }, { Op::Add, 1, 0, 2, 5 } } )

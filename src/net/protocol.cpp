@@ -1377,7 +1377,7 @@ void PredictPlace( const PusherPlace& was, const PusherPlace* before, int64_t ou
 	out[2] = before != nullptr ? 2 * int64_t( was.z ) - before->z : was.z;
 }
 
-// Encode the kind in the low two bits of a field number. Only an
+// Encode the kind in the low two bits of a field number. Only a
 // single-row addition carries a target. Both additions carry a signed amount.
 static void WriteOperations( ByteWriter& w, const std::vector<IntegerOperation>& operations )
 {

@@ -1011,8 +1011,12 @@ int main( int argc, char** argv )
 	cb::Simulation::StepProfile warm{}; // the step's profile as the bench's warm-up ended
 	std::vector<double> tickTimes;
 	ScoreAudit audit;
-	const bool checkScores = options.fakeInputs && options.modOptions.count( "deathmatch.bench_audit" );
-	const bool bulk = options.modOptions.count( "deathmatch.bench_bulk" ) != 0;
+	auto benchOption = [&]( const char* name ) {
+		auto it = options.modOptions.find( name );
+		return options.fakeInputs && it != options.modOptions.end() && std::strtod( it->second.c_str(), nullptr ) == 1;
+	};
+	const bool checkScores = benchOption( "deathmatch.bench_audit" );
+	const bool bulk = benchOption( "deathmatch.bench_bulk" );
 	double lastMeasured = 0.0;
 	uint64_t lastWire = 0;
 	auto keepTiming = [&] {

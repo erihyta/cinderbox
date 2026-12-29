@@ -207,6 +207,10 @@ the archived reference at all three sizes.
 
 ## Reproduction
 
+The measured source is [518bb914](https://github.com/erihyta/cinderbox/commit/518bb914).
+The subsequent replay format guard and benchmark option parsing check are outside
+the timing matrix.
+
 Windows, Core i9-14900HX, Clang Release. Each process inherited normal scheduling
 or used mask `0xFFFF` (the eight performance cores on this host). The runner checks
 affinity, AC power and competing builds, tests and servers. One process ran at a time.

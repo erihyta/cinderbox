@@ -1,6 +1,7 @@
 #include "integer_results.h"
 #include "replay.h"
 
+#include <algorithm>
 #include <fstream>
 #include <iterator>
 
@@ -205,7 +206,10 @@ bool ReplayReader::Open( const std::string& path, std::string& error )
 		{
 			InputFrame frame;
 			if ( codec.Decode( pr, frame ) == false || frame.tick != m_frames.size() ||
-				 ( version < 66 && !frame.operations.empty() ) || !results.Apply( frame.results, m_schema, frame.operations ) )
+				 ( version < 66 && !frame.operations.empty() ) ||
+				 ( version < 67 && std::any_of( frame.operations.begin(), frame.operations.end(),
+												[]( const auto& op ) { return op.kind == IntegerOperation::AddPlayers; } ) ) ||
+				 !results.Apply( frame.results, m_schema, frame.operations ) )
 			{
 				m_truncated = true;
 				break;
