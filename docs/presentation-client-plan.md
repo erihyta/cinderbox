@@ -8,8 +8,10 @@ to the server, simulation and worker scheduling.
 
 **Step six progress.** The [Deathmatch control](deathmatch-baseline.md) now has explicit
 score checkpoints, replay checks, controlled traffic measurements and 24 recorded crowd runs.
-Next, compare a generic integer table alongside the unchanged scoreboard. No new delivery
-policy is active in the game.
+The [opt-in integer table shadow](deathmatch-shadow.md) matches the current totals in
+the measured runs. A same-tick replacement can inherit the outgoing player's kill in
+both paths. Resolve this server attribution issue before publishing operations. No new
+delivery policy is active in the game.
 
 ## What we agreed
 
