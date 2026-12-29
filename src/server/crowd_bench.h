@@ -93,6 +93,7 @@ struct CrowdBench
 	// Planning by part, summed over the state threads (processor time, not the wall's): each
 	// client's walk of the entities, choosing, what it will have, the rest.
 	double planWalkMs = 0.0, planChooseMs = 0.0, planNextMs = 0.0, planRestMs = 0.0;
+	uint64_t planDigest = 0; // ordered fake client plans, including warmup
 	// M258: the server's own thread on a state's updates once they are made (sending them), and
 	// waiting for them to be made (when the next state, or a client, could not wait).
 	double stateFinishMs = 0.0, stateWaitMs = 0.0, stateAcksMs = 0.0; // (of the sending: the acknowledgements that waited)

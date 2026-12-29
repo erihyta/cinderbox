@@ -47,6 +47,94 @@ All tools are in `<build dir>/bin`.
 | `scripts/stress_test.sh --bots N --full M --latency MS --jitter MS --loss % --rollback T [--reconcile-every N] [--spin 1] [--physics-threads N] [--server-physics-threads N]` | Starts a server, the simulator and the bots, and prints a summary. For each full bot: where a second went (steps, snapshots saved and loaded, hashes: how many and what one costs) what a step is made of (commands, characters, physics, the rest), what the physics step is made of (pairs, collide, solve, ...) and what the physics world holds (bodies, how many awake, contacts). `--spin 1`: the full bots' threads never sleep, as a game that draws does not; without it a processor saving power runs them at a third of its speed and every time is too high. Times still differ two to three times between runs on a laptop (heat): compare runs made one after another |
 
 
+## Lossy session
+
+`cb_net_tests lossy_session` runs four real UDP clients through a relay with
+30–40 ms delay each way, 3% loss and 1% duplication. After four seconds of
+warmup, the next six seconds must include all four players on every server
+tick. Optimized builds require fewer than 2% late inputs. The test also
+checks rollback, confirmed state, packet loss, RTT and replay checksums.
+
+In the timed test each bot runs its own update loop. Waiting for every
+client's rollback before polling the server and relay again introduced
+extra delay that depended on the slowest bot. The server thread owns the
+relay and reads the clients only after joining their threads. Builds with
+timing checks disabled retain the harness's shared paced clock.
+
+On Windows Clang release, six matched pairs per CPU mask ran serially,
+alternating build order. The [individual runs](lossy-session.csv) compare
+the original harness at `34b2d3e6` with independent clients. On the test
+i9-14900HX, the masks were inherited (4294967295), performance cores
+(65535), four efficiency cores (983040) and eight efficiency cores
+(16711680). The original exceeded the limit in three of 24 runs, all on
+efficiency cores. The revised test passed 24/24. The worst late-input
+rate fell from 4.44% to 0.91%. These figures measure the test setup.
+
+## Recorded crowd benchmarks
+
+Use two release builds with the same assets and the same recorded-input support.
+Run from the repository root with PowerShell 7. On the i9-14900HX used here,
+mask `0xFFFF` selects the eight performance cores. Use `0` alone to inherit
+normal scheduling, and check the topology before using a mask on another host.
+
+```powershell
+./scripts/bench_crowd.ps1 -Reference "$bin/cb_server_reference.exe" -Candidate "$bin/cb_server.exe" -Packages "$bin/packages" -AffinityMasks 0,0xFFFF -Pairs 8 -CheckIsolation
+```
+
+The runner records missing `inputs-N.cbr` files under `build/selection` before
+timing. Use a new `-Inputs` directory when changing the workload. Pass
+`-ExpectedRun` with an earlier run directory to require its input hashes and
+default-schedule reference summaries. Logs, binary and input hashes, and the CSV
+are saved in a timestamped subdirectory. The isolation check looks for competing
+builds and test servers at startup and checks AC power on Windows.
+
+`--bench-inputs FILE` preloads only the crowd's inputs for use during `--bench`.
+The server validates the build fingerprint, map, config, duration and fixed roster.
+It still runs mods, simulation, state preparation and encoding. Playback defers
+early worker completion to a fixed boundary so scheduling cannot change fake
+acknowledgements. Ordinary play keeps its usual completion poll.
+
+The standard workload runs 16, 255 and 1,023 fighting mannequin players, seed 42,
+100 ms RTT, a 15 m radius (25 m at 1,023), eight state workers and three physics
+workers. Warm up for 300 ticks and score 600. Run one process at a time, alternating
+build order and balancing schedule order. Reject restarts, bot computation or
+differences in final simulation hash, ordered plan digest or traffic summary.
+
+For pickup, compare eight matched pairs per schedule and size. Score the two
+large sizes separately on both schedules. The 16-player run checks small sessions.
+Take the median of the within-pair percentage changes, without dropping outliers.
+Require at least 5% less pickup time and six wins in each large case. Require
+at least 3% less mean tick time and six wins in at least three large cases.
+Reject any large case with mean tick up over 3% or p95 or p99 up over 5%.
+
+### Gameplay and inventory index experiment
+
+Use the accepted pickup cache and identical holder timers in all four builds.
+Run `bench_crowd.ps1` with the same settings as above, changing `-Pairs` to 4
+and supplying two additional executables. Use `-ExpectedRun` with the pickup
+comparison to verify all inputs, simulation hashes, plan digests and traffic.
+
+| Build | Argument | Gameplay views | Incremental index |
+|---|---|---|---|
+| A | `-Reference` | Off | Off |
+| B | `-Candidate` | On | Off |
+| C | `-IndexOnly` | Off | On |
+| D | `-Both` | On | On |
+
+Each size runs four blocks per schedule. Default uses ABDC, BCAD, CDBA, DACB.
+The pinned schedule reverses the block order. Run default first in blocks
+one and four. Keep the 16-player sanity check and score the same four large
+cases with the thresholds above. Check gameplay using A→B and C→D, index
+using A→C and B→D. Use both contrasts from every block, so the eight paired
+changes share four sets of conditions. Also report each contrast separately
+and A→D to identify interactions.
+
+Gameplay time sums inventory, frag and expire. Index maintenance time sums
+full holder rebuilds and HeldItem observer callbacks, including incremental
+updates. Count rebuilds separately. These timings can overlap with gameplay
+and are already included in the tick. Check the index after snapshot and
+network state loads. No tracing, discarded timings or early stopping for speed.
+
 ## The Godot checks
 
 Each runs headless and exits 0 when everything held.

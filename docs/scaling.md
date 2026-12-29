@@ -6,9 +6,147 @@ How many players a server holds, what limits it, and every measurement behind th
 the netcode works; [docs/HISTORY.md](HISTORY.md) has each milestone in full. Moved here from the
 roadmap on 2026-11-17 (M261.6); the measurements are as they were taken, each with its milestone.
 
-## Where it stands (M261)
+## Gameplay and inventory index experiment
 
-| | Today |
+**2026-12-22, with follow-up completed 2026-12-29.** Both optimizations
+passed the [predefined comparison](testing.md#gameplay-and-inventory-index-experiment).
+Keep them together for integration review. The strongest result was at 255
+players, where the combination reduced mean tick time in all eight pairs
+across the two schedules. At 1,023 the benefit was smaller and p99 varied.
+
+All builds used the pickup cache from `34560564`, the same holder timers and
+the original state workers. The [128 individual runs](inventory-runs.csv)
+include separate primary and repeat series. In the CSV, `pair` identifies a
+four-build block, times are ms per tick and peak working set is in MiB.
+
+| Build | CSV name | Revision | Changes above pickup |
+|---|---|---|---|
+| A | reference | `6077fed6` | Timers only |
+| B | candidate | `8776c42a` | Inventory and frag share carried item views, expire reads holders in one pass |
+| C | index | `c685c6c3` | Maintain sorted item lists on change, rebuild after bulk loads |
+| D | both | `804934a0` | Both changes |
+
+### Primary comparison
+
+The first four timing columns are medians of four run averages in ms. The
+last three columns show median percentage changes within matched A→D pairs.
+They can differ from percentages computed from the displayed medians.
+Negative values mean less time.
+
+| Players | Schedule | A | B | C | D | Mean change | p95 change | p99 change |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 16 | Default | 1.125 | 1.075 | 1.080 | 1.025 | −8.85% | −8.97% | −8.17% |
+| 16 | P cores | 1.215 | 1.125 | 1.140 | 1.095 | −9.79% | −11.40% | −12.37% |
+| 255 | Default | 16.135 | 15.015 | 14.530 | 13.855 | −15.35% | −18.22% | −31.26% |
+| 255 | P cores | 14.405 | 13.035 | 12.740 | 12.310 | −15.65% | −17.10% | −30.62% |
+| 1,023 | Default | 89.975 | 83.670 | 83.885 | 75.175 | −10.85% | −10.63% | −5.33% |
+| 1,023 | P cores | 74.285 | 73.225 | 73.455 | 69.670 | −6.83% | −1.81% | −3.71% |
+
+At 255 on P cores, D's p99 fell between 12.30 and 15.77 ms in all four
+runs. Its default-schedule median p99 was 18.27 ms. A 16.67 ms tick budget
+therefore looks attainable in the pinned workload. Playback omits bot brains
+and live client transport, so this cannot establish live 60 Hz capacity.
+
+### Independent effects
+
+Each row compares a change with the other feature both off and on. The
+eight contrasts share four blocks. Wins count lower mean tick times.
+Gameplay measures inventory, frag and expire together. Index maintenance
+includes rebuilds and change notifications. Both phases won 8/8 in every
+large case. Gameplay passed the mean tick rule in three of four cases and
+the index in four. All rows passed the regression limits.
+
+| Change | Players | Schedule | Phase | Mean tick | Wins | p95 | p99 |
+|---|---:|---|---:|---:|---:|---:|---:|
+| Gameplay | 255 | Default | −77.07% | −5.80% | 8/8 | −4.61% | −4.23% |
+| Gameplay | 255 | P cores | −78.02% | −5.32% | 8/8 | −3.33% | −5.36% |
+| Gameplay | 1,023 | Default | −76.26% | −3.15% | 7/8 | −1.45% | −1.64% |
+| Gameplay | 1,023 | P cores | −76.23% | −3.45% | 5/8 | +0.60% | +2.44% |
+| Index | 255 | Default | −99.89% | −7.72% | 8/8 | −11.82% | −27.12% |
+| Index | 255 | P cores | −99.87% | −9.83% | 8/8 | −14.12% | −26.19% |
+| Index | 1,023 | Default | −99.96% | −8.32% | 6/8 | −7.49% | +2.49% |
+| Index | 1,023 | P cores | −99.95% | −3.56% | 6/8 | −0.28% | −1.17% |
+
+The old index rebuilt 610, 1,328 and 1,080 times respectively per 600
+scored ticks. C and D rebuilt zero times during those windows. At 1,023
+on default scheduling the median maintenance time fell from 7.162 ms in A
+to 0.003 ms in D. Median paired A→D changes in peak memory stayed within
+0.5% in every large case.
+
+The index still saved time with gameplay views enabled. The four-pair
+changes below separate that question from the effect of each change alone.
+
+| Players | Schedule | Gameplay alone A→B | Gameplay on index C→D | Index alone A→C | Index on gameplay B→D |
+|---:|---|---:|---:|---:|---:|
+| 255 | Default | −5.62% | −8.07% | −6.38% | −9.13% |
+| 255 | P cores | −9.49% | −3.61% | −11.56% | −7.92% |
+| 1,023 | Default | −1.77% | −5.89% | −8.32% | −4.40% |
+| 1,023 | P cores | +0.78% | −3.45% | +1.38% | −3.56% |
+
+### Separate 1,023-player follow-up
+
+Two conditional p99 changes exceeded 5% in the primary run. These four-pair
+subsets prompted a separate 32-run check using the same binaries and inputs.
+The original 96-run decision stands on its own. The follow-up was interrupted
+between complete blocks after 28 runs. The final P-core block was run in full
+on December 29. No pair spans the interruption. All 128 runs matched the
+archived simulation hashes, plan digests and traffic summaries with zero
+crowd restarts. A separate check verified the build and recording hashes.
+
+| Schedule | p99 comparison | Primary | Repeat |
+|---|---|---:|---:|
+| Default | Add index to gameplay (B→D) | +5.12% | −0.30% |
+| P cores | Add gameplay to index (C→D) | +6.10% | −4.90% |
+| Default | Index alone (A→C) | −5.75% | +11.48% |
+| Default | Both (A→D) | −5.33% | +1.04% |
+| P cores | Both (A→D) | −3.71% | −3.29% |
+
+The repeat showed lower A→D mean ticks in all eight pairs, by median
+6.30% on default and 8.12% on P cores. Default p99 rose in all four A→C
+pairs. In the second default block B and C recorded p99 above 268 ms while
+A and D were below 55 ms. All timings were retained. The two series support
+a mean tick benefit for D, with less certainty about slow ticks at 1,023.
+
+## Pickup cache on the integration branch
+
+**2026-12-22.** The cache passed the [recorded crowd criteria](testing.md#recorded-crowd-benchmarks).
+Compared with `8da99994` (main `39dc267c` plus the benchmark harness), `45bcf623`
+changed only pickup prompt queries in production. All 32 large-crowd pairs
+spent less time in pickup and improved mean tick, p95 and p99. All 16 small
+session pairs also improved mean tick.
+
+| Players | Schedule | Pickup ms | Mean tick ms | Mean change | p95 change | p99 change |
+|---:|---|---:|---:|---:|---:|---:|
+| 16 | Default | 0.110 → 0.010 | 0.820 → 0.735 | −10.4% | −9.4% | −6.8% |
+| 16 | P cores | 0.110 → 0.010 | 0.820 → 0.740 | −9.2% | −3.1% | −1.8% |
+| 255 | Default | 56.535 → 0.235 | 82.455 → 23.865 | −69.2% | −70.0% | −64.7% |
+| 255 | P cores | 31.045 → 0.170 | 41.705 → 14.105 | −66.5% | −64.0% | −62.1% |
+| 1,023 | Default | 743.265 → 0.665 | 831.340 → 88.965 | −89.6% | −85.2% | −84.5% |
+| 1,023 | P cores | 387.015 → 0.445 | 428.695 → 43.390 | −89.9% | −87.9% | −84.2% |
+
+Arrows show medians of eight run averages per build. Percentages are medians
+of the eight within-pair changes, so dividing the displayed times can give a
+different answer. [All 96 runs](pickup-runs.csv) include the timed phases in
+ms, sampled peak working set in MiB, final simulation hash and plan digest.
+Windows x64, i9-14900HX, Clang 22.1.5 RelWithDebInfo, inherited scheduling
+or mask `0xFFFF`. One server ran at a time. All input hashes and non-timing
+summaries matched the archived selector reference, with zero restarts.
+
+The first query in a mod context gathers transformed prompts. All players
+then search that list, breaking distance ties by NetId. The next context
+sees moved, spawned and removed prompts. Dense maps still pay for scanning
+the actual prompts per player. The 256-prompt test checks ordering and query
+independence. The crowd measurements cover the built-in sandbox.
+
+Absolute times varied considerably. The slowest default 1,023-player reference
+averaged 2,064.31 ms. We retained all runs. Mean tick improvements ranged
+from 85.6% to 92.9% in those eight pairs. At 255 on P cores the cached median
+mean was under 16.67 ms, but the median p95 was 30.23 ms. These runs do
+not establish sustained 60 Hz at either large size.
+
+## Historical results through M261
+
+| | At M261 |
 |---|---|
 | Players a server takes | 1023 (`kMaxPlayers`; a slot is two bytes since M252) |
 | Players fighting in one crowd at 60 Hz | **255**: the server's thread 15 to 17.5 ms a tick of its 16.7 (M258); each player 0.51 Mbit/s down (M257), 34 kbit/s up (M261) |

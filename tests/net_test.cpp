@@ -495,6 +495,186 @@ size_t CountPlayers( Simulation& sim )
 	return n;
 }
 
+// A fixed world per Context, including empty bags. Expire must see even a one-tick pickup.
+void TestItemViews()
+{
+	SimConfig config;
+	config.slots = 4;
+	Simulation sim( config, LevelLayout{} );
+	sim.SetItemShapes( { ItemShape{} } );
+	InputFrame frame;
+	frame.events.push_back( { PlayerEventType::Join, 0 } );
+	frame.events.push_back( { PlayerEventType::Join, 1 } );
+	sim.Step( frame );
+	frame = {};
+	frame.tick = sim.Tick();
+	SimCommand give;
+	give.type = CommandType::SpawnItem;
+	give.target = SlotTarget( 0 );
+	frame.commands.assign( 3, give );
+	sim.Step( frame );
+	const uint32_t player = sim.PlayerNetId( 0 );
+	const auto ids = sim.CarriedItemsOf( player );
+	auto expire = mods::CreateMod( "expire" );
+	CHECK( ids.size() == 3 && expire );
+	if ( ids.size() != 3 || !expire )
+	{
+		return;
+	}
+
+	ModSchema schema;
+	flecs::world world;
+	std::array<PlayerInput, kMaxPlayers> previous{};
+	uint64_t rng = 1;
+	const std::map<std::string, std::string> options = { { "expire.seconds", "0.05" } }; // 3 ticks at 60 Hz
+	auto setHolder = [&]( size_t i, uint32_t holder ) {
+		auto e = sim.FindEntity( ids[i] );
+		HeldItem item = e.get<HeldItem>();
+		item.holder = holder;
+		item.count = i == 0 ? 5 : 0;
+		e.set<HeldItem>( item );
+	};
+	setHolder( 2, 0 ); // never seen held
+	for ( uint32_t t = 0; t <= 6; ++t )
+	{
+		setHolder( 0, t == 0 || t == 2 ? player : 0 );
+		setHolder( 1, t < 3 ? player : 0 );
+		frame.commands.clear();
+		frame.tick = sim.Tick() + t;
+		mods::Context ctx( sim, schema, frame, previous, world, rng );
+		if ( t == 0 )
+		{
+			ctx.SetOptions( &options );
+			expire->Start( ctx );
+		}
+		const auto& bag = ctx.CarriedItemsView( 0 );
+		CHECK( ctx.CarriedItemsView( kNoPlayer ).empty() && ctx.CarriedItemsView( 1 ).empty() );
+		CHECK( &bag == &ctx.CarriedItemsView( 0 ) );
+		const auto expected = sim.CarriedItemsOf( player );
+		CHECK( bag.size() == expected.size() );
+		for ( size_t i = 0; i < bag.size() && i < expected.size(); ++i )
+		{
+			CHECK( bag[i].netId == expected[i] && bag[i].count == ( expected[i] == ids[0] ? 5 : 1 ) );
+		}
+		const auto holders = ctx.ItemHolders();
+		CHECK( holders.size() == ids.size() );
+		for ( size_t i = 0; i < holders.size() && i < ids.size(); ++i )
+		{
+			CHECK( holders[i].first == ids[i] && holders[i].second == ctx.ItemHolder( ids[i] ) );
+		}
+		expire->Tick( ctx );
+		CHECK( frame.commands.size() == ( t == 6 ? 2u : 0u ) );
+		if ( frame.commands.size() == 2 )
+		{
+			CHECK( frame.commands[0].type == CommandType::Destroy && frame.commands[0].target == ids[0] );
+			CHECK( frame.commands[1].type == CommandType::Destroy && frame.commands[1].target == ids[1] );
+		}
+		ctx.Destroy( ids[0] );
+		auto copy = ctx.CarriedItems( 0 );
+		copy.clear();
+		CHECK( ctx.CarriedItemsView( 0 ).size() == expected.size() && ctx.ItemHolders() == holders );
+	}
+}
+
+// Two players ask about the same prompts from different places. Commands issued by one
+// player take effect only after all queries for the tick have been answered.
+void TestPickupPrompts()
+{
+	LevelLayout map{};
+	EntityTemplate button;
+	button.name = "button";
+	button.components.push_back( { Fnv32( "Prompt" ), {} } );
+	EntityTemplate seat;
+	seat.name = "seat";
+	AuthoredComponent prompt;
+	prompt.id = Fnv32( "Prompt" );
+	prompt.fields.push_back( { Fnv32( "distance" ), { MapQuantize( 4.0f, kMapPositionScale ) } } );
+	prompt.fields.push_back( { Fnv32( "hold" ), { MapQuantize( 0.5f, kMapPositionScale ) } } );
+	prompt.fields.push_back( { Fnv32( "look" ), { 0 } } );
+	prompt.fields.push_back( { Fnv32( "offset" ), { MapQuantize( 1.0f, kMapPositionScale ), 0, 0 } } );
+	seat.components.push_back( prompt );
+	map.templates = { button, seat, EntityTemplate{} };
+	map.instances.push_back( { 0, { -2, 5, 0 }, 0, 0 } );
+	map.instances.push_back( { 0, { 2, 5, 0 }, 0, 0 } );
+	map.instances.push_back( { 1, { 0, 5, 8 }, 0, 1.5707963f } );
+	map.instances.push_back( { 2, { 0, 5, 0 }, 0, 0 } ); // closer, no prompt
+	Simulation sim( SimConfig{}, map );
+	CHECK( sim.Entities().size() == 4 );
+	if ( sim.Entities().size() != 4 )
+	{
+		return;
+	}
+	const uint32_t left = sim.Entities()[0].netId, right = sim.Entities()[1].netId;
+	flecs::entity chair = sim.FindEntity( sim.Entities()[2].netId );
+	Shape shape = chair.get<Shape>();
+	shape.scale = 2;
+	chair.set<Shape>( shape );
+	// Move the left button to another table. Equal distances still break by NetId.
+	sim.FindEntity( left ).add<StaticGeometry>();
+
+	ModSchema schema;
+	flecs::world world;
+	std::array<PlayerInput, kMaxPlayers> previous{};
+	uint64_t rng = 1;
+	InputFrame frame;
+	mods::Context ctx( sim, schema, frame, previous, world, rng );
+	CHECK( ctx.PromptsNear( { 0, 5, 0 }, 1.99f ).empty() );
+	const auto tied = ctx.PromptsNear( { 0, 5, 0 }, 2 );
+	CHECK( tied.size() == 2 && tied[0].netId == left && tied[1].netId == right && tied[0].distance == 2 &&
+		   tied[0].reach == 2.5f && tied[0].look && tied[0].hold == 0 );
+	// The local +X offset rotates to -Z and doubles with the seat's scale.
+	const auto offset = ctx.PromptsNear( { 0, 5, 6 }, 0.001f );
+	CHECK( offset.size() == 1 && offset[0].netId == chair.get<NetId>().value && offset[0].reach == 4 &&
+		   !offset[0].look && offset[0].hold == 0.5f );
+	ctx.Destroy( left );
+	ctx.SpawnKind( 0, { 10, 5, 0 }, 0, {}, 0, 0 );
+	const auto other = ctx.PromptsNear( { 1, 5, 0 }, 3 );
+	CHECK( other.size() == 2 && other[0].netId == right && other[0].distance == 1 && other[1].netId == left );
+	sim.Step( frame );
+
+	InputFrame next;
+	next.tick = sim.Tick();
+	mods::Context after( sim, schema, next, previous, world, rng );
+	CHECK( after.PromptsNear( { -2, 5, 0 }, 1 ).empty() );
+	const auto spawned = after.PromptsNear( { 10, 5, 0 }, 1 );
+	CHECK( spawned.size() == 1 && spawned[0].netId > right );
+	const auto moved = after.PromptsNear( { 0, 5, 6 }, 1 );
+	CHECK( moved.size() == 1 && moved[0].position.y < 5 );
+}
+
+// Many overlapping queries over a row of prompts. Each player's centre and
+// distance ordering must be independent of earlier queries in the same tick.
+void TestDensePrompts()
+{
+	LevelLayout map{};
+	EntityTemplate button;
+	button.name = "button";
+	button.components.push_back( { Fnv32( "Prompt" ), {} } );
+	map.templates.push_back( button );
+	for ( int i = 0; i < 256; ++i )
+	{
+		map.instances.push_back( { 0, { float( i ), 5, 0 }, 0, 0 } );
+	}
+	Simulation sim( SimConfig{}, map );
+	ModSchema schema;
+	flecs::world world;
+	std::array<PlayerInput, kMaxPlayers> previous{};
+	uint64_t rng = 1;
+	InputFrame frame;
+	mods::Context ctx( sim, schema, frame, previous, world, rng );
+	for ( int centre = 4; centre < 252; ++centre )
+	{
+		const auto nearby = ctx.PromptsNear( { float( centre ), 5, 0 }, 4 );
+		CHECK( nearby.size() == 9 );
+		for ( size_t i = 0; i < nearby.size(); ++i )
+		{
+			const int distance = int( ( i + 1 ) / 2 );
+			const int x = centre + ( i % 2 ? -distance : distance );
+			CHECK( nearby[i].position.x == float( x ) && nearby[i].distance == float( distance ) );
+		}
+	}
+}
+
 // A client must play the server's map, not its own idea of a level. The server sends the baked
 // bytes on join; if that were skipped, entities created later (players spawning) would differ.
 void TestMapSync()
@@ -741,10 +921,41 @@ void TestLossySession()
 		{
 			h.AddBot();
 		}
+		// In the real-time test a client's rollback must not hold up the server,
+		// the UDP relay or the other clients. Each bot owns its update loop until
+		// we join it. Slow builds keep RunUntil's shared, paced session clock.
+		std::vector<Bot> clients;
+		std::vector<std::thread> workers;
+		std::atomic<bool> running = true;
+		if ( kTimingChecks )
+		{
+			clients.swap( h.bots ); // RunUntil now services only the server and relay.
+			for ( Bot& bot : clients )
+			{
+				workers.emplace_back( [&bot, &running, start = h.start] {
+					while ( running.load() )
+					{
+						const double now = std::chrono::duration<double>( Clock::now() - start ).count();
+						bot.client->Update( now, [&bot]( uint32_t tick ) { return bot.Sample( tick ); } );
+						std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
+					}
+				} );
+			}
+		}
 		h.RunUntil( 4.0 );
-		uint64_t lateBefore = h.server.GetStats().lateInputs;
-		uint64_t expectedBefore = h.server.GetStats().inputTicks;
+		const uint32_t tickBefore = h.server.Tick();
+		const uint64_t lateBefore = h.server.GetStats().lateInputs;
+		const uint64_t expectedBefore = h.server.GetStats().inputTicks;
 		h.RunUntil( 10.0 );
+		if ( kTimingChecks )
+		{
+			running = false;
+			for ( auto& worker : workers )
+			{
+				worker.join();
+			}
+			clients.swap( h.bots );
+		}
 		h.Report();
 
 		// Once settled, lost packets must not make inputs late (no head-of-line blocking, and the
@@ -764,6 +975,7 @@ void TestLossySession()
 						 (unsigned long long)b.client->GetStats().batchesIgnored, (unsigned long long)b.client->GetStats().batchesReceived );
 		}
 		std::printf( "; frames sent again %llu\n", (unsigned long long)h.server.GetStats().framesResent );
+		CHECK( expected > 0 && expected == 4 * uint64_t( h.server.Tick() - tickBefore ) );
 		CHECK( kTimingChecks == false || late * 50 < expected ); // under 2%
 
 		auto ps = h.proxy->GetStats();
@@ -8502,6 +8714,76 @@ void TestCrowdBench()
 	CHECK( b.knownMost <= b.entitiesMost + 64 );
 }
 
+// Feed exactly the same inputs through the real server with and without state
+// workers. A small budget forces choices and a long run recycles the state ring.
+void TestCrowdPlayback()
+{
+	const auto path = std::filesystem::temp_directory_path() / "cb_crowd_playback.cbr";
+	constexpr uint32_t ticks = 240;
+	auto configure = []( ServerOptions& o ) {
+		o.netModel = net::NetModel::Hybrid;
+		o.fakePlayers = 12;
+		o.fakeWarmupSeconds = 1.0f;
+		o.fakeSeed = 7;
+		o.fakeRadius = 10.0f;
+		o.fakeFight = true;
+		o.stateBudget = 2;
+		o.stateEvery = 3;
+	};
+	auto advance = []( GameServer& server ) {
+		double now = 0.0;
+		for ( uint32_t t = 0; t < ticks; ++t )
+		{
+			server.Update( now );
+			now += 1.0 / 60.0;
+		}
+		CHECK( server.Tick() == ticks );
+	};
+	std::vector<uint64_t> hashes( ticks + 1 );
+	{
+		Harness h( 47961, path.string(), {}, {}, configure );
+		advance( h.server );
+		for ( uint32_t t = 0; t <= ticks; ++t )
+		{
+			CHECK( h.server.GetRecordedHash( t, hashes[t] ) );
+		}
+	}
+	auto inputs = std::make_shared<net::ReplayReader>();
+	std::string error;
+	const bool loaded = inputs->Open( path.string(), error );
+	std::filesystem::remove( path );
+	CHECK( loaded && inputs->Frames().size() == ticks );
+	if ( !loaded || inputs->Frames().size() != ticks )
+	{
+		return;
+	}
+	uint64_t digest = 0, wire = 0;
+	for ( int workers : { 0, 3 } )
+	{
+		Harness h( uint16_t( 47962 + workers ), {}, {}, {}, [&]( ServerOptions& o ) {
+			configure( o );
+			o.fakeInputs = inputs;
+			o.fakeSeed = 99; // A brain run by mistake would give different inputs.
+			o.fakeFight = false;
+			o.stateThreads = workers;
+		} );
+		advance( h.server );
+		for ( uint32_t t = 0; t <= ticks; ++t )
+		{
+			uint64_t actual = 0;
+			CHECK( h.server.GetRecordedHash( t, actual ) && actual == hashes[t] );
+		}
+		const CrowdBench& bench = h.server.Bench();
+		CHECK( bench.fakeInputMs == 0.0 && bench.planDigest != 0 && bench.wire > 0 );
+		if ( workers == 0 )
+		{
+			digest = bench.planDigest;
+			wire = bench.wire;
+		}
+		CHECK( bench.planDigest == digest && bench.wire == wire );
+	}
+}
+
 void TestHybridFar()
 {
 	LevelLayout wide;
@@ -10152,6 +10434,7 @@ int main( int argc, char** argv )
 		{ "hybrid_lossy", TestHybridLossy },
 		{ "hybrid_far", TestHybridFar },
 		{ "crowd_bench", TestCrowdBench },
+		{ "crowd_playback", TestCrowdPlayback },
 		{ "worker_restart", TestWorkerRestart },
 		{ "lag_compensation", TestLagCompensation },
 		{ "brawl_lag_compensation", TestBrawlLagCompensation },
@@ -10232,6 +10515,9 @@ int main( int argc, char** argv )
 		{ "melee_pitch", TestMeleePitch },
 		{ "aim_views", TestAimViews },
 		{ "pickup", TestPickup },
+		{ "pickup_prompts", TestPickupPrompts },
+		{ "dense_prompts", TestDensePrompts },
+		{ "item_views", TestItemViews },
 		{ "inventory", TestInventory },
 		{ "item_layers", TestItemLayers },
 		{ "item_poses", TestItemPoses },

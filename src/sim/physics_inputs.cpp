@@ -196,7 +196,7 @@ void Simulation::PlacePushers( const InputFrame& frame )
 		}
 		e.set<Pusher>( pusher );
 	}
-	IndexesStale();
+	m_shapeLookupStale = true;
 }
 
 flecs::entity Simulation::EntityWithId( uint32_t netId )
@@ -211,7 +211,7 @@ flecs::entity Simulation::EntityWithId( uint32_t netId )
 	m_entities.insert( it, { netId, e.id() } );
 	uint32_t& next = netId >= kCharacterIdBase ? m_globals.nextCharacterId : m_globals.nextNetId;
 	next = std::max( next, netId + 1 );
-	IndexesStale();
+	m_shapeLookupStale = true;
 	return e;
 }
 
@@ -239,7 +239,7 @@ void Simulation::QueueIntoWorld( flecs::entity item, b3Vec3 grip, b3Quat rotatio
 	held.stowed = 0;
 	held.slot = kNoSlot;
 	item.set<HeldItem>( held );
-	IndexesStale();
+	m_shapeLookupStale = true;
 
 	PhysicsEvent event;
 	event.type = PhysicsEventType::IntoWorld;
@@ -438,7 +438,7 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 			{
 				item.set<Spawned>( { event.owner, m_globals.tick, event.ticks > 0 ? m_globals.tick + event.ticks : 0u } );
 			}
-			IndexesStale();
+			m_shapeLookupStale = true;
 			break;
 		}
 		case PhysicsEventType::Remove:
@@ -481,7 +481,7 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 					e.remove<Spawned>();
 				}
 			}
-			IndexesStale();
+			m_shapeLookupStale = true;
 			break;
 		}
 		case PhysicsEventType::Enter:
@@ -525,7 +525,7 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 			{
 				e.remove<Spawned>();
 			}
-			IndexesStale();
+			m_shapeLookupStale = true;
 			break;
 		}
 		case PhysicsEventType::Idle:
@@ -545,7 +545,7 @@ void Simulation::ApplyPhysicsEvent( PhysicsEvent& event )
 			e.set<Shape>( shape );
 			DropController( e ); // (self-contained: a follower ran no command that let it go)
 			e.set<IdleBody>( { event.kind, 0 } );
-			IndexesStale();
+			m_shapeLookupStale = true;
 			break;
 		}
 		case PhysicsEventType::Undo:
@@ -1369,7 +1369,7 @@ void Simulation::UndoMade( uint32_t owner, bool all )
 			DestroyWhole( FindEntity( made[i].netId ) ); // (a whole of several bodies, all of it)
 		}
 	}
-	IndexesStale();
+	m_shapeLookupStale = true;
 }
 
 void Simulation::TurnWelds( b3BodyId body )
