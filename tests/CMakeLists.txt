@@ -56,7 +56,7 @@ endforeach()
 # The shadow never interrupts a live match on a mismatch. Require proof it ran
 # the scripted match, including the slot replacement and reset, and reject any
 # mismatch (including in the separate steady and burst runs).
-set_tests_properties(net_deathmatch_shadow PROPERTIES
+set_tests_properties(net_deathmatch_shadow net_deathmatch_results PROPERTIES
 	PASS_REGULAR_EXPRESSION "score shadow: ticks [1-9][0-9]* joins 4 leaves 1 awards 3 team changes 3 resets 1 errors 0 bytes [1-9][0-9]*"
 	FAIL_REGULAR_EXPRESSION "score shadow mismatch|CHECK FAILED|\\[ FAIL \\]")
 

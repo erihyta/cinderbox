@@ -3,6 +3,7 @@
 // A server recording (cb_server --record), re-simulated: play, seek, and check the recorded
 // checksums on the way. No rendering and no clock of its own; replay_source.h drives it.
 
+#include "integer_results.h"
 #include "replay.h"
 #include "simulation.h"
 
@@ -19,6 +20,10 @@ class ReplayPlayer
 public:
 	bool Open( const std::string& path, std::string& error );
 
+	const IntegerResults& Results() const
+	{
+		return m_results;
+	}
 	const net::ReplayReader& Reader() const
 	{
 		return m_reader;
@@ -89,7 +94,13 @@ private:
 
 	net::ReplayReader m_reader;
 	std::unique_ptr<Simulation> m_sim;
-	std::map<uint32_t, Snapshot> m_keyframes;
+	struct Keyframe
+	{
+		Snapshot simulation;
+		IntegerResults results;
+	};
+	IntegerResults m_results;
+	std::map<uint32_t, Keyframe> m_keyframes;
 	double m_accumulator = 0.0;
 	uint64_t m_generation = 1;
 	uint64_t m_checksumsVerified = 0;

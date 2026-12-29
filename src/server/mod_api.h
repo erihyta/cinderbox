@@ -766,6 +766,9 @@ public:
 	// this tick. Each call appends to this tick's frame, applied in order.
 
 	void Set( uint32_t target, FieldHandle field, int32_t value );
+	// Public presentation only. Publish a fresh generation on each join.
+	// The server binds player rows to the body after this tick's commands.
+	void PublishInteger( FieldHandle field, int32_t value, PlayerSlot player = kNoPlayer, uint32_t generation = 0 );
 	void SetFloat( uint32_t target, FieldHandle field, float value )
 	{
 		Set( target, field, BoardFromFloat( value ) );

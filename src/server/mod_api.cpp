@@ -1083,6 +1083,17 @@ void Context::Add( const SimCommand& command )
 	}
 }
 
+void Context::PublishInteger( FieldHandle field, int32_t value, PlayerSlot player, uint32_t generation )
+{
+	const bool global = player == kNoPlayer;
+	if ( !field.Valid() || field.type != BoardType::Int || field.scope != ( global ? BoardScope::Global : BoardScope::Entity ) ||
+		 player > kNoPlayer || global != ( generation == 0 ) )
+	{
+		return;
+	}
+	m_frame.results.push_back( { player, uint16_t( field.slot ), generation, 0, value } );
+}
+
 void Context::Set( uint32_t target, FieldHandle field, int32_t value )
 {
 	if ( field.Valid() == false )

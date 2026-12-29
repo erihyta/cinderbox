@@ -7,6 +7,7 @@
 // predicts its own character, and places the rest from the states). It never rolls back: a late
 // input is replaced by the player's previous input.
 
+#include "integer_results.h"
 #include "look_item.h"
 #include "anim_graph.h"
 #include "bot_brain.h"
@@ -175,6 +176,10 @@ public:
 	// need for it from now on. Everyone connected is told (they load it over the old one), and
 	// whoever joins later is told in the schema. False: no item of that mod is announced.
 	bool ReplaceItem( const ModPackage& item );
+	const IntegerResults& Results() const
+	{
+		return m_results;
+	}
 	const ModSchema& Schema() const
 	{
 		return m_schema;
@@ -425,6 +430,7 @@ private:
 	std::vector<std::string> m_sentNames; // by slot: as the last change to everyone said (M255)
 	void RunMods( InputFrame& frame );
 	void SendSnapshots();
+	void CommitResults( InputFrame& frame );
 	void SendFrames( double now );
 	uint32_t m_framesSentAt = 0; // the tick frames last went out (the hybrid's go with its states)
 	// The hybrid: the newest characters' state to everyone, each against the one it has. By
@@ -670,6 +676,7 @@ private:
 	std::vector<uint64_t> m_hashes;
 
 	std::vector<std::unique_ptr<mods::ServerMod>> m_mods;
+	IntegerResults m_results;
 	ModSchema m_schema;
 	std::vector<uint8_t> m_schemaBytes;
 	// The mods' own state lives here; the simulation never sees it.

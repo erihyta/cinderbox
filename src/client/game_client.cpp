@@ -74,6 +74,7 @@ void GameClient::Log( const char* fmt, ... ) const
 
 bool GameClient::Start( const ClientOptions& options, double now )
 {
+	m_results = {};
 	m_options = options;
 	m_inputHistory.assign( 256, SentInput{} ); // (more than a packet carries: kMaxInputsPerPacket)
 	m_knownInputs.assign( kKnownInputHistory, KnownInputs{} );
@@ -358,6 +359,19 @@ void GameClient::HandleMap( MsgMap& msg, PeerId peer )
 	m_transport.Send( peer, ChannelReliable, m_buffer, true );
 }
 
+bool GameClient::ApplyResults( InputFrame& frame )
+{
+	if ( !m_results.Apply( frame.results, m_schema ) )
+	{
+		m_rejectReason = "invalid public integer results";
+		m_state = ClientState::Rejected;
+		return false;
+	}
+	// These values are confirmed output. They cannot invalidate predicted inputs.
+	frame.results.clear();
+	return true;
+}
+
 void GameClient::HandleWelcome( MsgWelcome& msg, double now )
 {
 	if ( msg.fingerprint != BuildFingerprint() )
@@ -368,8 +382,9 @@ void GameClient::HandleWelcome( MsgWelcome& msg, double now )
 		return;
 	}
 
+	IntegerResults baseline;
 	ModSchema schema;
-	if ( DecodeSchema( msg.schema.data(), msg.schema.size(), schema ) == false )
+	if ( !DecodeSchema( msg.schema.data(), msg.schema.size(), schema ) || !baseline.Apply( msg.results, schema ) )
 	{
 		m_rejectReason = "bad mod schema from the server";
 		m_state = ClientState::Rejected;
@@ -449,6 +464,7 @@ void GameClient::HandleWelcome( MsgWelcome& msg, double now )
 		m_session->Sim().Save( snapshot );
 		m_session->Reset( snapshot, msg.baseInputs );
 	}
+	m_results = std::move( baseline );
 	m_model = msg.model;
 	m_stateEvery = msg.stateEvery;
 	m_stateFrames.clear();
@@ -716,7 +732,7 @@ bool GameClient::UseFrameBatch( uint32_t firstTick, uint32_t count, const uint8_
 		}
 		for ( size_t i = 0; i < m_batchScratch.size(); ++i )
 		{
-			const InputFrame& frame = m_batchScratch[i];
+			InputFrame& frame = m_batchScratch[i];
 			if ( frame.tick != m_hybridFrames )
 			{
 				continue;
@@ -730,6 +746,10 @@ bool GameClient::UseFrameBatch( uint32_t firstTick, uint32_t count, const uint8_
 			if ( m_checksumScratch[i] != 0 )
 			{
 				m_hybrid->AddChecksum( frame.tick, m_checksumScratch[i] );
+			}
+			if ( !ApplyResults( frame ) )
+			{
+				return false;
 			}
 			m_hybridFrames += 1;
 		}
@@ -754,11 +774,15 @@ bool GameClient::UseFrameBatch( uint32_t firstTick, uint32_t count, const uint8_
 		return false;
 	}
 
-	for ( const InputFrame& frame : m_batchScratch )
+	for ( InputFrame& frame : m_batchScratch )
 	{
 		if ( frame.tick != m_session->ConfirmedTick() )
 		{
 			continue;
+		}
+		if ( !ApplyResults( frame ) )
+		{
+			return false;
 		}
 		m_session->AddAuthoritativeFrame( frame );
 		m_knownInputs[frame.tick % kKnownInputHistory] = { frame.tick, frame.inputs };

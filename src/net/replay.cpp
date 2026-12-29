@@ -1,3 +1,4 @@
+#include "integer_results.h"
 #include "replay.h"
 
 #include <fstream>
@@ -9,7 +10,7 @@ namespace cb::net
 namespace
 {
 constexpr uint32_t kMagic = 0x50524243u; // "CBRP"
-constexpr uint32_t kVersion = 64; // each version's change: docs/versions.md (add a row when raising it)
+constexpr uint32_t kVersion = 65; // each version's change: docs/versions.md (add a row when raising it)
 constexpr uint8_t kRecordFrame = 1;
 constexpr uint8_t kRecordChecksum = 2;
 } // namespace
@@ -118,7 +119,8 @@ bool ReplayReader::Open( const std::string& path, std::string& error )
 		error = "not a replay file";
 		return false;
 	}
-	if ( r.Read<uint32_t>() != kVersion )
+	const auto version = r.Read<uint32_t>();
+	if ( version != 64 && version != kVersion )
 	{
 		error = "unsupported replay version";
 		return false;
@@ -182,6 +184,7 @@ bool ReplayReader::Open( const std::string& path, std::string& error )
 	}
 
 	FrameCodec codec;
+	IntegerResults results;
 	m_frames.clear();
 	m_checksums.clear();
 	m_truncated = false;
@@ -201,7 +204,8 @@ bool ReplayReader::Open( const std::string& path, std::string& error )
 		if ( type == kRecordFrame && msgType == MsgType::Frame )
 		{
 			InputFrame frame;
-			if ( codec.Decode( pr, frame ) == false || frame.tick != m_frames.size() )
+			if ( codec.Decode( pr, frame ) == false || frame.tick != m_frames.size() ||
+				 !results.Apply( frame.results, m_schema ) )
 			{
 				m_truncated = true;
 				break;

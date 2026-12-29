@@ -28,6 +28,8 @@ bool ReplayPlayer::Open( const std::string& path, std::string& error )
 	m_sim->SetAnimPacks( m_reader.Packs() );
 	m_sim->SetMotions( m_reader.MotionSets() );
 	m_sim->SetItemShapes( m_reader.Schema().itemShapes );
+	m_keyframes.clear();
+	m_results = {};
 	CaptureKeyframe();
 	return true;
 }
@@ -39,7 +41,8 @@ void ReplayPlayer::SeekTo( uint32_t target )
 	{
 		auto it = m_keyframes.upper_bound( target );
 		--it; // tick 0 is always there
-		m_sim->Load( it->second );
+		m_sim->Load( it->second.simulation );
+		m_results = it->second.results;
 	}
 	while ( Tick() < target )
 	{
@@ -64,7 +67,10 @@ int ReplayPlayer::NextActiveSlot( int from ) const
 
 void ReplayPlayer::StepOne()
 {
-	m_sim->Step( m_reader.Frames()[Tick()] );
+	const auto& frame = m_reader.Frames()[Tick()];
+	m_sim->Step( frame );
+	// ReplayReader validated the complete stream before playback.
+	( void )m_results.Apply( frame.results, m_reader.Schema() );
 	CaptureKeyframe();
 	VerifyChecksum();
 }
@@ -74,7 +80,9 @@ void ReplayPlayer::CaptureKeyframe()
 	uint32_t tick = Tick();
 	if ( tick % kKeyframeInterval == 0 && m_keyframes.count( tick ) == 0 )
 	{
-		m_sim->Save( m_keyframes[tick] );
+		auto& key = m_keyframes[tick];
+		m_sim->Save( key.simulation );
+		key.results = m_results;
 	}
 }
 

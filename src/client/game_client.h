@@ -6,6 +6,7 @@
 // characters' states (HybridSession).
 // The Godot peer and headless bots both use it.
 
+#include "integer_results.h"
 #include "protocol.h"
 #include "map.h"
 #include "mod_schema.h"
@@ -196,6 +197,11 @@ public:
 	{
 		return m_mapHash;
 	}
+	// Public presentation values at the latest accepted frame boundary.
+	const IntegerResults& Results() const
+	{
+		return m_results;
+	}
 	// What the server's mods declared: field, event and action names. Empty until joined.
 	const ModSchema& Schema() const
 	{
@@ -277,6 +283,7 @@ private:
 	void OnServerTick( uint32_t tickAfter, double now );
 	void HandleFrameBatch( ByteReader& r, double now );
 	void HandleState( ByteReader& r, double now );
+	bool ApplyResults( InputFrame& frame );
 	bool UseFrameBatch( uint32_t firstTick, uint32_t count, const uint8_t* body, size_t size );
 	void UpdateRollbackWindow( double rttTicks, double frameDt );
 	uint32_t AckTick() const;
@@ -338,6 +345,7 @@ private:
 	LevelLayout m_map;
 	uint64_t m_mapHash = 0;		   // the level it has (MsgMap), 0: none yet
 	uint64_t m_sessionMapHash = 0; // the one its session was made for
+	IntegerResults m_results;
 	ModSchema m_schema;
 	uint64_t m_schemaGeneration = 0;
 	std::array<std::string, kMaxPlayers> m_names;

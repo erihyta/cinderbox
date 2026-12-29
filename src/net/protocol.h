@@ -23,7 +23,7 @@
 namespace cb::net
 {
 
-inline constexpr uint32_t kProtocolVersion = 127; // each version's change: docs/versions.md (add a row when raising it)
+inline constexpr uint32_t kProtocolVersion = 128; // each version's change: docs/versions.md (add a row when raising it)
 inline constexpr uint16_t kDefaultPort = 7777;
 
 enum Channel : uint8_t
@@ -208,6 +208,7 @@ struct MsgWelcome
 	std::vector<uint8_t> schema;
 	NetModel model = NetModel::Inputs;
 	uint8_t stateEvery = 2;
+	std::vector<IntegerResult> results; // live rows at snapshotTick
 };
 
 struct MsgReject

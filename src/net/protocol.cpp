@@ -634,6 +634,51 @@ std::string SanitizeName( const std::string& name, PlayerSlot slot )
 	return out;
 }
 
+static void WriteResults( ByteWriter& w, const std::vector<IntegerResult>& rows )
+{
+	w.Write( uint16_t( rows.size() ) );
+	for ( const auto& row : rows )
+	{
+		w.Write( row.player );
+		w.Write( row.field );
+		if ( row.player != kNoPlayer )
+		{
+			w.Write( row.generation );
+			w.Write( row.body );
+		}
+		w.Write( row.value );
+	}
+}
+
+static bool ReadResults( ByteReader& r, std::vector<IntegerResult>& rows, bool baseline )
+{
+	const auto count = r.Read<uint16_t>();
+	if ( count == 0 || count > kMaxIntegerResults )
+	{
+		return false;
+	}
+	rows.reserve( count );
+	for ( unsigned i = 0; i < count; ++i )
+	{
+		IntegerResult row;
+		row.player = r.Read<PlayerSlot>();
+		row.field = r.Read<uint16_t>();
+		if ( row.player != kNoPlayer )
+		{
+			row.generation = r.Read<uint32_t>();
+			row.body = r.Read<uint32_t>();
+		}
+		row.value = r.Read<int32_t>();
+		if ( !r.Ok() || row.player > kNoPlayer || ( row.player != kNoPlayer && !row.generation ) ||
+			 ( row.Removed() && ( baseline || row.value != 0 ) ) || ( i && row.Id() <= rows.back().Id() ) )
+		{
+			return false;
+		}
+		rows.push_back( row );
+	}
+	return true;
+}
+
 void Encode( const MsgWelcome& m, std::vector<uint8_t>& out )
 {
 	Begin( out, MsgType::Welcome );
@@ -650,6 +695,10 @@ void Encode( const MsgWelcome& m, std::vector<uint8_t>& out )
 	WriteDeflated( w, m.schema );
 	w.Write( uint8_t( m.model ) );
 	w.Write( m.stateEvery );
+	if ( !m.results.empty() )
+	{
+		WriteResults( w, m.results );
+	}
 }
 
 bool Decode( ByteReader& r, MsgWelcome& m )
@@ -674,6 +723,11 @@ bool Decode( ByteReader& r, MsgWelcome& m )
 	}
 	const uint8_t model = r.Read<uint8_t>();
 	m.stateEvery = r.Read<uint8_t>();
+	m.results.clear();
+	if ( !r.AtEnd() && ( !ReadResults( r, m.results, true ) || !r.AtEnd() ) )
+	{
+		return false;
+	}
 	m.model = NetModel( model );
 	return r.Ok() && model <= uint8_t( NetModel::Hybrid ) && m.stateEvery > 0 && m.slot < kMaxPlayers;
 }
@@ -1287,13 +1341,14 @@ void PredictPlace( const PusherPlace& was, const PusherPlace* before, int64_t ou
 // physics checksum), eventCount varint, events (type u8, slot u16)*, commandCount u16, commands (type
 // u8, field mask u8, the fields present)*; with inputs, changedMask u64, then the changed fields
 // of each player whose bit is set, in slot order; with physics events, u16 count and each; with
-// pushers, theirs; with a checksum, u64.
+// pushers, theirs; with a checksum, u64. Bit 16 appends changed integer results.
 enum FrameFlags : uint8_t
 {
 	FrameInputs = 1,
 	FramePhysics = 2,
 	FramePushers = 4,
 	FrameChecksum = 8,
+	FrameResults = 16,
 };
 
 void FrameCodec::Reset( const InputArray& base, const std::vector<PusherPlace>* pushers, const std::vector<PusherPlace>* before )
@@ -1329,7 +1384,7 @@ void FrameCodec::EncodeBody( const InputFrame& frame, ByteWriter& w, bool withIn
 	const size_t physics = std::min<size_t>( frame.physics.size(), kMaxFramePhysics );
 	const size_t pushers = std::min<size_t>( frame.pushers.size(), kMaxFramePushers );
 	w.Write( uint8_t( ( withInputs ? FrameInputs : 0 ) | ( physics > 0 ? FramePhysics : 0 ) | ( pushers > 0 ? FramePushers : 0 ) |
-					  ( checksum != 0 ? FrameChecksum : 0 ) ) );
+					  ( frame.results.empty() ? 0 : FrameResults ) | ( checksum != 0 ? FrameChecksum : 0 ) ) );
 	WriteVarint( w, uint32_t( frame.events.size() ) ); // (a byte until M252's review: 256 joining at once broke the frame)
 	for ( const PlayerEvent& e : frame.events )
 	{
@@ -1431,13 +1486,17 @@ void FrameCodec::EncodeBody( const InputFrame& frame, ByteWriter& w, bool withIn
 	{
 		w.Write( checksum );
 	}
+	if ( !frame.results.empty() )
+	{
+		WriteResults( w, frame.results );
+	}
 }
 
 bool FrameCodec::DecodeBody( ByteReader& r, InputFrame& frame, uint64_t* checksum )
 {
 	frame.tick = r.Read<uint32_t>();
 	const uint8_t flags = r.Read<uint8_t>();
-	if ( flags > ( FrameInputs | FramePhysics | FramePushers | FrameChecksum ) )
+	if ( flags > ( FrameInputs | FramePhysics | FramePushers | FrameChecksum | FrameResults ) )
 	{
 		return false;
 	}
@@ -1582,6 +1641,11 @@ bool FrameCodec::DecodeBody( ByteReader& r, InputFrame& frame, uint64_t* checksu
 		}
 	}
 	const uint64_t sum = ( flags & FrameChecksum ) ? r.Read<uint64_t>() : 0;
+	frame.results.clear();
+	if ( ( flags & FrameResults ) && !ReadResults( r, frame.results, false ) )
+	{
+		return false;
+	}
 	if ( r.Ok() == false )
 	{
 		return false;

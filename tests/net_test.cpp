@@ -14,6 +14,7 @@
 #include "level_query.h"
 #include "live_source.h"
 #include "capture.h"
+#include "replay_player.h"
 #include "mirror.h"
 #include "pose.h"
 #include "package_cook.h"
@@ -3120,9 +3121,33 @@ MatchScores ReadMatchScores( const Simulation& sim, const ModSchema& schema )
 			 global( "deathmatch.ending" ), uint32_t( global( "deathmatch.winner" ) ) };
 }
 
-void CheckDeathmatchScores( bool shadow )
+// Use the same capture as LiveSource and ReplaySource, including the legacy
+// control. A missing board on an occupied body must not pass as a zero.
+MatchScores PresentedScores( Simulation& sim, const ModSchema& schema, const IntegerResults& results )
 {
-	const auto path = std::filesystem::temp_directory_path() / ( shadow ? "cb_deathmatch_shadow.cbr" : "cb_deathmatch_scores.cbr" );
+	present::PresentationFrame frame;
+	present::CaptureFrame( sim, frame, &results );
+	auto score = [&]( PlayerSlot slot ) {
+		const uint32_t id = sim.PlayerNetId( slot );
+		for ( const auto& e : frame.entities )
+		{
+			if ( id && e.netId == id && e.hasBoard )
+			{
+				return e.board.values[schema.FindField( "deathmatch.score" )->slot];
+			}
+		}
+		return id ? INT32_MIN : 0;
+	};
+	auto global = [&]( const char* name ) { return frame.board[schema.FindField( name )->slot]; };
+	return { score( 0 ), score( 1 ), global( "deathmatch.team_score_1" ), global( "deathmatch.team_score_2" ),
+			 global( "deathmatch.round" ), global( "deathmatch.phase" ), global( "deathmatch.winning_team" ),
+			 global( "deathmatch.ending" ), uint32_t( global( "deathmatch.winner" ) ) };
+}
+
+void CheckDeathmatchScores( bool shadow, bool results = false, bool inputs = false, std::vector<MatchScores>* observed = nullptr )
+{
+	const char* file = results ? "cb_deathmatch_results.cbr" : shadow ? "cb_deathmatch_shadow.cbr" : "cb_deathmatch_scores.cbr";
+	const auto path = std::filesystem::temp_directory_path() / file;
 	std::map<uint32_t, MatchScores> checkpoints;
 	std::vector<MatchScores> recorded;
 	{
@@ -3130,11 +3155,15 @@ void CheckDeathmatchScores( bool shadow )
 		ScoreInputs& input = *driver;
 		std::vector<std::unique_ptr<mods::ServerMod>> extra;
 		extra.push_back( std::move( driver ) );
-		Harness h( shadow ? 48353 : 48351, path.string(), {},
+		Harness h( results ? 48356 : shadow ? 48353 : 48351, path.string(), {},
 				   { { "test.mods", "teams" }, { "deathmatch.kills", "2" }, { "deathmatch.pause_seconds", "3" },
 					 { "deathmatch.fall_penalty", "2" } },
-				   [shadow]( ServerOptions& o ) {
-					   o.netModel = net::NetModel::Hybrid;
+				   [shadow, results, inputs]( ServerOptions& o ) {
+					   o.netModel = inputs ? net::NetModel::Inputs : net::NetModel::Hybrid;
+					   if ( results )
+					   {
+						   o.modOptions["deathmatch.score_results"] = "1";
+					   }
 					   o.reconnectGraceSeconds = 0.25;
 					   if ( shadow )
 					   {
@@ -3146,7 +3175,7 @@ void CheckDeathmatchScores( bool shadow )
 		const ModSchema& schema = h.server.Schema();
 		const auto* field = schema.FindField( "deathmatch.score" );
 		CHECK( field && field->shared && field->type == BoardType::Int );
-		h.server.SetTickObserver( [&] { recorded.push_back( ReadMatchScores( server, schema ) ); } );
+		h.server.SetTickObserver( [&] { recorded.push_back( PresentedScores( server, schema, h.server.Results() ) ); } );
 		auto join = [&]( const char* name ) {
 			h.AddBot( 8, name ).script = []( uint32_t ) { return PlayerInput{}; };
 			return h.WaitFor( 3.0, [&] { return h.bots.back().client->State() == ClientState::Playing; } );
@@ -3156,14 +3185,16 @@ void CheckDeathmatchScores( bool shadow )
 			// consumed and for every client to have a subsequent character state.
 			const uint32_t after = server.Tick() + 6;
 			bool match = h.WaitFor( 4.0, [&] {
-				if ( server.Tick() < after || ReadMatchScores( server, schema ) != expected )
+				if ( server.Tick() < after || PresentedScores( server, schema, h.server.Results() ) != expected )
 				{
 					return false;
 				}
 				for ( Bot& bot : h.bots )
 				{
 					GameClient& c = *bot.client;
-					if ( !c.Hybrid() || c.Hybrid()->StateTick() < after || !c.Sim() || ReadMatchScores( *c.Sim(), c.Schema() ) != expected )
+					if ( ( !inputs && ( !c.Hybrid() || c.Hybrid()->StateTick() < after ) ) || !c.Sim() ||
+						 c.ConfirmedTick() < after || c.Results().Rows() != h.server.Results().Rows() ||
+						 PresentedScores( *c.Sim(), c.Schema(), c.Results() ) != expected )
 					{
 						return false;
 					}
@@ -3181,10 +3212,14 @@ void CheckDeathmatchScores( bool shadow )
 			} );
 			if ( !match )
 			{
-				const auto actual = ReadMatchScores( server, schema );
+				const auto actual = PresentedScores( server, schema, h.server.Results() );
 				std::printf( "    checkpoint %zu at tick %u: server players %d %d, teams %d %d, round %d phase %d\n",
 							 checkpoints.size() + 1, server.Tick(), actual.player0, actual.player1, actual.team1, actual.team2, actual.round, actual.phase );
 				h.Report();
+			}
+			if ( observed )
+			{
+				observed->push_back( PresentedScores( server, schema, h.server.Results() ) );
 			}
 			checkpoints.emplace( server.Tick(), expected );
 			return match;
@@ -3196,6 +3231,16 @@ void CheckDeathmatchScores( bool shadow )
 		input.fall = true;
 		input.victims = { 1 };
 		CHECK( at( { 1, -2, 1, -2 } ) );
+		const auto raw = ReadMatchScores( server, schema );
+		if ( results )
+		{
+			CHECK( raw.player0 == 0 && raw.player1 == 0 && raw.team1 == 0 && raw.team2 == 0 );
+			CHECK( h.server.Results().Rows().size() == 6 );
+		}
+		else
+		{
+			CHECK( raw.player0 == 1 && raw.player1 == -2 && h.server.Results().Rows().empty() );
+		}
 		input.fall = false;
 		const auto originalBody = server.PlayerNetId( 0 );
 		input.possess = true;
@@ -3224,6 +3269,10 @@ void CheckDeathmatchScores( bool shadow )
 		input.victims = { 1 }; // friendly kill
 		CHECK( at( { 1, 0, 1, -2 } ) && input.seen == 3 );
 		CHECK( join( "late" ) && at( { 1, 0, 1, -2 } ) );
+		if ( results )
+		{
+			CHECK( h.bots.back().client->Results().Rows().size() == 7 );
+		}
 		CHECK( server.BoardValue( server.PlayerNetId( 2 ), team ) == 2 );
 		CHECK( server.BoardValue( server.PlayerNetId( 2 ), field->slot ) == 0 );
 		const MatchScores intermission{ 2, 0, 2, -2, 1, 1, 1, 2, server.PlayerNetId( 0 ) };
@@ -3234,25 +3283,39 @@ void CheckDeathmatchScores( bool shadow )
 		CHECK( at( { 0, 0, 0, 0, 2 } ) );
 		for ( Bot& b : h.bots )
 		{
-			CHECK( b.client->GetStats().desyncs == 0 && b.client->Hybrid()->GetStats().rejected == 0 );
+			CHECK( b.client->GetStats().desyncs == 0 && ( inputs || b.client->Hybrid()->GetStats().rejected == 0 ) );
 		}
 	}
 
-	net::ReplayReader replay;
+	ReplayPlayer player;
 	std::string error;
-	CHECK( replay.Open( path.string(), error ) && !replay.Truncated() );
+	CHECK( player.Open( path.string(), error ) );
+	const auto& replay = player.Reader();
+	CHECK( !replay.Truncated() );
 	std::filesystem::remove( path );
-	Simulation sim( replay.Config(), replay.Map() );
-	sim.SetAnimGraph( replay.Graph() );
-	sim.SetAnimPacks( replay.Packs() );
-	sim.SetMotions( replay.MotionSets() );
-	sim.SetItemShapes( replay.Schema().itemShapes );
+	Simulation& sim = player.Sim();
 	CHECK( replay.Frames().size() == recorded.size() );
+	const auto playerField = replay.Schema().FindField( "deathmatch.score" )->slot;
+	std::array<uint16_t, 4> teamFields{};
+	for ( size_t i = 0; i < teamFields.size(); ++i )
+	{
+		teamFields[i] = replay.Schema().FindField( "deathmatch.team_score_" + std::to_string( i + 1 ) )->slot;
+	}
+	size_t legacyWrites = 0;
 	size_t checked = 0;
 	for ( const InputFrame& frame : replay.Frames() )
 	{
-		sim.Step( frame );
-		const auto scores = ReadMatchScores( sim, replay.Schema() );
+		player.SeekTo( frame.tick + 1 );
+		const auto scores = PresentedScores( sim, replay.Schema(), player.Results() );
+		CHECK( results || frame.results.empty() );
+		for ( const auto& cmd : frame.commands )
+		{
+			if ( cmd.type == CommandType::SetField &&
+				 ( cmd.target ? cmd.index == playerField : std::find( teamFields.begin(), teamFields.end(), cmd.index ) != teamFields.end() ) )
+			{
+				++legacyWrites;
+			}
+		}
 		CHECK( scores == recorded.at( frame.tick ) );
 		auto it = checkpoints.find( sim.Tick() );
 		if ( it != checkpoints.end() )
@@ -3262,8 +3325,15 @@ void CheckDeathmatchScores( bool shadow )
 		}
 	}
 	CHECK( checked == checkpoints.size() && checked == 10 );
-	std::printf( "    %zu Deathmatch score checkpoints matched on server, hybrid clients and replay, %zu replay ticks verified\n",
-				 checked, recorded.size() );
+	CHECK( results ? legacyWrites == 0 : legacyWrites > 0 );
+	for ( auto it = checkpoints.rbegin(); it != checkpoints.rend(); ++it )
+	{
+		player.SeekTo( it->first );
+		CHECK( PresentedScores( sim, replay.Schema(), player.Results() ) == it->second );
+	}
+	CHECK( player.ChecksumFailures() == 0 );
+	std::printf( "    %zu Deathmatch score checkpoints matched on server, %s clients and replay, %zu replay ticks verified\n",
+				 checked, inputs ? "input" : "hybrid", recorded.size() );
 }
 
 void TestDeathmatchScores()
@@ -3354,7 +3424,7 @@ void TestDeathmatchTraffic()
 
 // Combat's confirmed event arrives one tick later. Its scorer can leave on
 // that tick. Only the team keeps the delta, even on immediate slot reuse.
-void CheckDeathmatchDeparture( bool shadow, bool immediate, bool fall, MatchScores& result )
+void CheckDeathmatchDeparture( bool shadow, bool immediate, bool fall, MatchScores& result, bool results = false )
 {
 	GameServer server;
 	auto driver = std::make_unique<ScoreInputs>();
@@ -3363,7 +3433,11 @@ void CheckDeathmatchDeparture( bool shadow, bool immediate, bool fall, MatchScor
 	server.AddMod( mods::CreateMod( "deathmatch" ) );
 	server.AddMod( mods::CreateMod( "teams" ) );
 	ServerOptions o;
-	o.port = 48355;
+	o.port = results ? 48357 : 48355;
+	if ( results )
+	{
+		o.modOptions["deathmatch.score_results"] = "1";
+	}
 	o.verbose = false;
 	o.netModel = net::NetModel::Hybrid;
 	o.config.physicsArenaMB = 64;
@@ -3394,9 +3468,15 @@ void CheckDeathmatchDeparture( bool shadow, bool immediate, bool fall, MatchScor
 	CHECK( server.AddBot( "replacement" ) == 0 );
 	step();
 	CHECK( input.seen == 1 && server.Sim().PlayerNetId( 0 ) != 0 && server.Sim().PlayerNetId( 0 ) != old );
-	result = ReadMatchScores( server.Sim(), server.Schema() );
+	result = PresentedScores( server.Sim(), server.Schema(), server.Results() );
 	const MatchScores expected{ 0, 0, fall ? -1 : 1, 0 };
 	CHECK( result == expected );
+	if ( results )
+	{
+		const auto& rows = server.Results().Rows();
+		CHECK( rows.size() == 6 && rows.front().player == 0 && rows.front().generation == 2 );
+		CHECK( rows.front().body == server.Sim().PlayerNetId( 0 ) && rows.front().value == 0 );
+	}
 	if ( !fall )
 	{
 		// A fresh kill belongs to the new occupant and can win the round.
@@ -3405,7 +3485,81 @@ void CheckDeathmatchDeparture( bool shadow, bool immediate, bool fall, MatchScor
 		step();
 		step();
 		const MatchScores won{ 1, 0, 2, 0, 1, 1, 1, 2, replacement };
-		CHECK( input.seen == 2 && ReadMatchScores( server.Sim(), server.Schema() ) == won );
+		CHECK( input.seen == 2 && PresentedScores( server.Sim(), server.Schema(), server.Results() ) == won );
+	}
+}
+
+void TestDeathmatchRecovery()
+{
+	auto driver = std::make_unique<ScoreInputs>();
+	ScoreInputs& input = *driver;
+	std::vector<std::unique_ptr<mods::ServerMod>> extra;
+	extra.push_back( std::move( driver ) );
+	Harness h( 48358, {}, {}, { { "test.mods", "teams" }, { "deathmatch.score_results", "1" } },
+			   []( ServerOptions& o ) { o.netModel = net::NetModel::Hybrid; }, std::move( extra ) );
+	h.stepSeconds = 1.0 / 120.0;
+	h.AddNetSim( 48359, {} );
+	auto join = [&] {
+		h.AddBot().script = []( uint32_t ) { return PlayerInput{}; };
+		return h.WaitFor( 4.0, [&] { return h.bots.back().client->State() == ClientState::Playing; } );
+	};
+	auto synced = [&]( MatchScores expected ) {
+		return h.WaitFor( 4.0, [&] {
+			for ( auto& b : h.bots )
+			{
+				GameClient& c = *b.client;
+				if ( c.State() != ClientState::Playing || !c.Sim() || c.Results().Rows() != h.server.Results().Rows() ||
+					 PresentedScores( *c.Sim(), c.Schema(), c.Results() ) != expected )
+				{
+					return false;
+				}
+			}
+			return true;
+		} );
+	};
+	CHECK( join() && join() && synced( { 0, 0, 0, 0 } ) );
+	// Drop every packet around a multi-award tick. Then duplicate delivery.
+	net::NetSimConfig link;
+	link.lossPercent = 100;
+	h.proxy->SetConfig( link );
+	input.victims = { 1, 1 };
+	h.RunUntil( h.Now() + 0.25 );
+	CHECK( input.seen == 2 && h.proxy->GetStats().dropped > 0 );
+	CHECK( h.bots.front().client->Results().Rows() != h.server.Results().Rows() );
+	link.lossPercent = 0;
+	link.duplicatePercent = 100;
+	h.proxy->SetConfig( link );
+	CHECK( synced( { 2, 0, 2, 0 } ) && h.proxy->GetStats().duplicated > 0 );
+	CHECK( h.server.GetStats().reconnects == 0 );
+	h.proxy->SetConfig( {} );
+
+	// Miss a signed change entirely, then replace the local view at welcome.
+	auto& client = *h.bots.front().client;
+	const auto body = h.server.Sim().PlayerNetId( 0 );
+	h.server.DropClientHard( 0, h.Now() );
+	input.fall = true;
+	input.victims = { 0 };
+	h.RunUntil( h.Now() + 0.25 );
+	CHECK( input.seen == 3 && client.Results().Rows() != h.server.Results().Rows() );
+	client.DropConnectionHard();
+	CHECK( synced( { 1, 0, 1, 0 } ) );
+	CHECK( h.server.GetStats().reconnects == 1 && client.Slot() == 0 && h.server.Sim().PlayerNetId( 0 ) == body );
+}
+
+void TestDeathmatchResults()
+{
+	std::vector<MatchScores> legacy, hybrid, inputs;
+	CheckDeathmatchScores( false, false, false, &legacy );
+	CheckDeathmatchScores( false, true, false, &hybrid );
+	CheckDeathmatchScores( true, true, true, &inputs );
+	CHECK( legacy.size() == 10 && legacy == hybrid && hybrid == inputs );
+	for ( bool immediate : { false, true } )
+	{
+		for ( bool fall : { false, true } )
+		{
+			MatchScores result{};
+			CheckDeathmatchDeparture( false, immediate, fall, result, true );
+		}
 	}
 }
 
@@ -3491,6 +3645,87 @@ void TestDeathmatch()
 		CHECK( h.CompareWithServer( b, compared ) == 0 );
 		CHECK( b.client->GetStats().desyncs == 0 );
 	}
+}
+
+void TestIntegerResults()
+{
+	using namespace net;
+	ModSchema schema;
+	schema.fields = { { "public", BoardType::Int, BoardScope::Entity, 0, true },
+					  { "team", BoardType::Int, BoardScope::Global, 0 },
+					  { "owner", BoardType::Int, BoardScope::Entity, 1 },
+					  { "secret", BoardType::Int, BoardScope::Private, 2 },
+					  { "float", BoardType::Float, BoardScope::Global, 1 } };
+	const IntegerResult player{ 0, 0, 2, 42, -3 }, team{ kNoPlayer, 0, 0, 0, 10 };
+	const std::vector<IntegerResult> baseline{ player, team };
+	IntegerResults table;
+	CHECK( table.Apply( baseline, schema ) );
+	for ( const IntegerResult& bad : std::vector<IntegerResult>{
+			  { 0, 0, 1, 41, 77 }, { 0, 0, 1, 0, 0 }, { 0, 0, 2, 0, 8 }, { 1, 1, 2, 9, 3 },
+			  { 1, 2, 2, 9, 3 }, { kNoPlayer, 1, 0, 0, 1 }, { kNoPlayer, 0, 0, 7, 2 } } )
+	{
+		CHECK( !table.Apply( { bad }, schema ) && table.Rows() == baseline );
+	}
+	CHECK( !table.Apply( { { 0, 0, 2, 42, 22 }, { 1, 1, 2, 9, 3 } }, schema ) && table.Rows() == baseline );
+	CHECK( table.Apply( { { 0, 0, 2, 0, 0 } }, schema ) && table.Rows().size() == 1 && table.Rows()[0] == team );
+	CHECK( table.Apply( { { 0, 0, 3, 77, 0 } }, schema ) && table.Rows()[0].value == 0 );
+
+	// A changed player and team append 26 bytes. Reusing a frame must
+	// discard the last batch, and a short tail cannot be read as a full one.
+	FrameCodec enc, dec;
+	InputFrame frame, decoded;
+	std::vector<uint8_t> bytes;
+	auto readFrame = [&] {
+		ByteReader r( bytes.data(), bytes.size() );
+		return ReadType( r ) == MsgType::Frame && dec.Decode( r, decoded );
+	};
+	enc.Encode( frame, bytes );
+	const auto baseSize = bytes.size();
+	frame.results = baseline;
+	enc.Encode( frame, bytes );
+	CHECK( readFrame() && decoded.results == baseline && bytes.size() == baseSize + 26 );
+	bytes.pop_back();
+	CHECK( !readFrame() );
+	frame.results.clear();
+	enc.Encode( frame, bytes );
+	CHECK( readFrame() && decoded.results.empty() && bytes.size() == baseSize );
+
+	MsgWelcome welcome, got;
+	auto read = [&] {
+		ByteReader r( bytes.data(), bytes.size() );
+		return ReadType( r ) == MsgType::Welcome && Decode( r, got );
+	};
+	Encode( welcome, bytes );
+	const auto empty = bytes.size();
+	welcome.results = baseline;
+	Encode( welcome, bytes );
+	CHECK( read() && got.results == baseline && bytes.size() == empty + 26 );
+	bytes.pop_back();
+	CHECK( !read() );
+	for ( const auto& invalid : std::vector<std::vector<IntegerResult>>{
+			  { player, player }, { team, player }, { { 0, 0, 2, 0, 0 } }, { { 0, 0, 0, 42, 1 } } } )
+	{
+		welcome.results = invalid;
+		Encode( welcome, bytes );
+		CHECK( !read() );
+	}
+	welcome.results.clear();
+	for ( PlayerSlot slot = 0; slot < kMaxPlayers; ++slot )
+	{
+		welcome.results.push_back( { slot, 0, 1, uint32_t( slot ) + 1, slot } );
+	}
+	for ( uint16_t field = 0; field < 4; ++field )
+	{
+		welcome.results.push_back( { kNoPlayer, field, 0, 0, 0 } );
+	}
+	Encode( welcome, bytes );
+	CHECK( read() && got.results == welcome.results && bytes.size() == empty + 16402 );
+	welcome.results.resize( kMaxIntegerResults + 1 );
+	Encode( welcome, bytes );
+	CHECK( !read() );
+	welcome.results.clear();
+	Encode( welcome, bytes );
+	CHECK( read() && got.results.empty() && bytes.size() == empty );
 }
 
 void TestProtocol()
@@ -10794,6 +11029,7 @@ int main( int argc, char** argv )
 	};
 	const Test tests[] = {
 		{ "protocol", TestProtocol },
+		{ "integer_results", TestIntegerResults },
 		{ "map_sync", TestMapSync },
 		{ "loopback_session", TestLoopbackSession },
 		{ "late_join", TestLateJoin },
@@ -10830,6 +11066,8 @@ int main( int argc, char** argv )
 		{ "deathmatch_scores", TestDeathmatchScores },
 		{ "deathmatch_traffic", TestDeathmatchTraffic },
 		{ "deathmatch_shadow", TestDeathmatchShadow },
+		{ "deathmatch_results", TestDeathmatchResults },
+		{ "deathmatch_recovery", TestDeathmatchRecovery },
 		{ "character_package", TestCharacterPackage },
 		{ "item_shapes", TestItemShapes },
 		{ "item_parts", TestItemParts },

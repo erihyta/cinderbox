@@ -19,6 +19,7 @@
 //   deathmatch.round_seconds  round length (300)
 //   deathmatch.pause_seconds  intermission between rounds (6)
 //   deathmatch.fall_penalty   points lost for falling out of the world (1)
+//   deathmatch.score_results  authoritative tables and public result delivery (0)
 //   deathmatch.score_shadow   verify integer tables alongside the existing scores (0)
 
 #include "integer_table.h"
@@ -54,15 +55,15 @@ enum Phase : int32_t
 	Intermission = 1,
 };
 
-// Diagnostic only. Consume membership, signed changes and resets. Only the
-// comparison reads the original totals. Nothing here issues a game command.
-struct ScoreShadow
+// Consume membership, signed changes and resets. Only verification reads the original totals.
+struct ScoreTables
 {
 	IntegerTable<kMaxPlayers> players;
 	IntegerTable<kMostTeams> teams;
 	uint64_t ticks = 0, joins = 0, leaves = 0, awards = 0, teamChanges = 0, resets = 0, errors = 0;
 
-	ScoreShadow()
+	bool verify;
+	explicit ScoreTables( bool shadow ) : verify( shadow )
 	{
 		for ( int t = 0; t < kMostTeams; ++t )
 		{
@@ -72,8 +73,12 @@ struct ScoreShadow
 			}
 		}
 	}
-	~ScoreShadow()
+	~ScoreTables()
 	{
+		if ( !verify && !errors )
+		{
+			return;
+		}
 		std::fprintf( stderr, "score shadow: ticks %llu joins %llu leaves %llu awards %llu team changes %llu resets %llu errors %llu bytes %zu\n",
 					  (unsigned long long)ticks, (unsigned long long)joins, (unsigned long long)leaves, (unsigned long long)awards,
 					  (unsigned long long)teamChanges, (unsigned long long)resets, (unsigned long long)errors, sizeof( *this ) );
@@ -201,9 +206,11 @@ public:
 		m_roundTicks = uint32_t( std::max( 10.0, ctx.Option( "deathmatch.round_seconds", 300.0 ) ) * rate );
 		m_pauseTicks = uint32_t( std::max( 1.0, ctx.Option( "deathmatch.pause_seconds", 6.0 ) ) * rate );
 		m_fallPenalty = int32_t( ctx.Option( "deathmatch.fall_penalty", 1.0 ) );
-		if ( ctx.Option( "deathmatch.score_shadow", 0 ) == 1 )
+		m_results = ctx.Option( "deathmatch.score_results", 0 ) == 1;
+		m_shadow = ctx.Option( "deathmatch.score_shadow", 0 ) == 1;
+		if ( m_results || m_shadow )
 		{
-			m_shadow = std::make_unique<ScoreShadow>();
+			m_tables = std::make_unique<ScoreTables>( m_shadow );
 		}
 		m_phaseEnd = ctx.Tick() + m_roundTicks;
 	}
@@ -213,6 +220,13 @@ public:
 		if ( m_published == false )
 		{
 			m_published = true;
+			if ( m_results )
+			{
+				for ( int t = 0; t < kMostTeams; ++t )
+				{
+					PublishTeam( ctx, t );
+				}
+			}
 			ctx.Set( 0, m_phase, Playing );
 			ctx.Set( 0, m_round, m_roundNumber );
 			ctx.Set( 0, m_limit, m_killLimit );
@@ -225,15 +239,15 @@ public:
 			PlayerSlot slot = PlayerSlot( i );
 			if ( ctx.Joining( slot ) || ctx.Leaving( slot ) )
 			{
-				if ( m_shadow )
+				if ( m_tables )
 				{
-					m_shadow->Membership( slot, ctx.Joining( slot ), ctx.Leaving( slot ) );
+					m_tables->Membership( slot, ctx.Joining( slot ), ctx.Leaving( slot ) );
 				}
 				m_scores[i] = 0;
 			}
 			if ( ctx.Joining( slot ) )
 			{
-				ctx.Set( SlotTarget( slot ), m_score, 0 );
+				PublishPlayer( ctx, slot );
 				if ( m_state == Intermission )
 				{
 					ctx.Freeze( SlotTarget( slot ), true );
@@ -244,7 +258,11 @@ public:
 			const uint32_t body = ctx.PlayerNetId( slot );
 			if ( body != 0 && m_bodies[i] != 0 && body != m_bodies[i] && ctx.Joining( slot ) == false )
 			{
-				ctx.Set( SlotTarget( slot ), m_score, m_scores[i] );
+				if ( !m_results )
+				{
+					// Result bindings follow the body automatically.
+					PublishPlayer( ctx, slot );
+				}
 				if ( m_state == Intermission )
 				{
 					ctx.Freeze( SlotTarget( slot ), true );
@@ -256,9 +274,7 @@ public:
 		if ( m_state == Playing )
 		{
 			Score( ctx );
-			bool limitReached = std::any_of( m_scores, m_scores + kMaxPlayers, [&]( int32_t s ) { return s >= m_killLimit; } ) ||
-								std::any_of( m_teamScores, m_teamScores + kMostTeams, [&]( int32_t s ) { return s >= m_teamLimit; } );
-			if ( limitReached || ctx.Tick() >= m_phaseEnd )
+			if ( LimitReached() || ctx.Tick() >= m_phaseEnd )
 			{
 				EndRound( ctx );
 			}
@@ -270,7 +286,7 @@ public:
 
 		if ( m_shadow )
 		{
-			m_shadow->Verify( ctx, m_scores, m_teamScores );
+			m_tables->Verify( ctx, m_scores, m_teamScores );
 		}
 		int32_t seconds = int32_t( std::ceil( double( m_phaseEnd - std::min( m_phaseEnd, ctx.Tick() ) ) / ctx.Config().tickRate ) );
 		if ( seconds != m_lastSeconds )
@@ -281,6 +297,68 @@ public:
 	}
 
 private:
+	int32_t PlayerScore( int i ) const
+	{
+		return m_results ? m_tables->players.Read( m_tables->players.Current( i ) ).value_or( 0 ) : m_scores[i];
+	}
+
+	int32_t TeamScore( int t ) const
+	{
+		return m_results ? m_tables->teams.Read( m_tables->teams.Current( t ) ).value() : m_teamScores[t];
+	}
+
+	bool LimitReached() const
+	{
+		if ( !m_results )
+		{
+			return std::any_of( m_scores, m_scores + kMaxPlayers, [&]( int32_t s ) { return s >= m_killLimit; } ) ||
+								std::any_of( m_teamScores, m_teamScores + kMostTeams, [&]( int32_t s ) { return s >= m_teamLimit; } );
+		}
+		for ( int i = 0; i < kMaxPlayers; ++i )
+		{
+			if ( PlayerScore( i ) >= m_killLimit )
+			{
+				return true;
+			}
+		}
+		for ( int t = 0; t < kMostTeams; ++t )
+		{
+			if ( TeamScore( t ) >= m_teamLimit )
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	void PublishPlayer( Context& ctx, PlayerSlot slot )
+	{
+		if ( m_results )
+		{
+			const auto key = m_tables->players.Current( slot );
+			if ( key.generation )
+			{
+				ctx.PublishInteger( m_score, PlayerScore( slot ), slot, key.generation );
+			}
+		}
+		else
+		{
+			ctx.Set( SlotTarget( slot ), m_score, m_scores[slot] );
+		}
+	}
+
+	void PublishTeam( Context& ctx, int t )
+	{
+		if ( m_results )
+		{
+			ctx.PublishInteger( m_teamScore[t], TeamScore( t ) );
+		}
+		else
+		{
+			ctx.Set( 0, m_teamScore[t], m_teamScores[t] );
+		}
+	}
+
 	void Score( Context& ctx )
 	{
 		for ( const ModEventRecord& e : ctx.RecentEvents() )
@@ -310,12 +388,15 @@ private:
 		// tick's leaves and joins. Only a continuing participant gets the delta.
 		if ( !ctx.Leaving( slot ) && !ctx.Joining( slot ) )
 		{
-			if ( m_shadow )
+			if ( m_tables )
 			{
-				m_shadow->ChangePlayer( slot, points );
+				m_tables->ChangePlayer( slot, points );
 			}
-			m_scores[slot] += points;
-			ctx.Set( SlotTarget( slot ), m_score, m_scores[slot] );
+			if ( !m_results || m_shadow )
+			{
+				m_scores[slot] += points;
+			}
+			PublishPlayer( ctx, slot );
 		}
 		// The event still counts for the team of the original body.
 		AddTeam( ctx, team, points );
@@ -327,12 +408,15 @@ private:
 		{
 			return;
 		}
-		if ( m_shadow )
+		if ( m_tables )
 		{
-			m_shadow->ChangeTeam( team, points );
+			m_tables->ChangeTeam( team, points );
 		}
-		m_teamScores[team - 1] += points;
-		ctx.Set( 0, m_teamScore[team - 1], m_teamScores[team - 1] );
+		if ( !m_results || m_shadow )
+		{
+			m_teamScores[team - 1] += points;
+		}
+		PublishTeam( ctx, team - 1 );
 	}
 
 	void EndRound( Context& ctx )
@@ -342,27 +426,27 @@ private:
 		bool draw = false;
 		for ( int t = 0; t < kMostTeams; ++t )
 		{
-			if ( bestTeam == 0 || m_teamScores[t] > m_teamScores[bestTeam - 1] )
+			if ( bestTeam == 0 || TeamScore( t ) > TeamScore( bestTeam - 1 ) )
 			{
 				bestTeam = t + 1;
 				draw = false;
 			}
-			else if ( m_teamScores[t] == m_teamScores[bestTeam - 1] )
+			else if ( TeamScore( t ) == TeamScore( bestTeam - 1 ) )
 			{
 				draw = true;
 			}
 		}
-		ctx.Set( 0, m_winningTeam, draw || m_teamScores[bestTeam - 1] <= 0 ? 0 : bestTeam );
+		ctx.Set( 0, m_winningTeam, draw || TeamScore( bestTeam - 1 ) <= 0 ? 0 : bestTeam );
 
 		int best = -1;
 		for ( int i = 0; i < kMaxPlayers; ++i )
 		{
-			if ( ctx.InWorld( PlayerSlot( i ) ) && ( best < 0 || m_scores[i] > m_scores[best] ) )
+			if ( ctx.InWorld( PlayerSlot( i ) ) && ( best < 0 || PlayerScore( i ) > PlayerScore( best ) ) )
 			{
 				best = i;
 			}
 		}
-		uint32_t winner = best >= 0 && m_scores[best] > 0 ? ctx.PlayerNetId( PlayerSlot( best ) ) : 0;
+		uint32_t winner = best >= 0 && PlayerScore( best ) > 0 ? ctx.PlayerNetId( PlayerSlot( best ) ) : 0;
 		ctx.Set( 0, m_winner, int32_t( winner ) );
 		// How it was won: by how far the winner led whoever came second.
 		int32_t second = 0;
@@ -370,13 +454,13 @@ private:
 		{
 			if ( i != best && ctx.InWorld( PlayerSlot( i ) ) )
 			{
-				second = std::max( second, m_scores[i] );
+				second = std::max( second, PlayerScore( i ) );
 			}
 		}
-		int32_t lead = best >= 0 ? m_scores[best] - second : 0;
+		int32_t lead = best >= 0 ? PlayerScore( best ) - second : 0;
 		ctx.Set( 0, m_ending, winner == 0 ? TimeRanOut : second == 0 ? Flawless : lead <= 1 ? SinglePoint : ClearWin );
 		ctx.Set( 0, m_phase, Intermission );
-		ctx.Emit( m_roundEnd, winner, 0, best >= 0 ? m_scores[best] : 0 );
+		ctx.Emit( m_roundEnd, winner, 0, best >= 0 ? PlayerScore( best ) : 0 );
 		for ( int i = 0; i < kMaxPlayers; ++i )
 		{
 			if ( ctx.InWorld( PlayerSlot( i ) ) )
@@ -390,9 +474,9 @@ private:
 
 	void StartRound( Context& ctx )
 	{
-		if ( m_shadow )
+		if ( m_tables )
 		{
-			m_shadow->Reset();
+			m_tables->Reset();
 		}
 		// A clean arena: what players threw and what fell stays with the old round.
 		for ( uint32_t id : ctx.SpawnedByPlayers() )
@@ -406,7 +490,7 @@ private:
 		for ( int t = 0; t < kMostTeams; ++t )
 		{
 			m_teamScores[t] = 0;
-			ctx.Set( 0, m_teamScore[t], 0 );
+			PublishTeam( ctx, t );
 		}
 		ctx.Set( 0, m_winningTeam, 0 );
 		for ( int i = 0; i < kMaxPlayers; ++i )
@@ -417,7 +501,7 @@ private:
 			{
 				ctx.Respawn( SlotTarget( slot ) );
 				ctx.Freeze( SlotTarget( slot ), false );
-				ctx.Set( SlotTarget( slot ), m_score, 0 );
+				PublishPlayer( ctx, slot );
 			}
 		}
 		m_roundNumber += 1;
@@ -458,7 +542,8 @@ private:
 	int32_t m_lastSeconds = -1;
 	bool m_published = false;
 	int32_t m_scores[kMaxPlayers] = {};
-	std::unique_ptr<ScoreShadow> m_shadow;
+	bool m_results = false, m_shadow = false;
+	std::unique_ptr<ScoreTables> m_tables;
 	uint32_t m_bodies[kMaxPlayers] = {}; // the body each slot drove last tick
 };
 

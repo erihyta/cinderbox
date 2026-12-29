@@ -11,7 +11,10 @@ score checkpoints, replay checks, controlled traffic measurements and 24 recorde
 The [opt-in integer table shadow](deathmatch-shadow.md) matches the control in the
 measured runs. The [slot reuse regression](deathmatch-shadow.md#participant-identity-on-departure)
 checks that a replacement starts at zero while the original team keeps its credit.
-No new delivery policy is active in the game.
+[Replicated results](deathmatch-results.md) now run behind `deathmatch.score_results=1`.
+The default remains the control. The new path passes the scripted match, loss, reconnect
+and replay checks. Shared operations, independent value repair, a rendered match and
+the three-way crowd comparison remain open.
 
 ## What we agreed
 

@@ -1,5 +1,6 @@
 #include "capture.h"
 
+#include "integer_results.h"
 #include "pose_tools.h"
 #include "ragdoll.h"
 #include "simulation.h"
@@ -9,7 +10,7 @@
 namespace cb::present
 {
 
-void CaptureFrame( Simulation& sim, PresentationFrame& out )
+void CaptureFrame( Simulation& sim, PresentationFrame& out, const IntegerResults* results )
 {
 	out.tick = sim.Tick();
 	out.tickSeconds = sim.Config().TimeStep();
@@ -173,6 +174,38 @@ void CaptureFrame( Simulation& sim, PresentationFrame& out )
 			f.hasAnim = true;
 		}
 		out.entities.push_back( f );
+	}
+
+	if ( results && !results->Rows().empty() )
+	{
+		// Bind only a participant's current body. Ragdolls may have the same slot.
+		std::array<FrameEntity*, kMaxPlayers> players{};
+		for ( auto& entity : out.entities )
+		{
+			if ( entity.slot < kMaxPlayers && entity.netId == sim.PlayerNetId( entity.slot ) )
+			{
+				players[entity.slot] = &entity;
+			}
+		}
+		for ( const auto& row : results->Rows() )
+		{
+			if ( row.player == kNoPlayer )
+			{
+				if ( row.field < out.board.size() )
+				{
+					out.board[row.field] = row.value;
+				}
+			}
+			else if ( auto* entity = players[row.player]; entity && entity->netId == row.body && row.field < sim.Config().fields )
+			{
+				if ( !entity->hasBoard )
+				{
+					entity->board.values.resize( sim.Config().fields );
+					entity->hasBoard = true;
+				}
+				entity->board.values[row.field] = row.value;
+			}
+		}
 	}
 }
 

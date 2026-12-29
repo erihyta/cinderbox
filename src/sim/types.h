@@ -652,6 +652,23 @@ struct PhysicsEvent
 	bool operator==( const PhysicsEvent& ) const = default;
 };
 
+// Absolute presentation values. A player row follows a participant across
+// possession changes. A zero body retires that row. Globals have no owner.
+struct IntegerResult
+{
+	PlayerSlot player = kNoPlayer;
+	uint16_t field = 0;
+	uint32_t generation = 0;
+	uint32_t body = 0;
+	int32_t value = 0;
+
+	uint32_t Id() const { return ( uint32_t( player ) << 16 ) | field; }
+	bool Removed() const { return player != kNoPlayer && body == 0; }
+	bool operator==( const IntegerResult& ) const = default;
+};
+
+inline constexpr size_t kMaxIntegerResults = 2048;
+
 struct InputFrame
 {
 	uint32_t tick = 0;
@@ -663,6 +680,9 @@ struct InputFrame
 	// Empty otherwise, and never sent (yet: M248).
 	std::vector<PusherPlace> pushers;
 	std::vector<PhysicsEvent> physics;
+
+	// Confirmed presentation output only. Never fed into simulation decisions.
+	std::vector<IntegerResult> results;
 
 	bool operator==( const InputFrame& ) const = default;
 };

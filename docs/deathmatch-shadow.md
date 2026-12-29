@@ -6,6 +6,9 @@ It compares membership and all occupied player scores and four team totals every
 The first mismatch reports the tick, operation and row to stderr. Shutdown prints totals.
 A discrepancy fails the benchmark and the CTest shadow check. It does not stop a live match.
 
+For the separate switch that makes the tables authoritative, see
+[replicated results](deathmatch-results.md). The measurements below used the shadow alone.
+
 ## What runs
 
 - [IntegerTable](../src/sim/integer_table.h) stores one signed 32-bit value per active

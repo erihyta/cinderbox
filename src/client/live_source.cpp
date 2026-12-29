@@ -97,7 +97,7 @@ void LiveSource::Fill( GameClient& client, uint64_t fingerprint )
 	if ( Simulation* simulation = client.Sim() )
 	{
 		Simulation& sim = *simulation;
-		present::CaptureFrame( sim, f.frame );
+		present::CaptureFrame( sim, f.frame, &client.Results() );
 		const InputFrame* last = client.LastSimulatedFrame();
 		f.frame.hasInputs = last != nullptr;
 		if ( last != nullptr )

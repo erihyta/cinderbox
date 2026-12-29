@@ -46,6 +46,7 @@ void GameServer::AddMod( std::unique_ptr<mods::ServerMod> mod )
 
 bool GameServer::Start( const ServerOptions& options )
 {
+	m_results = {};
 	m_options = options;
 	m_options.stateEvery = std::clamp<uint32_t>( m_options.stateEvery, 1, 30 );
 
@@ -1312,6 +1313,7 @@ void GameServer::SendSnapshots()
 		welcome.slot = c.slot;
 		welcome.reconnectToken = c.token;
 		welcome.snapshotTick = m_sim->Tick();
+		welcome.results = m_results.Rows();
 		welcome.baseInputs = m_lastInputs;
 		welcome.mapHash = m_mapHash;
 		welcome.image = m_image;
@@ -1535,6 +1537,7 @@ void GameServer::RunTick( double now )
 	RecordPast();
 
 	m_lastInputs = frame.inputs;
+	CommitResults( frame );
 	m_replay.AddFrame( frame );
 	RecordView( frame );
 	if ( m_options.netModel == NetModel::Hybrid )
@@ -1676,6 +1679,55 @@ void GameServer::RunTick( double now )
 	if ( m_tickObserver )
 	{
 		m_tickObserver();
+	}
+}
+
+// Resolve possession and departures after stepping. Send just the final value
+// of each changed binding, even when multiple events affected it this tick.
+void GameServer::CommitResults( InputFrame& frame )
+{
+	if ( frame.results.empty() && m_results.Rows().empty() )
+	{
+		return;
+	}
+	std::map<uint32_t, IntegerResult> changes;
+	for ( auto row : m_results.Rows() )
+	{
+		if ( row.player != kNoPlayer && row.body != m_sim->PlayerNetId( row.player ) )
+		{
+			row.body = m_sim->PlayerNetId( row.player );
+			if ( !row.body )
+			{
+				row.value = 0;
+			}
+			changes[row.Id()] = row;
+		}
+	}
+	for ( auto row : frame.results )
+	{
+		if ( row.player != kNoPlayer )
+		{
+			row.body = m_sim->PlayerNetId( row.player );
+			if ( !row.body )
+			{
+				continue;
+			}
+		}
+		changes[row.Id()] = row;
+	}
+	frame.results.clear();
+	for ( const auto& [id, row] : changes )
+	{
+		const auto* old = m_results.Find( id );
+		if ( !old || *old != row )
+		{
+			frame.results.push_back( row );
+		}
+	}
+	if ( !m_results.Apply( frame.results, m_schema ) )
+	{
+		Log( "invalid public integer results at tick %u", frame.tick );
+		frame.results.clear();
 	}
 }
 
@@ -2069,7 +2121,7 @@ void GameServer::RecordView( const InputFrame& frame )
 		v.rows = m_rows.lists;
 		v.rowsGeneration += 1;
 	}
-	present::CaptureFrame( *m_sim, v.frame );
+	present::CaptureFrame( *m_sim, v.frame, &m_results );
 	v.frame.resetGeneration = 1;
 	v.frame.hasInputs = true;
 	v.frame.inputs = frame.inputs;

@@ -59,7 +59,7 @@ void ReplaySource::Fill( ReplayPlayer& player, float alpha )
 		f.namesGeneration = 1;
 	}
 
-	present::CaptureFrame( sim, f.frame );
+	present::CaptureFrame( sim, f.frame, &player.Results() );
 	f.frame.hasInputs = tick > 0;
 	if ( tick > 0 )
 	{
