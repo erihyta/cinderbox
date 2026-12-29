@@ -23,6 +23,7 @@
 #include "event_news.h"
 #include "fields.h"
 #include "hitboxes.h"
+#include "integer_table.h"
 #include "detmath.h"
 #include "expr.h"
 #include "ragdoll.h"
@@ -195,6 +196,31 @@ bool SameLayout( const LevelLayout& a, const LevelLayout& b )
 		}
 	}
 	return true;
+}
+
+void TestIntegerTable()
+{
+	IntegerTable<3> table;
+	CHECK( !table.Insert( 3 ) && !table.Read( {} ) );
+	const auto a = table.Insert( 2, 17 );
+	const auto b = table.Insert( 0, -4 );
+	CHECK( a && b && table.Current( 2 ) == *a && !table.Insert( 2 ) );
+	CHECK( table.Add( *a, -20 ) && table.Read( *a ) == -3 && table.Read( *b ) == -4 );
+	CHECK( table.Remove( *a ) && !table.Remove( *a ) && !table.Read( *a ) );
+	const auto next = table.Insert( 2 );
+	CHECK( next && *next != *a && table.Read( *next ) == 0 );
+	CHECK( !table.Add( *a, 9 ) && !table.Set( *a, 7 ) && !table.Remove( *a ) && table.Read( *next ) == 0 );
+	const IntegerTable<3>::Key outside{ UINT32_MAX, 1 };
+	CHECK( !table.Add( outside, 1 ) && !table.Set( outside, 1 ) && !table.Read( outside ) && !table.Remove( outside ) );
+
+	// Exact integer arithmetic even outside the range where floats preserve unit steps.
+	CHECK( table.Set( *next, INT32_MAX ) && !table.Add( *next, 1 ) && table.Read( *next ) == INT32_MAX );
+	CHECK( table.Add( *next, INT32_MIN ) && table.Read( *next ) == -1 );
+	CHECK( table.Set( *b, INT32_MIN ) && !table.Add( *b, -1 ) && table.Read( *b ) == INT32_MIN );
+	table.Reset( 5 );
+	CHECK( table.Read( *next ) == 5 && table.Read( *b ) == 5 && !table.Read( table.Current( 1 ) ) );
+	table.Reset();
+	CHECK( table.Read( *next ) == 0 && table.Read( *b ) == 0 && !table.Read( *a ) );
 }
 
 // A map must survive a bake -> load round trip bit-exactly, and a simulation built from the loaded
@@ -19770,6 +19796,7 @@ int main( int argc, char** argv )
 		std::function<void()> fn;
 	};
 	const Test tests[] = {
+		{ "integer_table", TestIntegerTable },
 		{ "map_format", TestMapFormat },
 		{ "map_shapes", TestMapShapes },
 		{ "map_bodies", TestMapBodies },
