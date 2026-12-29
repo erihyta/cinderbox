@@ -3120,27 +3120,33 @@ MatchScores ReadMatchScores( const Simulation& sim, const ModSchema& schema )
 			 global( "deathmatch.ending" ), uint32_t( global( "deathmatch.winner" ) ) };
 }
 
-void TestDeathmatchScores()
+void CheckDeathmatchScores( bool shadow )
 {
-	const auto path = std::filesystem::temp_directory_path() / "cb_deathmatch_scores.cbr";
+	const auto path = std::filesystem::temp_directory_path() / ( shadow ? "cb_deathmatch_shadow.cbr" : "cb_deathmatch_scores.cbr" );
 	std::map<uint32_t, MatchScores> checkpoints;
+	std::vector<MatchScores> recorded;
 	{
 		auto driver = std::make_unique<ScoreInputs>();
 		ScoreInputs& input = *driver;
 		std::vector<std::unique_ptr<mods::ServerMod>> extra;
 		extra.push_back( std::move( driver ) );
-		Harness h( 48351, path.string(), {},
+		Harness h( shadow ? 48353 : 48351, path.string(), {},
 				   { { "test.mods", "teams" }, { "deathmatch.kills", "2" }, { "deathmatch.pause_seconds", "3" },
 					 { "deathmatch.fall_penalty", "2" } },
-				   []( ServerOptions& o ) {
+				   [shadow]( ServerOptions& o ) {
 					   o.netModel = net::NetModel::Hybrid;
 					   o.reconnectGraceSeconds = 0.25;
+					   if ( shadow )
+					   {
+						   o.modOptions["deathmatch.score_shadow"] = "1";
+					   }
 				   }, std::move( extra ) );
 		h.stepSeconds = 1.0 / 120.0;
 		Simulation& server = h.server.Sim();
 		const ModSchema& schema = h.server.Schema();
 		const auto* field = schema.FindField( "deathmatch.score" );
 		CHECK( field && field->shared && field->type == BoardType::Int );
+		h.server.SetTickObserver( [&] { recorded.push_back( ReadMatchScores( server, schema ) ); } );
 		auto join = [&]( const char* name ) {
 			h.AddBot( 8, name ).script = []( uint32_t ) { return PlayerInput{}; };
 			return h.WaitFor( 3.0, [&] { return h.bots.back().client->State() == ClientState::Playing; } );
@@ -3241,25 +3247,40 @@ void TestDeathmatchScores()
 	sim.SetAnimPacks( replay.Packs() );
 	sim.SetMotions( replay.MotionSets() );
 	sim.SetItemShapes( replay.Schema().itemShapes );
+	CHECK( replay.Frames().size() == recorded.size() );
 	size_t checked = 0;
 	for ( const InputFrame& frame : replay.Frames() )
 	{
 		sim.Step( frame );
+		const auto scores = ReadMatchScores( sim, replay.Schema() );
+		CHECK( scores == recorded.at( frame.tick ) );
 		auto it = checkpoints.find( sim.Tick() );
 		if ( it != checkpoints.end() )
 		{
-			CHECK( ReadMatchScores( sim, replay.Schema() ) == it->second );
+			CHECK( scores == it->second );
 			++checked;
 		}
 	}
 	CHECK( checked == checkpoints.size() && checked == 10 );
-	std::printf( "    %zu Deathmatch score checkpoints matched on server, hybrid clients and replay\n", checked );
+	std::printf( "    %zu Deathmatch score checkpoints matched on server, hybrid clients and replay, %zu replay ticks verified\n",
+				 checked, recorded.size() );
 }
+
+void TestDeathmatchScores()
+{
+	CheckDeathmatchScores( false );
+}
+
+struct ScoreTraffic
+{
+	uint64_t frames, states, other, wire, hash;
+	bool operator==( const ScoreTraffic& ) const = default;
+};
 
 // Same fall events, same number of SetField commands. With a zero penalty
 // all values stay at zero. Compare the actual encoded streams, since a
 // character board and a global total take different paths through hybrid.
-void TestDeathmatchTraffic()
+void CheckDeathmatchTraffic( bool shadow, std::vector<ScoreTraffic>& results, uint16_t port )
 {
 	for ( int batch : { 0, 1, 16 } )
 	{
@@ -3274,7 +3295,7 @@ void TestDeathmatchTraffic()
 			server.AddMod( mods::CreateMod( "deathmatch" ) );
 			server.AddMod( mods::CreateMod( "teams" ) );
 			ServerOptions o;
-			o.port = 48352;
+			o.port = port;
 			o.verbose = false;
 			o.netModel = net::NetModel::Hybrid;
 			o.config.physicsArenaMB = 64;
@@ -3282,6 +3303,10 @@ void TestDeathmatchTraffic()
 			o.fakeWarmupSeconds = 1.0f;
 			o.fakeSeed = 42;
 			o.modOptions["deathmatch.fall_penalty"] = std::to_string( penalty );
+			if ( shadow )
+			{
+				o.modOptions["deathmatch.score_shadow"] = "1";
+			}
 			CHECK( server.Start( o ) );
 			int falls = 0;
 			double now = 0.0;
@@ -3313,11 +3338,64 @@ void TestDeathmatchTraffic()
 			}
 			const MatchScores totals{ expected, expected, expected * 8, expected * 8 };
 			CHECK( ReadMatchScores( server.Sim(), server.Schema() ) == totals );
+			results.push_back( { b.frames.bytes, b.states.bytes, b.other.bytes, b.wire, server.Sim().ComputeHash() } );
 			std::printf( "    Deathmatch traffic: batch %d penalty %d falls %d frames %llu states %llu other %llu estimated wire %llu\n",
 						 batch, penalty, falls, (unsigned long long)b.frames.bytes, (unsigned long long)b.states.bytes,
 						 (unsigned long long)b.other.bytes, (unsigned long long)b.wire );
 		}
 	}
+}
+
+void TestDeathmatchTraffic()
+{
+	std::vector<ScoreTraffic> results;
+	CheckDeathmatchTraffic( false, results, 48352 );
+}
+
+// Combat's confirmed event arrives one tick later. Its author can leave on
+// that tick. The team keeps the credit and a later occupant starts at zero.
+void CheckDeathmatchDeparture()
+{
+	GameServer server;
+	auto driver = std::make_unique<ScoreInputs>();
+	ScoreInputs& input = *driver;
+	server.AddMod( std::move( driver ) );
+	server.AddMod( mods::CreateMod( "deathmatch" ) );
+	server.AddMod( mods::CreateMod( "teams" ) );
+	ServerOptions o;
+	o.port = 48355;
+	o.verbose = false;
+	o.netModel = net::NetModel::Hybrid;
+	o.config.physicsArenaMB = 64;
+	o.modOptions["deathmatch.score_shadow"] = "1";
+	CHECK( server.Start( o ) );
+	CHECK( server.AddBot( "departing" ) == 0 && server.AddBot( "opponent" ) == 1 );
+	double now = 0.0;
+	auto step = [&] {
+		server.Update( now );
+		now += 1.0 / 60.0;
+	};
+	step();
+	input.victims = { 1 };
+	step();
+	server.RemoveBot( 0 );
+	step();
+	CHECK( input.seen == 1 && server.Sim().PlayerNetId( 0 ) == 0 );
+	step(); // No participant has a score in this slot now.
+	CHECK( server.AddBot( "replacement" ) == 0 );
+	step();
+	const MatchScores expected{ 0, 0, 1, 0 };
+	CHECK( server.Sim().PlayerNetId( 0 ) != 0 && ReadMatchScores( server.Sim(), server.Schema() ) == expected );
+}
+
+void TestDeathmatchShadow()
+{
+	CheckDeathmatchScores( true );
+	CheckDeathmatchDeparture();
+	std::vector<ScoreTraffic> control, shadow;
+	CheckDeathmatchTraffic( false, control, 48354 );
+	CheckDeathmatchTraffic( true, shadow, 48354 );
+	CHECK( control.size() == 5 && control == shadow );
 }
 
 void TestDeathmatch()
@@ -10719,6 +10797,7 @@ int main( int argc, char** argv )
 		{ "deathmatch", TestDeathmatch },
 		{ "deathmatch_scores", TestDeathmatchScores },
 		{ "deathmatch_traffic", TestDeathmatchTraffic },
+		{ "deathmatch_shadow", TestDeathmatchShadow },
 		{ "character_package", TestCharacterPackage },
 		{ "item_shapes", TestItemShapes },
 		{ "item_parts", TestItemParts },

@@ -19,11 +19,14 @@
 //   deathmatch.round_seconds  round length (300)
 //   deathmatch.pause_seconds  intermission between rounds (6)
 //   deathmatch.fall_penalty   points lost for falling out of the world (1)
+//   deathmatch.score_shadow   verify integer tables alongside the existing scores (0)
 
+#include "integer_table.h"
 #include "mod_api.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <string>
 
 namespace
@@ -49,6 +52,122 @@ enum Phase : int32_t
 {
 	Playing = 0,
 	Intermission = 1,
+};
+
+// Diagnostic only. Consume membership, signed changes and resets. Only the
+// comparison reads the original totals. Nothing here issues a game command.
+struct ScoreShadow
+{
+	IntegerTable<kMaxPlayers> players;
+	IntegerTable<kMostTeams> teams;
+	uint64_t ticks = 0, joins = 0, leaves = 0, awards = 0, teamChanges = 0, resets = 0, errors = 0;
+
+	ScoreShadow()
+	{
+		for ( int t = 0; t < kMostTeams; ++t )
+		{
+			if ( !teams.Insert( t ) )
+			{
+				Failure( "insert team", t );
+			}
+		}
+	}
+	~ScoreShadow()
+	{
+		std::fprintf( stderr, "score shadow: ticks %llu joins %llu leaves %llu awards %llu team changes %llu resets %llu errors %llu bytes %zu\n",
+					  (unsigned long long)ticks, (unsigned long long)joins, (unsigned long long)leaves, (unsigned long long)awards,
+					  (unsigned long long)teamChanges, (unsigned long long)resets, (unsigned long long)errors, sizeof( *this ) );
+	}
+
+	void Failure( const char* operation, int index )
+	{
+		if ( errors++ == 0 )
+		{
+			std::fprintf( stderr, "score shadow mismatch at tick %llu: %s row %d\n", (unsigned long long)ticks, operation, index );
+		}
+	}
+
+	void Membership( PlayerSlot slot, bool joining, bool leaving )
+	{
+		if ( leaving )
+		{
+			++leaves;
+			// The mod clears the slot before consuming the previous tick's
+			// kills. Keep a departing player's key until those changes have
+			// been compared. A simultaneous replacement needs a fresh key now.
+			const auto key = players.Current( slot );
+			if ( !( joining ? players.Remove( key ) : players.Set( key, 0 ) ) )
+			{
+				Failure( "leave", slot );
+			}
+		}
+		if ( joining )
+		{
+			++joins;
+			if ( !players.Insert( slot ) )
+			{
+				Failure( "join", slot );
+			}
+		}
+	}
+
+	void Change( int slot, int team, int32_t points )
+	{
+		++awards;
+		if ( !players.Add( players.Current( slot ), points ) )
+		{
+			Failure( "change player", slot );
+		}
+		if ( team >= 1 && team <= kMostTeams )
+		{
+			++teamChanges;
+			if ( !teams.Add( teams.Current( team - 1 ), points ) )
+			{
+				Failure( "change team", team - 1 );
+			}
+		}
+	}
+
+	void Reset()
+	{
+		++resets;
+		players.Reset();
+		teams.Reset();
+	}
+
+	void Verify( const Context& ctx, const int32_t* scores, const int32_t* teamScores )
+	{
+		for ( int i = 0; i < kMaxPlayers; ++i )
+		{
+			const auto key = players.Current( i );
+			const auto value = players.Read( key );
+			const auto slot = PlayerSlot( i );
+			// InWorld describes the old roster until this frame steps.
+			const bool joining = ctx.Joining( slot );
+			if ( value.has_value() != ( joining || ctx.InWorld( slot ) ) )
+			{
+				Failure( "membership", i );
+			}
+			// An empty slot can retain the last award in the legacy array.
+			// Compare the outgoing row once, never expose a score for an empty slot.
+			if ( value && *value != scores[i] )
+			{
+				Failure( "player total", i );
+			}
+			if ( value && !joining && ctx.Leaving( slot ) && !players.Remove( key ) )
+			{
+				Failure( "retire", i );
+			}
+		}
+		for ( int i = 0; i < kMostTeams; ++i )
+		{
+			if ( teams.Read( teams.Current( i ) ) != teamScores[i] )
+			{
+				Failure( "team total", i );
+			}
+		}
+		++ticks;
+	}
 };
 
 class DeathmatchMod final : public ServerMod
@@ -91,6 +210,10 @@ public:
 		m_roundTicks = uint32_t( std::max( 10.0, ctx.Option( "deathmatch.round_seconds", 300.0 ) ) * rate );
 		m_pauseTicks = uint32_t( std::max( 1.0, ctx.Option( "deathmatch.pause_seconds", 6.0 ) ) * rate );
 		m_fallPenalty = int32_t( ctx.Option( "deathmatch.fall_penalty", 1.0 ) );
+		if ( ctx.Option( "deathmatch.score_shadow", 0 ) == 1 )
+		{
+			m_shadow = std::make_unique<ScoreShadow>();
+		}
 		m_phaseEnd = ctx.Tick() + m_roundTicks;
 	}
 
@@ -111,6 +234,10 @@ public:
 			PlayerSlot slot = PlayerSlot( i );
 			if ( ctx.Joining( slot ) || ctx.Leaving( slot ) )
 			{
+				if ( m_shadow )
+				{
+					m_shadow->Membership( slot, ctx.Joining( slot ), ctx.Leaving( slot ) );
+				}
 				m_scores[i] = 0;
 			}
 			if ( ctx.Joining( slot ) )
@@ -150,6 +277,10 @@ public:
 			StartRound( ctx );
 		}
 
+		if ( m_shadow )
+		{
+			m_shadow->Verify( ctx, m_scores, m_teamScores );
+		}
 		int32_t seconds = int32_t( std::ceil( double( m_phaseEnd - std::min( m_phaseEnd, ctx.Tick() ) ) / ctx.Config().tickRate ) );
 		if ( seconds != m_lastSeconds )
 		{
@@ -173,21 +304,24 @@ private:
 			const int32_t victimTeam = victim >= 0 ? ctx.Get( e.netIdB, m_team ) : 0;
 			if ( killer >= 0 && killer != victim && ( killerTeam == 0 || killerTeam != victimTeam ) )
 			{
-				Add( ctx, killer, 1 );
-				AddTeam( ctx, killerTeam, 1 );
+				Add( ctx, killer, killerTeam, 1 );
 			}
 			else if ( e.netIdA == 0 && victim >= 0 )
 			{
-				Add( ctx, victim, -m_fallPenalty );
-				AddTeam( ctx, victimTeam, -m_fallPenalty );
+				Add( ctx, victim, victimTeam, -m_fallPenalty );
 			}
 		}
 	}
 
-	void Add( Context& ctx, int slot, int32_t points )
+	void Add( Context& ctx, int slot, int32_t team, int32_t points )
 	{
+		if ( m_shadow )
+		{
+			m_shadow->Change( slot, team, points );
+		}
 		m_scores[slot] += points;
 		ctx.Set( SlotTarget( PlayerSlot( slot ) ), m_score, m_scores[slot] );
+		AddTeam( ctx, team, points );
 	}
 
 	void AddTeam( Context& ctx, int32_t team, int32_t points )
@@ -255,6 +389,10 @@ private:
 
 	void StartRound( Context& ctx )
 	{
+		if ( m_shadow )
+		{
+			m_shadow->Reset();
+		}
 		// A clean arena: what players threw and what fell stays with the old round.
 		for ( uint32_t id : ctx.SpawnedByPlayers() )
 		{
@@ -319,6 +457,7 @@ private:
 	int32_t m_lastSeconds = -1;
 	bool m_published = false;
 	int32_t m_scores[kMaxPlayers] = {};
+	std::unique_ptr<ScoreShadow> m_shadow;
 	uint32_t m_bodies[kMaxPlayers] = {}; // the body each slot drove last tick
 };
 

@@ -53,6 +53,13 @@ foreach(name IN LISTS net_tests)
 	add_test(NAME net_${name} COMMAND cb_net_tests ${name})
 endforeach()
 
+# The shadow never interrupts a live match on a mismatch. Require proof it ran
+# the scripted match, including the slot replacement and reset, and reject any
+# mismatch (including in the separate steady and burst runs).
+set_tests_properties(net_deathmatch_shadow PROPERTIES
+	PASS_REGULAR_EXPRESSION "score shadow: ticks [1-9][0-9]* joins 4 leaves 1 awards 3 team changes 3 resets 1 errors 0 bytes [1-9][0-9]*"
+	FAIL_REGULAR_EXPRESSION "score shadow mismatch|CHECK FAILED|\\[ FAIL \\]")
+
 # The hybrid's clients joining the chaos session's recording every few ticks, with the characters'
 # states late or never there: their physics is the server's (cb_replay joins; the client's physics
 # reads no character).

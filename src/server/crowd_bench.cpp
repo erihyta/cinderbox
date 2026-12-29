@@ -276,10 +276,15 @@ std::string FormatBench( const CrowdBench& b )
 					   b.planWalkMs / t, b.planChooseMs / t, b.planNextMs / t, b.planRestMs / t, b.saveStateMs / t, b.saveLayoutMs / t,
 					   b.savePuppetsMs / t, b.saveEventsMs / t, b.saveVersionsMs / t );
 		add( line );
+		std::snprintf( line, sizeof( line ), "  crowd bytes: frames %llu states %llu other %llu estimated wire %llu\n",
+					   (unsigned long long)b.frames.bytes, (unsigned long long)b.states.bytes, (unsigned long long)b.other.bytes,
+					   (unsigned long long)b.wire );
+		add( line );
 		std::string mods = "  mods:";
 		for ( size_t m = 0; m < b.modNames.size() && m < b.modMs.size(); ++m )
 		{
-			std::snprintf( line, sizeof( line ), " %s %.2f", b.modNames[m].c_str(), b.modMs[m] / t );
+			// Small mod callbacks change by less than 0.01 ms in paired runs.
+			std::snprintf( line, sizeof( line ), " %s %.6f", b.modNames[m].c_str(), b.modMs[m] / t );
 			mods += line;
 		}
 		mods += " ms\n";

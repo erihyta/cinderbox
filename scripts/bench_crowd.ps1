@@ -11,6 +11,8 @@ param(
     [string]$Packages,
     [string]$ExpectedRun,
     [switch]$CheckIsolation,
+    # Run the same binary twice. Only the candidate verifies the shadow scores.
+    [switch]$ScoreShadow,
     # Optional four-build design. Reference and Candidate are A and B.
     [string]$IndexOnly,
     [string]$Both
@@ -19,6 +21,9 @@ $ErrorActionPreference = 'Stop'
 if (!$IsWindows -and ($AffinityMasks.Count -gt 1 -or $AffinityMasks[0])) { throw 'ProcessorAffinity requires Windows' }
 if ($CheckIsolation -and $IsWindows) { Add-Type -AssemblyName System.Windows.Forms }
 $servers = @{ reference = (Resolve-Path -LiteralPath $Reference).Path; candidate = (Resolve-Path -LiteralPath $Candidate).Path }
+if ($ScoreShadow -and ($IndexOnly -or $Both -or $servers.reference -ne $servers.candidate)) {
+    throw 'Use one executable for both positions of a score shadow comparison'
+}
 if ($IndexOnly -or $Both) {
     if (!$IndexOnly -or !$Both -or $Pairs % 4) { throw 'Provide -IndexOnly and -Both with a multiple of four pairs (blocks)' }
     $servers.index = (Resolve-Path -LiteralPath $IndexOnly).Path
@@ -35,6 +40,7 @@ $work = (New-Item -ItemType Directory -Path $Inputs -Force).FullName
 $run = (New-Item -ItemType Directory -Path (Join-Path $work (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))).FullName
 Write-Host "Logs and results in $run"
 "affinity masks $AffinityMasks (0 inherits)" | Add-Content "$run/builds.txt"
+if ($ScoreShadow) { 'candidate --mod-option deathmatch.score_shadow=1' | Add-Content "$run/builds.txt" }
 foreach ($name in $servers.Keys) {
     "$name $((Get-FileHash -LiteralPath $servers[$name]).Hash)" | Add-Content "$run/builds.txt"
 }
@@ -102,6 +108,7 @@ foreach ($n in $Players) {
     $identity = "inputs-$n $((Get-FileHash -LiteralPath $file).Hash)"
     $identity | Add-Content "$run/builds.txt"
     $expected = $null
+    $expectedBytes = $null
     $pattern = '(?ms)^recorded inputs: 600 timed ticks, plan digest .*?(?=^server time)'
     if ($ExpectedRun) {
         if ((Get-Content -LiteralPath "$ExpectedRun/builds.txt") -cnotcontains $identity) { throw "Recording changed for $n" }
@@ -126,7 +133,9 @@ foreach ($n in $Players) {
             foreach ($name in $order) {
                 $log = "$run/$n-$pair-$schedule-$name.log"
                 Write-Host "$(Get-Date -Format HH:mm:ss) $n players, $schedule, pair $pair, $name"
-                $peak = Invoke-CrowdServer $servers[$name] ($common + @('--bench-inputs',$file)) $log $mask
+                $arguments = $common + @('--bench-inputs',$file)
+                if ($ScoreShadow -and $name -eq 'candidate') { $arguments += @('--mod-option','deathmatch.score_shadow=1') }
+                $peak = Invoke-CrowdServer $servers[$name] $arguments $log $mask
                 $report = (Get-Content -LiteralPath $log -Raw).Replace("`r",'')
                 # Compare the choices, simulation and complete non-timing crowd report.
                 $summary = [regex]::Match($report,$pattern).Value
@@ -152,6 +161,29 @@ foreach ($n in $Players) {
                     peakMiB = $peak
                 }
                 $modReport = [regex]::Match($report, '(?m)^  mods: (.*) ms').Groups[1].Value
+                if ($ScoreShadow) {
+                    $bytes = [regex]::Match($report, '(?m)^  crowd bytes: frames (\d+) states (\d+) other (\d+) estimated wire (\d+)$')
+                    if (!$bytes.Success) { throw "Missing byte counts in $log" }
+                    if ($null -eq $expectedBytes) { $expectedBytes = $bytes.Value }
+                    if ($bytes.Value -cne $expectedBytes) { throw "Byte counts differ in $log" }
+                    $stats = [regex]::Match($report, "(?m)^score shadow: ticks 900 joins $n leaves 0 awards (\d+) team changes (\d+) resets (\d+) errors 0 bytes (\d+)$")
+                    if (($name -eq 'candidate' -and !$stats.Success) -or ($name -eq 'reference' -and $report -match 'score shadow')) {
+                        throw "Unexpected or failed score shadow in $log"
+                    }
+                    $row | Add-Member -NotePropertyMembers @{
+                        deathmatchMs = Read-CrowdMetric $modReport '\bdeathmatch'
+                        frameBytes = $bytes.Groups[1].Value
+                        stateBytes = $bytes.Groups[2].Value
+                        otherBytes = $bytes.Groups[3].Value
+                        wireBytes = $bytes.Groups[4].Value
+                        awards = $stats.Groups[1].Value
+                        teamChanges = $stats.Groups[2].Value
+                        resets = $stats.Groups[3].Value
+                        shadowBytes = $stats.Groups[4].Value
+                        simulation = [regex]::Match($summary,'simulation ([a-f0-9]+)').Groups[1].Value
+                        planDigest = [regex]::Match($summary,'plan digest ([a-f0-9]+)').Groups[1].Value
+                    }
+                }
                 foreach ($mod in 'pickup', 'inventory', 'frag', 'expire') {
                     $value = [regex]::Match($modReport, "\b$mod ([0-9.]+)").Groups[1].Value
                     if ($IndexOnly -and !$value) { throw "Missing $mod timing in $log" }
