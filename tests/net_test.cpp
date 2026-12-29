@@ -34,6 +34,7 @@
 #include "util.h"
 #include "worker_pool.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -3057,6 +3058,265 @@ void TestAimViews()
 	for ( Bot& b : h.bots )
 	{
 		CHECK( b.client->GetStats().desyncs == 0 );
+	}
+}
+
+// Supply only the confirmed events the real Deathmatch mod reads. TestDeathmatch
+// and TestTeams exercise the weapon and damage paths that produce those events.
+class ScoreInputs final : public mods::ServerMod
+{
+public:
+	const char* Name() const override
+	{
+		return "test_score_inputs";
+	}
+	void Declare( mods::Declarations& declare ) override
+	{
+		killed = declare.Event( "combat.killed", true );
+	}
+	void Tick( mods::Context& ctx ) override
+	{
+		for ( const auto& event : ctx.RecentEvents() )
+		{
+			if ( int( event.type ) == killed.index )
+			{
+				++seen;
+			}
+		}
+		if ( possess )
+		{
+			ctx.SpawnCharacter( mods::CharacterHandle{ 0 }, GetLevelLayout().spawnCenter, 0.0f, PlayerSlot( 0 ) );
+			possess = false;
+		}
+		for ( PlayerSlot victim : victims )
+		{
+			ctx.Emit( killed, fall ? 0 : ctx.PlayerNetId( 0 ), ctx.PlayerNetId( victim ) );
+		}
+		victims.clear();
+	}
+	mods::EventHandle killed;
+	std::vector<PlayerSlot> victims;
+	bool fall = false;
+	bool possess = false;
+	int seen = 0;
+};
+
+// Public values consumed by the HUD. Never infer the expected scores from
+// the commands, combat counters or a hash of the physical world.
+struct MatchScores
+{
+	int player0, player1, team1, team2;
+	int round = 1, phase = 0, winningTeam = 0, ending = 0;
+	uint32_t winner = 0;
+	bool operator==( const MatchScores& ) const = default;
+};
+
+MatchScores ReadMatchScores( const Simulation& sim, const ModSchema& schema )
+{
+	auto score = [&]( PlayerSlot slot ) { return sim.BoardValue( sim.PlayerNetId( slot ), schema.FindField( "deathmatch.score" )->slot ); };
+	auto global = [&]( const char* name ) { return sim.GlobalBoardValue( schema.FindField( name )->slot ); };
+	return { score( 0 ), score( 1 ), global( "deathmatch.team_score_1" ), global( "deathmatch.team_score_2" ),
+			 global( "deathmatch.round" ), global( "deathmatch.phase" ), global( "deathmatch.winning_team" ),
+			 global( "deathmatch.ending" ), uint32_t( global( "deathmatch.winner" ) ) };
+}
+
+void TestDeathmatchScores()
+{
+	const auto path = std::filesystem::temp_directory_path() / "cb_deathmatch_scores.cbr";
+	std::map<uint32_t, MatchScores> checkpoints;
+	{
+		auto driver = std::make_unique<ScoreInputs>();
+		ScoreInputs& input = *driver;
+		std::vector<std::unique_ptr<mods::ServerMod>> extra;
+		extra.push_back( std::move( driver ) );
+		Harness h( 48351, path.string(), {},
+				   { { "test.mods", "teams" }, { "deathmatch.kills", "2" }, { "deathmatch.pause_seconds", "3" },
+					 { "deathmatch.fall_penalty", "2" } },
+				   []( ServerOptions& o ) {
+					   o.netModel = net::NetModel::Hybrid;
+					   o.reconnectGraceSeconds = 0.25;
+				   }, std::move( extra ) );
+		h.stepSeconds = 1.0 / 120.0;
+		Simulation& server = h.server.Sim();
+		const ModSchema& schema = h.server.Schema();
+		const auto* field = schema.FindField( "deathmatch.score" );
+		CHECK( field && field->shared && field->type == BoardType::Int );
+		auto join = [&]( const char* name ) {
+			h.AddBot( 8, name ).script = []( uint32_t ) { return PlayerInput{}; };
+			return h.WaitFor( 3.0, [&] { return h.bots.back().client->State() == ClientState::Playing; } );
+		};
+		auto at = [&]( MatchScores expected ) {
+			// Even when totals should stay unchanged, wait for the input to be
+			// consumed and for every client to have a subsequent character state.
+			const uint32_t after = server.Tick() + 6;
+			bool match = h.WaitFor( 4.0, [&] {
+				if ( server.Tick() < after || ReadMatchScores( server, schema ) != expected )
+				{
+					return false;
+				}
+				for ( Bot& bot : h.bots )
+				{
+					GameClient& c = *bot.client;
+					if ( !c.Hybrid() || c.Hybrid()->StateTick() < after || !c.Sim() || ReadMatchScores( *c.Sim(), c.Schema() ) != expected )
+					{
+						return false;
+					}
+					for ( size_t i = 0; i < h.bots.size(); ++i )
+					{
+						const uint32_t id = server.PlayerNetId( PlayerSlot( i ) );
+						if ( !id || c.Sim()->PlayerNetId( PlayerSlot( i ) ) != id ||
+							 c.Sim()->BoardValue( id, field->slot ) != server.BoardValue( id, field->slot ) )
+						{
+							return false;
+						}
+					}
+				}
+				return true;
+			} );
+			if ( !match )
+			{
+				const auto actual = ReadMatchScores( server, schema );
+				std::printf( "    checkpoint %zu at tick %u: server players %d %d, teams %d %d, round %d phase %d\n",
+							 checkpoints.size() + 1, server.Tick(), actual.player0, actual.player1, actual.team1, actual.team2, actual.round, actual.phase );
+				h.Report();
+			}
+			checkpoints.emplace( server.Tick(), expected );
+			return match;
+		};
+
+		CHECK( join( "one" ) && join( "two" ) && at( { 0, 0, 0, 0 } ) );
+		input.victims = { 1 };
+		CHECK( at( { 1, 0, 1, 0 } ) );
+		input.fall = true;
+		input.victims = { 1 };
+		CHECK( at( { 1, -2, 1, -2 } ) );
+		input.fall = false;
+		const auto originalBody = server.PlayerNetId( 0 );
+		input.possess = true;
+		CHECK( at( { 1, -2, 1, -2 } ) && originalBody != server.PlayerNetId( 0 ) );
+
+		// A new participant gets a fresh score. The team's penalty survives.
+		const uint32_t old = server.PlayerNetId( 1 );
+		h.server.DropClientHard( 1, h.Now() );
+		h.bots.pop_back();
+		CHECK( h.WaitFor( 2.0, [&] { return server.PlayerNetId( 1 ) == 0; } ) );
+		CHECK( join( "replacement" ) && at( { 1, 0, 1, -2 } ) );
+		CHECK( h.bots[1].client->Slot() == 1 && server.PlayerNetId( 1 ) != old );
+
+		const auto team = schema.FindField( "team.id" )->slot;
+		CHECK( server.BoardValue( server.PlayerNetId( 1 ), team ) == 2 );
+		auto intent = std::find( schema.intents.begin(), schema.intents.end(), "teams.join" );
+		CHECK( intent != schema.intents.end() );
+		h.bots[1].script = [id = uint8_t( kFirstModIntent + ( intent - schema.intents.begin() ) )]( uint32_t ) {
+			PlayerInput in;
+			in.intent = id;
+			in.intentA = 1;
+			in.intentSeq = 1;
+			return in;
+		};
+		CHECK( h.WaitFor( 3.0, [&] { return server.BoardValue( server.PlayerNetId( 1 ), team ) == 1; } ) );
+		input.victims = { 1 }; // friendly kill
+		CHECK( at( { 1, 0, 1, -2 } ) && input.seen == 3 );
+		CHECK( join( "late" ) && at( { 1, 0, 1, -2 } ) );
+		CHECK( server.BoardValue( server.PlayerNetId( 2 ), team ) == 2 );
+		CHECK( server.BoardValue( server.PlayerNetId( 2 ), field->slot ) == 0 );
+		const MatchScores intermission{ 2, 0, 2, -2, 1, 1, 1, 2, server.PlayerNetId( 0 ) };
+		input.victims = { 2 };
+		CHECK( at( intermission ) );
+		input.victims = { 2 }; // ignored during intermission
+		CHECK( at( intermission ) && input.seen == 5 );
+		CHECK( at( { 0, 0, 0, 0, 2 } ) );
+		for ( Bot& b : h.bots )
+		{
+			CHECK( b.client->GetStats().desyncs == 0 && b.client->Hybrid()->GetStats().rejected == 0 );
+		}
+	}
+
+	net::ReplayReader replay;
+	std::string error;
+	CHECK( replay.Open( path.string(), error ) && !replay.Truncated() );
+	std::filesystem::remove( path );
+	Simulation sim( replay.Config(), replay.Map() );
+	sim.SetAnimGraph( replay.Graph() );
+	sim.SetAnimPacks( replay.Packs() );
+	sim.SetMotions( replay.MotionSets() );
+	sim.SetItemShapes( replay.Schema().itemShapes );
+	size_t checked = 0;
+	for ( const InputFrame& frame : replay.Frames() )
+	{
+		sim.Step( frame );
+		auto it = checkpoints.find( sim.Tick() );
+		if ( it != checkpoints.end() )
+		{
+			CHECK( ReadMatchScores( sim, replay.Schema() ) == it->second );
+			++checked;
+		}
+	}
+	CHECK( checked == checkpoints.size() && checked == 10 );
+	std::printf( "    %zu Deathmatch score checkpoints matched on server, hybrid clients and replay\n", checked );
+}
+
+// Same fall events, same number of SetField commands. With a zero penalty
+// all values stay at zero. Compare the actual encoded streams, since a
+// character board and a global total take different paths through hybrid.
+void TestDeathmatchTraffic()
+{
+	for ( int batch : { 0, 1, 16 } )
+	{
+		uint64_t writes = 0;
+		for ( int penalty = 0; penalty <= ( batch == 0 ? 0 : 1 ); ++penalty )
+		{
+			GameServer server;
+			auto driver = std::make_unique<ScoreInputs>();
+			ScoreInputs& input = *driver;
+			input.fall = true;
+			server.AddMod( std::move( driver ) );
+			server.AddMod( mods::CreateMod( "deathmatch" ) );
+			server.AddMod( mods::CreateMod( "teams" ) );
+			ServerOptions o;
+			o.port = 48352;
+			o.verbose = false;
+			o.netModel = net::NetModel::Hybrid;
+			o.config.physicsArenaMB = 64;
+			o.fakePlayers = 16;
+			o.fakeWarmupSeconds = 1.0f;
+			o.fakeSeed = 42;
+			o.modOptions["deathmatch.fall_penalty"] = std::to_string( penalty );
+			CHECK( server.Start( o ) );
+			int falls = 0;
+			double now = 0.0;
+			for ( int tick = 0; tick < 300; ++tick )
+			{
+				// Two passes over all players. Leave time for acknowledgements.
+				if ( batch && tick >= 72 && falls < 32 && ( tick - 72 ) % ( 6 * batch ) == 0 )
+				{
+					for ( int i = 0; i < batch; ++i )
+					{
+						input.victims.push_back( PlayerSlot( falls++ % 16 ) );
+					}
+				}
+				server.Update( now );
+				now += 1.0 / 60.0;
+			}
+			const auto& b = server.Bench();
+			CHECK( server.Tick() == 300 && b.resyncs == 0 && b.states.bytes && b.frames.bytes );
+			CHECK( falls == ( batch ? 32 : 0 ) && input.seen == falls );
+			if ( penalty == 0 )
+			{
+				writes = b.commands[size_t( CommandType::SetField )];
+			}
+			CHECK( b.commands[size_t( CommandType::SetField )] == writes );
+			const int expected = -2 * penalty;
+			for ( PlayerSlot i = 0; i < 16; ++i )
+			{
+				CHECK( server.Sim().BoardValue( server.Sim().PlayerNetId( i ), server.Schema().FindField( "deathmatch.score" )->slot ) == expected );
+			}
+			const MatchScores totals{ expected, expected, expected * 8, expected * 8 };
+			CHECK( ReadMatchScores( server.Sim(), server.Schema() ) == totals );
+			std::printf( "    Deathmatch traffic: batch %d penalty %d falls %d frames %llu states %llu other %llu estimated wire %llu\n",
+						 batch, penalty, falls, (unsigned long long)b.frames.bytes, (unsigned long long)b.states.bytes,
+						 (unsigned long long)b.other.bytes, (unsigned long long)b.wire );
+		}
 	}
 }
 
@@ -10457,6 +10717,8 @@ int main( int argc, char** argv )
 		{ "names", TestNames },
 		{ "items_replaced", TestItemsReplaced },
 		{ "deathmatch", TestDeathmatch },
+		{ "deathmatch_scores", TestDeathmatchScores },
+		{ "deathmatch_traffic", TestDeathmatchTraffic },
 		{ "character_package", TestCharacterPackage },
 		{ "item_shapes", TestItemShapes },
 		{ "item_parts", TestItemParts },

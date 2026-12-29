@@ -6,6 +6,11 @@ comparison, is still open. Keep the playable game as the control. Extract useful
 and tests from [the experiments] individually. That branch also contains unrelated changes
 to the server, simulation and worker scheduling.
 
+**Step six progress.** The [Deathmatch control](deathmatch-baseline.md) now has explicit
+score checkpoints, replay checks, controlled traffic measurements and 24 recorded crowd runs.
+Next, compare a generic integer table alongside the unchanged scoreboard. No new delivery
+policy is active in the game.
+
 ## What we agreed
 
 The goal is a simpler engine that can run different games with the same installed client.
