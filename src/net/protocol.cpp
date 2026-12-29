@@ -1378,7 +1378,7 @@ void PredictPlace( const PusherPlace& was, const PusherPlace* before, int64_t ou
 }
 
 // Encode the kind in the low two bits of a field number. Only an
-// addition carries a target and signed amount. A reset is field-wide.
+// single-row addition carries a target. Both additions carry a signed amount.
 static void WriteOperations( ByteWriter& w, const std::vector<IntegerOperation>& operations )
 {
 	w.Write( uint8_t( operations.size() ) );
@@ -1392,6 +1392,9 @@ static void WriteOperations( ByteWriter& w, const std::vector<IntegerOperation>&
 			{
 				WriteVarint( w, op.generation );
 			}
+		}
+		if ( op.kind == IntegerOperation::Add || op.kind == IntegerOperation::AddPlayers )
+		{
 			WriteVarint( w, ZigZag32( op.delta ) );
 		}
 	}
@@ -1408,7 +1411,7 @@ static bool ReadOperations( ByteReader& r, std::vector<IntegerOperation>& operat
 	for ( unsigned i = 0; i < count; ++i )
 	{
 		uint32_t tag;
-		if ( !ReadVarint( r, tag ) || ( tag >> 2 ) >= kFieldLimit || ( tag & 3 ) > IntegerOperation::ResetGlobal )
+		if ( !ReadVarint( r, tag ) || ( tag >> 2 ) >= kFieldLimit )
 		{
 			return false;
 		}
@@ -1420,6 +1423,9 @@ static bool ReadOperations( ByteReader& r, std::vector<IntegerOperation>& operat
 			{
 				return false;
 			}
+		}
+		if ( op.kind == IntegerOperation::Add || op.kind == IntegerOperation::AddPlayers )
+		{
 			uint32_t amount;
 			if ( !ReadVarint( r, amount ) )
 			{

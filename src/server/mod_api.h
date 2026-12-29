@@ -773,6 +773,7 @@ public:
 	// sends operations only when evaluating them reproduces those values.
 	void ShareIntegerAdd( FieldHandle field, int32_t delta, PlayerSlot player = kNoPlayer, uint32_t generation = 0 );
 	void ShareIntegerReset( FieldHandle field );
+	void ShareIntegerAddPlayers( FieldHandle field, int32_t delta );
 	void SetFloat( uint32_t target, FieldHandle field, float value )
 	{
 		Set( target, field, BoardFromFloat( value ) );

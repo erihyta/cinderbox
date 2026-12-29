@@ -4033,6 +4033,17 @@ void TestIntegerOperations()
 	CHECK( table.Apply( baseline, schema ) );
 	const Op personal{ Op::Add, 0, 0, 2, 1 }, global{ Op::Add, 0, kNoPlayer, 0, 1 };
 	const Op reset{ Op::ResetPlayers, 0 }, clear{ Op::ResetGlobal, 0 };
+	// The post-change roster includes a replacement and excludes a leaver.
+	IntegerResults group;
+	CHECK( group.Apply( { player, other, { 1, 0, 1, 20, 22 }, { 2, 0, 1, 21, 4 }, team }, schema ) );
+	const Op all{ Op::AddPlayers, 0, kNoPlayer, 0, 10 };
+	CHECK( group.Apply( { { 1, 0, 1, 0, 0 }, { 2, 0, 2, 22, 0 } }, schema, { all } ) );
+	CHECK( group.Rows().size() == 4 && group.Rows()[0].value == 24 && group.Rows()[1] == other &&
+		   group.Rows()[2].value == 10 && group.Rows()[3] == team );
+	const auto beforeGroup = group.Rows();
+	CHECK( !group.Apply( {}, schema, { { Op::AddPlayers, 1, kNoPlayer, 0, 1 } } ) );
+	CHECK( !group.Apply( {}, schema, { { Op::AddPlayers, 0, kNoPlayer, 0, INT32_MAX } } ) );
+	CHECK( group.Rows() == beforeGroup );
 	for ( const auto& invalid : std::vector<Op>{ { Op::Add, 0, 0, 1, 3 }, { Op::Add, 0, 9, 1, 1 },
 											   { Op::Add, 0, 0, 2, INT32_MAX }, { Op::ResetPlayers, 1 },
 											   { Op::ResetGlobal, 0, 0, 2 }, { Op::Add, 1, 0, 2, 5 } } )
@@ -4074,7 +4085,7 @@ void TestIntegerOperations()
 	CHECK( !read() );
 	frame.results = baseline;
 	frame.resultDigest = 17;
-	frame.operations = { reset, clear, { Op::Add, 0, 0, UINT32_MAX, INT32_MIN } };
+	frame.operations = { reset, clear, { Op::Add, 0, 0, UINT32_MAX, INT32_MIN }, { Op::AddPlayers, 0, kNoPlayer, 0, 10 } };
 	encoder.Encode( frame, bytes );
 	CHECK( read() && out == frame );
 	frame = {};

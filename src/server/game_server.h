@@ -176,6 +176,10 @@ public:
 	// need for it from now on. Everyone connected is told (they load it over the old one), and
 	// whoever joins later is told in the schema. False: no item of that mod is announced.
 	bool ReplaceItem( const ModPackage& item );
+	const InputFrame* LastBenchFrame() const
+	{
+		return m_options.fakeInputs && Tick() ? HistoryFrame( Tick() - 1 ) : nullptr;
+	}
 	const IntegerResults& Results() const
 	{
 		return m_results;

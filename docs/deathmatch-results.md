@@ -56,6 +56,12 @@ Bindings apply first, then operations in server order. A personal addition names
 the slot, generation and field. A global addition names its field. The evaluator
 checks membership and uses the same signed 32-bit checked addition as the server table.
 A player reset clears only the specified shared field across the current roster.
+The [bulk benchmark](deathmatch-benchmarks.md) also uses `ShareIntegerAddPlayers`.
+One signed addition applies to all current player bindings for a public integer
+field after that frame's membership changes. It excludes globals and other fields.
+The server still publishes and verifies each resulting total. Ordinary Deathmatch
+continues to award individual points.
+
 A failed operation discards the whole operation batch. On a client with a corrupt
 operand, the next mismatch requests a fresh baseline. Confirmed frames apply once
 even if repeated on the network. Predictions never run score operations.
@@ -144,4 +150,6 @@ These are headless checks at the presentation boundary. Hybrid character snapsho
 and confirmed frames can arrive at different times. The tests wait for both to catch
 up. They do not establish identical visual timing or measure full-match bandwidth.
 A wrong value may be visible until a checkpoint and the repair round trip complete.
-Isolated crowd measurements and a rendered match are still open.
+The [isolated three-way comparison](deathmatch-benchmarks.md) covers server ticks
+and estimated traffic for recorded fights and synthetic group awards. A rendered
+match and measurements of client work remain open.

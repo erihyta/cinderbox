@@ -72,6 +72,10 @@ rate fell from 4.44% to 0.91%. These figures measure the test setup.
 
 ## Recorded crowd benchmarks
 
+For the three scoreboard formats, use the [scoreboard runner and comparison](deathmatch-benchmarks.md).
+It checks scores and sampled physics across modes while measuring differences in traffic.
+The procedure below compares builds that should produce identical traffic.
+
 Use two release builds with the same assets and the same recorded-input support.
 Run from the repository root with PowerShell 7. On the i9-14900HX used here,
 mask `0xFFFF` selects the eight performance cores. Use `0` alone to inherit

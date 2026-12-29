@@ -207,6 +207,8 @@ public:
 		m_roundTicks = uint32_t( std::max( 10.0, ctx.Option( "deathmatch.round_seconds", 300.0 ) ) * rate );
 		m_pauseTicks = uint32_t( std::max( 1.0, ctx.Option( "deathmatch.pause_seconds", 6.0 ) ) * rate );
 		m_fallPenalty = int32_t( ctx.Option( "deathmatch.fall_penalty", 1.0 ) );
+		m_benchAudit = ctx.Option( "deathmatch.bench_audit", 0 ) == 1;
+		m_benchBulk = ctx.Option( "deathmatch.bench_bulk", 0 ) == 1;
 		m_shared = ctx.Option( "deathmatch.score_shared", 0 ) == 1;
 		m_results = m_shared || ctx.Option( "deathmatch.score_results", 0 ) == 1;
 		m_shadow = ctx.Option( "deathmatch.score_shadow", 0 ) == 1;
@@ -250,6 +252,12 @@ public:
 			if ( ctx.Joining( slot ) )
 			{
 				PublishPlayer( ctx, slot );
+				// Only on fixed-roster benchmark tick zero. Match the original
+				// command queue so large joins equip everyone on the same ticks.
+				if ( m_benchAudit && m_results && ctx.Tick() == 0 )
+				{
+					ctx.Set( SlotTarget( slot ), m_score, 0 );
+				}
 				if ( m_state == Intermission )
 				{
 					ctx.Freeze( SlotTarget( slot ), true );
@@ -275,7 +283,25 @@ public:
 
 		if ( m_state == Playing )
 		{
-			Score( ctx );
+			if ( !m_benchBulk )
+			{
+				Score( ctx );
+			}
+			else if ( ctx.Tick() % ctx.Config().tickRate == 15 )
+			{
+				// Fixed-roster playback, one ten-point award per second.
+				for ( PlayerSlot slot = 0; slot < kMaxPlayers; ++slot )
+				{
+					if ( ctx.InWorld( slot ) )
+					{
+						Add( ctx, slot, 0, 10 );
+					}
+				}
+				if ( m_shared )
+				{
+					ctx.ShareIntegerAddPlayers( m_score, 10 );
+				}
+			}
 			if ( LimitReached() || ctx.Tick() >= m_phaseEnd )
 			{
 				EndRound( ctx );
@@ -393,7 +419,7 @@ private:
 			if ( m_tables )
 			{
 				m_tables->ChangePlayer( slot, points );
-				if ( m_shared )
+				if ( m_shared && !m_benchBulk )
 				{
 					ctx.ShareIntegerAdd( m_score, points, slot, m_tables->players.Current( slot ).generation );
 				}
@@ -560,6 +586,7 @@ private:
 	int32_t m_lastSeconds = -1;
 	bool m_published = false;
 	int32_t m_scores[kMaxPlayers] = {};
+	bool m_benchAudit = false, m_benchBulk = false;
 	bool m_results = false, m_shared = false, m_shadow = false;
 	std::unique_ptr<ScoreTables> m_tables;
 	uint32_t m_bodies[kMaxPlayers] = {}; // the body each slot drove last tick

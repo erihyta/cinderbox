@@ -678,6 +678,7 @@ struct IntegerOperation
 		Add,
 		ResetPlayers, // all active rows of one shared entity field
 		ResetGlobal,
+		AddPlayers, // all active bindings for this field at the confirmed tick
 	};
 
 	Kind kind = Add;

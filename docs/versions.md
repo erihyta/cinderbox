@@ -12,6 +12,7 @@ Earlier versions were not written down: the protocol's 1 to 3, the replay's 1, t
 
 | Version | What changed |
 |---|---|
+| 131 | Add a signed amount to all active player bindings of a public integer field in one confirmed operation (kind 3) |
 | 130 | Confirmed integer operations in frame batches (flag 64). Public results, digests and repair baselines keep their existing formats |
 | 129 | Live integer result digest in confirmed frames (flag 32) and reliable ResultRequest and ResultBaseline for targeted repair |
 | 128 | Optional public integer baseline in Welcome and absolute changes in confirmed frames (flag 16) |
@@ -142,10 +143,11 @@ Earlier versions were not written down: the protocol's 1 to 3, the replay's 1, t
 
 ## Replay files
 
-`kVersion` in `src/net/replay.cpp` (`cb_server --record`, `cb_replay`). The reader accepts versions 64 through 66.
+`kVersion` in `src/net/replay.cpp` (`cb_server --record`, `cb_replay`). The reader accepts versions 64 through 67.
 
 | Version | What changed |
 |---|---|
+| 67 | Roster-wide integer additions after binding changes in a recorded frame |
 | 66 | Ordered integer additions and field resets after any binding changes in a recorded frame |
 | 65 | Optional integer results on recorded frames. Playback restores the presentation values when seeking |
 | 64 | The map apart from the header, as the protocol's 125 sends it; maps of version 17 (M332) |

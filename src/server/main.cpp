@@ -628,6 +628,85 @@ bool ParseArgs( int argc, char** argv, cb::ServerOptions& o, std::vector<std::st
 	return true;
 }
 
+// Optional audit outside server.Update's timers. Compare the score values
+// seen at each confirmed tick, not hashes of their different storage.
+struct ScoreAudit
+{
+	cb::IntegerResults observer;
+	uint64_t scores = cb::kHashSeed, physics = cb::kHashSeed;
+	uint32_t writes = 0, operations = 0, bulkOps = 0, changes = 0;
+	std::array<int32_t, cb::kMaxPlayers> last{};
+
+	bool Sample( cb::GameServer& server, uint32_t count, bool bulk )
+	{
+		const auto* frame = server.LastBenchFrame();
+		const auto& schema = server.Schema();
+		const auto* field = schema.FindField( "deathmatch.score" );
+		if ( !frame || !field || !observer.Apply( frame->results, schema, frame->operations ) ||
+			 observer.Rows() != server.Results().Rows() || server.GetStats().operationFallbacks )
+		{
+			return false;
+		}
+		const auto tick = server.Tick();
+		if ( tick <= server.Bench().fromTick )
+		{
+			return true;
+		}
+		auto& sim = server.Sim();
+		auto mix = [&]( uint32_t value ) { scores = ( scores ^ value ) * 0x100000001b3ull; };
+		if ( tick % 60 == 0 )
+		{
+			physics = ( physics ^ sim.PhysicsHash() ) * 0x100000001b3ull;
+		}
+		const auto& rows = observer.Rows();
+		if ( !rows.empty() && rows.size() != count + 4 )
+		{
+			return false;
+		}
+		for ( cb::PlayerSlot slot = 0; slot < count; ++slot )
+		{
+			const auto id = sim.PlayerNetId( slot );
+			if ( !id || ( !rows.empty() && ( rows[slot].player != slot || rows[slot].body != id || rows[slot].field != field->slot ) ) )
+			{
+				return false;
+			}
+			const int32_t raw = sim.BoardValue( id, field->slot );
+			const int32_t value = rows.empty() ? raw : rows[slot].value;
+			if ( bulk && value != int32_t( ( tick + 44 ) / 60 ) * 10 )
+			{
+				std::fprintf( stderr, "bulk mismatch tick %u slot %u value %d\n", tick, unsigned( slot ), value );
+				return false;
+			}
+			mix( id );
+			mix( uint32_t( value ) );
+			if ( tick > server.Bench().fromTick + 1 && last[slot] != value )
+			{
+				++changes;
+			}
+			last[slot] = value;
+		}
+		for ( const char* name : { "deathmatch.team_score_1", "deathmatch.team_score_2", "deathmatch.team_score_3",
+								   "deathmatch.team_score_4", "deathmatch.round", "deathmatch.phase", "deathmatch.winning_team",
+								   "deathmatch.winner", "deathmatch.ending", "deathmatch.seconds" } )
+		{
+			const auto* f = schema.FindField( name );
+			if ( !f )
+			{
+				return false;
+			}
+			const auto* row = observer.Find( cb::IntegerResult{ cb::kNoPlayer, f->slot }.Id() );
+			mix( uint32_t( row ? row->value : sim.GlobalBoardValue( f->slot ) ) );
+		}
+		writes += uint32_t( frame->results.size() );
+		operations += uint32_t( frame->operations.size() );
+		for ( const auto& op : frame->operations )
+		{
+			bulkOps += op.kind == cb::IntegerOperation::AddPlayers;
+		}
+		return true;
+	}
+};
+
 } // namespace
 
 int main( int argc, char** argv )
@@ -931,6 +1010,9 @@ int main( int argc, char** argv )
 	double runTicks = 0.0, runTickMs = 0.0, runMods = 0.0, runStep = 0.0, runSave = 0.0, runSend = 0.0, runTickMax = 0.0;
 	cb::Simulation::StepProfile warm{}; // the step's profile as the bench's warm-up ended
 	std::vector<double> tickTimes;
+	ScoreAudit audit;
+	const bool checkScores = options.fakeInputs && options.modOptions.count( "deathmatch.bench_audit" );
+	const bool bulk = options.modOptions.count( "deathmatch.bench_bulk" ) != 0;
 	double lastMeasured = 0.0;
 	uint64_t lastWire = 0;
 	auto keepTiming = [&] {
@@ -969,6 +1051,11 @@ int main( int argc, char** argv )
 	{
 		double now = seconds();
 		server.Update( now );
+		if ( checkScores && !audit.Sample( server, options.fakePlayers, bulk ) )
+		{
+			std::fprintf( stderr, "score audit failed at tick %u\n", server.Tick() );
+			return 1;
+		}
 		if ( now >= nextPackages )
 		{
 			nextPackages = now + 1.0;
@@ -1100,6 +1187,17 @@ int main( int argc, char** argv )
 			const double per = runTicks > 0.0 ? 1.0 / runTicks : 0.0;
 			if ( options.fakeInputs )
 			{
+				if ( checkScores )
+				{
+					double burstMs = 0;
+					for ( size_t i = 15; i < tickTimes.size(); i += 60 )
+					{
+						burstMs += tickTimes[i];
+					}
+					std::printf( "score audit: scores %016llx physics %016llx changes %u rows %u ops %u groups %u burst %.4f\n",
+								 (unsigned long long)audit.scores, (unsigned long long)audit.physics, audit.changes,
+								 audit.writes, audit.operations, audit.bulkOps, burstMs * 60.0 / double( tickTimes.size() ) );
+				}
 				std::sort( tickTimes.begin(), tickTimes.end() );
 				std::printf( "holder index   %llu rebuilds, rebuild %.6f ms/tick, observers %.6f ms/tick\n",
 							 (unsigned long long)( sp.holderRebuilds - warm.holderRebuilds ),

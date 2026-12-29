@@ -1105,6 +1105,15 @@ void Context::ShareIntegerAdd( FieldHandle field, int32_t delta, PlayerSlot play
 	}
 }
 
+void Context::ShareIntegerAddPlayers( FieldHandle field, int32_t delta )
+{
+	if ( field.Valid() && field.type == BoardType::Int && field.scope == BoardScope::Entity &&
+		 m_frame.operations.size() <= kMaxIntegerOperations )
+	{
+		m_frame.operations.push_back( { IntegerOperation::AddPlayers, uint16_t( field.slot ), kNoPlayer, 0, delta } );
+	}
+}
+
 void Context::ShareIntegerReset( FieldHandle field )
 {
 	if ( field.Valid() && field.type == BoardType::Int && field.scope != BoardScope::Private &&

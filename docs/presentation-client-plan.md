@@ -1,8 +1,8 @@
 # A universal presentation client
 
 **Architecture review against `main` at `a8d39381`.** The [original plan] proposed six steps.
-The first five have experimental evidence. Step six, a real Deathmatch session and crowd
-comparison, is still open. Keep the playable game as the control. Extract useful behavior
+The first five have experimental evidence. Step six has recorded crowd results and still
+needs a real Deathmatch session. Keep the playable game as the control. Extract useful behavior
 and tests from [the experiments] individually. That branch also contains unrelated changes
 to the server, simulation and worker scheduling.
 
@@ -16,8 +16,10 @@ checks that a replacement starts at zero while the original team keeps its credi
 remains the default. All three pass the scripted checkpoints, loss, reconnect and replay
 checks. On the possession tick the control briefly lacks a binding while both table modes
 retain the score. [Independent verification and repair](deathmatch-results.md#independent-value-verification-and-repair)
-correct deliberately wrong totals in either table mode during quiet play. A rendered match,
-bulk roster awards and the three-way crowd comparison remain open.
+correct deliberately wrong totals in either table mode during quiet play. The [three-way benchmark](deathmatch-benchmarks.md)
+covers dense recorded crowds and bulk roster awards. Keep legacy as the default.
+Open work includes simultaneous join ordering, a rendered match, spread-out
+crowds and client costs under impairment.
 
 ## What we agreed
 

@@ -109,11 +109,12 @@ public:
 private:
 	static bool Execute( std::vector<IntegerResult>& rows, const IntegerOperation& op, const ModSchema& schema )
 	{
-		if ( op.kind != IntegerOperation::Add && ( op.player != kNoPlayer || op.generation || op.delta ) )
+		if ( op.kind != IntegerOperation::Add &&
+			 ( op.player != kNoPlayer || op.generation || ( op.kind != IntegerOperation::AddPlayers && op.delta ) ) )
 		{
 			return false;
 		}
-		if ( op.kind == IntegerOperation::ResetPlayers )
+		if ( op.kind == IntegerOperation::ResetPlayers || op.kind == IntegerOperation::AddPlayers )
 		{
 			if ( !PublicField( op.field, false, schema ) )
 			{
@@ -123,7 +124,14 @@ private:
 			{
 				if ( row.player != kNoPlayer && row.field == op.field )
 				{
-					row.value = 0;
+					if ( op.kind == IntegerOperation::ResetPlayers )
+					{
+						row.value = 0;
+					}
+					else if ( !AddIntegerChecked( row.value, op.delta ) )
+					{
+						return false;
+					}
 				}
 			}
 			return true;

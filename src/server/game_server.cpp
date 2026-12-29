@@ -49,6 +49,12 @@ bool GameServer::Start( const ServerOptions& options )
 	m_results = {};
 	m_verifyResults = false;
 	m_options = options;
+	// Synthetic awards are only available during fixed-roster playback.
+	if ( !options.fakeInputs )
+	{
+		m_options.modOptions.erase( "deathmatch.bench_bulk" );
+		m_options.modOptions.erase( "deathmatch.bench_audit" );
+	}
 	m_options.stateEvery = std::clamp<uint32_t>( m_options.stateEvery, 1, 30 );
 
 	mods::Declarations declarations;
@@ -1737,7 +1743,8 @@ static bool PrepareOperations( InputFrame& frame, IntegerResults& previous, cons
 		if ( old && old->generation == row.generation && !row.Removed() )
 		{
 			const bool targeted = std::any_of( frame.operations.begin(), frame.operations.end(), [&]( const auto& op ) {
-				return op.field == row.field && ( op.kind == IntegerOperation::ResetPlayers ? row.player != kNoPlayer : op.player == row.player );
+				return op.field == row.field && ( ( op.kind == IntegerOperation::ResetPlayers || op.kind == IntegerOperation::AddPlayers )
+					? row.player != kNoPlayer : op.player == row.player );
 			} );
 			if ( targeted )
 			{
