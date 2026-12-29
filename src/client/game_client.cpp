@@ -372,16 +372,27 @@ void GameClient::HandleMap( MsgMap& msg, PeerId peer )
 
 bool GameClient::ApplyResults( InputFrame& frame )
 {
-	if ( !m_results.Apply( frame.results, m_schema ) )
+	if ( m_results.Apply( frame.results, m_schema, frame.operations ) )
 	{
-		m_rejectReason = "invalid public integer results";
-		m_state = ClientState::Rejected;
-		return false;
+		m_stats.resultOperations += frame.operations.size();
+	}
+	else
+	{
+		// A locally corrupt value can overflow on a legitimate addition.
+		// Preserve valid roster changes, discard the entire failed operation
+		// batch and let the next digest repair any divergence.
+		if ( frame.operations.empty() || !m_results.Apply( frame.results, m_schema ) )
+		{
+			m_rejectReason = "invalid public integer results";
+			m_state = ClientState::Rejected;
+			return false;
+		}
+		++m_stats.operationFailures;
 	}
 	// Both network models call here exactly once per accepted frame, before
 	// advancing their acknowledgement. A predicted tick is never a check.
 	const uint32_t tick = frame.tick + 1;
-	if ( m_resultRepair.Checkpoint() && m_resultRepair.Advance( tick, frame.results, m_results ) )
+	if ( m_resultRepair.Checkpoint() && m_resultRepair.Advance( tick, frame.results, m_results, frame.operations ) )
 	{
 		++m_stats.resultRepairs;
 	}
@@ -408,6 +419,7 @@ bool GameClient::ApplyResults( InputFrame& frame )
 	}
 	// These values are confirmed output. They cannot invalidate predicted inputs.
 	frame.resultDigest = 0;
+	frame.operations.clear();
 	frame.results.clear();
 	return true;
 }

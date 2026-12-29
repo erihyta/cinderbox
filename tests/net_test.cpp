@@ -3144,8 +3144,13 @@ MatchScores PresentedScores( Simulation& sim, const ModSchema& schema, const Int
 			 global( "deathmatch.ending" ), uint32_t( global( "deathmatch.winner" ) ) };
 }
 
-void CheckDeathmatchScores( bool shadow, bool results = false, bool inputs = false, std::vector<MatchScores>* observed = nullptr )
+enum class ScoreMode { Legacy, Results, Shared };
+
+void CheckDeathmatchScores( bool shadow, ScoreMode mode = ScoreMode::Legacy, bool inputs = false,
+						   std::vector<MatchScores>* observed = nullptr )
 {
+	const bool shared = mode == ScoreMode::Shared;
+	const bool results = mode != ScoreMode::Legacy;
 	const char* file = results ? "cb_deathmatch_results.cbr" : shadow ? "cb_deathmatch_shadow.cbr" : "cb_deathmatch_scores.cbr";
 	const auto path = std::filesystem::temp_directory_path() / file;
 	std::map<uint32_t, MatchScores> checkpoints;
@@ -3158,11 +3163,11 @@ void CheckDeathmatchScores( bool shadow, bool results = false, bool inputs = fal
 		Harness h( results ? 48356 : shadow ? 48353 : 48351, path.string(), {},
 				   { { "test.mods", "teams" }, { "deathmatch.kills", "2" }, { "deathmatch.pause_seconds", "3" },
 					 { "deathmatch.fall_penalty", "2" } },
-				   [shadow, results, inputs]( ServerOptions& o ) {
+				   [shadow, results, shared, inputs]( ServerOptions& o ) {
 					   o.netModel = inputs ? net::NetModel::Inputs : net::NetModel::Hybrid;
 					   if ( results )
 					   {
-						   o.modOptions["deathmatch.score_results"] = "1";
+						   o.modOptions[shared ? "deathmatch.score_shared" : "deathmatch.score_results"] = "1";
 					   }
 					   o.reconnectGraceSeconds = 0.25;
 					   if ( shadow )
@@ -3243,8 +3248,11 @@ void CheckDeathmatchScores( bool shadow, bool results = false, bool inputs = fal
 		}
 		input.fall = false;
 		const auto originalBody = server.PlayerNetId( 0 );
+		const size_t possession = recorded.size();
 		input.possess = true;
 		CHECK( at( { 1, -2, 1, -2 } ) && originalBody != server.PlayerNetId( 0 ) );
+		CHECK( !results || recorded.at( possession ).player0 == 1 );
+		CHECK( recorded.at( possession + 1 ).player0 == 1 );
 
 		// A new participant gets a fresh score. The team's penalty survives.
 		const uint32_t old = server.PlayerNetId( 1 );
@@ -3286,6 +3294,14 @@ void CheckDeathmatchScores( bool shadow, bool results = false, bool inputs = fal
 			CHECK( b.client->GetStats().desyncs == 0 && ( inputs || b.client->Hybrid()->GetStats().rejected == 0 ) );
 			CHECK( b.client->GetStats().resultMismatches == 0 && b.client->GetStats().resultRequests == 0 );
 			CHECK( results || b.client->GetStats().resultChecks == 0 );
+			CHECK( b.client->GetStats().operationFailures == 0 );
+			CHECK( shared ? b.client->GetStats().resultOperations > 0 : b.client->GetStats().resultOperations == 0 );
+		}
+		CHECK( h.server.GetStats().operationFallbacks == 0 );
+		if ( shared )
+		{
+			// The first client saw all three pairs of changes and all five resets.
+			CHECK( h.bots.front().client->GetStats().resultOperations == 11 );
 		}
 	}
 
@@ -3303,7 +3319,7 @@ void CheckDeathmatchScores( bool shadow, bool results = false, bool inputs = fal
 	{
 		teamFields[i] = replay.Schema().FindField( "deathmatch.team_score_" + std::to_string( i + 1 ) )->slot;
 	}
-	size_t legacyWrites = 0;
+	size_t legacyWrites = 0, adds = 0, resets = 0;
 	size_t checked = 0;
 	for ( const InputFrame& frame : replay.Frames() )
 	{
@@ -3311,6 +3327,23 @@ void CheckDeathmatchScores( bool shadow, bool results = false, bool inputs = fal
 		const auto scores = PresentedScores( sim, replay.Schema(), player.Results() );
 		CHECK( results || frame.results.empty() );
 		CHECK( !frame.resultDigest ); // checkpoints are live-only
+		CHECK( shared || frame.operations.empty() );
+		for ( const auto& op : frame.operations )
+		{
+			// All awards and resets in this script occur on a stable roster.
+			// No score value should accompany the operation.
+			CHECK( frame.results.empty() );
+			if ( op.kind == IntegerOperation::Add )
+			{
+				CHECK( op.delta == ( adds == 2 || adds == 3 ? -2 : 1 ) );
+				++adds;
+			}
+			else
+			{
+				CHECK( op.kind == ( resets ? IntegerOperation::ResetGlobal : IntegerOperation::ResetPlayers ) );
+				++resets;
+			}
+		}
 		for ( const auto& cmd : frame.commands )
 		{
 			if ( cmd.type == CommandType::SetField &&
@@ -3329,14 +3362,15 @@ void CheckDeathmatchScores( bool shadow, bool results = false, bool inputs = fal
 	}
 	CHECK( checked == checkpoints.size() && checked == 10 );
 	CHECK( results ? legacyWrites == 0 : legacyWrites > 0 );
+	CHECK( !shared || ( adds == 6 && resets == 5 ) );
 	for ( auto it = checkpoints.rbegin(); it != checkpoints.rend(); ++it )
 	{
 		player.SeekTo( it->first );
 		CHECK( PresentedScores( sim, replay.Schema(), player.Results() ) == it->second );
 	}
 	CHECK( player.ChecksumFailures() == 0 );
-	std::printf( "    %zu Deathmatch score checkpoints matched on server, %s clients and replay, %zu replay ticks verified\n",
-				 checked, inputs ? "input" : "hybrid", recorded.size() );
+	std::printf( "    %s: %zu Deathmatch score checkpoints matched on server, %s clients and replay, %zu replay ticks verified\n",
+				 shared ? "shared" : results ? "results" : "legacy", checked, inputs ? "input" : "hybrid", recorded.size() );
 }
 
 void TestDeathmatchScores()
@@ -3427,8 +3461,9 @@ void TestDeathmatchTraffic()
 
 // Combat's confirmed event arrives one tick later. Its scorer can leave on
 // that tick. Only the team keeps the delta, even on immediate slot reuse.
-void CheckDeathmatchDeparture( bool shadow, bool immediate, bool fall, MatchScores& result, bool results = false )
+void CheckDeathmatchDeparture( bool shadow, bool immediate, bool fall, MatchScores& result, ScoreMode mode = ScoreMode::Legacy )
 {
+	const bool results = mode != ScoreMode::Legacy;
 	GameServer server;
 	auto driver = std::make_unique<ScoreInputs>();
 	ScoreInputs& input = *driver;
@@ -3439,7 +3474,7 @@ void CheckDeathmatchDeparture( bool shadow, bool immediate, bool fall, MatchScor
 	o.port = results ? 48357 : 48355;
 	if ( results )
 	{
-		o.modOptions["deathmatch.score_results"] = "1";
+		o.modOptions[mode == ScoreMode::Shared ? "deathmatch.score_shared" : "deathmatch.score_results"] = "1";
 	}
 	o.verbose = false;
 	o.netModel = net::NetModel::Hybrid;
@@ -3473,7 +3508,7 @@ void CheckDeathmatchDeparture( bool shadow, bool immediate, bool fall, MatchScor
 	CHECK( input.seen == 1 && server.Sim().PlayerNetId( 0 ) != 0 && server.Sim().PlayerNetId( 0 ) != old );
 	result = PresentedScores( server.Sim(), server.Schema(), server.Results() );
 	const MatchScores expected{ 0, 0, fall ? -1 : 1, 0 };
-	CHECK( result == expected );
+	CHECK( result == expected && server.GetStats().operationFallbacks == 0 );
 	if ( results )
 	{
 		const auto& rows = server.Results().Rows();
@@ -3492,13 +3527,13 @@ void CheckDeathmatchDeparture( bool shadow, bool immediate, bool fall, MatchScor
 	}
 }
 
-void CheckDeathmatchRepair( net::NetModel model, uint16_t port )
+void CheckDeathmatchRepair( net::NetModel model, uint16_t port, bool shared )
 {
 	auto driver = std::make_unique<ScoreInputs>();
 	ScoreInputs& input = *driver;
 	std::vector<std::unique_ptr<mods::ServerMod>> extra;
 	extra.push_back( std::move( driver ) );
-	Harness h( port, {}, {}, { { "test.mods", "teams" }, { "deathmatch.score_results", "1" } },
+	Harness h( port, {}, {}, { { "test.mods", "teams" }, { shared ? "deathmatch.score_shared" : "deathmatch.score_results", "1" } },
 			   [model]( ServerOptions& o ) { o.netModel = model; }, std::move( extra ) );
 	h.stepSeconds = 1.0 / 120.0;
 	for ( int i = 0; i < 2; ++i )
@@ -3560,26 +3595,50 @@ void CheckDeathmatchRepair( net::NetModel model, uint16_t port )
 		CHECK( client.ResetGeneration() == reset && client.GetStats().welcomes == 1 && client.GetStats().desyncs == 0 );
 		CHECK( !changed && input.seen == 1 && h.server.GetStats().resultBaselinesSent == i + 1 );
 		CHECK( h.server.GetStats().snapshotsSent == snapshots && h.server.GetStats().resyncRequests == 0 );
-		std::printf( "    %s %s score %d repaired to 1 in %u server ticks, next digest matched, no score change or world reset\n",
-					 net::ToString( model ), team ? "team" : "player", wrong.value, elapsed );
+		std::printf( "    %s %s %s score %d repaired to 1 in %u server ticks, next digest matched, no score change or world reset\n",
+					 shared ? "shared" : "results", net::ToString( model ), team ? "team" : "player", wrong.value, elapsed );
 	}
 	h.server.SetTickObserver( {} );
 	CHECK( h.server.GetStats().resultBaselineBytes == 2 * ( 17 + 2 + 2 * 16 + 4 * 8 ) );
+	if ( shared )
+	{
+		// A bad local operand overflows on the next legitimate +1. Discard
+		// both additions together, repair, then continue from the baseline.
+		auto& client = *h.bots.front().client;
+		auto bad = client.Results().Rows().front();
+		CHECK( bad.player == 0 && bad.value == 1 );
+		bad.value = INT32_MAX;
+		CHECK( const_cast<IntegerResults&>( client.Results() ).Apply( { bad }, client.Schema() ) );
+		input.victims = { 1 };
+		CHECK( h.WaitFor( 2.5, [&] { return client.GetStats().resultRepairs == 2; } ) );
+		const MatchScores repaired{ 2, 0, 2, 0 };
+		CHECK( client.GetStats().operationFailures == 1 && h.server.GetStats().snapshotsSent == snapshots );
+		CHECK( PresentedScores( *client.Sim(), client.Schema(), client.Results() ) == repaired );
+		input.fall = true;
+		input.victims = { 0 };
+		CHECK( h.WaitFor( 2.0, [&] { return correct( client ) && input.seen == 3; } ) );
+		CHECK( h.server.GetStats().operationFallbacks == 0 && client.GetStats().resultOperations == 4 );
+	}
 }
 
 void TestDeathmatchRepair()
 {
-	CheckDeathmatchRepair( net::NetModel::Hybrid, 48360 );
-	CheckDeathmatchRepair( net::NetModel::Inputs, 48361 );
+	for ( bool shared : { false, true } )
+	{
+		CheckDeathmatchRepair( net::NetModel::Hybrid, 48360, shared );
+		CheckDeathmatchRepair( net::NetModel::Inputs, 48361, shared );
+	}
 }
 
-void TestDeathmatchRecovery()
+void CheckDeathmatchRecovery( ScoreMode mode )
 {
+	const bool shared = mode == ScoreMode::Shared;
 	auto driver = std::make_unique<ScoreInputs>();
 	ScoreInputs& input = *driver;
 	std::vector<std::unique_ptr<mods::ServerMod>> extra;
 	extra.push_back( std::move( driver ) );
-	Harness h( 48358, {}, {}, { { "test.mods", "teams" }, { "deathmatch.score_results", "1" } },
+	const auto option = shared ? "deathmatch.score_shared" : "deathmatch.score_results";
+	Harness h( 48358, {}, {}, { { "test.mods", "teams" }, { option, mode == ScoreMode::Legacy ? "0" : "1" } },
 			   []( ServerOptions& o ) { o.netModel = net::NetModel::Hybrid; }, std::move( extra ) );
 	h.stepSeconds = 1.0 / 120.0;
 	h.AddNetSim( 48359, {} );
@@ -3609,7 +3668,8 @@ void TestDeathmatchRecovery()
 	input.victims = { 1, 1 };
 	h.RunUntil( h.Now() + 0.25 );
 	CHECK( input.seen == 2 && h.proxy->GetStats().dropped > 0 );
-	CHECK( h.bots.front().client->Results().Rows() != h.server.Results().Rows() );
+	auto& client = *h.bots.front().client;
+	CHECK( PresentedScores( *client.Sim(), client.Schema(), client.Results() ) == MatchScores{} );
 	link.lossPercent = 0;
 	link.duplicatePercent = 100;
 	h.proxy->SetConfig( link );
@@ -3618,31 +3678,140 @@ void TestDeathmatchRecovery()
 	h.proxy->SetConfig( {} );
 
 	// Miss a signed change entirely, then replace the local view at welcome.
-	auto& client = *h.bots.front().client;
+	CHECK( client.GetStats().resultOperations == ( shared ? 4u : 0u ) );
 	const auto body = h.server.Sim().PlayerNetId( 0 );
 	h.server.DropClientHard( 0, h.Now() );
 	input.fall = true;
 	input.victims = { 0 };
 	h.RunUntil( h.Now() + 0.25 );
-	CHECK( input.seen == 3 && client.Results().Rows() != h.server.Results().Rows() );
+	const MatchScores missed{ 2, 0, 2, 0 };
+	CHECK( input.seen == 3 && PresentedScores( *client.Sim(), client.Schema(), client.Results() ) == missed );
+	// Corrupt the disconnected client's actual storage in every mode.
+	const auto field = client.Schema().FindField( "deathmatch.team_score_1" )->slot;
+	if ( mode == ScoreMode::Legacy )
+	{
+		const_cast<BoardValues&>( client.Sim()->GlobalBoard() )[field] = -99;
+	}
+	else
+	{
+		CHECK( const_cast<IntegerResults&>( client.Results() ).Apply( { { kNoPlayer, field, 0, 0, -99 } }, client.Schema() ) );
+	}
+	CHECK( PresentedScores( *client.Sim(), client.Schema(), client.Results() ).team1 == -99 );
 	client.DropConnectionHard();
 	CHECK( synced( { 1, 0, 1, 0 } ) );
 	CHECK( h.server.GetStats().reconnects == 1 && client.Slot() == 0 && h.server.Sim().PlayerNetId( 0 ) == body );
+	// A signed change after the welcome must start at the repaired total.
+	input.victims = { 0 };
+	CHECK( synced( { 0, 0, 0, 0 } ) );
+	CHECK( h.server.GetStats().operationFallbacks == 0 && client.GetStats().operationFailures == 0 );
+}
+
+void TestDeathmatchRecovery()
+{
+	for ( auto mode : { ScoreMode::Legacy, ScoreMode::Results, ScoreMode::Shared } )
+	{
+		CheckDeathmatchRecovery( mode );
+	}
+}
+
+// The UDP matches advance on independently timed joins. Also drive the
+// same server inputs on fixed ticks so transient differences are visible.
+void CheckScoreTimeline()
+{
+	std::vector<MatchScores> traces[3];
+	for ( auto mode : { ScoreMode::Legacy, ScoreMode::Results, ScoreMode::Shared } )
+	{
+		GameServer server;
+		auto driver = std::make_unique<ScoreInputs>();
+		auto& input = *driver;
+		server.AddMod( std::move( driver ) );
+		server.AddMod( mods::CreateMod( "deathmatch" ) );
+		server.AddMod( mods::CreateMod( "teams" ) );
+		ServerOptions o;
+		o.port = 48363;
+		o.verbose = false;
+		o.config.physicsArenaMB = 64;
+		o.modOptions["deathmatch.kills"] = "3";
+		o.modOptions["deathmatch.pause_seconds"] = "1";
+		if ( mode != ScoreMode::Legacy )
+		{
+			o.modOptions[mode == ScoreMode::Shared ? "deathmatch.score_shared" : "deathmatch.score_results"] = "1";
+		}
+		CHECK( server.Start( o ) );
+		CHECK( server.AddBot( "one" ) == 0 && server.AddBot( "two" ) == 1 );
+		auto& trace = traces[size_t( mode )];
+		double now = 0;
+		for ( unsigned tick = 0; tick < 120; ++tick )
+		{
+			if ( tick == 5 )
+			{
+				input.victims = { 1, 1 };
+			}
+			if ( tick == 10 )
+			{
+				input.fall = true;
+				input.victims = { 1 };
+			}
+			input.possess = tick == 15;
+			if ( tick == 25 )
+			{
+				input.fall = false;
+				input.victims = { 1 };
+			}
+			server.Update( now );
+			now += 1.0 / 60.0;
+			CHECK( server.Tick() == tick + 1 );
+			trace.push_back( PresentedScores( server.Sim(), server.Schema(), server.Results() ) );
+		}
+		CHECK( input.seen == 4 && trace[14].player0 == 2 && trace[14].player1 == -1 && trace.back().round == 2 );
+		CHECK( server.GetStats().operationFallbacks == 0 );
+	}
+	CHECK( traces[1] == traces[2] );
+	for ( size_t i = 0; i < traces[0].size(); ++i )
+	{
+		if ( i == 15 && traces[0][i].player0 == INT32_MIN )
+		{
+			// The legacy mod copies the score on the following tick. Compare
+			// every other field even while that one binding is absent.
+			auto expected = traces[1][i];
+			CHECK( expected.player0 == 2 );
+			expected.player0 = INT32_MIN;
+			CHECK( traces[0][i] == expected );
+			std::printf( "    legacy score unbound on possession tick, both table modes retained 2\n" );
+		}
+		else
+		{
+			CHECK( traces[0][i] == traces[1][i] );
+		}
+	}
 }
 
 void TestDeathmatchResults()
 {
-	std::vector<MatchScores> legacy, hybrid, inputs;
-	CheckDeathmatchScores( false, false, false, &legacy );
-	CheckDeathmatchScores( false, true, false, &hybrid );
-	CheckDeathmatchScores( true, true, true, &inputs );
-	CHECK( legacy.size() == 10 && legacy == hybrid && hybrid == inputs );
+	CheckScoreTimeline();
+	std::vector<MatchScores> legacy;
+	for ( bool inputs : { false, true } )
+	{
+		for ( auto mode : { ScoreMode::Legacy, ScoreMode::Results, ScoreMode::Shared } )
+		{
+			std::vector<MatchScores> observed;
+			CheckDeathmatchScores( inputs && mode != ScoreMode::Legacy, mode, inputs, &observed );
+			if ( legacy.empty() )
+			{
+				legacy = observed;
+			}
+			CHECK( observed.size() == 10 && observed == legacy );
+		}
+	}
 	for ( bool immediate : { false, true } )
 	{
 		for ( bool fall : { false, true } )
 		{
 			MatchScores result{};
-			CheckDeathmatchDeparture( false, immediate, fall, result, true );
+			CheckDeathmatchDeparture( false, immediate, fall, result, ScoreMode::Results );
+			MatchScores shared{};
+			CheckDeathmatchDeparture( false, immediate, fall, shared, ScoreMode::Shared );
+			CHECK( shared == result );
 		}
 	}
 }
@@ -3802,6 +3971,121 @@ void TestResultRepair()
 	pending.Begin( 5040 );
 	CHECK( pending.Receive( { 5040, 5040, empty.Digest( 5040 ), {} }, 5040, schema, client ) );
 	CHECK( client.Rows().empty() );
+}
+
+void TestOperationFallback()
+{
+	class BadAdd final : public mods::ServerMod
+	{
+	public:
+		const char* Name() const override { return "bad_add"; }
+		void Declare( mods::Declarations& declare ) override
+		{
+			field = declare.Field( "bad_add.total", BoardType::Int, BoardScope::Global );
+		}
+		void Tick( mods::Context& ctx ) override
+		{
+			if ( ctx.Tick() == 0 )
+			{
+				ctx.PublishInteger( field, 10 );
+			}
+			if ( award )
+			{
+				ctx.PublishInteger( field, 17 );
+				ctx.ShareIntegerAdd( field, 8 ); // Incorrect hint. Only 17 may reach the client.
+				award = false;
+			}
+		}
+		mods::FieldHandle field;
+		bool award = false;
+	};
+	auto mod = std::make_unique<BadAdd>();
+	auto& driver = *mod;
+	std::vector<std::unique_ptr<mods::ServerMod>> extra;
+	extra.push_back( std::move( mod ) );
+	Harness h( 48362, {}, {}, {}, []( ServerOptions& o ) { o.netModel = net::NetModel::Hybrid; }, std::move( extra ) );
+	h.stepSeconds = 1.0 / 120.0;
+	auto& client = *h.AddBot().client;
+	auto value = [&]( int32_t expected ) {
+		return h.WaitFor( 3.0, [&] {
+			const auto& rows = client.Results().Rows();
+			return rows.size() == 1 && rows.front().value == expected;
+		} );
+	};
+	CHECK( value( 10 ) );
+	driver.award = true;
+	CHECK( value( 17 ) && h.server.GetStats().operationFallbacks == 1 );
+	CHECK( !client.GetStats().resultOperations && !client.GetStats().resultRequests );
+}
+
+void TestIntegerOperations()
+{
+	using namespace net;
+	using Op = IntegerOperation;
+	ModSchema schema;
+	schema.fields = { { "player", BoardType::Int, BoardScope::Entity, 0, true },
+					  { "team", BoardType::Int, BoardScope::Global, 0 },
+					  { "owner", BoardType::Int, BoardScope::Entity, 1 },
+					  { "other", BoardType::Int, BoardScope::Entity, 2, true } };
+	const IntegerResult player{ 0, 0, 2, 19, 14 }, other{ 0, 2, 2, 19, 8 }, team{ kNoPlayer, 0, 0, 0, -7 };
+	const std::vector<IntegerResult> baseline{ player, other, team };
+	IntegerResults table;
+	CHECK( table.Apply( baseline, schema ) );
+	const Op personal{ Op::Add, 0, 0, 2, 1 }, global{ Op::Add, 0, kNoPlayer, 0, 1 };
+	const Op reset{ Op::ResetPlayers, 0 }, clear{ Op::ResetGlobal, 0 };
+	for ( const auto& invalid : std::vector<Op>{ { Op::Add, 0, 0, 1, 3 }, { Op::Add, 0, 9, 1, 1 },
+											   { Op::Add, 0, 0, 2, INT32_MAX }, { Op::ResetPlayers, 1 },
+											   { Op::ResetGlobal, 0, 0, 2 }, { Op::Add, 1, 0, 2, 5 } } )
+	{
+		CHECK( !table.Apply( {}, schema, { global, invalid } ) && table.Rows() == baseline );
+	}
+	CHECK( !table.Apply( {}, schema, std::vector<Op>( kMaxIntegerOperations + 1, personal ) ) );
+	CHECK( table.Apply( {}, schema, { personal, reset, personal, global, clear } ) );
+	CHECK( table.Rows()[0].value == 1 && table.Rows()[1] == other && table.Rows()[2].value == 0 );
+	CHECK( table.Apply( { { 0, 0, 3, 33, 0 } }, schema, { { Op::Add, 0, 0, 3, -4 } } ) );
+	CHECK( table.Rows()[0].value == -4 && !table.Apply( {}, schema, { personal } ) );
+
+	// A late baseline already includes the operation at its own tick.
+	// Reapply only the subsequent signed change, exactly once.
+	ResultRepair repair;
+	repair.Begin( 60 );
+	IntegerResults authority;
+	CHECK( authority.Apply( baseline, schema ) );
+	const MsgResultBaseline message{ 60, 62, authority.Digest( 62 ), baseline };
+	CHECK( !repair.Advance( 62, {}, table, { personal } ) );
+	CHECK( !repair.Advance( 63, {}, table, { personal, global } ) );
+	CHECK( repair.Receive( message, 63, schema, table ) );
+	CHECK( table.Rows()[0].value == 15 && table.Rows()[2].value == -6 );
+	CHECK( !repair.Receive( message, 63, schema, table ) && table.Rows()[0].value == 15 );
+
+	FrameCodec encoder, decoder;
+	InputFrame frame, out;
+	std::vector<uint8_t> bytes;
+	auto read = [&] {
+		ByteReader r( bytes.data(), bytes.size() );
+		return ReadType( r ) == MsgType::Frame && decoder.Decode( r, out ) && r.AtEnd();
+	};
+	encoder.Encode( frame, bytes );
+	const size_t empty = bytes.size();
+	frame.operations = { personal, global };
+	encoder.Encode( frame, bytes );
+	CHECK( read() && out == frame && bytes.size() == empty + 10 );
+	bytes.pop_back();
+	CHECK( !read() );
+	frame.results = baseline;
+	frame.resultDigest = 17;
+	frame.operations = { reset, clear, { Op::Add, 0, 0, UINT32_MAX, INT32_MIN } };
+	encoder.Encode( frame, bytes );
+	CHECK( read() && out == frame );
+	frame = {};
+	encoder.Encode( frame, bytes );
+	CHECK( read() && out == frame );
+	frame.operations = { { Op::Add, 0, 0, 0, 1 } };
+	encoder.Encode( frame, bytes );
+	CHECK( !read() );
+	frame.operations.assign( kMaxIntegerOperations + 1, global );
+	encoder.Encode( frame, bytes );
+	CHECK( !read() );
 }
 
 void TestIntegerResults()
@@ -11195,6 +11479,8 @@ int main( int argc, char** argv )
 	const Test tests[] = {
 		{ "protocol", TestProtocol },
 		{ "integer_results", TestIntegerResults },
+		{ "integer_operations", TestIntegerOperations },
+		{ "operation_fallback", TestOperationFallback },
 		{ "result_repair", TestResultRepair },
 		{ "map_sync", TestMapSync },
 		{ "loopback_session", TestLoopbackSession },

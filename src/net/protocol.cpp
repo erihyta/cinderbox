@@ -1343,6 +1343,10 @@ bool ReadVarint( ByteReader& r, uint32_t& v )
 		{
 			return false;
 		}
+		if ( shift == 28 && b > 0x0F )
+		{
+			return false; // More than 32 bits.
+		}
 		v |= uint32_t( b & 0x7F ) << shift;
 		if ( ( b & 0x80 ) == 0 )
 		{
@@ -1373,6 +1377,61 @@ void PredictPlace( const PusherPlace& was, const PusherPlace* before, int64_t ou
 	out[2] = before != nullptr ? 2 * int64_t( was.z ) - before->z : was.z;
 }
 
+// Encode the kind in the low two bits of a field number. Only an
+// addition carries a target and signed amount. A reset is field-wide.
+static void WriteOperations( ByteWriter& w, const std::vector<IntegerOperation>& operations )
+{
+	w.Write( uint8_t( operations.size() ) );
+	for ( const auto& op : operations )
+	{
+		WriteVarint( w, ( uint32_t( op.field ) << 2 ) | op.kind );
+		if ( op.kind == IntegerOperation::Add )
+		{
+			w.Write( op.player );
+			if ( op.player != kNoPlayer )
+			{
+				WriteVarint( w, op.generation );
+			}
+			WriteVarint( w, ZigZag32( op.delta ) );
+		}
+	}
+}
+
+static bool ReadOperations( ByteReader& r, std::vector<IntegerOperation>& operations )
+{
+	const auto count = r.Read<uint8_t>();
+	if ( !count || count > kMaxIntegerOperations )
+	{
+		return false;
+	}
+	operations.reserve( count );
+	for ( unsigned i = 0; i < count; ++i )
+	{
+		uint32_t tag;
+		if ( !ReadVarint( r, tag ) || ( tag >> 2 ) >= kFieldLimit || ( tag & 3 ) > IntegerOperation::ResetGlobal )
+		{
+			return false;
+		}
+		IntegerOperation op{ IntegerOperation::Kind( tag & 3 ), uint16_t( tag >> 2 ) };
+		if ( op.kind == IntegerOperation::Add )
+		{
+			op.player = r.Read<PlayerSlot>();
+			if ( op.player > kNoPlayer || ( op.player != kNoPlayer && ( !ReadVarint( r, op.generation ) || !op.generation ) ) )
+			{
+				return false;
+			}
+			uint32_t amount;
+			if ( !ReadVarint( r, amount ) )
+			{
+				return false;
+			}
+			op.delta = UnZigZag32( amount );
+		}
+		operations.push_back( op );
+	}
+	return r.Ok();
+}
+
 // Frame layout: type, tick u32, flags u8 (1: inputs, 2: physics events, 4: pushers' places, 8: a
 // physics checksum), eventCount varint, events (type u8, slot u16)*, commandCount u16, commands (type
 // u8, field mask u8, the fields present)*; with inputs, changedMask u64, then the changed fields
@@ -1386,6 +1445,7 @@ enum FrameFlags : uint8_t
 	FrameChecksum = 8,
 	FrameResults = 16,
 	FrameResultDigest = 32,
+	FrameOperations = 64, // ordered integer operations after the result tail
 };
 
 void FrameCodec::Reset( const InputArray& base, const std::vector<PusherPlace>* pushers, const std::vector<PusherPlace>* before )
@@ -1422,7 +1482,7 @@ void FrameCodec::EncodeBody( const InputFrame& frame, ByteWriter& w, bool withIn
 	const size_t pushers = std::min<size_t>( frame.pushers.size(), kMaxFramePushers );
 	w.Write( uint8_t( ( withInputs ? FrameInputs : 0 ) | ( physics > 0 ? FramePhysics : 0 ) | ( pushers > 0 ? FramePushers : 0 ) |
 					  ( frame.results.empty() ? 0 : FrameResults ) | ( checksum != 0 ? FrameChecksum : 0 ) |
-					  ( frame.resultDigest ? FrameResultDigest : 0 ) ) );
+					  ( frame.resultDigest ? FrameResultDigest : 0 ) | ( frame.operations.empty() ? 0 : FrameOperations ) ) );
 	WriteVarint( w, uint32_t( frame.events.size() ) ); // (a byte until M252's review: 256 joining at once broke the frame)
 	for ( const PlayerEvent& e : frame.events )
 	{
@@ -1532,13 +1592,17 @@ void FrameCodec::EncodeBody( const InputFrame& frame, ByteWriter& w, bool withIn
 	{
 		w.Write( frame.resultDigest );
 	}
+	if ( !frame.operations.empty() )
+	{
+		WriteOperations( w, frame.operations );
+	}
 }
 
 bool FrameCodec::DecodeBody( ByteReader& r, InputFrame& frame, uint64_t* checksum )
 {
 	frame.tick = r.Read<uint32_t>();
 	const uint8_t flags = r.Read<uint8_t>();
-	if ( flags > ( FrameInputs | FramePhysics | FramePushers | FrameChecksum | FrameResults | FrameResultDigest ) )
+	if ( flags > ( FrameInputs | FramePhysics | FramePushers | FrameChecksum | FrameResults | FrameResultDigest | FrameOperations ) )
 	{
 		return false;
 	}
@@ -1689,6 +1753,11 @@ bool FrameCodec::DecodeBody( ByteReader& r, InputFrame& frame, uint64_t* checksu
 		return false;
 	}
 	frame.resultDigest = ( flags & FrameResultDigest ) ? r.Read<uint64_t>() : 0;
+	frame.operations.clear();
+	if ( ( flags & FrameOperations ) && !ReadOperations( r, frame.operations ) )
+	{
+		return false;
+	}
 	if ( ( flags & FrameResultDigest ) && !frame.resultDigest )
 	{
 		return false;

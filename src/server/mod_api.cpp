@@ -1094,6 +1094,27 @@ void Context::PublishInteger( FieldHandle field, int32_t value, PlayerSlot playe
 	m_frame.results.push_back( { player, uint16_t( field.slot ), generation, 0, value } );
 }
 
+// Keep one extra entry to trigger absolute delivery if the batch overflows.
+void Context::ShareIntegerAdd( FieldHandle field, int32_t delta, PlayerSlot player, uint32_t generation )
+{
+	const bool global = player == kNoPlayer;
+	if ( field.Valid() && field.type == BoardType::Int && field.scope == ( global ? BoardScope::Global : BoardScope::Entity ) &&
+		 player <= kNoPlayer && global == ( generation == 0 ) && m_frame.operations.size() <= kMaxIntegerOperations )
+	{
+		m_frame.operations.push_back( { IntegerOperation::Add, uint16_t( field.slot ), player, generation, delta } );
+	}
+}
+
+void Context::ShareIntegerReset( FieldHandle field )
+{
+	if ( field.Valid() && field.type == BoardType::Int && field.scope != BoardScope::Private &&
+		 m_frame.operations.size() <= kMaxIntegerOperations )
+	{
+		const auto kind = field.scope == BoardScope::Global ? IntegerOperation::ResetGlobal : IntegerOperation::ResetPlayers;
+		m_frame.operations.push_back( { kind, uint16_t( field.slot ) } );
+	}
+}
+
 void Context::Set( uint32_t target, FieldHandle field, int32_t value )
 {
 	if ( field.Valid() == false )

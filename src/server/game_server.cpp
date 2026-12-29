@@ -1721,11 +1721,47 @@ void GameServer::RunTick( double now )
 	}
 }
 
-// Resolve possession and departures after stepping. Send just the final value
-// of each changed binding, even when multiple events affected it this tick.
+// Keep independent absolute values on the server for baselines and checks.
+// On the wire retain membership, possession and unrelated fields. Operations
+// consume the previous values of their targets, even on a body change.
+static bool PrepareOperations( InputFrame& frame, IntegerResults& previous, const IntegerResults& authority, const ModSchema& schema )
+{
+	if ( frame.operations.size() > kMaxIntegerOperations )
+	{
+		return false;
+	}
+	std::vector<IntegerResult> bindings;
+	for ( auto row : frame.results )
+	{
+		const auto* old = previous.Find( row.Id() );
+		if ( old && old->generation == row.generation && !row.Removed() )
+		{
+			const bool targeted = std::any_of( frame.operations.begin(), frame.operations.end(), [&]( const auto& op ) {
+				return op.field == row.field && ( op.kind == IntegerOperation::ResetPlayers ? row.player != kNoPlayer : op.player == row.player );
+			} );
+			if ( targeted )
+			{
+				if ( old->body == row.body )
+				{
+					continue;
+				}
+				row.value = old->value;
+			}
+		}
+		bindings.push_back( row );
+	}
+	if ( !previous.Apply( bindings, schema, frame.operations ) || previous.Rows() != authority.Rows() )
+	{
+		return false;
+	}
+	frame.results.swap( bindings );
+	return true;
+}
+
+// Resolve possession and departures after stepping. Coalesce absolute writes.
 void GameServer::CommitResults( InputFrame& frame )
 {
-	if ( frame.results.empty() && m_results.Rows().empty() )
+	if ( frame.results.empty() && frame.operations.empty() && m_results.Rows().empty() )
 	{
 		return;
 	}
@@ -1763,10 +1799,22 @@ void GameServer::CommitResults( InputFrame& frame )
 			frame.results.push_back( row );
 		}
 	}
+	IntegerResults previous;
+	if ( !frame.operations.empty() )
+	{
+		previous = m_results;
+	}
 	if ( !m_results.Apply( frame.results, m_schema ) )
 	{
 		Log( "invalid public integer results at tick %u", frame.tick );
 		frame.results.clear();
+		frame.operations.clear();
+	}
+	else if ( !frame.operations.empty() && !PrepareOperations( frame, previous, m_results, m_schema ) )
+	{
+		// The absolute changes are still intact. Never deliver both encodings.
+		++m_stats.operationFallbacks;
+		frame.operations.clear();
 	}
 }
 

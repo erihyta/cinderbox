@@ -8,6 +8,18 @@
 namespace cb
 {
 
+// Identical checked arithmetic for authoritative tables and public operations.
+inline bool AddIntegerChecked( int32_t& value, int32_t delta )
+{
+	const int64_t sum = int64_t( value ) + delta;
+	if ( sum < INT32_MIN || sum > INT32_MAX )
+	{
+		return false;
+	}
+	value = int32_t( sum );
+	return true;
+}
+
 // One signed value per active row. Keys are local to a table and survive
 // resets, but never removal. Apply operations in the caller's confirmed order.
 // Rejected operations leave the table unchanged.
@@ -77,14 +89,7 @@ public:
 		{
 			return false;
 		}
-		Row& row = m_rows[key.index];
-		const int64_t sum = int64_t( row.value ) + delta;
-		if ( sum < INT32_MIN || sum > INT32_MAX )
-		{
-			return false;
-		}
-		row.value = int32_t( sum );
-		return true;
+		return AddIntegerChecked( m_rows[key.index].value, delta );
 	}
 
 	void Reset( int32_t value = 0 )

@@ -769,6 +769,10 @@ public:
 	// Public presentation only. Publish a fresh generation on each join.
 	// The server binds player rows to the body after this tick's commands.
 	void PublishInteger( FieldHandle field, int32_t value, PlayerSlot player = kNoPlayer, uint32_t generation = 0 );
+	// Pair with PublishInteger for the authoritative final values. The server
+	// sends operations only when evaluating them reproduces those values.
+	void ShareIntegerAdd( FieldHandle field, int32_t delta, PlayerSlot player = kNoPlayer, uint32_t generation = 0 );
+	void ShareIntegerReset( FieldHandle field );
 	void SetFloat( uint32_t target, FieldHandle field, float value )
 	{
 		Set( target, field, BoardFromFloat( value ) );

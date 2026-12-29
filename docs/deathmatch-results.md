@@ -1,17 +1,25 @@
-# Deathmatch replicated results
+# Deathmatch score delivery
 
-Use `--mod-option deathmatch.score_results=1` on the server. The default is still
-the [original scoreboard](deathmatch-baseline.md). Add `--mod-option deathmatch.score_shadow=1`
-to check the [independent totals](deathmatch-shadow.md) every server tick with either delivery path.
+Choose one mode on the server. All use the same HUD.
+
+| Mode | Server option | Score delivery |
+|---|---|---|
+| [Original](deathmatch-baseline.md) | Default | Simulation board writes |
+| Replicated results | `--mod-option deathmatch.score_results=1` | Absolute values for changed rows |
+| Shared operations | `--mod-option deathmatch.score_shared=1` | Confirmed signed additions and field resets |
+
+Shared mode takes precedence if both options are enabled. Add
+`--mod-option deathmatch.score_shadow=1` to check the [independent totals](deathmatch-shadow.md)
+every server tick in any mode.
 
 ## Authority and presentation
 
-[Deathmatch](../server_mods/deathmatch/deathmatch.cpp) owns player and team integer tables.
+In either table mode, [Deathmatch](../server_mods/deathmatch/deathmatch.cpp) owns player and team integer tables.
 The server applies accepted changes, checks limits and chooses winners from those tables.
 Combat, round decisions, timers and the HUD scene keep their existing roles. No client
-infers scores from kills. The result path omits score and team score SetField commands.
+infers scores from kills. Both table modes omit score and team score SetField commands.
 The named fields remain in the schema for the HUD. Their raw simulation values stay zero.
-Other mods that read those simulation slots directly would see zero in this mode.
+Other mods that read those simulation slots directly would see zero in these modes.
 
 1. The mod publishes absolute values with `Context::PublishInteger`. A shared entity
    integer binds to a participant and a global integer binds to the whole match.
@@ -19,7 +27,7 @@ Other mods that read those simulation slots directly would see zero in this mode
    owner-only fields are ineligible.
 2. A reliable welcome includes all current rows at the simulation snapshot tick.
    After each step the server resolves body changes and departures, coalesces writes
-   and includes only changed rows in that tick's frame. A zero body retires a row.
+   and sends changed rows or confirmed operations in that tick's frame. A zero body retires a row.
    The first frame after the snapshot covers the tick starting at that snapshot.
 3. Clients replace the view on welcome and apply changes in confirmed frame order.
    Retransmissions and gaps use the existing acknowledgement and frame history.
@@ -33,6 +41,29 @@ An empty batch adds no row data. The count costs two bytes, a player costs 16 an
 global costs eight. A kill changing one player and one team adds 26 bytes. A baseline
 with 1,023 players and four teams adds 16,402 bytes. These are codec sizes. Transport,
 repeat sends, compression elsewhere and unchanged board slots affect actual traffic.
+
+## Shared execution
+
+The mod calls `ShareIntegerAdd` for each accepted personal or team change and
+`ShareIntegerReset` once for the player field and once for each of the four global
+team fields on round reset. It still publishes authoritative totals on the server.
+The engine runs the [same evaluator](../src/sim/integer_results.h) used by the client
+and replay, then compares every row with those totals. A disagreement or more than 128
+operations in one tick falls back to the authoritative absolute changes for that tick.
+The server counts these fallbacks in `operationFallbacks`.
+
+Bindings apply first, then operations in server order. A personal addition names
+the slot, generation and field. A global addition names its field. The evaluator
+checks membership and uses the same signed 32-bit checked addition as the server table.
+A player reset clears only the specified shared field across the current roster.
+A failed operation discards the whole operation batch. On a client with a corrupt
+operand, the next mismatch requests a fresh baseline. Confirmed frames apply once
+even if repeated on the network. Predictions never run score operations.
+
+A pair of +1 additions with small field tags and a one-byte generation takes 10
+bytes in the codec test. Encoded sizes depend on field numbers, generations and
+amounts. The server also performs an extra evaluation and comparison. A smaller
+payload alone does not establish a higher player limit.
 
 ## Independent value verification and repair
 
@@ -55,7 +86,7 @@ A repair never runs scoring logic or resets the world.
 [ResultRepair](../src/client/result_repair.h) accepts a complete, validated baseline
 only for the outstanding checkpoint. An early reply waits for its tick. For a late
 reply, the client reapplies confirmed changes newer than the baseline before swapping
-in the repaired view. While waiting, it retains at most 4,096 changed rows. Overflow
+in the repaired view. While waiting, it retains at most 4,096 changed rows and operations combined. Overflow
 discards that attempt and the next mismatch starts a fresh one. A persistent mismatch
 retries after three simulated seconds. A fresh welcome or matching checkpoint cancels
 pending work. The live stats expose `result_checks`, `result_mismatches` and
@@ -67,34 +98,50 @@ verification traffic.
 Run the following against a release build with the network tests.
 
 ```sh
-ctest --test-dir <build> -R '^net_(integer_results|result_repair|deathmatch.*|protocol)$' --output-on-failure
+ctest --test-dir <build> -R '^net_(integer_results|integer_operations|operation_fallback|result_repair|deathmatch.*|protocol)$' --output-on-failure
 ```
 
-- `net_deathmatch_results` compares ten scripted checkpoints in the original hybrid
-  game, the result-only hybrid game and the inputs game with results and shadow enabled.
+- `net_deathmatch_results` compares ten scripted checkpoints for all three modes
+  over both hybrid and inputs networking. In shared mode the recorded changes
+  include six additions and five resets. No absolute score rows accompany them
+  in this match. The server reports zero operation fallbacks.
   It compares the server and live client presentation fields, checks each replay tick
   against its recorded server view and seeks backwards through the checkpoints.
   It also checks same-tick and delayed replacement on both a kill and a fall.
 - `net_deathmatch_recovery` drops all traffic during two awards, duplicates packets
   during recovery and reconnects a player who missed a penalty. The returning player
-  keeps the same body and receives the new player and team totals.
+  keeps the same body, replaces a deliberately corrupted team total and applies
+  a subsequent penalty correctly in all three modes.
 - `net_deathmatch_repair` changes an actual client's player score from 1 to 777
   and another client's team score from 1 to -99 while keeping the correct row
   identities and frame sequence. In both network models it checks the visible
   error, the affected client's repair, the next successful checkpoint, the other
   client's unchanged view and the absence of new scoring or world snapshots.
+  Both table modes support this targeted repair. In a separate shared case it
+  forces a client-side overflow, waits for repair and checks the next award.
 - `net_result_repair` covers invalid digests, stale replies, early and delayed
   delivery, subsequent awards, slot replacement, bounded history and an empty view.
+- `net_integer_operations` covers atomic application, overflow, stale generations,
+  resets, malformed data and replaying a post-baseline addition exactly once.
+  `net_operation_fallback` supplies a deliberately wrong server operation and
+  verifies that only the correct absolute total reaches the client.
 - `net_integer_results` checks sizes, truncated and malformed data, invalid bindings,
   stale generations and atomic rejection of a bad batch.
 
-In ten consecutive release runs, all 40 injected values returned to 1 in 59 to 62
-server ticks at 60 Hz. Each injection followed a good checkpoint on a local connection,
-so this covers nearly the full verification interval. The next digest also matched.
+### Observed parity
+
+In a fixed 120-tick run, both table modes agreed on every tick. All three agreed
+on 119 ticks. At tick index 15 the legacy player changed bodies and the new body
+lacked a score binding until the next tick. Both table modes retained the score of 2.
+All other compared fields matched on that tick. The test explicitly checks this
+exception. The control remains unchanged.
+
+In local release tests, both table modes returned the deliberately wrong scores
+to 1 in 59 to 62 server ticks at 60 Hz. Each injection followed a good checkpoint.
 The packet blackout and reconnect test runs separately from these timing observations.
 
 These are headless checks at the presentation boundary. Hybrid character snapshots
 and confirmed frames can arrive at different times. The tests wait for both to catch
 up. They do not establish identical visual timing or measure full-match bandwidth.
 A wrong value may be visible until a checkpoint and the repair round trip complete.
-Shared operations and isolated crowd measurements are still open.
+Isolated crowd measurements and a rendered match are still open.

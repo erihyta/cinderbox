@@ -92,6 +92,8 @@ public:
 		uint64_t resultMismatches = 0;
 		uint64_t resultRequests = 0;
 		uint64_t resultRepairs = 0;
+		uint64_t resultOperations = 0;
+		uint64_t operationFailures = 0;
 		uint32_t rttMs = 0;
 		uint32_t ticksLastFrame = 0;
 		bool rolledBackLastFrame = false;

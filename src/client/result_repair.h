@@ -21,7 +21,8 @@ public:
 
 	// Called after each confirmed frame. Only retain changes while waiting
 	// for the server. On overflow, retry at the next failed checkpoint.
-	bool Advance( uint32_t tick, const std::vector<IntegerResult>& changes, IntegerResults& view )
+	bool Advance( uint32_t tick, const std::vector<IntegerResult>& changes, IntegerResults& view,
+				  const std::vector<IntegerOperation>& operations = {} )
 	{
 		if ( m_readyAt )
 		{
@@ -33,15 +34,15 @@ public:
 			*this = {};
 			return true;
 		}
-		if ( m_checkpoint && !changes.empty() )
+		if ( m_checkpoint && ( !changes.empty() || !operations.empty() ) )
 		{
-			if ( m_count + changes.size() > 2 * kMaxIntegerResults )
+			if ( m_count + changes.size() + operations.size() > 2 * kMaxIntegerResults )
 			{
 				*this = {};
 				return false;
 			}
-			m_history.push_back( { tick, changes } );
-			m_count += changes.size();
+			m_history.push_back( { tick, changes, operations } );
+			m_count += changes.size() + operations.size();
 		}
 		return false;
 	}
@@ -68,7 +69,7 @@ public:
 		}
 		for ( const auto& batch : m_history )
 		{
-			if ( batch.tick > msg.tick && !replacement.Apply( batch.changes, schema ) )
+			if ( batch.tick > msg.tick && !replacement.Apply( batch.changes, schema, batch.operations ) )
 			{
 				return false;
 			}
@@ -83,6 +84,7 @@ private:
 	{
 		uint32_t tick;
 		std::vector<IntegerResult> changes;
+		std::vector<IntegerOperation> operations;
 	};
 	uint32_t m_checkpoint = 0;
 	uint32_t m_readyAt = 0;

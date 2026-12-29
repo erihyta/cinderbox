@@ -1,5 +1,6 @@
 #pragma once
 
+#include "integer_table.h"
 #include "mod_schema.h"
 #include "util.h"
 
@@ -45,13 +46,14 @@ public:
 	}
 
 	// Merge in key order. An invalid update must leave the entire previous view intact.
-	[[nodiscard]] bool Apply( const std::vector<IntegerResult>& changes, const ModSchema& schema )
+	[[nodiscard]] bool Apply( const std::vector<IntegerResult>& changes, const ModSchema& schema,
+							  const std::vector<IntegerOperation>& operations = {} )
 	{
-		if ( changes.empty() )
+		if ( changes.empty() && operations.empty() )
 		{
 			return true;
 		}
-		if ( changes.size() > kMaxIntegerResults )
+		if ( changes.size() > kMaxIntegerResults || operations.size() > kMaxIntegerOperations )
 		{
 			return false;
 		}
@@ -92,11 +94,56 @@ public:
 		{
 			return false;
 		}
+		// Only expose the new state after every operation succeeds.
+		for ( const auto& op : operations )
+		{
+			if ( !Execute( next, op, schema ) )
+			{
+				return false;
+			}
+		}
 		m_rows.swap( next );
 		return true;
 	}
 
 private:
+	static bool Execute( std::vector<IntegerResult>& rows, const IntegerOperation& op, const ModSchema& schema )
+	{
+		if ( op.kind != IntegerOperation::Add && ( op.player != kNoPlayer || op.generation || op.delta ) )
+		{
+			return false;
+		}
+		if ( op.kind == IntegerOperation::ResetPlayers )
+		{
+			if ( !PublicField( op.field, false, schema ) )
+			{
+				return false;
+			}
+			for ( auto& row : rows )
+			{
+				if ( row.player != kNoPlayer && row.field == op.field )
+				{
+					row.value = 0;
+				}
+			}
+			return true;
+		}
+		// Existing rows have already passed the schema and visibility checks.
+		const uint32_t id = IntegerResult{ op.player, op.field }.Id();
+		auto it = std::lower_bound( rows.begin(), rows.end(), id,
+									[]( const IntegerResult& row, uint32_t key ) { return row.Id() < key; } );
+		if ( it == rows.end() || it->Id() != id || it->generation != op.generation )
+		{
+			return false;
+		}
+		if ( op.kind == IntegerOperation::ResetGlobal )
+		{
+			it->value = 0;
+			return true;
+		}
+		return op.kind == IntegerOperation::Add && AddIntegerChecked( it->value, op.delta );
+	}
+
 	static bool PublicInteger( const IntegerResult& row, const ModSchema& schema )
 	{
 		const bool global = row.player == kNoPlayer;
@@ -105,9 +152,14 @@ private:
 		{
 			return false;
 		}
+		return PublicField( row.field, global, schema );
+	}
+
+	static bool PublicField( uint16_t field, bool global, const ModSchema& schema )
+	{
 		for ( const auto& f : schema.fields )
 		{
-			if ( f.slot == row.field && f.scope == ( global ? BoardScope::Global : BoardScope::Entity ) )
+			if ( f.slot == field && f.scope == ( global ? BoardScope::Global : BoardScope::Entity ) )
 			{
 				return f.type == BoardType::Int && ( global || f.shared );
 			}

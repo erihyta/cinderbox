@@ -669,6 +669,27 @@ struct IntegerResult
 
 inline constexpr size_t kMaxIntegerResults = 2048;
 
+// Ordered operations on public bindings after this frame's roster changes.
+// Player additions name the generation, never just the reusable slot.
+struct IntegerOperation
+{
+	enum Kind : uint8_t
+	{
+		Add,
+		ResetPlayers, // all active rows of one shared entity field
+		ResetGlobal,
+	};
+
+	Kind kind = Add;
+	uint16_t field = 0;
+	PlayerSlot player = kNoPlayer;
+	uint32_t generation = 0;
+	int32_t delta = 0;
+	bool operator==( const IntegerOperation& ) const = default;
+};
+
+inline constexpr size_t kMaxIntegerOperations = 128;
+
 struct InputFrame
 {
 	uint32_t tick = 0;
@@ -683,6 +704,7 @@ struct InputFrame
 
 	// Confirmed presentation output only. Never fed into simulation decisions.
 	std::vector<IntegerResult> results;
+	std::vector<IntegerOperation> operations;
 	uint64_t resultDigest = 0; // live checkpoint after this frame, independent of the physics checksum
 
 	bool operator==( const InputFrame& ) const = default;

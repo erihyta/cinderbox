@@ -11,11 +11,13 @@ score checkpoints, replay checks, controlled traffic measurements and 24 recorde
 The [opt-in integer table shadow](deathmatch-shadow.md) matches the control in the
 measured runs. The [slot reuse regression](deathmatch-shadow.md#participant-identity-on-departure)
 checks that a replacement starts at zero while the original team keeps its credit.
-[Replicated results](deathmatch-results.md) now run behind `deathmatch.score_results=1`.
-The default remains the control. The new path passes the scripted match, loss, reconnect
-and replay checks. [Independent verification and repair](deathmatch-results.md#independent-value-verification-and-repair)
-also correct deliberately wrong totals during quiet play. Shared operations, a rendered
-match and the three-way crowd comparison remain open.
+[Replicated results and shared operations](deathmatch-results.md) are selectable with
+`deathmatch.score_results=1` and `deathmatch.score_shared=1`. The original scoreboard
+remains the default. All three pass the scripted checkpoints, loss, reconnect and replay
+checks. On the possession tick the control briefly lacks a binding while both table modes
+retain the score. [Independent verification and repair](deathmatch-results.md#independent-value-verification-and-repair)
+correct deliberately wrong totals in either table mode during quiet play. A rendered match,
+bulk roster awards and the three-way crowd comparison remain open.
 
 ## What we agreed
 

@@ -20,6 +20,7 @@
 //   deathmatch.pause_seconds  intermission between rounds (6)
 //   deathmatch.fall_penalty   points lost for falling out of the world (1)
 //   deathmatch.score_results  authoritative tables and public result delivery (0)
+//   deathmatch.score_shared   confirmed additions and resets, implies score_results (0)
 //   deathmatch.score_shadow   verify integer tables alongside the existing scores (0)
 
 #include "integer_table.h"
@@ -206,7 +207,8 @@ public:
 		m_roundTicks = uint32_t( std::max( 10.0, ctx.Option( "deathmatch.round_seconds", 300.0 ) ) * rate );
 		m_pauseTicks = uint32_t( std::max( 1.0, ctx.Option( "deathmatch.pause_seconds", 6.0 ) ) * rate );
 		m_fallPenalty = int32_t( ctx.Option( "deathmatch.fall_penalty", 1.0 ) );
-		m_results = ctx.Option( "deathmatch.score_results", 0 ) == 1;
+		m_shared = ctx.Option( "deathmatch.score_shared", 0 ) == 1;
+		m_results = m_shared || ctx.Option( "deathmatch.score_results", 0 ) == 1;
 		m_shadow = ctx.Option( "deathmatch.score_shadow", 0 ) == 1;
 		if ( m_results || m_shadow )
 		{
@@ -391,6 +393,10 @@ private:
 			if ( m_tables )
 			{
 				m_tables->ChangePlayer( slot, points );
+				if ( m_shared )
+				{
+					ctx.ShareIntegerAdd( m_score, points, slot, m_tables->players.Current( slot ).generation );
+				}
 			}
 			if ( !m_results || m_shadow )
 			{
@@ -411,6 +417,10 @@ private:
 		if ( m_tables )
 		{
 			m_tables->ChangeTeam( team, points );
+			if ( m_shared )
+			{
+				ctx.ShareIntegerAdd( m_teamScore[team - 1], points );
+			}
 		}
 		if ( !m_results || m_shadow )
 		{
@@ -477,6 +487,14 @@ private:
 		if ( m_tables )
 		{
 			m_tables->Reset();
+			if ( m_shared )
+			{
+				ctx.ShareIntegerReset( m_score );
+				for ( auto field : m_teamScore )
+				{
+					ctx.ShareIntegerReset( field );
+				}
+			}
 		}
 		// A clean arena: what players threw and what fell stays with the old round.
 		for ( uint32_t id : ctx.SpawnedByPlayers() )
@@ -542,7 +560,7 @@ private:
 	int32_t m_lastSeconds = -1;
 	bool m_published = false;
 	int32_t m_scores[kMaxPlayers] = {};
-	bool m_results = false, m_shadow = false;
+	bool m_results = false, m_shared = false, m_shadow = false;
 	std::unique_ptr<ScoreTables> m_tables;
 	uint32_t m_bodies[kMaxPlayers] = {}; // the body each slot drove last tick
 };

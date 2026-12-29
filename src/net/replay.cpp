@@ -10,7 +10,7 @@ namespace cb::net
 namespace
 {
 constexpr uint32_t kMagic = 0x50524243u; // "CBRP"
-constexpr uint32_t kVersion = 65; // each version's change: docs/versions.md (add a row when raising it)
+constexpr uint32_t kVersion = 66; // each version's change: docs/versions.md (add a row when raising it)
 constexpr uint8_t kRecordFrame = 1;
 constexpr uint8_t kRecordChecksum = 2;
 } // namespace
@@ -120,7 +120,7 @@ bool ReplayReader::Open( const std::string& path, std::string& error )
 		return false;
 	}
 	const auto version = r.Read<uint32_t>();
-	if ( version != 64 && version != kVersion )
+	if ( version < 64 || version > kVersion )
 	{
 		error = "unsupported replay version";
 		return false;
@@ -205,7 +205,7 @@ bool ReplayReader::Open( const std::string& path, std::string& error )
 		{
 			InputFrame frame;
 			if ( codec.Decode( pr, frame ) == false || frame.tick != m_frames.size() ||
-				 !results.Apply( frame.results, m_schema ) )
+				 ( version < 66 && !frame.operations.empty() ) || !results.Apply( frame.results, m_schema, frame.operations ) )
 			{
 				m_truncated = true;
 				break;

@@ -70,7 +70,7 @@ void ReplayPlayer::StepOne()
 	const auto& frame = m_reader.Frames()[Tick()];
 	m_sim->Step( frame );
 	// ReplayReader validated the complete stream before playback.
-	( void )m_results.Apply( frame.results, m_reader.Schema() );
+	( void )m_results.Apply( frame.results, m_reader.Schema(), frame.operations );
 	CaptureKeyframe();
 	VerifyChecksum();
 }

@@ -229,6 +229,7 @@ public:
 		uint64_t resyncRequests = 0;
 		uint64_t resultBaselinesSent = 0;
 		uint64_t resultBaselineBytes = 0;
+		uint64_t operationFallbacks = 0;
 		uint64_t joins = 0;
 		uint64_t reconnects = 0;
 		uint64_t infoRequests = 0; // asked what the server is (a menu, before joining)
