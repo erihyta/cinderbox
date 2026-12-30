@@ -182,5 +182,6 @@ and confirmed frames can arrive at different times. The tests wait for both to c
 up. They do not establish identical visual timing or measure full-match bandwidth.
 A wrong value may be visible until a checkpoint and the repair round trip complete.
 The [isolated three-way comparison](deathmatch-benchmarks.md) covers server ticks
-and estimated traffic for recorded fights and synthetic group awards. A rendered
-match and measurements of client work remain open.
+and estimated traffic for recorded fights and synthetic group awards. The
+[rendered comparison](deathmatch-rendered.md) covers the actual Godot score list
+in recorded fights and local hybrid sessions.

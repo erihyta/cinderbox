@@ -700,9 +700,16 @@ func _update_hud() -> void:
 			var speed: float = stats.get("replay_speed", 1.0)
 			if note == "" and not is_equal_approx(speed, 1.0):
 				note = "x%s" % String.num(speed, 3)
-			banner.visible = note != ""
-			banner.text = "REPLAY   %.1f / %.1f s   %s\n%s" % [stats.get("replay_seconds", 0.0), stats.get("replay_length_seconds", 0.0), note,
-				"following %s" % client.get_player_name(client.get_local_net_id()) if follow >= 0 else "nobody to follow"]
+			# Keep the center clear for the game's HUD when inspecting a paused replay.
+			var status := ""
+			if note != "":
+				status = "REPLAY   %.1f / %.1f s   %s   ·   %s" % [stats.get("replay_seconds", 0.0), stats.get("replay_length_seconds", 0.0), note,
+					"following %s" % client.get_player_name(client.get_local_net_id()) if follow >= 0 else "nobody to follow"]
+			if help:
+				help.text = Keys.REPLAY_HELP if status == "" else status + "\n" + Keys.REPLAY_HELP
+			else:
+				banner.visible = status != ""
+				banner.text = status
 		elif _joined:
 			banner.text = "Connection lost - time is paused, reconnecting...\nEsc: menu"
 		else:

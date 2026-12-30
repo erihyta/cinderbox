@@ -16,6 +16,9 @@ var game: Node
 ## How long the run lasts (0: nobody is playing unattended).
 var seconds := 0.0
 var view_probe := false
+## --score-probe holds the public scoreboard open with a stationary observer.
+var _score_probe := false
+var _first_playing_ms := 0
 var _probe_slot := 0
 var _probe_frames_dir := ""
 var _probe_use := false
@@ -64,6 +67,7 @@ func _init(owner: Node, args: Dictionary) -> void:
 	seconds = float(args.get("autoplay", "0"))
 	_measure_from = float(args.get("measure-from", "3"))
 	view_probe = args.has("view-probe")
+	_score_probe = args.has("score-probe")
 	_probe_slot = int(args.get("view-probe", "0")) if view_probe else 0
 	# --probe-frames=DIR: the probe also keeps what was drawn, a run of frames from each part of
 	# its plan, so what is on the screen can be measured (tools outside the game compare them).
@@ -84,6 +88,10 @@ func _init(owner: Node, args: Dictionary) -> void:
 ## What the unattended player does this frame: {move, jump, sprint, use, actions}. It turns the
 ## game's look (yaw, pitch, first person) itself.
 func steer(delta: float) -> Dictionary:
+	if _score_probe:
+		if InputMap.has_action("cb_scores") and not Input.is_action_pressed("cb_scores"):
+			Input.action_press("cb_scores")
+		return {"move": Vector2.ZERO, "jump": false, "sprint": false, "use": false, "actions": 0}
 	var move := Vector2.ZERO
 	var jump := false
 	var sprint := false
@@ -407,6 +415,22 @@ func _measure(elapsed: float) -> void:
 	_process_ms += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
 
 
+# Read the visible HUD labels after drawing. This only runs once, outside the timing loop.
+func _score_rows() -> Array:
+	var rows := []
+	for list in game.get_tree().root.find_children("*", "CbList", true, false):
+		if list.sort_by != "deathmatch.score" or not list.is_visible_in_tree():
+			continue
+		for row in list.get_children():
+			if not row is Control or not row.is_visible_in_tree() or not row.has_node("Score"):
+				continue
+			var player: Label = row.get_node("NameLocal") if row.get_node("NameLocal").visible else row.get_node("Name")
+			var score: Label = row.get_node("Score")
+			rows.append([player.text, score.text, row.get_node("Kills").text, row.get_node("Deaths").text,
+					score.get_viewport_rect().encloses(score.get_global_rect())])
+	return rows
+
+
 func _report_frames() -> void:
 	if _frame_ms.is_empty():
 		return
@@ -419,6 +443,19 @@ func _report_frames() -> void:
 	print("frames: %d over %.1f s, %.1f ms on average (%.0f a second), %.1f at the 95th, %.1f at most; Godot's process %.2f ms a frame" % [
 		n, total / 1000.0, mean, 1000.0 / mean, p95, sorted[n - 1], _process_ms / n])
 	var t: Dictionary = game.client.get_frame_times()
+	if _score_probe:
+		var state: Dictionary = game.client.get_stats()
+		print("score probe: ", JSON.stringify({
+			"width": game.get_viewport().size.x, "height": game.get_viewport().size.y,
+			"frames": n, "mean": mean, "p95": p95, "p99": sorted[mini(n - 1, int(n * 0.99))],
+			"client": t.get("total_ms"), "lists": t.get("lists_ms"), "labels": t.get("labels_ms"),
+			"first_playing_ms": _first_playing_ms, "tick": state.get("tick"), "ended": state.get("replay_ended", false),
+			"confirmed": state.get("confirmed_tick"), "welcomes": state.get("welcomes"),
+			"checks": state.get("result_checks"), "operations": state.get("result_operations"),
+			"mismatches": state.get("result_mismatches"), "repairs": state.get("result_repairs"),
+			"failures": state.get("operation_failures"),
+			"checksums": state.get("checksums_verified", 0), "desyncs": state.get("desyncs", 0), "rows": _score_rows()
+		}))
 	print("the client's thread a frame: %.2f ms: taking the frame %.2f, the mirror %.2f (poses %.2f: %.0f of %d characters posed, %.0f kept), the nodes %.2f" % [
 		t.get("total_ms", 0.0), t.get("take_ms", 0.0), t.get("mirror_ms", 0.0), t.get("poses_ms", 0.0), t.get("posed", 0.0), t.get("characters", 0),
 		t.get("kept", 0.0), t.get("nodes_ms", 0.0)])
@@ -453,10 +490,12 @@ func finish() -> void:
 	var client = game.client
 	if playing_since < 0.0:
 		if client.get_source_state() == "playing":
-			playing_since = Time.get_ticks_msec() / 1000.0
+			_first_playing_ms = Time.get_ticks_msec()
+			playing_since = _first_playing_ms / 1000.0
 		return
 	var elapsed := Time.get_ticks_msec() / 1000.0 - playing_since
-	_measure(elapsed)
+	if not _score_probe or elapsed < seconds - 1.0:
+		_measure(elapsed)
 	if screenshot != "" and screenshot_every > 0.0 and elapsed >= _next_screenshot:
 		_next_screenshot = elapsed + screenshot_every
 		_screenshots += 1
@@ -529,4 +568,11 @@ func finish() -> void:
 	game._stop()
 	# (A source that cannot desync, a view file, reports none.)
 	Host.stop()
+	if _score_probe:
+		# A live fight may still have sounds playing on the last frame. Give
+		# the audio mixer time to release them before tearing down Godot.
+		game.set_process(false)
+		for voice in game.get_tree().root.find_children("*", "AudioStreamPlayer3D", true, false):
+			voice.stop()
+		await game.get_tree().create_timer(0.25).timeout
 	game.get_tree().quit(0 if stats.get("desyncs", 0) == 0 and stats.get("state") == "playing" else 2)

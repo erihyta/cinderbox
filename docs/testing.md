@@ -74,6 +74,8 @@ rate fell from 4.44% to 0.91%. These figures measure the test setup.
 
 For the three scoreboard formats, use the [scoreboard runner and comparison](deathmatch-benchmarks.md).
 It checks scores and sampled physics across modes while measuring differences in traffic.
+For actual Godot frame times and live score verification, use the
+[rendered Deathmatch runner](deathmatch-rendered.md#reproduction).
 The procedure below compares builds that should produce identical traffic.
 
 Use two release builds with the same assets and the same recorded-input support.

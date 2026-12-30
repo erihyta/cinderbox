@@ -7,6 +7,7 @@ extends RefCounted
 ## named cb_<action>, so the usual Godot input remapping works on them too.
 
 const ACTION_PREFIX := "cb_"
+const REPLAY_HELP := "Space pause   Left/Right -/+5 s   Up/Down speed   , . step   Home restart   N next player   Mouse orbit   Wheel zoom   ` first person   Z shoulder   Esc menu   F1 stats"
 
 ## The game's own keys: InputMap actions like the mods' (game_*), so the Keys page rebinds them too.
 const GAME_KEYS := [
@@ -102,7 +103,7 @@ func update_help() -> void:
 	if help == null:
 		return
 	if game._replay != "":
-		help.text = "Space pause   Left/Right -/+5 s   Up/Down speed   , . step   Home restart   N next player   Mouse orbit   Wheel zoom   ` first person   Z shoulder   Esc menu   F1 stats"
+		help.text = REPLAY_HELP
 		return
 	# (The keys as they are bound now: the player's own, where one was chosen.)
 	var menu = game.menu
