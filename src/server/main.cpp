@@ -61,6 +61,9 @@
 #include "game_server.h"
 #include "package_mod.h"
 #include "registry.h"
+#ifdef CB_SCORE_DELIVERY
+#include "score_delivery_server.h"
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -995,16 +998,29 @@ int main( int argc, char** argv )
 		}
 		options.fakeInputs = std::move( replay );
 	}
+#ifdef CB_SCORE_DELIVERY
+	if ( !options.fakeFight )
+	{
+		server.AddMod( std::make_unique<cb::ScoreDeliveryDriver>() );
+	}
+#endif
 	if ( server.Start( options ) == false )
 	{
 		return 1;
 	}
 
+#ifdef CB_SCORE_DELIVERY
+	server.SetTickObserver( [&server] { cb::TraceScoreDelivery( server ); } );
+#endif
 	server.Sim().ProfileHolderIndex( options.fakeInputs != nullptr );
 	// --bench SEC advances one tick per update on a simulation clock.
 	double benchNow = 0.0;
 	using Clock = std::chrono::steady_clock;
+#ifdef CB_SCORE_DELIVERY
+	const auto start = cb::DeliveryStart( server );
+#else
 	const auto start = Clock::now();
+#endif
 	auto seconds = [&] { return benchSeconds > 0.0 ? benchNow : std::chrono::duration<double>( Clock::now() - start ).count(); };
 	// The tick's parts over the whole run (the status lines' are since the last one).
 	double runTicks = 0.0, runTickMs = 0.0, runMods = 0.0, runStep = 0.0, runSave = 0.0, runSend = 0.0, runTickMax = 0.0;

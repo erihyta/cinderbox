@@ -1,0 +1,172 @@
+"""Reduce local score traces. Run from repo root after score_delivery.py."""
+import argparse
+import csv
+import json
+import re
+from pathlib import Path
+from statistics import median
+from math import ceil
+
+from score_delivery import MODES, PROFILES
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def board(rows):
+    # Slot 15 is the real observer. The fake players are named starting at 1.
+    return {15 if name == "Observer" else int(name.split()[1])-1: (int(score), int(kills), int(deaths))
+            for name, score, kills, deaths, inside in rows if inside and name and score and kills and deaths}
+
+
+def totals(rows):
+    return tuple(map(sum, zip(*rows.values())))
+
+
+def authority(folder):
+    values = {i: (0, 0, 0) for i in range(16)}
+    current = None
+    for line in (folder / "server.log").read_text(encoding="utf8", errors="replace").splitlines():
+        if line.startswith("authority,"):
+            us, tick, slot, score, kills, deaths = map(int, line.split(",")[1:])
+            if current and current[1] != tick:
+                yield current[0], current[1], dict(values)
+            current = (us, tick)
+            values[slot] = (score, kills, deaths)
+    if current:
+        yield current[0], current[1], values
+
+
+def drawn(log):
+    for line in log.splitlines():
+        if line.startswith("drawn,"):
+            _, wall, mono, confirmed, repairs, raw = line.split(",", 5)
+            rows = board(json.loads(raw))
+            if len(rows) == 16:
+                yield int(wall), int(mono), int(confirmed), int(repairs), rows
+
+
+def script(folder, server, client, stats):
+    table = folder.name.split("-")[-1] != "legacy"
+    expected = 1 if table else 0
+    require(stats["repairs"] == stats["mismatches"] == expected and not stats["failures"], folder)
+    require(stats["operations"] == (10 if folder.name.endswith("shared") else 0), folder)
+    # Check every authority change. A kill and a death must be committed
+    # together, then Deathmatch observes combat.killed on the next tick.
+    require(len(server) == 20 and client[-1][-1] == server[-1][-1], folder)
+    for i in range(10):
+        kill, award = server[i*2:i*2+2]
+        require(totals(kill[-1]) == (i, i+1, i+1) and totals(award[-1]) == (i+1,)*3, folder)
+        require(kill[1]+1 == award[1] and award[-1][0][0] == i+1, folder)
+
+    shown = []
+    for wall, mono, confirmed, repairs, rows in client:
+        score = rows[0][0]
+        if not shown or shown[-1][0] != score:
+            shown.append((score, wall, mono, confirmed, repairs))
+    seq = [x[0] for x in shown]
+    normal = list(range(11))
+    fault = normal[:7] + [777, 6] + normal[7:]
+    require(seq == fault or (not table and seq == normal), (folder, seq))
+    visible = None
+    if seq == fault:
+        bad, good = shown[7:9]
+        require(bad[4] == 0 and good[4] == expected and good[1] < server[13][0], folder)
+        visible = round((good[2] - bad[2])/1000, 3)
+    measurements = dict(visibleMs=visible, pointsBeforeKills=0)
+    for n in range(1, 11):
+        first = next(x for x in shown if x[0] == n)
+        delay = (first[1] - server[2*n-1][0])/1000
+        require(delay >= -1, (folder, n, delay))
+        # Count the first draw matching every authoritative row, including
+        # victim deaths. A fast point alone may leave the columns inconsistent.
+        settled = next(x for x in client if x[-1] == server[2*n-1][-1])
+        kill = next(x for x in client if x[-1][0][1] == n)
+        measurements["pointsBeforeKills"] += int(first[2] < kill[1])
+        measurements[f"point{n}Ms"] = round(delay, 3)
+        measurements[f"settled{n}Ms"] = round((settled[0] - server[2*n-1][0])/1000, 3)
+    return measurements
+
+
+def fights(server, client, log, target):
+    # Count episodes rather than frames. Simultaneous row changes can
+    # leave counts unequal over multiple distinct draws.
+    require(all(totals(x[-1])[1] == totals(x[-1])[2] for x in server), "server kill/death skew")
+    start = None
+    durations = []
+    # Compare the actual list, including row order and viewport flags.
+    exact = any(json.loads(line.split(",", 5)[5]) == target
+                for line in log.splitlines() if line.startswith("drawn,"))
+    score_leads = False
+    for _, mono, _, _, rows in client:
+        score, kills, deaths = totals(rows)
+        score_leads |= score > kills
+        if kills != deaths and start is None:
+            start = mono
+        elif kills == deaths and start is not None:
+            durations.append((mono-start)/1000)
+            start = None
+    return dict(episodes=len(durations), endOpen=int(start is not None),
+                maxSkewMs=max(durations, default=None), scoreLedKills=int(score_leads), exactArchivedRows=int(exact))
+
+
+def summarize(folder, target):
+    scenario, profile, seed, mode = folder.name.split("-")
+    server = list(authority(folder))
+    log = (folder / "godot.log").read_text(encoding="utf8", errors="replace")
+    client = list(drawn(log))
+    stats = json.loads(next(line[13:] for line in log.splitlines() if line.startswith("score probe: ")))
+    require(server and client and stats["welcomes"] == 1 and not stats["desyncs"] and not stats["failures"], folder)
+    require("ERROR:" not in log and "instances were leaked" not in log, folder)
+    join_tick = int(re.search(r"joined as slot 15 at tick (\d+) ", log)[1])
+    require(scenario != "join" or join_tick == int(seed), folder)
+    require(stats["checksums"] and len(board(stats["rows"])) == 16, folder)
+    require((stats["checks"] > 0) == (mode != "legacy"), folder)
+    require((stats["operations"] > 0) == (mode == "shared"), folder)
+    base = dict(scenario=scenario, profile=profile, seed=seed, mode=mode, joinTick=join_tick, rttMs=stats["rtt_ms"])
+    if scenario not in ("host", "join"):
+        drops = int(re.findall(r"(\d+) dropped", (folder / "relay.log").read_text())[-1])
+        require((drops > 0) == (PROFILES[profile][2] > 0), folder)
+        base["dropsAtLastReport"] = drops
+    base.update({k: stats[k] for k in ["checksums", "desyncs", "welcomes", "checks", "operations",
+                                        "mismatches", "repairs", "failures"]})
+    if scenario == "script":
+        require(log.count("score fault at confirmed tick") == 1, folder)
+        require(board(stats["rows"]) == server[-1][-1], folder)
+        base.update(script(folder, server, client, stats))
+    else:
+        require(stats["mismatches"] == stats["repairs"] == 0, folder)
+        base.update(fights(server, client, log, target))
+    return base
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("runs", type=Path, nargs="+")
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    with Path("docs/deathmatch-rendered.csv").open() as f:
+        old = next(r for r in csv.DictReader(f) if (r["workload"], r["block"], r["mode"]) == ("live", "1", "legacy"))
+    target = json.loads(old["scoreboard"])
+    runs = [summarize(folder, target) for root in args.runs for folder in sorted(root.iterdir())
+            if folder.is_dir() and folder.name != "viewer"]
+    require(runs, "No sessions found")
+    with args.out.open("w", newline="") as f:
+        writer = csv.DictWriter(f, dict.fromkeys(k for row in runs for k in row), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(runs)
+    for profile in PROFILES:
+        for mode in MODES:
+            subset = [r for r in runs if (r["scenario"], r["profile"], r["mode"]) == ("script", profile, mode)]
+            if subset:
+                ms = sorted(r[f"point{i}Ms"] for r in subset for i in range(1, 11))
+                settled = [r[f"settled{i}Ms"] for r in subset for i in range(1, 11)]
+                print(profile, mode, len(ms), "point median/p95", round(median(ms), 1), ms[ceil(.95*len(ms))-1],
+                      "settled median", round(median(settled), 1), "point first", sum(r["pointsBeforeKills"] for r in subset),
+                      "fault durations", [r["visibleMs"] for r in subset])
+
+
+if __name__ == "__main__":
+    main()

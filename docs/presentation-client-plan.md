@@ -20,8 +20,11 @@ correct deliberately wrong totals in either table mode during quiet play. The [t
 covers dense recorded crowds and bulk roster awards. Keep legacy as the default.
 The [simultaneous join fix](deathmatch-results.md#simultaneous-joins) preserves
 gameplay command order when the queue fills. The [rendered client comparison](deathmatch-rendered.md)
-covers 16-player replays and local hybrid matches. Open work includes spread-out
-crowds, a human playtest and real client delivery timing under impairment.
+covers 16-player replays and local hybrid matches. [Rendered delivery tests](score-delivery.md)
+showed all 360 scripted awards and recovered from 36 injected errors under four link
+conditions. Live traces reproduced a temporary split between local deaths and remote
+kills in all modes. Decide whether related public values need a common presentation
+tick before changing the default. Spread-out crowds and a human playtest remain open.
 
 ## What we agreed
 

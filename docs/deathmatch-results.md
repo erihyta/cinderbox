@@ -184,4 +184,6 @@ A wrong value may be visible until a checkpoint and the repair round trip comple
 The [isolated three-way comparison](deathmatch-benchmarks.md) covers server ticks
 and estimated traffic for recorded fights and synthetic group awards. The
 [rendered comparison](deathmatch-rendered.md) covers the actual Godot score list
-in recorded fights and local hybrid sessions.
+in recorded fights and local hybrid sessions. [Rendered delivery traces](score-delivery.md)
+measure how long a bad value stays visible under delay and loss, and how often the
+point appears before the kill.

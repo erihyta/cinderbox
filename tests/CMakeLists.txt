@@ -68,3 +68,21 @@ set_tests_properties(net_chaos_hybrid PROPERTIES ENVIRONMENT "CB_CHAOS_REPLAY=${
 add_test(NAME replay_joins COMMAND cb_replay joins ${CMAKE_CURRENT_BINARY_DIR}/chaos_hybrid.cbr --every 10 --follow 300 --state-lag 30)
 add_test(NAME replay_joins_no_states COMMAND cb_replay joins ${CMAKE_CURRENT_BINARY_DIR}/chaos_hybrid.cbr --every 10 --follow 300 --no-states 1)
 set_tests_properties(replay_joins replay_joins_no_states PROPERTIES FIXTURES_REQUIRED chaos_hybrid_recording)
+
+# Opt-in instrumented copies. Never replace the game's server or installed peer.
+if(WIN32 AND CB_BUILD_GODOT)
+	add_executable(cb_score_server EXCLUDE_FROM_ALL ../src/server/main.cpp)
+	target_link_libraries(cb_score_server PRIVATE cb_server_mods winmm)
+	target_compile_definitions(cb_score_server PRIVATE CB_SCORE_DELIVERY CB_CHARACTERS_SOURCE_DIR="${PROJECT_SOURCE_DIR}/godot/characters")
+	target_include_directories(cb_score_server PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+	cb_target_warnings(cb_score_server)
+
+	# Build the instrumented LiveSource into the test DLL instead of pulling
+	# that translation unit out of the static client library.
+	add_library(cb_score_peer SHARED EXCLUDE_FROM_ALL ../src/client/live_source.cpp
+		../src/godot/packet_handoff.cpp ../src/godot/peer/cinderbox_peer.cpp ../src/godot/peer/register_types.cpp)
+	target_include_directories(cb_score_peer PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/src/godot")
+	target_link_libraries(cb_score_peer PRIVATE cb_client_core godot::cpp)
+	target_compile_definitions(cb_score_peer PRIVATE CB_SCORE_DELIVERY)
+	cb_target_warnings(cb_score_peer)
+endif()

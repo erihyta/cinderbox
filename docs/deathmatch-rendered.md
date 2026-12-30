@@ -42,15 +42,17 @@ in server capacity cannot be inferred from these numbers.
   hybrid server. Each of nine fresh matches displayed all 16 players, sorted
   by score, with no score labels outside the viewport. Each displayed player
   score matched the kill column at capture. End totals varied between 49 and
-  50 points. One legacy snapshot showed 50 deaths and 49 kills. These are
-  separate ongoing matches sampled by wall time. The experiment does not
-  establish the cause of that one-count difference or frame-by-frame parity.
+  50 points. One legacy snapshot showed 50 deaths and 49 kills. A
+  [follow-up with a fixed join tick](score-delivery.md#the-archived-live-snapshot)
+  reproduced the same 16 rows. The local death appeared 62 ms before the
+  remote kill in that run. These wall-time samples cannot test lockstep parity.
 - **Delivery.** Each live client received one welcome. Each table-mode client
   verified 19 independent result digests, for 114 checks in total. Shared
   clients applied 49, 50 and 49 confirmed operations. The other modes applied
   none. No client reported an operation failure, mismatch, repair or desync.
   This is a clean local path. See [deliberate corruption tests](deathmatch-results.md#independent-value-verification-and-repair)
-  for recovery evidence. Measuring visible latency under impairment remains open.
+  and the [rendered delivery tests](score-delivery.md) for visible latency,
+  packet loss and recovery during quiet play.
 
 The preliminary run with 100 health ended with zero points. To test active
 scoring we set `combat.max_health=20` for this workload. Ordinary play keeps

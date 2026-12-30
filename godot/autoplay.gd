@@ -18,6 +18,7 @@ var seconds := 0.0
 var view_probe := false
 ## --score-probe holds the public scoreboard open with a stationary observer.
 var _score_probe := false
+var _score_trace: Array = []
 var _first_playing_ms := 0
 var _probe_slot := 0
 var _probe_frames_dir := ""
@@ -68,6 +69,8 @@ func _init(owner: Node, args: Dictionary) -> void:
 	_measure_from = float(args.get("measure-from", "3"))
 	view_probe = args.has("view-probe")
 	_score_probe = args.has("score-probe")
+	if _score_probe and args.has("score-trace"):
+		RenderingServer.frame_post_draw.connect(_trace_scores)
 	_probe_slot = int(args.get("view-probe", "0")) if view_probe else 0
 	# --probe-frames=DIR: the probe also keeps what was drawn, a run of frames from each part of
 	# its plan, so what is on the screen can be measured (tools outside the game compare them).
@@ -415,7 +418,22 @@ func _measure(elapsed: float) -> void:
 	_process_ms += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
 
 
-# Read the visible HUD labels after drawing. This only runs once, outside the timing loop.
+# Only the delivery experiment traces every drawn frame. Use the host wall
+# clock to correlate with the local server, and the process clock for durations.
+func _trace_scores() -> void:
+	if seconds <= 0 or playing_since < 0:
+		return
+	var wall_us := int(Time.get_unix_time_from_system() * 1000000.0)
+	var local_us := Time.get_ticks_usec()
+	var rows := _score_rows()
+	if rows == _score_trace:
+		return
+	_score_trace = rows
+	var state: Dictionary = game.client.get_stats()
+	print("drawn,", wall_us, ",", local_us, ",", state.get("confirmed_tick", 0), ",", state.get("result_repairs", 0), ",", JSON.stringify(rows))
+
+
+# Read actual labels, including the row order, rather than inferred game state.
 func _score_rows() -> Array:
 	var rows := []
 	for list in game.get_tree().root.find_children("*", "CbList", true, false):
@@ -450,7 +468,7 @@ func _report_frames() -> void:
 			"frames": n, "mean": mean, "p95": p95, "p99": sorted[mini(n - 1, int(n * 0.99))],
 			"client": t.get("total_ms"), "lists": t.get("lists_ms"), "labels": t.get("labels_ms"),
 			"first_playing_ms": _first_playing_ms, "tick": state.get("tick"), "ended": state.get("replay_ended", false),
-			"confirmed": state.get("confirmed_tick"), "welcomes": state.get("welcomes"),
+			"rtt_ms": state.get("rtt_ms"), "confirmed": state.get("confirmed_tick"), "welcomes": state.get("welcomes"),
 			"checks": state.get("result_checks"), "operations": state.get("result_operations"),
 			"mismatches": state.get("result_mismatches"), "repairs": state.get("result_repairs"),
 			"failures": state.get("operation_failures"),

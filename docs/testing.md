@@ -76,6 +76,8 @@ For the three scoreboard formats, use the [scoreboard runner and comparison](dea
 It checks scores and sampled physics across modes while measuring differences in traffic.
 For actual Godot frame times and live score verification, use the
 [rendered Deathmatch runner](deathmatch-rendered.md#reproduction).
+For award-to-draw delays, deliberate score faults, packet loss and fixed join ticks,
+use the [isolated score delivery harness](score-delivery.md#reproduction).
 The procedure below compares builds that should produce identical traffic.
 
 Use two release builds with the same assets and the same recorded-input support.

@@ -5,6 +5,9 @@
 #include "capture.h"
 #include "fingerprint.h"
 #include "simulation.h"
+#ifdef CB_SCORE_DELIVERY
+#include "score_delivery_peer.h"
+#endif
 
 #include <chrono>
 
@@ -218,6 +221,9 @@ void LiveSource::Run()
 	GameClient client;
 	client.Start( m_options, present::ViewClock() );
 
+#ifdef CB_SCORE_DELIVERY
+	ScoreDeliveryFault fault;
+#endif
 	uint32_t lastTick = UINT32_MAX;
 	uint64_t lastReset = UINT64_MAX;
 	uint64_t lastFailures = 0;
@@ -257,6 +263,9 @@ void LiveSource::Run()
 		if ( changed )
 		{
 			const auto fillFrom = std::chrono::steady_clock::now();
+#ifdef CB_SCORE_DELIVERY
+			fault.Observe( client );
+#endif
 			Fill( client, fingerprint );
 			Publish( rolledBack );
 			m_fillMs += std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - fillFrom ).count();
