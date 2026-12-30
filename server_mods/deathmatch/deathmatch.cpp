@@ -207,7 +207,6 @@ public:
 		m_roundTicks = uint32_t( std::max( 10.0, ctx.Option( "deathmatch.round_seconds", 300.0 ) ) * rate );
 		m_pauseTicks = uint32_t( std::max( 1.0, ctx.Option( "deathmatch.pause_seconds", 6.0 ) ) * rate );
 		m_fallPenalty = int32_t( ctx.Option( "deathmatch.fall_penalty", 1.0 ) );
-		m_benchAudit = ctx.Option( "deathmatch.bench_audit", 0 ) == 1;
 		m_benchBulk = ctx.Option( "deathmatch.bench_bulk", 0 ) == 1;
 		m_shared = ctx.Option( "deathmatch.score_shared", 0 ) == 1;
 		m_results = m_shared || ctx.Option( "deathmatch.score_results", 0 ) == 1;
@@ -228,7 +227,7 @@ public:
 			{
 				for ( int t = 0; t < kMostTeams; ++t )
 				{
-					PublishTeam( ctx, t );
+					ctx.PublishInteger( m_teamScore[t], TeamScore( t ) ); // initial baseline has no legacy write
 				}
 			}
 			ctx.Set( 0, m_phase, Playing );
@@ -252,12 +251,6 @@ public:
 			if ( ctx.Joining( slot ) )
 			{
 				PublishPlayer( ctx, slot );
-				// Only on fixed-roster benchmark tick zero. Match the original
-				// command queue so large joins equip everyone on the same ticks.
-				if ( m_benchAudit && m_results && ctx.Tick() == 0 )
-				{
-					ctx.Set( SlotTarget( slot ), m_score, 0 );
-				}
 				if ( m_state == Intermission )
 				{
 					ctx.Freeze( SlotTarget( slot ), true );
@@ -268,9 +261,12 @@ public:
 			const uint32_t body = ctx.PlayerNetId( slot );
 			if ( body != 0 && m_bodies[i] != 0 && body != m_bodies[i] && ctx.Joining( slot ) == false )
 			{
-				if ( !m_results )
+				if ( m_results )
 				{
-					// Result bindings follow the body automatically.
+					ctx.ReserveBoardWrite(); // the binding follows possession automatically
+				}
+				else
+				{
 					PublishPlayer( ctx, slot );
 				}
 				if ( m_state == Intermission )
@@ -363,6 +359,7 @@ private:
 	{
 		if ( m_results )
 		{
+			ctx.ReserveBoardWrite();
 			const auto key = m_tables->players.Current( slot );
 			if ( key.generation )
 			{
@@ -379,6 +376,7 @@ private:
 	{
 		if ( m_results )
 		{
+			ctx.ReserveBoardWrite();
 			ctx.PublishInteger( m_teamScore[t], TeamScore( t ) );
 		}
 		else
@@ -586,7 +584,7 @@ private:
 	int32_t m_lastSeconds = -1;
 	bool m_published = false;
 	int32_t m_scores[kMaxPlayers] = {};
-	bool m_benchAudit = false, m_benchBulk = false;
+	bool m_benchBulk = false;
 	bool m_results = false, m_shared = false, m_shadow = false;
 	std::unique_ptr<ScoreTables> m_tables;
 	uint32_t m_bodies[kMaxPlayers] = {}; // the body each slot drove last tick

@@ -42,6 +42,37 @@ global costs eight. A kill changing one player and one team adds 26 bytes. A bas
 with 1,023 players and four teams adds 16,402 bytes. These are codec sizes. Transport,
 repeat sends, compression elsewhere and unchanged board slots affect actual traffic.
 
+## Simultaneous joins
+
+The server schedules up to 1,024 simulation commands per frame. During a burst
+of joins, the original scoreboard consumes one position for each new player's
+zero score. Removing those writes freed slots for other mods. At 255 simultaneous
+joins it moved equipment into earlier ticks and changed the outcome of the fight.
+
+Deathmatch now calls `ReserveBoardWrite` at each point where a table publication
+or automatic possession binding replaces a legacy board command. The [server
+queue](../src/server/mod_api.cpp) charges the same position, including when it
+must carry over to another tick. A reservation never becomes a simulation
+command, packet or replay entry. It preserves the old throughput limit during
+bursts. New tables with no legacy write need no reservation. Initial team
+baselines, for example, consume none. The audit no longer inserts zero writes.
+
+`net_deathmatch_mass_join` ran 255 simultaneous joins through the ordinary server
+path without playback or audit options. The test failed on physics before the
+fix. Afterward, all 12 initial ticks matched for physics and for every non-score
+command in order. Legacy recorded 255 score writes and each table mode recorded
+zero. `net_command_reservation` checks that a queued reservation still occupies
+the correct position when a burst spans multiple frames.
+
+A default-schedule rerun of the [recorded fights](deathmatch-benchmarks.md)
+confirmed the same score history and sampled physics in all three modes.
+At 255 players they left 776 commands pending after the first tick and recorded
+94 timed score changes. At 1,023 players they left 6,152 pending and recorded
+138 changes. Legacy still matched the archived reference. At 1,023 the table
+modes each used 38,593 fewer estimated bytes than in the original benchmark,
+with a changed state selection plan. This was a correctness rerun, one run
+per mode and size. The original timing tables remain historical.
+
 ## Shared execution
 
 The mod calls `ShareIntegerAdd` for each accepted personal or team change and

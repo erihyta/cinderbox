@@ -1069,17 +1069,53 @@ float Context::RandomRange( float lo, float hi )
 	return cb::RandomRange( m_rng, lo, hi );
 }
 
+void CommandQueue::Begin( InputFrame& frame )
+{
+	m_reserved = 0;
+	const size_t take = std::min( m_pending.size(), kMaxCommandsPerFrame );
+	for ( size_t i = 0; i < take; ++i )
+	{
+		if ( m_pending[i] )
+		{
+			frame.commands.push_back( *m_pending[i] );
+		}
+		else
+		{
+			++m_reserved;
+		}
+	}
+	m_pending.erase( m_pending.begin(), m_pending.begin() + std::ptrdiff_t( take ) );
+}
+
+void CommandQueue::Add( InputFrame& frame, const SimCommand* command )
+{
+	if ( !m_pending.empty() || frame.commands.size() + m_reserved >= kMaxCommandsPerFrame )
+	{
+		m_pending.emplace_back();
+		if ( command )
+		{
+			m_pending.back() = *command;
+		}
+	}
+	else if ( command )
+	{
+		frame.commands.push_back( *command );
+	}
+	else
+	{
+		++m_reserved;
+	}
+}
+
 void Context::Add( const SimCommand& command )
 {
-	// A frame full (255 players joining at once ask for about ten items each: M251's crowd bench
-	// found them dropped), the rest waits for the next tick, in order, rather than being lost.
-	if ( m_frame.commands.size() < kMaxCommandsPerFrame && ( m_overflow == nullptr || m_overflow->empty() ) )
+	if ( m_overflow )
+	{
+		m_overflow->Add( m_frame, &command );
+	}
+	else if ( m_frame.commands.size() < kMaxCommandsPerFrame )
 	{
 		m_frame.commands.push_back( command );
-	}
-	else if ( m_overflow != nullptr )
-	{
-		m_overflow->push_back( command );
 	}
 }
 

@@ -47,6 +47,7 @@ void GameServer::AddMod( std::unique_ptr<mods::ServerMod> mod )
 bool GameServer::Start( const ServerOptions& options )
 {
 	m_results = {};
+	m_overflow = {};
 	m_verifyResults = false;
 	m_options = options;
 	// Synthetic awards are only available during fixed-roster playback.
@@ -1509,14 +1510,8 @@ void GameServer::RunTick( double now )
 		frame.inputs[c.slot] = c.lastInput;
 	}
 
-	// What did not fit in the frames before first (Context::SetOverflow), as many as fit.
-	if ( m_overflow.empty() == false )
-	{
-		const size_t take = std::min( m_overflow.size(), kMaxCommandsPerFrame );
-		frame.commands.insert( frame.commands.end(), m_overflow.begin(), m_overflow.begin() + std::ptrdiff_t( take ) );
-		m_overflow.erase( m_overflow.begin(), m_overflow.begin() + std::ptrdiff_t( take ) );
-	}
-	const bool overflowing = m_overflow.empty() == false;
+	m_overflow.Begin( frame );
+	const bool overflowing = m_overflow.Pending() != 0;
 	const auto modsFrom = std::chrono::steady_clock::now();
 	RunMods( frame );
 	m_stats.modsMs += std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - modsFrom ).count();
@@ -1538,19 +1533,12 @@ void GameServer::RunTick( double now )
 		}
 		c.a = { body.feet.x, body.feet.y, body.feet.z };
 		c.value = int32_t( detmath::RadiansToYaw( body.yaw ) );
-		if ( frame.commands.size() < kMaxCommandsPerFrame && m_overflow.empty() )
-		{
-			frame.commands.push_back( c );
-		}
-		else
-		{
-			m_overflow.push_back( c );
-		}
+		m_overflow.Add( frame, &c );
 	}
 	m_mapBodiesPlaced = true;
-	if ( overflowing == false && m_overflow.empty() == false )
+	if ( !overflowing && m_overflow.Pending() )
 	{
-		Log( "tick %u: the commands are more than a frame holds (%zu): %zu wait for the next tick", tick, kMaxCommandsPerFrame, m_overflow.size() );
+		Log( "tick %u: the commands are more than a frame holds (%zu): %zu wait for the next tick", tick, kMaxCommandsPerFrame, m_overflow.Pending() );
 	}
 
 	// Joining / reconnecting / desynced clients get the state before this tick.

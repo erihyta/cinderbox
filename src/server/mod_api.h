@@ -517,6 +517,21 @@ public:
 	virtual void BotInput( PlayerSlot slot, const PlayerInput& input ) = 0;
 };
 
+// One FIFO for both mod commands and map bodies. A retired board write
+// consumes its old position in this budget, even across tick boundaries,
+// without creating a command in the simulation, wire frame or replay.
+class CommandQueue
+{
+public:
+	void Begin( InputFrame& frame );
+	void Add( InputFrame& frame, const SimCommand* command );
+	size_t Pending() const { return m_pending.size(); }
+
+private:
+	size_t m_reserved = 0;
+	std::vector<std::optional<SimCommand>> m_pending;
+};
+
 // One tick, as a mod sees it.
 class Context
 {
@@ -733,9 +748,18 @@ public:
 	}
 	// Where commands go that a frame has no room for (kMaxCommandsPerFrame): the server puts them
 	// first in the next tick's frame, in order (unset: they are dropped).
-	void SetOverflow( std::vector<SimCommand>* overflow )
+	void SetOverflow( CommandQueue* overflow )
 	{
 		m_overflow = overflow;
+	}
+	// Compatibility for a mod replacing a previously scheduled Set with
+	// out-of-band publication. New tables need no reservation.
+	void ReserveBoardWrite()
+	{
+		if ( m_overflow )
+		{
+			m_overflow->Add( m_frame, nullptr );
+		}
 	}
 	void SetOptions( const std::map<std::string, std::string>* options )
 	{
@@ -1074,7 +1098,7 @@ private:
 	int LayerIndex( const std::string& layer ) const;
 	int SlotOfTarget( uint32_t target ) const;
 	HitTester* m_hits = nullptr;
-	std::vector<SimCommand>* m_overflow = nullptr;
+	CommandQueue* m_overflow = nullptr;
 	const std::array<const PastPoses*, kMaxPlayers>* m_past = nullptr;
 	const NavMesh* m_nav = nullptr;
 	BotSeats* m_bots = nullptr;

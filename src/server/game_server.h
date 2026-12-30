@@ -665,7 +665,7 @@ private:
 	std::vector<PlayerEvent> m_pendingEvents;
 	// The mods' commands a frame had no room for, first in the next (M251: 255 players joining at
 	// once had most of their start items dropped).
-	std::vector<SimCommand> m_overflow;
+	mods::CommandQueue m_overflow;
 	std::function<void()> m_tickObserver;
 	net::InputArray m_lastInputs{};
 

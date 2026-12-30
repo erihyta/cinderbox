@@ -9811,6 +9811,98 @@ void TestCrowdBench()
 
 // Feed exactly the same inputs through the real server with and without state
 // workers. A small budget forces choices and a long run recycles the state ring.
+// A reservation can itself be queued. It must delay a later command
+// without turning into an entry in either frame.
+void TestCommandReservation()
+{
+	mods::CommandQueue queue;
+	InputFrame frame;
+	SimCommand first, last;
+	first.value = 1;
+	last.value = 2;
+	frame.commands.resize( kMaxCommandsPerFrame );
+	queue.Add( frame, &first );
+	for ( size_t i = 1; i < kMaxCommandsPerFrame; ++i )
+	{
+		queue.Add( frame, nullptr );
+	}
+	queue.Add( frame, &last );
+	CHECK( queue.Pending() == kMaxCommandsPerFrame + 1 );
+	frame.commands.clear();
+	queue.Begin( frame );
+	CHECK( frame.commands.size() == 1 && frame.commands.front() == first );
+	CHECK( queue.Pending() == 1 );
+	queue.Add( frame, &first );
+	frame.commands.clear();
+	queue.Begin( frame );
+	CHECK( frame.commands.size() == 2 && frame.commands[0] == last && frame.commands[1] == first );
+	CHECK( queue.Pending() == 0 );
+}
+
+// Exercise the ordinary join path, without recorded inputs or benchmark flags.
+void TestDeathmatchMassJoin()
+{
+	const auto path = std::filesystem::temp_directory_path() / "cb_mass_join.cbr";
+	constexpr unsigned ticks = 12;
+	std::vector<std::vector<SimCommand>> expected( ticks );
+	std::vector<uint64_t> physics( ticks );
+	for ( int mode = 0; mode < 3; ++mode )
+	{
+		{
+			Harness h( uint16_t( 47965 + mode ), path.string(), {}, { { "test.mods", "brawl" } }, [&]( ServerOptions& o ) {
+				o.fakePlayers = 255;
+				o.fakeRadius = 15;
+				o.fakeSeed = 42;
+				o.fakeFight = true;
+				if ( mode )
+				{
+					o.modOptions[mode == 1 ? "deathmatch.score_results" : "deathmatch.score_shared"] = "1";
+				}
+			} );
+			for ( unsigned t = 0; t < ticks; ++t )
+			{
+				h.server.Update( double( t ) / 60.0 );
+				const auto hash = h.server.Sim().PhysicsHash();
+				if ( mode == 0 )
+				{
+					physics[t] = hash;
+				}
+				CHECK( physics[t] == hash );
+			}
+			CHECK( h.server.Tick() == ticks );
+		}
+		net::ReplayReader replay;
+		std::string error;
+		CHECK( replay.Open( path.string(), error ) && !replay.Truncated() && replay.Frames().size() == ticks );
+		std::filesystem::remove( path );
+		const auto* field = replay.Schema().FindField( "deathmatch.score" );
+		CHECK( field );
+		unsigned writes = 0;
+		for ( const auto& frame : replay.Frames() )
+		{
+			std::vector<SimCommand> gameplay;
+			for ( const auto& cmd : frame.commands )
+			{
+				if ( cmd.type == CommandType::SetField && cmd.target && cmd.index == field->slot )
+				{
+					++writes;
+				}
+				else
+				{
+					gameplay.push_back( cmd );
+				}
+			}
+			if ( !mode )
+			{
+				CHECK( frame.tick != 0 || frame.commands.size() == kMaxCommandsPerFrame );
+				expected[frame.tick] = gameplay;
+			}
+			CHECK( gameplay == expected[frame.tick] );
+		}
+		CHECK( writes == ( mode ? 0u : 255u ) );
+	}
+}
+
 void TestCrowdPlayback()
 {
 	const auto path = std::filesystem::temp_directory_path() / "cb_crowd_playback.cbr";
@@ -11533,6 +11625,8 @@ int main( int argc, char** argv )
 		{ "hybrid_lossy", TestHybridLossy },
 		{ "hybrid_far", TestHybridFar },
 		{ "crowd_bench", TestCrowdBench },
+		{ "command_reservation", TestCommandReservation },
+		{ "deathmatch_mass_join", TestDeathmatchMassJoin },
 		{ "crowd_playback", TestCrowdPlayback },
 		{ "worker_restart", TestWorkerRestart },
 		{ "lag_compensation", TestLagCompensation },

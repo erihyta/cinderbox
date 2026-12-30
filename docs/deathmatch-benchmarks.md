@@ -8,7 +8,7 @@ did not produce a consistent server speedup or reduce total traffic against lega
 score history and sampled physics for each recording after startup alignment.
 Every traffic count repeated exactly within a mode. No shared operation fell back
 to absolute delivery. See the [raw runs](deathmatch-benchmarks.csv) and
-[comparability checks](#comparability-checks), including the unresolved join issue.
+[comparability checks](#comparability-checks), including the [subsequent fix](deathmatch-results.md#simultaneous-joins).
 
 ## Findings
 
@@ -187,8 +187,9 @@ timings would have rewarded a different match.
 
 For audited fixed-roster playback only, both table modes issue the legacy zero writes
 at tick zero. This aligns startup before timing. No additional writes pad the measured
-window. All reported runs use this build. **Live mass joins can still diverge.** The
-benchmark isolates steady-state delivery, leaving that gameplay issue open.
+window. All reported runs use this build. This measured version could still diverge on live
+mass joins. The [subsequent fix](deathmatch-results.md#simultaneous-joins) removes
+the benchmark workaround and applies the same scheduling rule during normal play.
 
 The [server audit](../src/server/main.cpp) runs outside the tick timer. It applies
 each confirmed batch to a separate view, compares it with the server rows and rejects
