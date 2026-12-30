@@ -11,7 +11,8 @@ namespace cb::net
 namespace
 {
 constexpr uint32_t kMagic = 0x50524243u; // "CBRP"
-constexpr uint32_t kVersion = 67; // each version's change: docs/versions.md (add a row when raising it)
+constexpr uint32_t kVersion = 68; // each version's change: docs/versions.md (add a row when raising it)
+constexpr size_t kPreviousResultLimit = 2048; // through version 67
 constexpr uint8_t kRecordFrame = 1;
 constexpr uint8_t kRecordChecksum = 2;
 } // namespace
@@ -209,7 +210,9 @@ bool ReplayReader::Open( const std::string& path, std::string& error )
 				 ( version < 66 && !frame.operations.empty() ) ||
 				 ( version < 67 && std::any_of( frame.operations.begin(), frame.operations.end(),
 												[]( const auto& op ) { return op.kind == IntegerOperation::AddPlayers; } ) ) ||
-				 !results.Apply( frame.results, m_schema, frame.operations ) )
+				 ( version < 68 && frame.results.size() > kPreviousResultLimit ) ||
+				 !results.Apply( frame.results, m_schema, frame.operations ) ||
+				 ( version < 68 && results.Rows().size() > kPreviousResultLimit ) )
 			{
 				m_truncated = true;
 				break;

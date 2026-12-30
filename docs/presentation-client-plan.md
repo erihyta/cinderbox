@@ -23,8 +23,10 @@ gameplay command order when the queue fills. The [rendered client comparison](de
 covers 16-player replays and local hybrid matches. [Rendered delivery tests](score-delivery.md)
 showed all 360 scripted awards and recovered from 36 injected errors under four link
 conditions. Live traces reproduced a temporary split between local deaths and remote
-kills in all modes. Decide whether related public values need a common presentation
-tick before changing the default. Spread-out crowds and a human playtest remain open.
+kills in all three original modes. [Atomic presentation](atomic-scoreboard.md)
+groups the counters at the server's scoring tick with `deathmatch.score_atomic=1`.
+The client uses the existing integer view. Legacy remains the default. Spread-out
+crowds and a human playtest remain open.
 
 ## What we agreed
 

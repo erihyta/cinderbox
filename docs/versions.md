@@ -12,6 +12,7 @@ Earlier versions were not written down: the protocol's 1 to 3, the replay's 1, t
 
 | Version | What changed |
 |---|---|
+| 132 | Public integer views and batches allow 4,096 rows so three fields fit on all 1,023 players. The encoding is unchanged |
 | 131 | Add a signed amount to all active player bindings of a public integer field in one confirmed operation (kind 3) |
 | 130 | Confirmed integer operations in frame batches (flag 64). Public results, digests and repair baselines keep their existing formats |
 | 129 | Live integer result digest in confirmed frames (flag 32) and reliable ResultRequest and ResultBaseline for targeted repair |
@@ -143,10 +144,11 @@ Earlier versions were not written down: the protocol's 1 to 3, the replay's 1, t
 
 ## Replay files
 
-`kVersion` in `src/net/replay.cpp` (`cb_server --record`, `cb_replay`). The reader accepts versions 64 through 67.
+`kVersion` in `src/net/replay.cpp` (`cb_server --record`, `cb_replay`). The reader accepts versions 64 through 68.
 
 | Version | What changed |
 |---|---|
+| 68 | Up to 4,096 public integer changes per recorded frame. Reads versions 64–67 as before |
 | 67 | Roster-wide integer additions after binding changes in a recorded frame |
 | 66 | Ordered integer additions and field resets after any binding changes in a recorded frame |
 | 65 | Optional integer results on recorded frames. Playback restores the presentation values when seeking |

@@ -75,7 +75,9 @@ def script(folder, server, client, stats):
         bad, good = shown[7:9]
         require(bad[4] == 0 and good[4] == expected and good[1] < server[13][0], folder)
         visible = round((good[2] - bad[2])/1000, 3)
-    measurements = dict(visibleMs=visible, pointsBeforeKills=0)
+    measurements = dict(visibleMs=visible, pointsBeforeKills=0, splitAwards=0)
+    # One award changes three fields across two different players. The
+    # injected 777 is outside all ten transitions and checked separately.
     for n in range(1, 11):
         first = next(x for x in shown if x[0] == n)
         delay = (first[1] - server[2*n-1][0])/1000
@@ -84,10 +86,43 @@ def script(folder, server, client, stats):
         # victim deaths. A fast point alone may leave the columns inconsistent.
         settled = next(x for x in client if x[-1] == server[2*n-1][-1])
         kill = next(x for x in client if x[-1][0][1] == n)
+        death = next(x for x in client if x[-1][n][2] == 1)
         measurements["pointsBeforeKills"] += int(first[2] < kill[1])
+        measurements["splitAwards"] += int(min(first[2], kill[1], death[1]) != settled[1])
         measurements[f"point{n}Ms"] = round(delay, 3)
         measurements[f"settled{n}Ms"] = round((settled[0] - server[2*n-1][0])/1000, 3)
+    if folder.name.endswith("-atomic"):
+        require(measurements["splitAwards"] == 0, folder)
+        # No transient regressions either. The only permitted exception is
+        # the intentional fault, during which all other fields must match.
+        for *_, rows in client:
+            score = rows[0][0]
+            if score == 777:
+                rows = {**rows, 0: (6, *rows[0][1:])}
+                score = 6
+            expected_board = server[2*score-1][-1] if score else {i: (0, 0, 0) for i in range(16)}
+            require(rows == expected_board, (folder, rows))
     return measurements
+
+
+def check_atomic_history(server, client, folder):
+    # Authority records only ticks that changed. Scores reflect that tick,
+    # combat columns reflect the previous step. Several kills can overlap,
+    # and drawing can skip ticks, but displayed lists cannot go backwards.
+    last = {i: (0, 0, 0) for i in range(16)}
+    valid = [last]
+    prior = 0
+    for _, tick, rows in server:
+        if tick > prior + 1:
+            valid.append(last)
+        valid.append({i: (rows[i][0], *last[i][1:]) for i in rows})
+        last, prior = rows, tick
+    valid.append(last)
+    pos = 0
+    for _, _, confirmed, _, rows in client:
+        while pos < len(valid) and rows != valid[pos]:
+            pos += 1
+        require(pos < len(valid), (folder, "partial or stale HUD", confirmed))
 
 
 def fights(server, client, log, target):
@@ -100,8 +135,12 @@ def fights(server, client, log, target):
     exact = any(json.loads(line.split(",", 5)[5]) == target
                 for line in log.splitlines() if line.startswith("drawn,"))
     score_leads = False
+    split_columns = False
     for _, mono, _, _, rows in client:
         score, kills, deaths = totals(rows)
+        # This specific free-for-all workload has no penalties or round
+        # resets. Detect points trailing kills and offsetting row errors too.
+        split_columns |= any(s != k for s, k, _ in rows.values())
         score_leads |= score > kills
         if kills != deaths and start is None:
             start = mono
@@ -109,7 +148,23 @@ def fights(server, client, log, target):
             durations.append((mono-start)/1000)
             start = None
     return dict(episodes=len(durations), endOpen=int(start is not None),
-                maxSkewMs=max(durations, default=None), scoreLedKills=int(score_leads), exactArchivedRows=int(exact))
+                maxSkewMs=max(durations, default=None), scoreLedKills=int(score_leads),
+                splitColumns=int(split_columns), exactArchivedRows=int(exact))
+
+
+def costs(folder, mode):
+    log = (folder / "server.log").read_text(errors="replace")
+    windows = [list(map(int, line.split(",")[1:])) for line in log.splitlines() if line.startswith("window,")]
+    require(len(windows) == 2 and "invalid public integer" not in log, folder)
+    start, end = windows
+    ticks, sent, received, repair, _ = [b-a for a, b in zip(start, end)]
+    count = {"legacy": 0, "atomic": 52}.get(mode, 20)
+    require(start[4] == end[4] == count and ticks == 660 and sent > 0 and received > 0, folder)
+    cpu = json.loads((folder / "cpu.json").read_text())
+    require(abs(cpu["seconds"] - ticks / 60) < .25, folder)
+    return dict(windowSeconds=round(cpu["seconds"], 4), sentBytes=sent, receivedBytes=received,
+                repairBytes=repair, serverCpuMs=round(cpu["server"]*1000, 3),
+                viewerCpuMs=round(cpu["client"]*1000, 3))
 
 
 def summarize(folder, target):
@@ -130,6 +185,10 @@ def summarize(folder, target):
         drops = int(re.findall(r"(\d+) dropped", (folder / "relay.log").read_text())[-1])
         require((drops > 0) == (PROFILES[profile][2] > 0), folder)
         base["dropsAtLastReport"] = drops
+        if (folder / "cpu.json").exists():  # archived first experiment predates these counters
+            base.update(costs(folder, mode))
+            expected = 0 if scenario != "script" or mode == "legacy" else (819 if mode == "atomic" else 307)
+            require(base["repairBytes"] == expected, folder)
     base.update({k: stats[k] for k in ["checksums", "desyncs", "welcomes", "checks", "operations",
                                         "mismatches", "repairs", "failures"]})
     if scenario == "script":
@@ -139,6 +198,9 @@ def summarize(folder, target):
     else:
         require(stats["mismatches"] == stats["repairs"] == 0, folder)
         base.update(fights(server, client, log, target))
+        if mode == "atomic":
+            check_atomic_history(server, client, folder)
+            require(not (base["episodes"] or base["endOpen"] or base["splitColumns"]), folder)
     return base
 
 
@@ -162,10 +224,16 @@ def main():
             subset = [r for r in runs if (r["scenario"], r["profile"], r["mode"]) == ("script", profile, mode)]
             if subset:
                 ms = sorted(r[f"point{i}Ms"] for r in subset for i in range(1, 11))
-                settled = [r[f"settled{i}Ms"] for r in subset for i in range(1, 11)]
+                settled = sorted(r[f"settled{i}Ms"] for r in subset for i in range(1, 11))
                 print(profile, mode, len(ms), "point median/p95", round(median(ms), 1), ms[ceil(.95*len(ms))-1],
-                      "settled median", round(median(settled), 1), "point first", sum(r["pointsBeforeKills"] for r in subset),
+                      "settled median/p95", round(median(settled), 1), settled[ceil(.95*len(settled))-1],
+                      "split", sum(r["splitAwards"] for r in subset),
                       "fault durations", [r["visibleMs"] for r in subset])
+                if all("serverCpuMs" in r for r in subset):
+                    print("  median server out/in kbit/s",
+                          *(round(median(r[k] for r in subset)*.008/11, 2) for k in ("sentBytes", "receivedBytes")),
+                          "server/viewer CPU ms per second",
+                          *(round(median(r[k] for r in subset)/11, 2) for k in ("serverCpuMs", "viewerCpuMs")))
 
 
 if __name__ == "__main__":

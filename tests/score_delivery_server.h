@@ -96,6 +96,20 @@ inline void TraceScoreDelivery( GameServer& server )
 	{
 		file.open( path );
 	}
+	auto& out = file.is_open() ? static_cast<std::ostream&>( file ) : std::cout;
+	// Two samples bracket all ten awards and the quiet-period repair.
+	// Use lifetime transport counters (not reset by the server status line).
+	static uint32_t joined = 0;
+	if ( !joined && server.Sim().PlayerNetId( 15 ) )
+	{
+		joined = server.Tick();
+	}
+	if ( joined && ( server.Tick() == joined + 60 || server.Tick() == joined + 720 ) )
+	{
+		const auto& stats = server.GetStats();
+		out << "window," << server.Tick() << ',' << stats.bytesSent << ',' << stats.bytesReceived << ','
+			<< stats.resultBaselineBytes << ',' << server.Results().Rows().size() << std::endl;
+	}
 	static std::array<std::array<int, 3>, 16> previous{};
 	for ( PlayerSlot slot = 0; slot < 16; ++slot )
 	{
@@ -111,7 +125,6 @@ inline void TraceScoreDelivery( GameServer& server )
 		if ( previous[slot] != values )
 		{
 			previous[slot] = values;
-			auto& out = file.is_open() ? static_cast<std::ostream&>( file ) : std::cout;
 			out << "authority," << us << ',' << server.Tick() << ',' << unsigned( slot ) << ','
 				<< values[0] << ',' << values[1] << ',' << values[2] << std::endl;
 		}

@@ -4,7 +4,7 @@ function Invoke-CrowdServer([string]$exe, [string[]]$arguments, [string]$log, [l
         if ($IsWindows -and [System.Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus -eq 'Offline') {
             throw 'Connect AC power before running benchmarks'
         }
-        if (Get-Process -Name cb_server*,cb_net_tests,cb_tests,cb_replay,cmake,ninja,clang*,cb_factory* -ErrorAction SilentlyContinue) {
+        if (Get-Process -Name cb_server*,cb_score_server,cb_netsim,cb_net_tests,cb_tests,cb_replay,cmake,ninja,clang*,cb_factory* -ErrorAction SilentlyContinue) {
             throw 'Competing server, test or build'
         }
     }

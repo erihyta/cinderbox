@@ -7,6 +7,7 @@ param(
     [Parameter(Mandatory)][string]$Run,
     [string]$Inputs = 'build/selection',
     [string]$ExpectedRun,
+    [switch]$IncludeAtomic,
     [int[]]$Players = @(16,255,1023),
     [long[]]$AffinityMasks = @(0,65535),
     [ValidateSet('match','bulk')][string[]]$Workloads = @('match','bulk'),
@@ -34,6 +35,13 @@ $orders = @(
     @('legacy','results','shared'), @('results','shared','legacy'), @('shared','legacy','results'),
     @('shared','results','legacy'), @('legacy','shared','results'), @('results','legacy','shared')
 )
+if ($IncludeAtomic) {
+    $orders = @(
+        @('legacy','results','shared','atomic'), @('results','atomic','legacy','shared'),
+        @('shared','legacy','atomic','results'), @('atomic','shared','results','legacy'),
+        @('atomic','legacy','shared','results'), @('shared','results','legacy','atomic')
+    )
+}
 $done = @()
 if (Test-Path $csv) { $done = @(Import-Csv $csv) }
 foreach ($n in $Players) {
@@ -107,7 +115,7 @@ foreach ($n in $Players) {
                     }
                     if ($bulk -and ([int]$row.changes -ne 10*$n -or
                         ($mode -eq 'shared' -and ($row.ops -ne '10' -or $row.groups -ne '10')) -or
-                        ($mode -eq 'results' -and [int]$row.rows -ne 10*$n))) { throw "Incorrect bulk delivery $log" }
+                        ($mode -in 'results','atomic' -and [int]$row.rows -ne 10*$n))) { throw "Incorrect bulk delivery $log" }
                     if (!$bulk -and $mode -eq 'legacy' -and $ExpectedRun) {
                         $old = Get-Content "$ExpectedRun/$n-1-default-reference.log" -Raw
                         if (!$old.Contains($state.Value) -or !$old.Contains($bytes.Value)) { throw "Legacy differs from archive $log" }

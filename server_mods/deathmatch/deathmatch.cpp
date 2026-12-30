@@ -21,6 +21,7 @@
 //   deathmatch.fall_penalty   points lost for falling out of the world (1)
 //   deathmatch.score_results  authoritative tables and public result delivery (0)
 //   deathmatch.score_shared   confirmed additions and resets, implies score_results (0)
+//   deathmatch.score_atomic   group kills and deaths with scores, implies score_results (0)
 //   deathmatch.score_shadow   verify integer tables alongside the existing scores (0)
 
 #include "integer_table.h"
@@ -193,6 +194,12 @@ public:
 		m_winningTeam = declare.Field( "deathmatch.winning_team", BoardType::Int, BoardScope::Global );
 		m_teamLimitField = declare.Field( "deathmatch.team_kill_limit", BoardType::Int, BoardScope::Global );
 
+		m_atomic = declare.Option( "deathmatch.score_atomic", 0 ) == 1;
+		if ( m_atomic )
+		{
+			m_kills = declare.Field( "combat.kills", BoardType::Int, BoardScope::Entity, true );
+			m_deaths = declare.Field( "combat.deaths", BoardType::Int, BoardScope::Entity, true );
+		}
 		m_killed = declare.Event( "combat.killed" );
 		// a = the winner (0: nobody scored), value = the winning score.
 		m_roundEnd = declare.Event( "deathmatch.round_end", true ); // (at the winner: everyone's banner)
@@ -208,8 +215,10 @@ public:
 		m_pauseTicks = uint32_t( std::max( 1.0, ctx.Option( "deathmatch.pause_seconds", 6.0 ) ) * rate );
 		m_fallPenalty = int32_t( ctx.Option( "deathmatch.fall_penalty", 1.0 ) );
 		m_benchBulk = ctx.Option( "deathmatch.bench_bulk", 0 ) == 1;
-		m_shared = ctx.Option( "deathmatch.score_shared", 0 ) == 1;
-		m_results = m_shared || ctx.Option( "deathmatch.score_results", 0 ) == 1;
+		// An invalid local operand can reject an operation while its absolute
+		// bindings still apply. Keep a grouped award entirely absolute.
+		m_shared = !m_atomic && ctx.Option( "deathmatch.score_shared", 0 ) == 1;
+		m_results = m_atomic || m_shared || ctx.Option( "deathmatch.score_results", 0 ) == 1;
 		m_shadow = ctx.Option( "deathmatch.score_shadow", 0 ) == 1;
 		if ( m_results || m_shadow )
 		{
@@ -251,6 +260,13 @@ public:
 			if ( ctx.Joining( slot ) )
 			{
 				PublishPlayer( ctx, slot );
+				if ( m_atomic )
+				{
+					// Bind zeroes before any combat update can reach the HUD.
+					const auto generation = m_tables->players.Current( slot ).generation;
+					ctx.PublishInteger( m_kills, 0, slot, generation );
+					ctx.PublishInteger( m_deaths, 0, slot, generation );
+				}
 				if ( m_state == Intermission )
 				{
 					ctx.Freeze( SlotTarget( slot ), true );
@@ -277,13 +293,14 @@ public:
 			m_bodies[i] = body;
 		}
 
+		const bool scoring = m_state == Playing && !m_benchBulk;
+		if ( scoring || m_atomic )
+		{
+			Score( ctx, scoring );
+		}
 		if ( m_state == Playing )
 		{
-			if ( !m_benchBulk )
-			{
-				Score( ctx );
-			}
-			else if ( ctx.Tick() % ctx.Config().tickRate == 15 )
+			if ( m_benchBulk && ctx.Tick() % ctx.Config().tickRate == 15 )
 			{
 				// Fixed-roster playback, one ten-point award per second.
 				for ( PlayerSlot slot = 0; slot < kMaxPlayers; ++slot )
@@ -385,7 +402,22 @@ private:
 		}
 	}
 
-	void Score( Context& ctx )
+	// Combat wrote the counters before emitting the event. Sample the
+	// committed board when consuming it, even if scoring is paused. Never
+	// infer a counter from an award (falls, teams and NPCs differ).
+	void PublishCounter( Context& ctx, int index, uint32_t body, FieldHandle field )
+	{
+		if ( index >= 0 )
+		{
+			const auto slot = PlayerSlot( index );
+			if ( !ctx.Leaving( slot ) && !ctx.Joining( slot ) )
+			{
+				ctx.PublishInteger( field, ctx.Get( body, field ), slot, m_tables->players.Current( slot ).generation );
+			}
+		}
+	}
+
+	void Score( Context& ctx, bool scoring )
 	{
 		for ( const ModEventRecord& e : ctx.RecentEvents() )
 		{
@@ -395,6 +427,15 @@ private:
 			}
 			int killer = ctx.SlotOf( e.netIdA );
 			int victim = ctx.SlotOf( e.netIdB );
+			if ( m_atomic )
+			{
+				PublishCounter( ctx, killer, e.netIdA, m_kills );
+				PublishCounter( ctx, victim, e.netIdB, m_deaths );
+				if ( !scoring )
+				{
+					continue;
+				}
+			}
 			const int32_t killerTeam = killer >= 0 ? ctx.Get( e.netIdA, m_team ) : 0;
 			const int32_t victimTeam = victim >= 0 ? ctx.Get( e.netIdB, m_team ) : 0;
 			if ( killer >= 0 && killer != victim && ( killerTeam == 0 || killerTeam != victimTeam ) )
@@ -556,6 +597,8 @@ private:
 		m_phaseEnd = ctx.Tick() + m_roundTicks;
 	}
 
+	bool m_atomic = false;
+	FieldHandle m_kills, m_deaths;
 	FieldHandle m_score;
 	FieldHandle m_phase;
 	FieldHandle m_seconds;

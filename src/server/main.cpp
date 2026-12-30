@@ -638,9 +638,9 @@ struct ScoreAudit
 	cb::IntegerResults observer;
 	uint64_t scores = cb::kHashSeed, physics = cb::kHashSeed;
 	uint32_t writes = 0, operations = 0, bulkOps = 0, changes = 0;
-	std::array<int32_t, cb::kMaxPlayers> last{};
+	std::array<int32_t, cb::kMaxPlayers> last{}, lastKills{}, lastDeaths{};
 
-	bool Sample( cb::GameServer& server, uint32_t count, bool bulk )
+	bool Sample( cb::GameServer& server, uint32_t count, bool bulk, bool grouped )
 	{
 		const auto* frame = server.LastBenchFrame();
 		const auto& schema = server.Schema();
@@ -662,19 +662,37 @@ struct ScoreAudit
 			physics = ( physics ^ sim.PhysicsHash() ) * 0x100000001b3ull;
 		}
 		const auto& rows = observer.Rows();
-		if ( !rows.empty() && rows.size() != count + 4 )
+		const auto* kills = schema.FindField( "combat.kills" );
+		const auto* deaths = schema.FindField( "combat.deaths" );
+		if ( grouped ? ( !kills || !deaths || rows.size() != count * 3 + 4 ) : ( !rows.empty() && rows.size() != count + 4 ) )
 		{
 			return false;
 		}
 		for ( cb::PlayerSlot slot = 0; slot < count; ++slot )
 		{
 			const auto id = sim.PlayerNetId( slot );
-			if ( !id || ( !rows.empty() && ( rows[slot].player != slot || rows[slot].body != id || rows[slot].field != field->slot ) ) )
+			const auto* score = observer.Find( cb::IntegerResult{ slot, field->slot }.Id() );
+			if ( !id || ( !rows.empty() && ( !score || score->body != id ) ) )
 			{
 				return false;
 			}
+			// In this fixed-roster fight the counters must equal the previous
+			// simulation tick, when combat emitted the events being scored.
+			if ( grouped )
+			{
+				const auto* k = observer.Find( cb::IntegerResult{ slot, kills->slot }.Id() );
+				const auto* d = observer.Find( cb::IntegerResult{ slot, deaths->slot }.Id() );
+				if ( !k || !d || k->body != id || d->body != id || k->generation != score->generation || d->generation != score->generation ||
+					 ( tick > server.Bench().fromTick + 1 && ( k->value != lastKills[slot] || d->value != lastDeaths[slot] ) ) )
+				{
+					std::fprintf( stderr, "atomic counter mismatch tick %u slot %u\n", tick, unsigned( slot ) );
+					return false;
+				}
+				lastKills[slot] = sim.BoardValue( id, kills->slot );
+				lastDeaths[slot] = sim.BoardValue( id, deaths->slot );
+			}
 			const int32_t raw = sim.BoardValue( id, field->slot );
-			const int32_t value = rows.empty() ? raw : rows[slot].value;
+			const int32_t value = score ? score->value : raw;
 			if ( bulk && value != int32_t( ( tick + 44 ) / 60 ) * 10 )
 			{
 				std::fprintf( stderr, "bulk mismatch tick %u slot %u value %d\n", tick, unsigned( slot ), value );
@@ -1032,6 +1050,7 @@ int main( int argc, char** argv )
 		return options.fakeInputs && it != options.modOptions.end() && std::strtod( it->second.c_str(), nullptr ) == 1;
 	};
 	const bool checkScores = benchOption( "deathmatch.bench_audit" );
+	const bool grouped = benchOption( "deathmatch.score_atomic" );
 	const bool bulk = benchOption( "deathmatch.bench_bulk" );
 	double lastMeasured = 0.0;
 	uint64_t lastWire = 0;
@@ -1071,7 +1090,7 @@ int main( int argc, char** argv )
 	{
 		double now = seconds();
 		server.Update( now );
-		if ( checkScores && !audit.Sample( server, options.fakePlayers, bulk ) )
+		if ( checkScores && !audit.Sample( server, options.fakePlayers, bulk, grouped ) )
 		{
 			std::fprintf( stderr, "score audit failed at tick %u\n", server.Tick() );
 			return 1;

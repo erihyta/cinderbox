@@ -78,6 +78,8 @@ For actual Godot frame times and live score verification, use the
 [rendered Deathmatch runner](deathmatch-rendered.md#reproduction).
 For award-to-draw delays, deliberate score faults, packet loss and fixed join ticks,
 use the [isolated score delivery harness](score-delivery.md#reproduction).
+For the four-way comparison including atomic presentation, see the
+[atomic scoreboard procedure](atomic-scoreboard.md#reproduction).
 The procedure below compares builds that should produce identical traffic.
 
 Use two release builds with the same assets and the same recorded-input support.

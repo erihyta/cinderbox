@@ -1,6 +1,7 @@
-"""Windows. Run from repo root with the Godot project imported. See docs/score-delivery.md."""
+"""Windows. Run from repo root with the Godot project imported. See docs/atomic-scoreboard.md."""
 import argparse
 import contextlib
+import ctypes
 import itertools
 import json
 import os
@@ -9,7 +10,7 @@ import shutil
 import subprocess
 import time
 
-MODES = ("legacy", "results", "shared")
+MODES = ("legacy", "results", "shared", "atomic")
 # One-way delay, additional jitter, loss percent per direction.
 PROFILES = {"clean": (0, 0, 0), "delay": (75, 0, 0), "loss": (0, 0, 5), "combined": (75, 10, 5)}
 
@@ -104,12 +105,42 @@ def run(opts, scenario, profile, seed, mode):
     print("  checks", result["checks"], "operations", result["operations"], "repairs", result["repairs"], flush=True)
 
 
+def cpu_seconds(process):
+    # GetProcessTimes returns kernel and user CPU time across all threads in 100 ns units.
+    times = [ctypes.c_uint64() for _ in range(4)]
+    if not ctypes.windll.kernel32.GetProcessTimes(ctypes.c_void_p(int(process._handle)),
+                                                  *(ctypes.byref(t) for t in times)):
+        raise ctypes.WinError()
+    return (times[2].value + times[3].value) / 1e7
+
+
+def measure(folder, server, client):
+    samples = []
+    deadline = time.monotonic() + 45
+    with (folder / "server.log").open("rb") as stream:
+        while len(samples) < 2:
+            pos = stream.tell()
+            line = stream.readline()
+            if line and not line.endswith(b"\n"):
+                stream.seek(pos)  # the process may still be writing the line
+                line = b""
+            if line.startswith(b"window,"):
+                samples.append((time.monotonic(), cpu_seconds(server), cpu_seconds(client)))
+            elif not line:
+                if time.monotonic() > deadline or server.poll() is not None or client.poll() is not None:
+                    raise RuntimeError(f"Missing measurement window in {folder}")
+                time.sleep(.01)
+    elapsed, server_s, client_s = [b-a for a, b in zip(*samples)]
+    (folder / "cpu.json").write_text(json.dumps(dict(seconds=elapsed, server=server_s, client=client_s)))
+
+
 def run_relay(server, relay, game, folder, controlled):
     with launch(server, folder / "server.log") as srv, launch(relay, folder / "relay.log") as proxy:
         time.sleep(0.3)
         if srv.poll() is not None or proxy.poll() is not None:
             raise RuntimeError(f"Server or relay failed to start in {folder}")
         with launch(game, folder / "godot.log", controlled) as client:
+            measure(folder, srv, client)
             code = client.wait(timeout=55)
         if code or srv.poll() is not None or proxy.poll() is not None:
             raise RuntimeError(f"Process failed in {folder}")

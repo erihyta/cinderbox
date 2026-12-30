@@ -110,7 +110,7 @@ on combined links (longest 159 ms). The nine direct startup tests had 32.
 Authoritative kills and deaths matched at every changed tick in these traces.
 Falls and self-kills can legitimately break that equality in other matches.
 
-**Next experiment.** Publish related public counters at a common confirmed
+**[Follow-up experiment](atomic-scoreboard.md).** Publish related public counters at a common confirmed
 tick, independent of character prediction. Compare the complete-board time,
 repair latency and bytes against these controls before adopting it. Keep game
 rules and grouping on the server. A generic client should never infer that a
@@ -126,10 +126,10 @@ project and published packages. Set `$build` to the build directory and
 ```powershell
 cmake --build $build --target cb_score_server cb_score_peer cb_netsim
 $bin = "$build/bin"
-python scripts/score_delivery.py --bin $bin --godot $godot --run build/delivery-matrix
-python scripts/score_delivery.py --bin $bin --godot $godot --run build/delivery-fight --scenarios fight --profiles clean combined --seeds 42 43
+python scripts/score_delivery.py --bin $bin --godot $godot --run build/delivery-matrix --modes legacy results shared
+python scripts/score_delivery.py --bin $bin --godot $godot --run build/delivery-fight --scenarios fight --profiles clean combined --seeds 42 43 --modes legacy results shared
 python scripts/score_delivery.py --bin $bin --godot $godot --run build/delivery-host --scenarios host --profiles clean --modes legacy --seeds 1 2 3
-python scripts/score_delivery.py --bin $bin --godot $godot --run build/delivery-join --scenarios join --profiles clean --seeds 27 28
+python scripts/score_delivery.py --bin $bin --godot $godot --run build/delivery-join --scenarios join --profiles clean --seeds 27 28 --modes legacy results shared
 python -B scripts/summarize_score_delivery.py build/delivery-matrix build/delivery-fight build/delivery-host build/delivery-join --out build/delivery.csv
 ```
 

@@ -790,7 +790,10 @@ public:
 	// this tick. Each call appends to this tick's frame, applied in order.
 
 	void Set( uint32_t target, FieldHandle field, int32_t value );
-	// Public presentation only. Publish a fresh generation on each join.
+	// Public presentation only. All integer publications and operations in a
+	// tick commit atomically, across mods, players and globals. To group
+	// related fields, bind each from join and publish its changes on the
+	// same tick as the outcome. Publish a fresh generation on each join.
 	// The server binds player rows to the body after this tick's commands.
 	void PublishInteger( FieldHandle field, int32_t value, PlayerSlot player = kNoPlayer, uint32_t generation = 0 );
 	// Pair with PublishInteger for the authoritative final values. The server

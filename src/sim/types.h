@@ -667,7 +667,7 @@ struct IntegerResult
 	bool operator==( const IntegerResult& ) const = default;
 };
 
-inline constexpr size_t kMaxIntegerResults = 2048;
+inline constexpr size_t kMaxIntegerResults = 4096; // three public counters per participant plus globals
 
 // Ordered operations on public bindings after this frame's roster changes.
 // Player additions name the generation, never just the reusable slot.

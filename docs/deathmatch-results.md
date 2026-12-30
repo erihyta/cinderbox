@@ -7,17 +7,18 @@ Choose one mode on the server. All use the same HUD.
 | [Original](deathmatch-baseline.md) | Default | Simulation board writes |
 | Replicated results | `--mod-option deathmatch.score_results=1` | Absolute values for changed rows |
 | Shared operations | `--mod-option deathmatch.score_shared=1` | Confirmed signed additions and field resets |
+| [Atomic presentation](atomic-scoreboard.md) | `--mod-option deathmatch.score_atomic=1` | Absolute scores, kills and deaths in one confirmed frame |
 
-Shared mode takes precedence if both options are enabled. Add
+Atomic takes precedence over shared, which takes precedence over results. Add
 `--mod-option deathmatch.score_shadow=1` to check the [independent totals](deathmatch-shadow.md)
 every server tick in any mode.
 
 ## Authority and presentation
 
-In either table mode, [Deathmatch](../server_mods/deathmatch/deathmatch.cpp) owns player and team integer tables.
+In the three table modes, [Deathmatch](../server_mods/deathmatch/deathmatch.cpp) owns player and team integer tables.
 The server applies accepted changes, checks limits and chooses winners from those tables.
 Combat, round decisions, timers and the HUD scene keep their existing roles. No client
-infers scores from kills. Both table modes omit score and team score SetField commands.
+infers scores from kills. All three table modes omit score and team score SetField commands.
 The named fields remain in the schema for the HUD. Their raw simulation values stay zero.
 Other mods that read those simulation slots directly would see zero in these modes.
 
@@ -36,10 +37,10 @@ Other mods that read those simulation slots directly would see zero in these mod
 4. Replays start empty at tick zero and record the same changes. Seeking restores
    the table with each simulation keyframe. Recorded views contain projected values.
 
-The [view](../src/sim/integer_results.h) and each batch are bounded to 2,048 rows.
+The [view](../src/sim/integer_results.h) and each batch are bounded to 4,096 rows in protocol 132.
 An empty batch adds no row data. The count costs two bytes, a player costs 16 and a
 global costs eight. A kill changing one player and one team adds 26 bytes. A baseline
-with 1,023 players and four teams adds 16,402 bytes. These are codec sizes. Transport,
+with 1,023 players and four teams adds 16,402 bytes for scores alone or 49,138 bytes with the two combat columns. These are codec sizes. Transport,
 repeat sends, compression elsewhere and unchanged board slots affect actual traffic.
 
 ## Simultaneous joins
@@ -117,13 +118,13 @@ that the requested checkpoint was sent on the current connection and is still in
 history. It answers at most once per client per second. A reliable request costs
 five bytes. The reliable reply carries the request checkpoint, the current tick,
 a digest and all public rows. It costs 83 bytes for two players and four teams,
-or 16,419 bytes for 1,023 players and four teams, before transport overhead.
+or 16,419 bytes for 1,023 players and four teams in the score-only modes. Atomic repair at 1,023 players costs 49,155 bytes before transport overhead.
 A repair never runs scoring logic or resets the world.
 
 [ResultRepair](../src/client/result_repair.h) accepts a complete, validated baseline
 only for the outstanding checkpoint. An early reply waits for its tick. For a late
 reply, the client reapplies confirmed changes newer than the baseline before swapping
-in the repaired view. While waiting, it retains at most 4,096 changed rows and operations combined. Overflow
+in the repaired view. While waiting, it retains at most 8,192 changed rows and operations combined. Overflow
 discards that attempt and the next mismatch starts a fresh one. A persistent mismatch
 retries after three simulated seconds. A fresh welcome or matching checkpoint cancels
 pending work. The live stats expose `result_checks`, `result_mismatches` and
