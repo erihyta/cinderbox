@@ -19,6 +19,14 @@ public:
 		m_checkpoint = checkpoint;
 	}
 
+	// Only retain the failed view if a patch was actually requested.
+	void BeginSelective( uint32_t checkpoint, const IntegerResults& view, uint64_t expected )
+	{
+		Begin( checkpoint );
+		m_expected = expected;
+		m_atCheckpoint = view;
+	}
+
 	// Called after each confirmed frame. Only retain changes while waiting
 	// for the server. On overflow, retry at the next failed checkpoint.
 	bool Advance( uint32_t tick, const std::vector<IntegerResult>& changes, IntegerResults& view,
@@ -67,9 +75,29 @@ public:
 			m_ready = std::move( replacement );
 			return false;
 		}
+		return Install( std::move( replacement ), msg.tick, schema, view );
+	}
+
+	bool Receive( const net::MsgResultPatch& msg, const ModSchema& schema, IntegerResults& view )
+	{
+		if ( !m_expected || m_readyAt || msg.checkpoint != m_checkpoint || msg.rows.empty() )
+		{
+			return false;
+		}
+		IntegerResults replacement = m_atCheckpoint;
+		if ( !replacement.Apply( msg.rows, schema ) || replacement.Digest( m_checkpoint ) != m_expected )
+		{
+			return false;
+		}
+		return Install( std::move( replacement ), m_checkpoint, schema, view );
+	}
+
+private:
+	bool Install( IntegerResults replacement, uint32_t tick, const ModSchema& schema, IntegerResults& view )
+	{
 		for ( const auto& batch : m_history )
 		{
-			if ( batch.tick > msg.tick && !replacement.Apply( batch.changes, schema, batch.operations ) )
+			if ( batch.tick > tick && !replacement.Apply( batch.changes, schema, batch.operations ) )
 			{
 				return false;
 			}
@@ -79,7 +107,6 @@ public:
 		return true;
 	}
 
-private:
 	struct Batch
 	{
 		uint32_t tick;
@@ -87,6 +114,8 @@ private:
 		std::vector<IntegerOperation> operations;
 	};
 	uint32_t m_checkpoint = 0;
+	uint64_t m_expected = 0;
+	IntegerResults m_atCheckpoint;
 	uint32_t m_readyAt = 0;
 	IntegerResults m_ready;
 	size_t m_count = 0;

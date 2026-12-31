@@ -108,7 +108,8 @@ inline void TraceScoreDelivery( GameServer& server )
 	{
 		const auto& stats = server.GetStats();
 		out << "window," << server.Tick() << ',' << stats.bytesSent << ',' << stats.bytesReceived << ','
-			<< stats.resultBaselineBytes << ',' << server.Results().Rows().size() << std::endl;
+			<< stats.resultBaselineBytes + stats.resultPatchBytes << ',' << server.Results().Rows().size() << ','
+			<< stats.resultRequestBytes << ',' << stats.resultPatchesSent << std::endl;
 	}
 	static std::array<std::array<int, 3>, 16> previous{};
 	for ( PlayerSlot slot = 0; slot < 16; ++slot )

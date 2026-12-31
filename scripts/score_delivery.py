@@ -10,7 +10,8 @@ import shutil
 import subprocess
 import time
 
-MODES = ("legacy", "results", "shared", "atomic", "single")
+DEFAULT_MODES = ("legacy", "results", "shared", "atomic", "single")
+MODES = DEFAULT_MODES + ("selective",)
 # One-way delay, additional jitter, loss percent per direction.
 PROFILES = {"clean": (0, 0, 0), "delay": (75, 0, 0), "loss": (0, 0, 5), "combined": (75, 10, 5)}
 
@@ -59,7 +60,9 @@ def run(opts, scenario, profile, seed, mode):
     server_exe = opts.bin / "cb_score_server.exe"
     settings = ["--character", "mannequin", "--fake-players", "15", "--fake-radius", "3", "--fake-seed", "42",
                 "--fake-rtt", "100", "--mod-option", "deathmatch.kills=100", "--mod-option", "combat.max_health=20"]
-    if mode != "legacy":
+    if mode == "selective":
+        settings += ["--mod-option", "deathmatch.score_single=1", "--selective-repair"]
+    elif mode != "legacy":
         settings += ["--mod-option", f"deathmatch.score_{mode}=1"]
     settings += ["--mods", "combat,deathmatch"] if controlled else ["--fake-fight"]
     server = [server_exe, "--port", str(opts.port), "--packages", opts.bin / "packages", *settings]
@@ -155,7 +158,7 @@ def main():
     p.add_argument("--scenarios", nargs="+", choices=["script", "fight", "host", "join"], default=["script"])
     p.add_argument("--profiles", nargs="+", choices=list(PROFILES), default=list(PROFILES))
     p.add_argument("--seeds", nargs="+", type=int, default=[42, 43, 44])
-    p.add_argument("--modes", nargs="+", choices=MODES, default=MODES)
+    p.add_argument("--modes", nargs="+", choices=MODES, default=DEFAULT_MODES)
     opts = p.parse_args()
     if set(opts.scenarios).intersection({"host", "join"}) and opts.profiles != ["clean"]:
         p.error("host and join require --profiles clean")
@@ -170,7 +173,7 @@ def main():
             start = i % len(opts.modes)
             order = opts.modes[start:] + opts.modes[:start]
             # Reverse alternate rotations to vary the positions within a block.
-            if "single" in order and i % 2:
+            if "single" in order and len(order) > 2 and i % 2:
                 order = order[::-1]
             for mode in order:
                 run(opts, scenario, profile, seed, mode)

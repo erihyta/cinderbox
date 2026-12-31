@@ -1,6 +1,7 @@
 #include "game_server.h"
 
 #include "bytes_patch.h"
+#include "result_patch.h"
 
 #include "kind_file.h"
 #include "detmath.h"
@@ -48,6 +49,7 @@ bool GameServer::Start( const ServerOptions& options )
 {
 	m_results = {};
 	m_resultFields.clear();
+	m_resultCheckpoints = {};
 	m_overflow = {};
 	m_verifyResults = false;
 	m_options = options;
@@ -1061,7 +1063,8 @@ void GameServer::HandleEvent( const NetEvent& ev, double now )
 				MsgResultRequest msg;
 				if ( Decode( r, msg ) )
 				{
-					SendResultBaseline( *c, msg.checkpoint, now );
+					m_stats.resultRequestBytes += ev.data.size();
+					SendResultRepair( *c, msg, now );
 				}
 			}
 			else if ( *type == MsgType::ResyncRequest && c != nullptr && c->welcomed )
@@ -1317,8 +1320,9 @@ uint64_t GameServer::SeenCappedOf( PlayerSlot slot ) const
 	return 0;
 }
 
-void GameServer::SendResultBaseline( Client& client, uint32_t checkpoint, double now )
+void GameServer::SendResultRepair( Client& client, const MsgResultRequest& request, double now )
 {
+	const uint32_t checkpoint = request.checkpoint;
 	// Only answer for a checkpoint sent on this welcome. A client cannot
 	// choose the values, request another player's view or force a world reset.
 	if ( checkpoint <= client.framesFrom || checkpoint > client.sentThrough ||
@@ -1333,6 +1337,19 @@ void GameServer::SendResultBaseline( Client& client, uint32_t checkpoint, double
 	}
 	client.lastResultCheckpoint = checkpoint;
 	client.lastResultRepairAt = now;
+	if ( m_options.selectiveRepair && request.hints.count )
+	{
+		const auto& saved = m_resultCheckpoints[( checkpoint / m_options.config.tickRate ) % m_resultCheckpoints.size()];
+		MsgResultPatch patch;
+		if ( saved.tick == checkpoint && MakeResultPatch( request, saved.view, patch ) )
+		{
+			Encode( patch, m_buffer );
+			m_transport.Send( client.peer, ChannelReliable, m_buffer, true );
+			++m_stats.resultPatchesSent;
+			m_stats.resultPatchBytes += m_buffer.size();
+			return;
+		}
+	}
 	const uint32_t tick = m_sim->Tick();
 	Encode( MsgResultBaseline{ checkpoint, tick, m_results.Digest( tick ), m_results.Rows() }, m_buffer );
 	m_transport.Send( client.peer, ChannelReliable, m_buffer, true );
@@ -1378,6 +1395,7 @@ void GameServer::SendSnapshots()
 		welcome.reconnectToken = c.token;
 		welcome.snapshotTick = m_sim->Tick();
 		welcome.results = m_results.Rows();
+		welcome.selectiveRepair = m_options.selectiveRepair;
 		welcome.baseInputs = m_lastInputs;
 		welcome.mapHash = m_mapHash;
 		welcome.image = m_image;
@@ -1597,6 +1615,13 @@ void GameServer::RunTick( double now )
 	if ( m_verifyResults && m_sim->Tick() % m_options.config.tickRate == 0 )
 	{
 		frame.resultDigest = m_results.Digest( m_sim->Tick() );
+		if ( m_options.selectiveRepair )
+		{
+			const uint32_t tick = m_sim->Tick();
+			auto& saved = m_resultCheckpoints[( tick / m_options.config.tickRate ) % m_resultCheckpoints.size()];
+			saved.tick = tick;
+			saved.view = m_results;
+		}
 	}
 	if ( m_options.netModel == NetModel::Hybrid )
 	{

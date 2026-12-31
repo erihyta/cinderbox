@@ -47,6 +47,7 @@ struct ServerOptions
 	// `stateEvery` ticks, and the physics checksum every `checksumInterval`.
 	net::NetModel netModel = net::NetModel::Inputs;
 	uint32_t stateEvery = 2;
+	bool selectiveRepair = false; // try checkpoint row corrections before a full public table
 	// The hybrid (M250): each client is sent the characters by what matters to it most (M257: how
 	// near, in its view, changing, aiming at it), within a budget; off, every one in every state (one
 	// encoding for every client, but every character to everyone).
@@ -233,6 +234,9 @@ public:
 		uint64_t resyncRequests = 0;
 		uint64_t resultBaselinesSent = 0;
 		uint64_t resultBaselineBytes = 0;
+		uint64_t resultPatchesSent = 0;
+		uint64_t resultPatchBytes = 0;
+		uint64_t resultRequestBytes = 0;
 		uint64_t operationFallbacks = 0;
 		uint64_t joins = 0;
 		uint64_t reconnects = 0;
@@ -440,7 +444,7 @@ private:
 	void RunMods( InputFrame& frame );
 	void SendSnapshots();
 	void CommitResults( InputFrame& frame );
-	void SendResultBaseline( Client& client, uint32_t checkpoint, double now );
+	void SendResultRepair( Client& client, const net::MsgResultRequest& request, double now );
 	void SendFrames( double now );
 	uint32_t m_framesSentAt = 0; // the tick frames last went out (the hybrid's go with its states)
 	// The hybrid: the newest characters' state to everyone, each against the one it has. By
@@ -688,6 +692,13 @@ private:
 	std::vector<std::unique_ptr<mods::ServerMod>> m_mods;
 	IntegerResults m_results;
 	std::vector<uint16_t> m_resultFields;
+	// Two recent verification boundaries, shared by all clients.
+	struct ResultCheckpoint
+	{
+		uint32_t tick = 0;
+		IntegerResults view;
+	};
+	std::array<ResultCheckpoint, 2> m_resultCheckpoints;
 	bool m_verifyResults = false;
 	ModSchema m_schema;
 	std::vector<uint8_t> m_schemaBytes;

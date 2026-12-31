@@ -2,6 +2,7 @@
 
 #include "anim_graph.h"
 #include "bytes_patch.h"
+#include "result_patch.h"
 
 #include "fingerprint.h"
 
@@ -216,6 +217,16 @@ void GameClient::HandleEvent( const NetEvent& ev, double now )
 					}
 					break;
 				}
+				case MsgType::ResultPatch:
+				{
+					MsgResultPatch msg;
+					if ( m_state == ClientState::Playing && m_selectiveRepair && m_resultRepair.Checkpoint() && Decode( r, msg ) &&
+						 m_resultRepair.Receive( msg, m_schema, m_results ) )
+					{
+						++m_stats.resultRepairs;
+					}
+					break;
+				}
 				case MsgType::ResultBaseline:
 				{
 					MsgResultBaseline msg;
@@ -399,7 +410,8 @@ bool GameClient::ApplyResults( InputFrame& frame )
 	if ( frame.resultDigest )
 	{
 		++m_stats.resultChecks;
-		if ( m_results.Digest( tick ) == frame.resultDigest )
+		const uint64_t digest = m_results.Digest( tick );
+		if ( digest == frame.resultDigest )
 		{
 			// A normal overwrite might already have healed the discrepancy.
 			m_resultRepair = {};
@@ -410,8 +422,18 @@ bool GameClient::ApplyResults( InputFrame& frame )
 			const uint32_t asked = m_resultRepair.Checkpoint();
 			if ( !asked || tick - asked >= 3 * m_config.tickRate )
 			{
-				m_resultRepair.Begin( tick );
-				Encode( MsgResultRequest{ tick }, m_buffer );
+				MsgResultRequest request{ tick };
+				// Retries and tiny tables use the unconditional baseline.
+				if ( m_selectiveRepair && !asked && m_results.Rows().size() >= 4 )
+				{
+					request.hints = SummarizeResults( m_results, digest );
+					m_resultRepair.BeginSelective( tick, m_results, frame.resultDigest );
+				}
+				else
+				{
+					m_resultRepair.Begin( tick );
+				}
+				Encode( request, m_buffer );
 				m_transport.Send( m_transport.ServerPeer(), ChannelReliable, m_buffer, true );
 				++m_stats.resultRequests;
 			}
@@ -518,6 +540,7 @@ void GameClient::HandleWelcome( MsgWelcome& msg, double now )
 	}
 	m_results = std::move( baseline );
 	m_resultRepair = {};
+	m_selectiveRepair = msg.selectiveRepair;
 	m_model = msg.model;
 	m_stateEvery = msg.stateEvery;
 	m_stateFrames.clear();

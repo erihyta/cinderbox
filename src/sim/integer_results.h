@@ -21,14 +21,19 @@ public:
 	// native padding. Zero is reserved for frames without a checkpoint.
 	uint64_t Digest( uint32_t tick ) const
 	{
+		return DigestRows( tick, m_rows );
+	}
+
+	static uint64_t DigestRows( uint32_t tick, const std::vector<IntegerResult>& rows )
+	{
 		uint64_t hash = kHashSeed;
 		auto word = [&]( uint32_t n ) {
 			const uint8_t bytes[] = { uint8_t( n ), uint8_t( n >> 8 ), uint8_t( n >> 16 ), uint8_t( n >> 24 ) };
 			hash = HashBytes( hash, bytes, sizeof( bytes ) );
 		};
 		word( tick );
-		word( uint32_t( m_rows.size() ) );
-		for ( const auto& row : m_rows )
+		word( uint32_t( rows.size() ) );
+		for ( const auto& row : rows )
 		{
 			word( row.Id() );
 			word( row.generation );

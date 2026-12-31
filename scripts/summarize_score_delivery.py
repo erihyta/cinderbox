@@ -91,7 +91,7 @@ def script(folder, server, client, stats):
         measurements["splitAwards"] += int(min(first[2], kill[1], death[1]) != settled[1])
         measurements[f"point{n}Ms"] = round(delay, 3)
         measurements[f"settled{n}Ms"] = round((settled[0] - server[2*n-1][0])/1000, 3)
-    if folder.name.endswith(("-atomic", "-single")):
+    if folder.name.endswith(("-atomic", "-single", "-selective")):
         require(measurements["splitAwards"] == 0, folder)
         # No transient regressions either. The only permitted exception is
         # the intentional fault, during which all other fields must match.
@@ -157,14 +157,15 @@ def costs(folder, mode):
     windows = [list(map(int, line.split(",")[1:])) for line in log.splitlines() if line.startswith("window,")]
     require(len(windows) == 2 and "invalid public integer" not in log, folder)
     start, end = windows
-    ticks, sent, received, repair, _ = [b-a for a, b in zip(start, end)]
-    count = {"legacy": 0, "atomic": 52, "single": 52}.get(mode, 20)
+    require(len(start) == len(end) and len(end) in (5, 7), folder)
+    ticks, sent, received, repair, _, *extra = [b-a for a, b in zip(start, end)]
+    count = {"legacy": 0, "atomic": 52, "single": 52, "selective": 52}.get(mode, 20)
     require(start[4] == end[4] == count and ticks == 660 and sent > 0 and received > 0, folder)
     cpu = json.loads((folder / "cpu.json").read_text())
     require(abs(cpu["seconds"] - ticks / 60) < .25, folder)
     return dict(windowSeconds=round(cpu["seconds"], 4), sentBytes=sent, receivedBytes=received,
                 repairBytes=repair, serverCpuMs=round(cpu["server"]*1000, 3),
-                viewerCpuMs=round(cpu["client"]*1000, 3))
+                viewerCpuMs=round(cpu["client"]*1000, 3), **dict(zip(("requestBytes", "patches"), extra)))
 
 
 def summarize(folder, target):
@@ -187,25 +188,33 @@ def summarize(folder, target):
         base["dropsAtLastReport"] = drops
         if (folder / "cpu.json").exists():  # archived first experiment predates these counters
             base.update(costs(folder, mode))
-            expected = 0 if scenario != "script" or mode == "legacy" else (819 if mode in ("atomic", "single") else 307)
-            require(base["repairBytes"] == expected, folder)
+            expected = (0, 0, 0)
+            if scenario == "script" and mode != "legacy":
+                # Encoded request, encoded reply and number of patches.
+                if mode == "selective":
+                    expected = (79, 23, 1)
+                else:
+                    expected = (5, 819 if mode in ("atomic", "single") else 307, 0)
+            require(base["repairBytes"] == expected[1], folder)
+            if "requestBytes" in base or mode == "selective":
+                require((base.get("requestBytes"), base["repairBytes"], base.get("patches")) == expected, folder)
     base.update({k: stats[k] for k in ["checksums", "desyncs", "welcomes", "checks", "operations",
                                         "mismatches", "repairs", "failures"]})
     if scenario == "script":
         require(log.count("score fault at confirmed tick") == 1, folder)
         raw = re.search(r"raw counters (\d+) (\d+)", log)
-        if raw or mode == "single":
+        if raw or mode in ("single", "selective"):
             require(raw is not None, folder)
             kills, deaths = map(int, raw.groups())
             # In older modes remote state may still trail the sixth score.
-            require((kills, deaths) == (0, 0) if mode == "single" else kills > 0 and deaths == 1, folder)
+            require((kills, deaths) == (0, 0) if mode in ("single", "selective") else kills > 0 and deaths == 1, folder)
             base.update(rawKills=kills, rawDeaths=deaths)
         require(board(stats["rows"]) == server[-1][-1], folder)
         base.update(script(folder, server, client, stats))
     else:
         require(stats["mismatches"] == stats["repairs"] == 0, folder)
         base.update(fights(server, client, log, target))
-        if mode in ("atomic", "single"):
+        if mode in ("atomic", "single", "selective"):
             check_atomic_history(server, client, folder)
             require(not (base["episodes"] or base["endOpen"] or base["splitColumns"]), folder)
     return base

@@ -12,6 +12,7 @@ Earlier versions were not written down: the protocol's 1 to 3, the replay's 1, t
 
 | Version | What changed |
 |---|---|
+| 133 | Welcome model bit 7 enables optional value summaries in ResultRequest and authoritative ResultPatch replies at a failed checkpoint. Full baselines and replay encoding stay unchanged |
 | 132 | Public integer views and batches allow 4,096 rows so three fields fit on all 1,023 players. The encoding is unchanged |
 | 131 | Add a signed amount to all active player bindings of a public integer field in one confirmed operation (kind 3) |
 | 130 | Confirmed integer operations in frame batches (flag 64). Public results, digests and repair baselines keep their existing formats |

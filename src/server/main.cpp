@@ -94,7 +94,7 @@ void Usage()
 				 "                 [--spawn-lifetime SEC] [--spawns-per-player N] [--spawns-global N]\n"
 				 "                 [--map NAME] [--record FILE] [--record-view FILE [--view-rate HZ] [--view-compact]] [--mods A,B | --mods none] [--list-mods]\n"
 				 "                 [--dump-names FILE] [--exit-when-empty SEC] [--packages DIR] [--mod-option NAME=VALUE]... [--move NAME=VALUE]...\n"
-				 "                 [--physics-threads N] [--net-model hybrid|inputs] [--every-character] [--state-budget N] [--client-budget KBITS] [--state-threads N] [--lag-compensation MS]\n"
+				 "                 [--physics-threads N] [--net-model hybrid|inputs] [--selective-repair] [--every-character] [--state-budget N] [--client-budget KBITS] [--state-threads N] [--lag-compensation MS]\n"
 				 "                 [--character NAME [--workshop DIR]] [--preset NAME] [--starter-pack NAME] [--quiet]\n"
 				 "                 [--fake-players N [--fake-seed N] [--fake-radius M] [--fake-rtt MS] [--fake-fight]] [--bench SEC [--bench-inputs FILE]]\n" );
 }
@@ -395,6 +395,11 @@ bool ParseArgs( int argc, char** argv, cb::ServerOptions& o, std::vector<std::st
 		if ( arg == "--help" || arg == "-h" )
 		{
 			return false;
+		}
+		if ( arg == "--selective-repair" )
+		{
+			o.selectiveRepair = true;
+			continue;
 		}
 		if ( arg == "--quiet" )
 		{

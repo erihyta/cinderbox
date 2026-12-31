@@ -38,7 +38,7 @@ Other mods that read those simulation slots directly would see zero in these mod
 4. Replays start empty at tick zero and record the same changes. Seeking restores
    the table with each simulation keyframe. Recorded views contain projected values.
 
-The [view](../src/sim/integer_results.h) and each batch are bounded to 4,096 rows in protocol 132.
+The [view](../src/sim/integer_results.h) and each batch are bounded to 4,096 rows since protocol 132.
 An empty batch adds no row data. The count costs two bytes, a player costs 16 and a
 global costs eight. A kill changing one player and one team adds 26 bytes. A baseline
 with 1,023 players and four teams adds 16,402 bytes for scores alone or 49,138 bytes with the two combat columns. These are codec sizes. Transport,
@@ -96,7 +96,7 @@ The server still publishes and verifies each resulting total. Ordinary Deathmatc
 continues to award individual points.
 
 A failed operation discards the whole operation batch. On a client with a corrupt
-operand, the next mismatch requests a fresh baseline. Confirmed frames apply once
+operand, the next mismatch requests authoritative repair. Confirmed frames apply once
 even if repeated on the network. Predictions never run score operations.
 
 A pair of +1 additions with small field tags and a one-byte generation takes 10
@@ -116,11 +116,16 @@ needs separate checks such as the server-side shadow.
 
 Only the affected client requests a fresh public integer view. The server checks
 that the requested checkpoint was sent on the current connection and is still in
-history. It answers at most once per client per second. A reliable request costs
+history. It answers at most once per client per second. By default a reliable request costs
 five bytes. The reliable reply carries the request checkpoint, the current tick,
 a digest and all public rows. It costs 83 bytes for two players and four teams,
 or 16,419 bytes for 1,023 players and four teams in the score-only modes. Atomic repair at 1,023 players costs 49,155 bytes before transport overhead.
 A repair never runs scoring logic or resets the world.
+
+[Selective repair](selective-repair.md) is an independent server option for
+any public integer mode. Add `--selective-repair` to try correcting individual
+values at the failed checkpoint. Ambiguous requests fall back to the full
+baseline. It requires matching protocol 133 binaries.
 
 [ResultRepair](../src/client/result_repair.h) accepts a complete, validated baseline
 only for the outstanding checkpoint. An early reply waits for its tick. For a late

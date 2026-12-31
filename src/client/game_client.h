@@ -352,6 +352,7 @@ private:
 	uint64_t m_mapHash = 0;		   // the level it has (MsgMap), 0: none yet
 	uint64_t m_sessionMapHash = 0; // the one its session was made for
 	IntegerResults m_results;
+	bool m_selectiveRepair = false;
 	ResultRepair m_resultRepair;
 	ModSchema m_schema;
 	uint64_t m_schemaGeneration = 0;

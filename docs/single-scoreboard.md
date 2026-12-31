@@ -4,8 +4,8 @@
 together and removes duplicate counter changes from hybrid snapshots.
 In dense fights this saved just 0.02–0.03% of total estimated traffic.
 The public rows still reach every observer and a correction still sends
-the entire table. I would prioritize measuring selective repairs before
-changing the default.
+the entire table. The [follow-up comparison](selective-repair.md) measures selective
+repairs with this mode as the control.
 
 ## Complete scoreboard latency
 

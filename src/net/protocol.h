@@ -3,7 +3,7 @@
 // Wire protocol between server and clients.
 //
 // Channel 0 (reliable, ordered): Hello, Welcome, Reject, Checksum, ResyncRequest, PlayerNames, PrivateFields, Packages, Text, Rows,
-// InfoRequest, Info, ResultRequest, ResultBaseline.
+// InfoRequest, Info, ResultRequest, ResultBaseline, ResultPatch.
 // Channel 1 (unreliable), both directions:
 //   client -> server: Input, repeating the last few ticks and acknowledging received frames;
 //   server -> client: FrameBatch, every frame from the client's acknowledgement to the newest.
@@ -14,6 +14,7 @@
 #include "bytes.h"
 #include "types.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -23,7 +24,7 @@
 namespace cb::net
 {
 
-inline constexpr uint32_t kProtocolVersion = 132; // each version's change: docs/versions.md (add a row when raising it)
+inline constexpr uint32_t kProtocolVersion = 133; // each version's change: docs/versions.md (add a row when raising it)
 inline constexpr uint16_t kDefaultPort = 7777;
 
 enum Channel : uint8_t
@@ -56,6 +57,7 @@ enum class MsgType : uint8_t
 	HaveMap = 19,	// C -> S: it has the level: now the world (a Welcome)
 	ResultRequest = 20,  // C -> S: failed public result checkpoint
 	ResultBaseline = 21, // S -> C: current public results for that request
+	ResultPatch = 22,    // S -> C: selected authoritative rows at the failed checkpoint
 };
 
 // How a server keeps its clients' worlds (ROADMAP step 3), its choice for everyone. Inputs: every
@@ -211,6 +213,7 @@ struct MsgWelcome
 	NetModel model = NetModel::Inputs;
 	uint8_t stateEvery = 2;
 	std::vector<IntegerResult> results; // live rows at snapshotTick
+	bool selectiveRepair = false;
 };
 
 struct MsgReject
@@ -224,9 +227,32 @@ struct MsgChecksum
 	uint64_t hash = 0;
 };
 
+// Optional mismatch summary. At most eight interleaved groups of rows.
+// No hints on the normal path or when requesting an unconditional baseline.
+struct ResultHints
+{
+	struct Group
+	{
+		int64_t sum = 0;
+		int64_t weighted = 0;
+	};
+	uint64_t digest = 0;
+	uint16_t count = 0;
+	static constexpr size_t kMaxGroups = 8;
+	std::array<Group, kMaxGroups> groups{};
+	size_t Size() const { return std::min( groups.size(), ( size_t( count ) + 15 ) / 16 ); }
+};
+
 struct MsgResultRequest
 {
 	uint32_t checkpoint = 0;
+	ResultHints hints{};
+};
+
+struct MsgResultPatch
+{
+	uint32_t checkpoint = 0;
+	std::vector<IntegerResult> rows;
 };
 
 struct MsgResultBaseline
@@ -278,6 +304,7 @@ void Encode( const MsgWelcome& m, std::vector<uint8_t>& out );
 void Encode( const MsgReject& m, std::vector<uint8_t>& out );
 void Encode( const MsgChecksum& m, std::vector<uint8_t>& out );
 void Encode( const MsgResultRequest& m, std::vector<uint8_t>& out );
+void Encode( const MsgResultPatch& m, std::vector<uint8_t>& out );
 void Encode( const MsgResultBaseline& m, std::vector<uint8_t>& out );
 void Encode( const MsgResyncRequest& m, std::vector<uint8_t>& out );
 void Encode( const MsgInput& m, std::vector<uint8_t>& out );
@@ -297,6 +324,7 @@ bool Decode( ByteReader& r, MsgWelcome& m );
 bool Decode( ByteReader& r, MsgReject& m );
 bool Decode( ByteReader& r, MsgChecksum& m );
 bool Decode( ByteReader& r, MsgResultRequest& m );
+bool Decode( ByteReader& r, MsgResultPatch& m );
 bool Decode( ByteReader& r, MsgResultBaseline& m );
 bool Decode( ByteReader& r, MsgResyncRequest& m );
 bool Decode( ByteReader& r, MsgInput& m );

@@ -235,7 +235,7 @@ bool ReadInputs( ByteReader& r, InputArray& inputs )
 std::optional<MsgType> ReadType( ByteReader& r )
 {
 	uint8_t t = r.Read<uint8_t>();
-	if ( r.Ok() == false || t < uint8_t( MsgType::Hello ) || t > uint8_t( MsgType::ResultBaseline ) )
+	if ( r.Ok() == false || t < uint8_t( MsgType::Hello ) || t > uint8_t( MsgType::ResultPatch ) )
 	{
 		return std::nullopt;
 	}
@@ -650,10 +650,10 @@ static void WriteResults( ByteWriter& w, const std::vector<IntegerResult>& rows 
 	}
 }
 
-static bool ReadResults( ByteReader& r, std::vector<IntegerResult>& rows, bool baseline )
+static bool ReadResults( ByteReader& r, std::vector<IntegerResult>& rows, bool baseline, size_t limit = kMaxIntegerResults )
 {
 	const auto count = r.Read<uint16_t>();
-	if ( count == 0 || count > kMaxIntegerResults )
+	if ( count == 0 || count > limit )
 	{
 		return false;
 	}
@@ -693,7 +693,8 @@ void Encode( const MsgWelcome& m, std::vector<uint8_t>& out )
 	w.Write( m.mapHash );
 	WriteDeflated( w, m.image );
 	WriteDeflated( w, m.schema );
-	w.Write( uint8_t( m.model ) );
+	// The high bit of the welcome model advertises selective repair.
+	w.Write( uint8_t( uint8_t( m.model ) | ( m.selectiveRepair ? 0x80 : 0 ) ) );
 	w.Write( m.stateEvery );
 	if ( !m.results.empty() )
 	{
@@ -721,7 +722,9 @@ bool Decode( ByteReader& r, MsgWelcome& m )
 	{
 		return false;
 	}
-	const uint8_t model = r.Read<uint8_t>();
+	const uint8_t flags = r.Read<uint8_t>();
+	const uint8_t model = flags & 0x7f;
+	m.selectiveRepair = ( flags & 0x80 ) != 0;
 	m.stateEvery = r.Read<uint8_t>();
 	m.results.clear();
 	if ( !r.AtEnd() && ( !ReadResults( r, m.results, true ) || !r.AtEnd() ) )
@@ -777,12 +780,53 @@ void Encode( const MsgResultRequest& m, std::vector<uint8_t>& out )
 	Begin( out, MsgType::ResultRequest );
 	ByteWriter w( out );
 	w.Write( m.checkpoint );
+	if ( m.hints.count )
+	{
+		w.Write( m.hints.count );
+		w.Write( m.hints.digest );
+		for ( size_t i = 0; i < m.hints.Size(); ++i )
+		{
+			w.Write( m.hints.groups[i].sum );
+			w.Write( m.hints.groups[i].weighted );
+		}
+	}
 }
 
 bool Decode( ByteReader& r, MsgResultRequest& m )
 {
 	m.checkpoint = r.Read<uint32_t>();
-	return r.Ok() && r.AtEnd() && m.checkpoint != 0;
+	m.hints = {};
+	if ( !r.Ok() || !m.checkpoint || r.AtEnd() )
+	{
+		return r.Ok() && m.checkpoint != 0;
+	}
+	m.hints.count = r.Read<uint16_t>();
+	m.hints.digest = r.Read<uint64_t>();
+	if ( !m.hints.count || m.hints.count > kMaxIntegerResults || !m.hints.digest )
+	{
+		return false;
+	}
+	for ( size_t i = 0; i < m.hints.Size(); ++i )
+	{
+		m.hints.groups[i].sum = r.Read<int64_t>();
+		m.hints.groups[i].weighted = r.Read<int64_t>();
+	}
+	return r.Ok() && r.AtEnd();
+}
+
+void Encode( const MsgResultPatch& m, std::vector<uint8_t>& out )
+{
+	Begin( out, MsgType::ResultPatch );
+	ByteWriter w( out );
+	w.Write( m.checkpoint );
+	WriteResults( w, m.rows );
+}
+
+bool Decode( ByteReader& r, MsgResultPatch& m )
+{
+	m.checkpoint = r.Read<uint32_t>();
+	m.rows.clear();
+	return m.checkpoint && ReadResults( r, m.rows, true, ResultHints::kMaxGroups ) && r.AtEnd();
 }
 
 void Encode( const MsgResultBaseline& m, std::vector<uint8_t>& out )

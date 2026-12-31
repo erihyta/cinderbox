@@ -82,6 +82,8 @@ For the four-way comparison including atomic presentation, see the
 [atomic scoreboard procedure](atomic-scoreboard.md#reproduction).
 The [five-way comparison](single-scoreboard.md#how-to-reproduce) adds a check
 of the hybrid character fields before the public table is projected.
+For paired full and selective repair measurements, use the
+[repair benchmarks](selective-repair.md#reproduction).
 The procedure below compares builds that should produce identical traffic.
 
 Use two release builds with the same assets and the same recorded-input support.

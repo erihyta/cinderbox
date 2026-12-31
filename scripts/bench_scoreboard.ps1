@@ -9,6 +9,7 @@ param(
     [string]$ExpectedRun,
     [switch]$IncludeAtomic,
     [switch]$IncludeSingle,
+    [switch]$CompareRepair,
     [int[]]$Players = @(16,255,1023),
     [long[]]$AffinityMasks = @(0,65535),
     [ValidateSet('match','bulk')][string[]]$Workloads = @('match','bulk'),
@@ -36,7 +37,13 @@ $orders = @(
     @('legacy','results','shared'), @('results','shared','legacy'), @('shared','legacy','results'),
     @('shared','results','legacy'), @('legacy','shared','results'), @('results','legacy','shared')
 )
-if ($IncludeSingle) {
+if ($CompareRepair) {
+    if ($IncludeSingle -or $IncludeAtomic) { throw 'Use -CompareRepair alone to compare single-copy repair policies' }
+    $orders = @(
+        @('single','selective'), @('selective','single'), @('single','selective'),
+        @('selective','single'), @('single','selective'), @('selective','single')
+    )
+} elseif ($IncludeSingle) {
     $orders = @(
         @('legacy','results','shared','atomic','single'), @('results','shared','single','legacy','atomic'),
         @('shared','atomic','legacy','single','results'), @('atomic','single','results','shared','legacy'),
@@ -97,7 +104,9 @@ foreach ($n in $Players) {
                     }
                     $log = "$dir/$key.log"
                     $arguments = $common.Clone()
-                    if ($mode -ne 'legacy') { $arguments += @('--mod-option',"deathmatch.score_$mode=1") }
+                    if ($mode -eq 'selective') {
+                        $arguments += @('--mod-option','deathmatch.score_single=1','--selective-repair')
+                    } elseif ($mode -ne 'legacy') { $arguments += @('--mod-option',"deathmatch.score_$mode=1") }
                     Write-Host "$(Get-Date -Format HH:mm:ss) $key"
                     $peak = Invoke-CrowdServer $exe $arguments $log $mask
                     $report = (Get-Content -LiteralPath $log -Raw).Replace([string][char]13,'')
@@ -122,7 +131,7 @@ foreach ($n in $Players) {
                     }
                     if ($bulk -and ([int]$row.changes -ne 10*$n -or
                         ($mode -eq 'shared' -and ($row.ops -ne '10' -or $row.groups -ne '10')) -or
-                        ($mode -in 'results','atomic','single' -and [int]$row.rows -ne 10*$n))) { throw "Incorrect bulk delivery $log" }
+                        ($mode -in 'results','atomic','single','selective' -and [int]$row.rows -ne 10*$n))) { throw "Incorrect bulk delivery $log" }
                     if (!$bulk -and $mode -eq 'legacy' -and $ExpectedRun) {
                         $old = Get-Content "$ExpectedRun/$n-1-default-reference.log" -Raw
                         if (!$old.Contains($state.Value) -or !$old.Contains($bytes.Value)) { throw "Legacy differs from archive $log" }
@@ -137,7 +146,7 @@ foreach ($n in $Players) {
                                 $fields += @('frames','rows','ops','groups')
                             }
                         }
-                        if ($prior.mode -eq $mode) { $fields += @('simulation','plan','frames','states','other','wire','ops','rows','groups') }
+                        if ($prior.mode -eq $mode -or $CompareRepair) { $fields += @('simulation','plan','frames','states','other','wire','ops','rows','groups') }
                         foreach ($f in $fields) {
                             if ($prior.$f -cne $row.$f) { throw "$f mismatch $($prior.key) vs $key. See $log" }
                         }

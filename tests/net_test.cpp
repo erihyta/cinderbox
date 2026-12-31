@@ -24,6 +24,8 @@
 #include "spawn/closest_name.h"
 #include "fingerprint.h"
 #include "game_client.h"
+#include "result_patch.h"
+#include "repair_bench.h"
 #include "game_server.h"
 #include "mover.h"
 #include "map.h"
@@ -3547,14 +3549,17 @@ void CheckDeathmatchDeparture( bool shadow, bool immediate, bool fall, MatchScor
 	}
 }
 
-void CheckDeathmatchRepair( net::NetModel model, uint16_t port, bool shared )
+void CheckDeathmatchRepair( net::NetModel model, uint16_t port, bool shared, bool selective )
 {
 	auto driver = std::make_unique<ScoreInputs>();
 	ScoreInputs& input = *driver;
 	std::vector<std::unique_ptr<mods::ServerMod>> extra;
 	extra.push_back( std::move( driver ) );
 	Harness h( port, {}, {}, { { "test.mods", "teams" }, { shared ? "deathmatch.score_shared" : "deathmatch.score_results", "1" } },
-			   [model]( ServerOptions& o ) { o.netModel = model; }, std::move( extra ) );
+			   [model, selective]( ServerOptions& o ) {
+				   o.netModel = model;
+				   o.selectiveRepair = selective;
+			   }, std::move( extra ) );
 	h.stepSeconds = 1.0 / 120.0;
 	for ( int i = 0; i < 2; ++i )
 	{
@@ -3613,13 +3618,15 @@ void CheckDeathmatchRepair( net::NetModel model, uint16_t port, bool shared )
 		CHECK( correct( client ) && correct( other ) && client.GetStats().resultMismatches == 1 );
 		CHECK( client.GetStats().resultRepairs == 1 && other.GetStats().resultRequests == otherRequests );
 		CHECK( client.ResetGeneration() == reset && client.GetStats().welcomes == 1 && client.GetStats().desyncs == 0 );
-		CHECK( !changed && input.seen == 1 && h.server.GetStats().resultBaselinesSent == i + 1 );
+		CHECK( !changed && input.seen == 1 && h.server.GetStats().resultBaselinesSent + h.server.GetStats().resultPatchesSent == i + 1 );
 		CHECK( h.server.GetStats().snapshotsSent == snapshots && h.server.GetStats().resyncRequests == 0 );
 		std::printf( "    %s %s %s score %d repaired to 1 in %u server ticks, next digest matched, no score change or world reset\n",
 					 shared ? "shared" : "results", net::ToString( model ), team ? "team" : "player", wrong.value, elapsed );
 	}
 	h.server.SetTickObserver( {} );
-	CHECK( h.server.GetStats().resultBaselineBytes == 2 * ( 17 + 2 + 2 * 16 + 4 * 8 ) );
+	CHECK( h.server.GetStats().resultBaselineBytes == ( selective ? 0 : 2 * ( 17 + 2 + 2 * 16 + 4 * 8 ) ) );
+	CHECK( h.server.GetStats().resultPatchBytes == ( selective ? 23 + 15 : 0 ) );
+	CHECK( h.server.GetStats().resultRequestBytes == ( selective ? 62 : 10 ) );
 	if ( shared )
 	{
 		// A bad local operand overflows on the next legitimate +1. Discard
@@ -3633,6 +3640,8 @@ void CheckDeathmatchRepair( net::NetModel model, uint16_t port, bool shared )
 		CHECK( h.WaitFor( 2.5, [&] { return client.GetStats().resultRepairs == 2; } ) );
 		const MatchScores repaired{ 2, 0, 2, 0 };
 		CHECK( client.GetStats().operationFailures == 1 && h.server.GetStats().snapshotsSent == snapshots );
+		// Two bad operands in the only group require a full fallback.
+		CHECK( h.server.GetStats().resultBaselinesSent == ( selective ? 1u : 3u ) );
 		CHECK( PresentedScores( *client.Sim(), client.Schema(), client.Results() ) == repaired );
 		input.fall = true;
 		input.victims = { 0 };
@@ -3645,8 +3654,11 @@ void TestDeathmatchRepair()
 {
 	for ( bool shared : { false, true } )
 	{
-		CheckDeathmatchRepair( net::NetModel::Hybrid, 48360, shared );
-		CheckDeathmatchRepair( net::NetModel::Inputs, 48361, shared );
+		for ( bool selective : { false, true } )
+		{
+			CheckDeathmatchRepair( net::NetModel::Hybrid, 48360, shared, selective );
+			CheckDeathmatchRepair( net::NetModel::Inputs, 48361, shared, selective );
+		}
 	}
 }
 
@@ -4140,6 +4152,92 @@ void TestDeathmatch()
 		CHECK( h.CompareWithServer( b, compared ) == 0 );
 		CHECK( b.client->GetStats().desyncs == 0 );
 	}
+}
+
+void TestSelectiveRepair()
+{
+	using namespace net;
+	ModSchema schema;
+	schema.fields = { { "score", BoardType::Int, BoardScope::Entity, 0, true } };
+	std::vector<IntegerResult> rows;
+	for ( PlayerSlot player = 0; player < 32; ++player )
+	{
+		rows.push_back( { player, 0, 1, uint32_t( player + 1 ), player } );
+	}
+	rows[1].value = INT32_MIN;
+	IntegerResults server, client;
+	CHECK( server.Apply( rows, schema ) );
+	auto bad = rows;
+	bad[1].value = INT32_MAX;
+	bad[30].value = -900;
+	CHECK( client.Apply( bad, schema ) );
+	MsgResultRequest request{ 60, SummarizeResults( client, client.Digest( 60 ) ) };
+	std::vector<uint8_t> bytes;
+	Encode( request, bytes );
+	MsgResultRequest decoded;
+	auto read = [&] {
+		ByteReader r( bytes.data(), bytes.size() );
+		return ReadType( r ) == MsgType::ResultRequest && Decode( r, decoded );
+	};
+	CHECK( bytes.size() == 47 && read() );
+	MsgResultPatch patch;
+	CHECK( MakeResultPatch( decoded, server, patch ) );
+	CHECK( patch.rows == std::vector<IntegerResult>( { rows[1], rows[30] } ) && server.Rows() == rows );
+	bytes.pop_back();
+	CHECK( !read() );
+	Encode( MsgResultRequest{ 60 }, bytes );
+	CHECK( read() && bytes.size() == 5 && !decoded.hints.count );
+	Encode( patch, bytes );
+	MsgResultPatch got;
+	auto readPatch = [&] {
+		ByteReader r( bytes.data(), bytes.size() );
+		return ReadType( r ) == MsgType::ResultPatch && Decode( r, got );
+	};
+	CHECK( bytes.size() == 39 && readPatch() && got.rows == patch.rows );
+	bytes.push_back( 0 );
+	CHECK( !readPatch() );
+	bytes.resize( bytes.size() - 2 );
+	CHECK( !readPatch() );
+	ResultRepair pending;
+	pending.BeginSelective( 60, client, server.Digest( 60 ) );
+	CHECK( !pending.Receive( { 59, patch.rows }, schema, client ) );
+	CHECK( !pending.Receive( { 60, { rows[1] } }, schema, client ) );
+	CHECK( !pending.Receive( { 60, { rows[1], bad[30] } }, schema, client ) && client.Rows() == bad );
+	// The correction must preserve a later replacement and operation.
+	const IntegerResult replacement{ 1, 0, 2, 100, 0 };
+	const std::vector<IntegerOperation> ops{ { IntegerOperation::Add, 0, 30, 1, 10 } };
+	CHECK( client.Apply( { replacement }, schema, ops ) && !pending.Advance( 61, { replacement }, client, ops ) );
+	CHECK( pending.Receive( patch, schema, client ) && !pending.Receive( patch, schema, client ) );
+	CHECK( client.Rows()[1] == replacement && client.Rows()[30].value == 40 );
+
+	// A missing binding, a different generation, multiple differences in
+	// the same group, or a forged summary must never produce a partial fix.
+	auto ambiguous = [&]( const std::vector<IntegerResult>& wrong ) {
+		IntegerResults view;
+		return view.Apply( wrong, schema ) &&
+			   !MakeResultPatch( { 60, SummarizeResults( view, view.Digest( 60 ) ) }, server, patch );
+	};
+	bad = rows;
+	bad[2].value++;
+	bad[6].value++;
+	CHECK( ambiguous( bad ) ); // their average position appears to implicate row 4
+	bad = rows;
+	bad[2].generation++;
+	bad[3].value--;
+	CHECK( ambiguous( bad ) );
+	bad.pop_back();
+	CHECK( ambiguous( bad ) );
+	auto forged = request;
+	forged.hints.groups[0].weighted = INT64_MIN;
+	CHECK( !MakeResultPatch( forged, server, patch ) );
+	forged = request;
+	forged.hints.groups[1].sum = INT64_MAX;
+	CHECK( !MakeResultPatch( forged, server, patch ) );
+	Encode( MsgResultPatch{ 60, rows }, bytes );
+	CHECK( !readPatch() ); // more rows than the hint limit
+	request.hints.count = uint16_t( kMaxIntegerResults + 1 );
+	Encode( request, bytes );
+	CHECK( !read() );
 }
 
 void TestResultRepair()
@@ -11894,6 +11992,11 @@ int main( int argc, char** argv )
 	}
 #endif
 
+	if ( argc == 2 && ( std::string( argv[1] ) == "--bench-repair" || std::string( argv[1] ) == "--bench-repair-net" ) )
+	{
+		return cb::bench::BenchResultRepair( std::string( argv[1] ) == "--bench-repair-net" );
+	}
+
 	struct Test
 	{
 		const char* name;
@@ -11905,6 +12008,7 @@ int main( int argc, char** argv )
 		{ "integer_operations", TestIntegerOperations },
 		{ "operation_fallback", TestOperationFallback },
 		{ "result_repair", TestResultRepair },
+		{ "selective_repair", TestSelectiveRepair },
 		{ "map_sync", TestMapSync },
 		{ "loopback_session", TestLoopbackSession },
 		{ "late_join", TestLateJoin },
