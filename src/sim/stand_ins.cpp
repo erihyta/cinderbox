@@ -441,7 +441,7 @@ uint32_t Simulation::ScrambleCharacters( uint32_t seed, float metres )
 	return moved;
 }
 
-void Simulation::SaveState( std::vector<uint8_t>& out, bool compact, uint32_t only )
+void Simulation::SaveState( std::vector<uint8_t>& out, bool compact, uint32_t only, HybridBoardFilter filter )
 {
 	PhysicsArena::Scope scope( *m_arena );
 	out.clear();
@@ -510,6 +510,10 @@ void Simulation::SaveState( std::vector<uint8_t>& out, bool compact, uint32_t on
 					std::memcpy( &t, out.data() + at, sizeof( t ) );
 					t = Rounded( t );
 					std::memcpy( out.data() + at, &t, sizeof( t ) );
+				}
+				else if ( !filter.fields.empty() && sc.id == m_boardId )
+				{
+					FilterBoard( filter, ref, out.data() + at );
 				}
 				else if ( int( i ) == velocityIndex )
 				{

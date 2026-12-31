@@ -25,7 +25,9 @@ showed all 360 scripted awards and recovered from 36 injected errors under four 
 conditions. Live traces reproduced a temporary split between local deaths and remote
 kills in all three original modes. [Atomic presentation](atomic-scoreboard.md)
 groups the counters at the server's scoring tick with `deathmatch.score_atomic=1`.
-The client uses the existing integer view. Legacy remains the default. Spread-out
+The client uses the existing integer view. [Single-copy delivery](single-scoreboard.md)
+optionally filters the two combat counters out of hybrid character updates.
+Legacy remains the default. Spread-out
 crowds and a human playtest remain open.
 
 ## What we agreed

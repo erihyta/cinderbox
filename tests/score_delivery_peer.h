@@ -40,6 +40,15 @@ struct ScoreDeliveryFault
 		{
 			return;
 		}
+		// Inspect the simulation copy before CaptureFrame overlays results.
+		// The first victim died well before the sixth award.
+		const auto* kills = client.Schema().FindField( "combat.kills" );
+		const auto* deaths = client.Schema().FindField( "combat.deaths" );
+		if ( kills && deaths )
+		{
+			std::printf( "raw counters %d %d\n", sim.BoardValue( id, kills->slot ),
+						 sim.BoardValue( sim.PlayerNetId( 1 ), deaths->slot ) );
+		}
 		if ( row )
 		{
 			auto bad = *row;

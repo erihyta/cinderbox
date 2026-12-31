@@ -4,6 +4,7 @@
 #include "anim_graph.h"
 #include "box3d_shim.h"
 #include "detmath.h"
+#include "integer_results.h"
 #include "level_surface.h"
 #include "level.h"
 #include "map.h"
@@ -3995,7 +3996,24 @@ b3Vec3 Simulation::FlyItem( uint16_t kind, b3Vec3 from, b3Vec3& velocity, uint32
 	return at;
 }
 
-void Simulation::SerializeEcs( std::vector<uint8_t>& out ) const
+void Simulation::FilterBoard( HybridBoardFilter filter, const EntityRef& ref, uint8_t* bytes ) const
+{
+	const auto* character = flecs::entity( m_world, ref.entity ).try_get<Character>();
+	if ( !character || character->slot >= kMaxPlayers || PlayerNetId( character->slot ) != ref.netId || !filter.results )
+	{
+		return;
+	}
+	for ( uint16_t field : filter.fields )
+	{
+		const auto* row = filter.results->Find( IntegerResult{ character->slot, field }.Id() );
+		if ( row && row->body == ref.netId && field < m_config.fields )
+		{
+			std::memset( bytes + 4 * field, 0, 4 );
+		}
+	}
+}
+
+void Simulation::SerializeEcs( std::vector<uint8_t>& out, HybridBoardFilter filter ) const
 {
 	out.clear();
 	AppendValue( out, kSnapMagic );
@@ -4023,6 +4041,10 @@ void Simulation::SerializeEcs( std::vector<uint8_t>& out ) const
 			if ( ( mask & ( uint64_t( 1 ) << i ) ) && sc.size > 0 )
 			{
 				AppendBytes( out, ecs_get_id( world, r.entity, sc.id ), sc.size );
+				if ( !filter.fields.empty() && sc.id == m_boardId )
+				{
+					FilterBoard( filter, r, out.data() + out.size() - sc.size );
+				}
 			}
 		}
 	}
@@ -4263,11 +4285,11 @@ uint64_t Simulation::PhysicsWorldHash()
 	return HashBytes( kHashSeed, bytes.data(), bytes.size() );
 }
 
-void Simulation::SavePortable( std::vector<uint8_t>& out )
+void Simulation::SavePortable( std::vector<uint8_t>& out, HybridBoardFilter filter )
 {
 	PhysicsArena work( kImageWork );
 	PhysicsArena::Scope scope( work );
-	SerializeEcs( m_hashScratch );
+	SerializeEcs( m_hashScratch, filter );
 	out.clear();
 	AppendValue( out, uint32_t( m_hashScratch.size() ) );
 	AppendBytes( out, m_hashScratch.data(), m_hashScratch.size() );

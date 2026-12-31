@@ -47,6 +47,7 @@ void GameServer::AddMod( std::unique_ptr<mods::ServerMod> mod )
 bool GameServer::Start( const ServerOptions& options )
 {
 	m_results = {};
+	m_resultFields.clear();
 	m_overflow = {};
 	m_verifyResults = false;
 	m_options = options;
@@ -450,6 +451,30 @@ bool GameServer::Start( const ServerOptions& options )
 		}
 		auto reads = [&]( const std::shared_ptr<const AnimGraph>& g ) { return g != nullptr && g->Reads( AnimExpr::VarKind::EntityField, f.slot ); };
 		f.shared = std::any_of( m_graphs.begin(), m_graphs.end(), reads ) || std::any_of( m_animPacks.begin(), m_animPacks.end(), reads );
+	}
+	// Retain the simulation copy when prediction or animation can read
+	// this field. Motion text is checked conservatively, including comments.
+	if ( m_options.netModel == NetModel::Hybrid )
+	{
+		for ( uint16_t slot : declarations.ResultFields() )
+		{
+			for ( const BoardField& f : m_schema.fields )
+			{
+				if ( f.scope != BoardScope::Entity || f.slot != slot )
+				{
+					continue;
+				}
+				auto reads = [&]( const auto& g ) { return g && g->Reads( AnimExpr::VarKind::EntityField, slot ); };
+				auto mentions = [&]( const MotionSetInfo& set ) { return set.text.find( f.name ) != std::string::npos; };
+				if ( std::any_of( m_graphs.begin(), m_graphs.end(), reads ) || std::any_of( m_animPacks.begin(), m_animPacks.end(), reads ) ||
+					 std::any_of( m_schema.motionSets.begin(), m_schema.motionSets.end(), mentions ) )
+				{
+					Log( "retaining character state for %s (animation or motion dependency)", f.name.c_str() );
+					continue;
+				}
+				m_resultFields.push_back( slot );
+			}
+		}
 	}
 	EncodeSchema( m_schema, m_schemaBytes );
 
@@ -1342,7 +1367,7 @@ void GameServer::SendSnapshots()
 
 		if ( built == false )
 		{
-			m_sim->SavePortable( m_image );
+			m_sim->SavePortable( m_image, { m_resultFields, &m_results } );
 			built = true;
 		}
 
@@ -1646,7 +1671,7 @@ void GameServer::RunTick( double now )
 		StateFrame state;
 		state.tick = stateTick;
 		state.inputs = m_lastInputs;
-		m_sim->SaveState( state.state, true );
+		m_sim->SaveState( state.state, true, 0, { m_resultFields, &m_results } );
 		m_states.push_back( std::move( state ) );
 		spentOn( m_bench.saveStateMs );
 		KeptLayout kept;

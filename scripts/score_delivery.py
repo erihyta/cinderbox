@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import time
 
-MODES = ("legacy", "results", "shared", "atomic")
+MODES = ("legacy", "results", "shared", "atomic", "single")
 # One-way delay, additional jitter, loss percent per direction.
 PROFILES = {"clean": (0, 0, 0), "delay": (75, 0, 0), "loss": (0, 0, 5), "combined": (75, 10, 5)}
 
@@ -168,7 +168,11 @@ def main():
     for scenario, profile in itertools.product(opts.scenarios, opts.profiles):
         for i, seed in enumerate(opts.seeds):
             start = i % len(opts.modes)
-            for mode in opts.modes[start:] + opts.modes[:start]:
+            order = opts.modes[start:] + opts.modes[:start]
+            # Reverse alternate rotations to vary the positions within a block.
+            if "single" in order and i % 2:
+                order = order[::-1]
+            for mode in order:
                 run(opts, scenario, profile, seed, mode)
 
 

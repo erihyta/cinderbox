@@ -687,6 +687,7 @@ private:
 
 	std::vector<std::unique_ptr<mods::ServerMod>> m_mods;
 	IntegerResults m_results;
+	std::vector<uint16_t> m_resultFields;
 	bool m_verifyResults = false;
 	ModSchema m_schema;
 	std::vector<uint8_t> m_schemaBytes;

@@ -163,8 +163,8 @@ a performance ranking.
 
 **Recommendation.** Keep atomic available for scoreboards where showing one
 coherent change matters. Retain the original default. Before switching a
-large server, measure a design that avoids sending the combat columns twice
-and can repair just the affected rows. Any such change must preserve the
+large server, review the [single-copy experiment](single-scoreboard.md)
+and measure repair of just the affected rows. Any such change must preserve the
 server's simulation counters and existing readers.
 
 ## How the grouping works
@@ -239,9 +239,9 @@ before the next. The test server and peer are separate opt-in targets.
 ```powershell
 cmake --build $build --target cb_score_server cb_score_peer cb_netsim cb_server cb_net_tests cb_tests cb_replay cinderbox_peer_gd cinderbox_gd
 $bin = "$build/bin"
-python -B scripts/score_delivery.py --bin $bin --godot $godot --run build/atomic-matrix --profiles clean combined delay loss --seeds 42 43 44
-python -B scripts/score_delivery.py --bin $bin --godot $godot --run build/atomic-join --scenarios join --profiles clean --seeds 27
-python -B scripts/score_delivery.py --bin $bin --godot $godot --run build/atomic-fight --scenarios fight --profiles combined --seeds 42
+python -B scripts/score_delivery.py --bin $bin --godot $godot --run build/atomic-matrix --profiles clean combined delay loss --seeds 42 43 44 --modes legacy results shared atomic
+python -B scripts/score_delivery.py --bin $bin --godot $godot --run build/atomic-join --scenarios join --profiles clean --seeds 27 --modes legacy results shared atomic
+python -B scripts/score_delivery.py --bin $bin --godot $godot --run build/atomic-fight --scenarios fight --profiles combined --seeds 42 --modes legacy results shared atomic
 python -B scripts/summarize_score_delivery.py build/atomic-matrix build/atomic-join build/atomic-fight --out build/atomic-scoreboard.csv
 ./scripts/bench_scoreboard.ps1 -Server "$bin/cb_server.exe" -Packages "$bin/packages" -Run build/atomic-crowds -IncludeAtomic -Workloads match -AffinityMasks 0 -Players 16,255,1023 -Blocks 1
 ./scripts/bench_scoreboard.ps1 -Server "$bin/cb_server.exe" -Packages "$bin/packages" -Run build/atomic-crowds -IncludeAtomic -Workloads match -AffinityMasks 0 -Players 16,255 -Blocks 4

@@ -177,6 +177,23 @@ FieldHandle Declarations::Field( const std::string& name, BoardType type, BoardS
 	return { field.slot, scope, type };
 }
 
+void Declarations::PreferIntegerResult( FieldHandle field )
+{
+	for ( const BoardField& f : m_schema.fields )
+	{
+		if ( f.slot == field.slot && f.scope == BoardScope::Entity && f.shared && f.type == BoardType::Int &&
+			 field.scope == f.scope && field.type == f.type )
+		{
+			if ( std::find( m_resultFields.begin(), m_resultFields.end(), f.slot ) == m_resultFields.end() )
+			{
+				m_resultFields.push_back( f.slot );
+			}
+			return;
+		}
+	}
+	m_errors.push_back( m_mod + ": only a shared entity integer can replace character state" );
+}
+
 EventHandle Declarations::Event( const std::string& name, bool everyone )
 {
 	auto forEveryone = [&]( int index ) {

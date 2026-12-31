@@ -30,6 +30,7 @@
 #include <memory>
 #include <utility>
 #include <mutex>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -38,6 +39,15 @@ namespace cb
 {
 
 struct AnimGraph;
+class IntegerResults;
+
+// Server-only projection of a hybrid packet. The layout stays identical,
+// with constant zero slots where the same body's public results take over.
+struct HybridBoardFilter
+{
+	std::span<const uint16_t> fields;
+	const IntegerResults* results = nullptr;
+};
 
 // Surface values Box3D needs when a shape is created. Authored through the Material component.
 struct ShapeMaterial
@@ -226,7 +236,7 @@ public:
 	// Self-contained state for another process (late join, desync recovery). Slower. Without the
 	// characters' past (lag compensation): no simulation that loads one moves the characters with it
 	// (a hybrid's clients follow the server's; an inputs server compensates nothing).
-	void SavePortable( std::vector<uint8_t>& out );
+	void SavePortable( std::vector<uint8_t>& out, HybridBoardFilter filter = {} );
 	// False when the bytes are not an image this simulation can load (M266: never an abort).
 	bool LoadPortable( const std::vector<uint8_t>& in );
 
@@ -322,7 +332,7 @@ public:
 	// 1/1024 m, rotations to 1/32768 and then made unit again, velocities to 1/256 m/s): their
 	// changes then take fewer bits. Of the globals, whose the slots are alone (all ApplyState reads;
 	// M256: the event rings were ~1 KB of every state). This world's own state stays exact.
-	void SaveState( std::vector<uint8_t>& out, bool compact = false, uint32_t only = 0 );
+	void SaveState( std::vector<uint8_t>& out, bool compact = false, uint32_t only = 0, HybridBoardFilter filter = {} );
 	// ApplyState makes the characters' side of this world the server's as those bytes have it:
 	// every entity's components but its physics handles; a body kept when the server's description
 	// of it is the one it was built from, built from the description otherwise; what the server no
@@ -1093,7 +1103,8 @@ private:
 	void UpdateFootsteps();
 	void HandleOutOfBounds();
 
-	void SerializeEcs( std::vector<uint8_t>& out ) const;
+	void SerializeEcs( std::vector<uint8_t>& out, HybridBoardFilter filter = {} ) const;
+	void FilterBoard( HybridBoardFilter filter, const EntityRef& ref, uint8_t* bytes ) const;
 	// The ECS's part of a snapshot or an image: false, and nothing changed, when it does not fit
 	// (EcsImageFits: its magic, every entity's components whole and of known kinds, NetIds in order,
 	// nothing after them). The values in it are taken as they are.

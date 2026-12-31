@@ -8,17 +8,18 @@ Choose one mode on the server. All use the same HUD.
 | Replicated results | `--mod-option deathmatch.score_results=1` | Absolute values for changed rows |
 | Shared operations | `--mod-option deathmatch.score_shared=1` | Confirmed signed additions and field resets |
 | [Atomic presentation](atomic-scoreboard.md) | `--mod-option deathmatch.score_atomic=1` | Absolute scores, kills and deaths in one confirmed frame |
+| [Single copy](single-scoreboard.md) | `--mod-option deathmatch.score_single=1` | Atomic delivery without duplicate hybrid combat counter updates |
 
-Atomic takes precedence over shared, which takes precedence over results. Add
+Single takes precedence over atomic, then shared and results. Add
 `--mod-option deathmatch.score_shadow=1` to check the [independent totals](deathmatch-shadow.md)
 every server tick in any mode.
 
 ## Authority and presentation
 
-In the three table modes, [Deathmatch](../server_mods/deathmatch/deathmatch.cpp) owns player and team integer tables.
+In the four table modes, [Deathmatch](../server_mods/deathmatch/deathmatch.cpp) owns player and team integer tables.
 The server applies accepted changes, checks limits and chooses winners from those tables.
 Combat, round decisions, timers and the HUD scene keep their existing roles. No client
-infers scores from kills. All three table modes omit score and team score SetField commands.
+infers scores from kills. All four table modes omit score and team score SetField commands.
 The named fields remain in the schema for the HUD. Their raw simulation values stay zero.
 Other mods that read those simulation slots directly would see zero in these modes.
 

@@ -304,6 +304,11 @@ public:
 	// score in a list, a glow); a field a state machine reads is shared by itself. Declared again
 	// by another mod: shared if either says so.
 	FieldHandle Field( const std::string& name, BoardType type, BoardScope scope = BoardScope::Entity, bool shared = false );
+	// Opt in only for presentation fields. Hybrid clients can omit this
+	// character-state copy while the player's current body has a public
+	// integer binding. Simulation, replays and the inputs model keep it.
+	void PreferIntegerResult( FieldHandle field );
+	const std::vector<uint16_t>& ResultFields() const { return m_resultFields; }
 	// An event at a character (or what one holds) is heard by the players sent that character, with
 	// it (M257: near ones at once, far ones later or not at all), unless `everyone`: every player
 	// hears it, at its tick (a kill feed, a round's end). One at nothing (0) everyone hears anyway.
@@ -460,6 +465,7 @@ private:
 	std::vector<EntityTemplate> m_templates;
 	const std::map<std::string, std::string>* m_options = nullptr;
 	ModSchema m_schema;
+	std::vector<uint16_t> m_resultFields;
 	std::vector<std::string> m_errors;
 	std::vector<RowList> m_rowLists;
 	std::string m_mod;

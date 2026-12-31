@@ -1050,7 +1050,7 @@ int main( int argc, char** argv )
 		return options.fakeInputs && it != options.modOptions.end() && std::strtod( it->second.c_str(), nullptr ) == 1;
 	};
 	const bool checkScores = benchOption( "deathmatch.bench_audit" );
-	const bool grouped = benchOption( "deathmatch.score_atomic" );
+	const bool grouped = benchOption( "deathmatch.score_atomic" ) || benchOption( "deathmatch.score_single" );
 	const bool bulk = benchOption( "deathmatch.bench_bulk" );
 	double lastMeasured = 0.0;
 	uint64_t lastWire = 0;

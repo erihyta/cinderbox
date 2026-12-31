@@ -22,6 +22,7 @@
 //   deathmatch.score_results  authoritative tables and public result delivery (0)
 //   deathmatch.score_shared   confirmed additions and resets, implies score_results (0)
 //   deathmatch.score_atomic   group kills and deaths with scores, implies score_results (0)
+//   deathmatch.score_single   use only the result copy of bound hybrid counters, implies score_atomic (0)
 //   deathmatch.score_shadow   verify integer tables alongside the existing scores (0)
 
 #include "integer_table.h"
@@ -194,11 +195,17 @@ public:
 		m_winningTeam = declare.Field( "deathmatch.winning_team", BoardType::Int, BoardScope::Global );
 		m_teamLimitField = declare.Field( "deathmatch.team_kill_limit", BoardType::Int, BoardScope::Global );
 
-		m_atomic = declare.Option( "deathmatch.score_atomic", 0 ) == 1;
+		const bool single = declare.Option( "deathmatch.score_single", 0 ) == 1;
+		m_atomic = single || declare.Option( "deathmatch.score_atomic", 0 ) == 1;
 		if ( m_atomic )
 		{
 			m_kills = declare.Field( "combat.kills", BoardType::Int, BoardScope::Entity, true );
 			m_deaths = declare.Field( "combat.deaths", BoardType::Int, BoardScope::Entity, true );
+			if ( single )
+			{
+				declare.PreferIntegerResult( m_kills );
+				declare.PreferIntegerResult( m_deaths );
+			}
 		}
 		m_killed = declare.Event( "combat.killed" );
 		// a = the winner (0: nobody scored), value = the winning score.

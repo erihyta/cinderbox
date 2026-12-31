@@ -91,7 +91,7 @@ def script(folder, server, client, stats):
         measurements["splitAwards"] += int(min(first[2], kill[1], death[1]) != settled[1])
         measurements[f"point{n}Ms"] = round(delay, 3)
         measurements[f"settled{n}Ms"] = round((settled[0] - server[2*n-1][0])/1000, 3)
-    if folder.name.endswith("-atomic"):
+    if folder.name.endswith(("-atomic", "-single")):
         require(measurements["splitAwards"] == 0, folder)
         # No transient regressions either. The only permitted exception is
         # the intentional fault, during which all other fields must match.
@@ -158,7 +158,7 @@ def costs(folder, mode):
     require(len(windows) == 2 and "invalid public integer" not in log, folder)
     start, end = windows
     ticks, sent, received, repair, _ = [b-a for a, b in zip(start, end)]
-    count = {"legacy": 0, "atomic": 52}.get(mode, 20)
+    count = {"legacy": 0, "atomic": 52, "single": 52}.get(mode, 20)
     require(start[4] == end[4] == count and ticks == 660 and sent > 0 and received > 0, folder)
     cpu = json.loads((folder / "cpu.json").read_text())
     require(abs(cpu["seconds"] - ticks / 60) < .25, folder)
@@ -187,18 +187,25 @@ def summarize(folder, target):
         base["dropsAtLastReport"] = drops
         if (folder / "cpu.json").exists():  # archived first experiment predates these counters
             base.update(costs(folder, mode))
-            expected = 0 if scenario != "script" or mode == "legacy" else (819 if mode == "atomic" else 307)
+            expected = 0 if scenario != "script" or mode == "legacy" else (819 if mode in ("atomic", "single") else 307)
             require(base["repairBytes"] == expected, folder)
     base.update({k: stats[k] for k in ["checksums", "desyncs", "welcomes", "checks", "operations",
                                         "mismatches", "repairs", "failures"]})
     if scenario == "script":
         require(log.count("score fault at confirmed tick") == 1, folder)
+        raw = re.search(r"raw counters (\d+) (\d+)", log)
+        if raw or mode == "single":
+            require(raw is not None, folder)
+            kills, deaths = map(int, raw.groups())
+            # In older modes remote state may still trail the sixth score.
+            require((kills, deaths) == (0, 0) if mode == "single" else kills > 0 and deaths == 1, folder)
+            base.update(rawKills=kills, rawDeaths=deaths)
         require(board(stats["rows"]) == server[-1][-1], folder)
         base.update(script(folder, server, client, stats))
     else:
         require(stats["mismatches"] == stats["repairs"] == 0, folder)
         base.update(fights(server, client, log, target))
-        if mode == "atomic":
+        if mode in ("atomic", "single"):
             check_atomic_history(server, client, folder)
             require(not (base["episodes"] or base["endOpen"] or base["splitColumns"]), folder)
     return base
@@ -208,12 +215,25 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runs", type=Path, nargs="+")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--repeat", type=Path, action="append", default=[],
+                        help="replace a whole matched block with a complete rerun, keeping original logs")
     args = parser.parse_args()
     with Path("docs/deathmatch-rendered.csv").open() as f:
         old = next(r for r in csv.DictReader(f) if (r["workload"], r["block"], r["mode"]) == ("live", "1", "legacy"))
     target = json.loads(old["scoreboard"])
-    runs = [summarize(folder, target) for root in args.runs for folder in sorted(root.iterdir())
-            if folder.is_dir() and folder.name != "viewer"]
+    def sessions(root):
+        return [p for p in sorted(root.iterdir()) if p.is_dir() and p.name != "viewer"]
+
+    originals = [folder for root in args.runs for folder in sessions(root)]
+    folders = {folder.name: folder for folder in originals}
+    require(len(folders) == len(originals), "Duplicate session, use --repeat for a matched rerun")
+    for root in args.repeat:
+        replacements = {p.name: p for p in sessions(root)}
+        blocks = {key.rsplit("-", 1)[0] for key in replacements}
+        expected = {key for key in folders if key.rsplit("-", 1)[0] in blocks}
+        require(replacements and replacements.keys() == expected, (root, "repeat all modes for each block"))
+        folders.update(replacements)
+    runs = [summarize(folder, target) for folder in folders.values()]
     require(runs, "No sessions found")
     with args.out.open("w", newline="") as f:
         writer = csv.DictWriter(f, dict.fromkeys(k for row in runs for k in row), lineterminator="\n")

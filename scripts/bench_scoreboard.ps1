@@ -8,6 +8,7 @@ param(
     [string]$Inputs = 'build/selection',
     [string]$ExpectedRun,
     [switch]$IncludeAtomic,
+    [switch]$IncludeSingle,
     [int[]]$Players = @(16,255,1023),
     [long[]]$AffinityMasks = @(0,65535),
     [ValidateSet('match','bulk')][string[]]$Workloads = @('match','bulk'),
@@ -35,7 +36,13 @@ $orders = @(
     @('legacy','results','shared'), @('results','shared','legacy'), @('shared','legacy','results'),
     @('shared','results','legacy'), @('legacy','shared','results'), @('results','legacy','shared')
 )
-if ($IncludeAtomic) {
+if ($IncludeSingle) {
+    $orders = @(
+        @('legacy','results','shared','atomic','single'), @('results','shared','single','legacy','atomic'),
+        @('shared','atomic','legacy','single','results'), @('atomic','single','results','shared','legacy'),
+        @('single','legacy','atomic','results','shared'), @('legacy','single','atomic','shared','results')
+    )
+} elseif ($IncludeAtomic) {
     $orders = @(
         @('legacy','results','shared','atomic'), @('results','atomic','legacy','shared'),
         @('shared','legacy','atomic','results'), @('atomic','shared','results','legacy'),
@@ -115,14 +122,21 @@ foreach ($n in $Players) {
                     }
                     if ($bulk -and ([int]$row.changes -ne 10*$n -or
                         ($mode -eq 'shared' -and ($row.ops -ne '10' -or $row.groups -ne '10')) -or
-                        ($mode -in 'results','atomic' -and [int]$row.rows -ne 10*$n))) { throw "Incorrect bulk delivery $log" }
+                        ($mode -in 'results','atomic','single' -and [int]$row.rows -ne 10*$n))) { throw "Incorrect bulk delivery $log" }
                     if (!$bulk -and $mode -eq 'legacy' -and $ExpectedRun) {
                         $old = Get-Content "$ExpectedRun/$n-1-default-reference.log" -Raw
                         if (!$old.Contains($state.Value) -or !$old.Contains($bytes.Value)) { throw "Legacy differs from archive $log" }
                     }
                     foreach ($prior in $done.Where({ $_.workload -eq $workload -and $_.players -eq $n })) {
                         $fields = @('scores','physics','changes')
-                        if ($prior.mode -ne 'legacy' -and $mode -ne 'legacy') { $fields += @('simulation','plan','states') }
+                        if ($prior.mode -ne 'legacy' -and $mode -ne 'legacy') {
+                            $fields += 'simulation'
+                            # Filtering the compact state can change selection and encoded deltas.
+                            if ($prior.mode -ne 'single' -and $mode -ne 'single') { $fields += @('plan','states') }
+                            if ($prior.mode -in 'single','atomic' -and $mode -in 'single','atomic') {
+                                $fields += @('frames','rows','ops','groups')
+                            }
+                        }
                         if ($prior.mode -eq $mode) { $fields += @('simulation','plan','frames','states','other','wire','ops','rows','groups') }
                         foreach ($f in $fields) {
                             if ($prior.$f -cne $row.$f) { throw "$f mismatch $($prior.key) vs $key. See $log" }
